@@ -682,6 +682,90 @@ class PhotoViewerInitializationTest {
         assertFalse(fixture.activity.isMediaTransitionRunning())
     }
 
+    @Test fun refreshKeepsTheDrawnFrameAndTheFitBaselineUntilTheNewResourceLands() {
+        val fixture = EntryFixture()
+        val photo = fixture.setPhoto()
+        photo.set("mWasInit", true)
+        val drawable = photo.binding.gesturesView.drawable
+        val baseline = photo.field("zoomBaseline") as GestureZoomBaseline
+
+        // A catalog republication for the same path re-decodes this page instead of
+        // handing ViewPager a new one.
+        photo.page.reloadContent()
+
+        assertSame(drawable, photo.binding.gesturesView.drawable)
+        assertEquals(fixture.path, photo.field("mReportedImagePath"))
+        assertTrue(photo.page.hasRenderedContent())
+        assertTrue(baseline.hasBaseline)
+        assertTrue(baseline.isAtFit())
+        assertTrue(photo.field("imageRequestGeneration") as Long > 0L)
+        // Invalidate the pending header read so it cannot start Glide after the test.
+        photo.call("beginImageRequest")
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test fun refreshedPageStillOffersItsDrawnFrameForTheSharedReturn() {
+        val fixture = EntryFixture()
+        val photo = fixture.setPhoto()
+        photo.set("mWasInit", true)
+        photo.binding.gifViewFrame.visibility = View.GONE
+
+        photo.page.reloadContent()
+
+        // The gesture must not be refused as RENDERER_NOT_READY (path forgotten) or
+        // NOT_AT_FIT (baseline dropped) just because the pixels are being refreshed.
+        photo.page.sharedElementViewFor(fixture.path)
+        assertNotEquals(ViewerProxyRejection.RENDERER_NOT_READY, photo.page.lastProxyRejection)
+        assertNotEquals(ViewerProxyRejection.NOT_AT_FIT, photo.page.lastProxyRejection)
+        assertNotNull(photo.page.sharedElementViewFor(fixture.path))
+        photo.call("beginImageRequest")
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test fun republicationOfADrawnPageDoesNotRestartTheBoundaryIndicator() {
+        val fixture = EntryFixture()
+        val photo = fixture.setPhoto()
+        photo.set("mWasInit", true)
+        val medium = photo.field("mMedium") as Medium
+        photo.page.arguments = android.os.Bundle().apply { putSerializable(MEDIUM, medium) }
+        fixture.activity.intent.putExtra(org.fossify.commons.helpers.IS_FROM_GALLERY, true)
+        fixture.set("stagedInternalViewer", true)
+        val adapter = fixture.binding.viewPager.adapter as MyPagerAdapter
+        fixture.set("activePagerAdapter", adapter)
+        val navigation = fixture.field("photoNavigation") as PhotoViewerCatalogCoordinator
+        assertTrue(navigation.request(fixture.path, true))
+
+        // Same path, same count: the scan disagrees about the file's content facts.
+        val refreshed = medium.copy(modified = 11L)
+        fixture.call("updatePagerItems",
+            arrayOf(arrayListOf(refreshed), ViewerMediaUpdatePolicy.positionIndex(listOf(refreshed))))
+
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400))
+        assertTrue(adapter.lastPublicationRetainedPages)
+        assertEquals(View.GONE, fixture.binding.photoBoundaryLoading.visibility)
+        assertNotNull(photo.binding.gesturesView.drawable)
+        photo.call("beginImageRequest")
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test fun drawnPageKeepsItsFrameWhenTheBoundaryWaitIsAskedDirectly() {
+        val fixture = EntryFixture()
+        val photo = fixture.setPhoto()
+        fixture.set("activePagerAdapter", fixture.binding.viewPager.adapter as MyPagerAdapter)
+        val navigation = fixture.field("photoNavigation") as PhotoViewerCatalogCoordinator
+        assertTrue(navigation.request(fixture.path, true))
+
+        // Control: a page with no live publication behind it still waits normally.
+        fixture.call("updatePhotoBoundaryWait", arrayOf(false))
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400))
+        assertEquals(View.VISIBLE, fixture.binding.photoBoundaryLoading.visibility)
+
+        fixture.call("updatePhotoBoundaryWait", arrayOf(true))
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400))
+        assertEquals(View.GONE, fixture.binding.photoBoundaryLoading.visibility)
+        assertTrue(photo.page.hasRenderedContent())
+    }
+
     @Test fun enabledFallbackFadesContentAndCompletesWhenPlatformCancels() {
         val fixture = EntryFixture()
         val entry = fixture.entry

@@ -47,7 +47,15 @@ internal class ViewerLoadingMotion(
     private var disposed = false
     private var generation = 0L
 
-    fun setLoading(loading: Boolean) {
+    fun setLoading(loading: Boolean) = update(loading, respectMinimumVisible = true)
+
+    /**
+     * Hides without holding the minimum visible frame: the page this indicator guarded now
+     * shows its own media, so the floor would only keep it covering the photo.
+     */
+    fun dismissAfterRender() = update(loading = false, respectMinimumVisible = false)
+
+    private fun update(loading: Boolean, respectMinimumVisible: Boolean) {
         if (disposed || wanted == loading) return
         val request = ++generation
         wanted = loading
@@ -66,7 +74,7 @@ internal class ViewerLoadingMotion(
             return
         }
         val delay = if (loading) OxygenClassicMotion.VIEWER_LOADING_DELAY_MS else
-            if (view.visibility == View.VISIBLE)
+            if (view.visibility == View.VISIBLE && respectMinimumVisible)
                 (OxygenClassicMotion.VIEWER_LOADING_MIN_VISIBLE_MS - (now() - shownAt)).coerceAtLeast(0L)
             else 0L
         val task = Runnable {

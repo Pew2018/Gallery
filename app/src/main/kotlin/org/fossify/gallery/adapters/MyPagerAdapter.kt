@@ -41,6 +41,15 @@ internal class MyPagerAdapter(
     val media: List<Medium> get() = items
     private var currentPrimary: ViewPagerFragment? = null
 
+    /**
+     * True when the last [updateMedia] replaced the catalog without invalidating a single
+     * instantiated page: every live page kept its instance, its position and its pixels.
+     * The host uses this to tell a metadata refresh from a catalog rebuild, because only
+     * the latter can leave the current page without a frame to show.
+     */
+    var lastPublicationRetainedPages: Boolean = false
+        private set
+
     override fun getCount() = items.size
 
     override fun isViewFromObject(view: View, item: Any) = when (item) {
@@ -75,43 +84,49 @@ internal class MyPagerAdapter(
         val identity = ViewerMediaUpdatePolicy.identity(oldMedium)
         val position = positionByIdentity[identity] ?: return POSITION_NONE
         val fresh = items.getOrNull(position) ?: return POSITION_NONE
+        // A revoked path must never keep showing its old page, however equal the catalog
+        // otherwise looks. This is the only reason a live page is dropped for content.
         if (!activity.mayLoadFavoritePath(fresh.path)) return POSITION_NONE
+        mergePage(fragment, oldMedium, fresh, reload = false)
+        return position
+    }
 
-        val oldSignature = fragment.arguments?.getSignature() ?: ViewerMediaUpdatePolicy.contentSignature(oldMedium)
+    /**
+     * Brings one live page up to date. Same path and same type keep the instance, the view
+     * and the position: a scan that disagrees about size, modified or mediaStoreId means
+     * the pixels may be stale, not that the page must be rebuilt. With [reload] the page
+     * re-decodes on its own renderer, so the frame it already shows stays on screen until
+     * the new resource replaces it.
+     */
+    private fun mergePage(fragment: ViewPagerFragment, oldMedium: Medium, fresh: Medium, reload: Boolean = true) {
+        val oldSignature = fragment.arguments?.getSignature()
+            ?: ViewerMediaUpdatePolicy.contentSignature(oldMedium)
         val freshSignature = ViewerMediaUpdatePolicy.contentSignature(fresh)
-        if (ViewerMediaUpdatePolicy.contentChanged(oldSignature, freshSignature)) {
-            GalleryPerfTrace.event("viewer_fragment_content_reloaded")
-            return POSITION_NONE
-        }
-
         val merged = ViewerMediaUpdatePolicy.mergeMetadata(oldMedium, fresh)
         if (merged != oldMedium) fragment.updateMedium(merged)
         fragment.arguments?.putSignature(ViewerMediaUpdatePolicy.mergeSignature(oldSignature, freshSignature))
-        return position
+        if (reload && ViewerMediaUpdatePolicy.contentChanged(oldSignature, freshSignature)) {
+            GalleryPerfTrace.event("viewer_fragment_content_refreshed")
+            fragment.reloadContent()
+        }
     }
 
     override fun instantiateItem(container: ViewGroup, position: Int): Any {
         val medium = items[position]
         if (!activity.mayLoadFavoritePath(medium.path)) return addDeferredPage(container)
         val identity = ViewerMediaUpdatePolicy.identity(medium)
-        val registered = fragments[identity]
-        val existing = registered?.takeUnless { fragment ->
-            val signature = fragment.arguments?.getSignature()
-            signature != null && ViewerMediaUpdatePolicy.contentChanged(signature,
-                ViewerMediaUpdatePolicy.contentSignature(medium))
-        }
-        if (registered != null && existing == null) {
-            registered.view?.visibility = View.GONE
-            if (fm.isStateSaved) pendingRemovals += registered else removeFragment(registered)
-        }
+        // A registered page is only abandoned when it is already queued for removal; a
+        // content change refreshed it in place during updateMedia instead of handing it to
+        // ViewPager as a new page.
+        val existing = fragments[identity]?.takeUnless { it in pendingRemovals }
         if (fm.isStateSaved) {
-            if (existing?.isAdded == true && existing !in pendingRemovals) {
+            if (existing?.isAdded == true) {
                 existing.listener = activity
                 return existing
             }
             return addDeferredPage(container)
         }
-        val fragment = existing?.takeUnless { it in pendingRemovals } ?: createItem(medium)
+        val fragment = existing ?: createItem(medium)
         GalleryPerfTrace.event(if (fragment === existing) "viewer_fragment_reused" else "viewer_fragment_created")
         // The listener and authorization are in place before commitNow can invoke onCreateView.
         fragment.listener = activity
@@ -203,13 +218,38 @@ internal class MyPagerAdapter(
                 medium != null && signature != null && ViewerMediaUpdatePolicy.contentChanged(
                     signature, ViewerMediaUpdatePolicy.contentSignature(medium))
             }
-            if (!invalidatedPage) return false
+            if (!invalidatedPage) {
+                lastPublicationRetainedPages = false
+                return false
+            }
         }
         items = fresh
         positionByIdentity = preparedPositions ?: ViewerMediaUpdatePolicy.positionIndex(fresh)
+        // The publication itself owns the re-decode: every live page is merged and, when
+        // its content facts conflict, decodes again on the renderer it already has.
+        var retainedPages = true
+        fragments.values.toList().forEach { fragment ->
+            val medium = fragment.arguments?.getSerializable(MEDIUM) as? Medium
+            val refreshed = medium?.let { currentRowFor(it, fresh) }
+            if (fragment in pendingRemovals || medium == null || refreshed == null) {
+                // This page has no place left in the new catalog; ViewPager will ask for
+                // POSITION_NONE and the host has to build it again from nothing.
+                retainedPages = false
+            } else {
+                mergePage(fragment, medium, refreshed)
+            }
+        }
+        lastPublicationRetainedPages = retainedPages
         GalleryPerfTrace.event("viewer_adapter_publish", fresh.size)
         notifyDataSetChanged()
         return true
+    }
+
+    /** The row that now owns [medium]'s identity, or null when it is gone or revoked. */
+    private fun currentRowFor(medium: Medium, fresh: List<Medium>): Medium? {
+        val position = positionByIdentity[ViewerMediaUpdatePolicy.identity(medium)] ?: return null
+        val refreshed = fresh.getOrNull(position) ?: return null
+        return refreshed.takeIf { activity.mayLoadFavoritePath(it.path) }
     }
 
     /** Recreate deferred placeholders after the viewer authorizes a nearby page. */

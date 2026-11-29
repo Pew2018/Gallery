@@ -91,6 +91,22 @@ class ViewerMotionTest {
         assertEquals(View.GONE, view.visibility)
     }
 
+    @Test fun renderedPageDismissesWithoutHoldingTheMinimumVisibleFrame() {
+        val view = indicator()
+        var clock = 1_000L
+        val motion = ViewerLoadingMotion(view) { clock }
+        motion.setLoading(true)
+        advance(200)
+        assertEquals(View.VISIBLE, view.visibility)
+
+        // The page bound its own pixels: the indicator is owed nothing, so it starts
+        // fading on this frame instead of waiting out the minimum visible time.
+        clock += 10L
+        motion.dismissAfterRender()
+        advance(200)
+        assertEquals(View.GONE, view.visibility)
+    }
+
     @Test fun disabledAnimationsApplyVisibilityImmediately() {
         Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         val view = indicator()

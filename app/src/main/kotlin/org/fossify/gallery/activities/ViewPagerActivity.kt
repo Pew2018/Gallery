@@ -2383,7 +2383,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
         return true
     }
 
-    private fun updatePhotoBoundaryWait() {
+    private fun updatePhotoBoundaryWait(retainedPixels: Boolean = false) {
         // No pending edge means no list allocation/linear scan on this frame.
         if (photoNavigation.pending == null) {
             viewerLoading.setLoading(false)
@@ -2397,7 +2397,10 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
         val paths = media.map { it.path }
         val destination = photoNavigation.destination(paths, getCurrentPath())
         if (!isPhotoProfile && viewerScanNeedsRetry && destination == null) photoNavigation.cancel()
-        viewerLoading.setLoading(photoNavigation.pending != null && !photoFailureVisible)
+        // The boundary indicator belongs to a page that has nothing to show yet. A
+        // publication that refreshed live pages in place left the current frame on screen,
+        // and covering it with the spinner for a catalog it already displays is a blackout.
+        viewerLoading.setLoading(photoNavigation.pending != null && !photoFailureVisible && !retainedPixels)
         if (photoNavigation.pending == null) finishViewerBoundaryTrace()
         if (destination != null) {
             // Do not consume a queued direction until the real adapter publication has caught up.
@@ -3561,17 +3564,25 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
             val pagerAdapter = activePagerAdapter ?: MyPagerAdapter(this, supportFragmentManager, media, positionIndex).also {
                 activePagerAdapter = it
             }
+            // A publication that kept every live page refreshed them in place: the current
+            // frame never left the screen, so it is not a boundary wait.
+            var retainedPages = false
             binding.viewPager.apply {
                 // must remove the listener before changing adapter, otherwise it might cause `mPos` to be set to 0
                 removeOnPageChangeListener(this@ViewPagerActivity)
-                if (adapter !== pagerAdapter) adapter = pagerAdapter
-                else pagerAdapter.updateMedia(media, positionIndex)
+                if (adapter !== pagerAdapter) {
+                    adapter = pagerAdapter
+                } else if (pagerAdapter.updateMedia(media, positionIndex)) {
+                    retainedPages = pagerAdapter.lastPublicationRetainedPages
+                }
                 addOnPageChangeListener(this@ViewPagerActivity)
                 val target = mPos.coerceIn(0, (pagerAdapter.count - 1).coerceAtLeast(0))
                 if (currentItem != target) setCurrentItem(target, false)
             }
             org.fossify.gallery.helpers.GalleryPerfTrace.event("viewer_pager_count", pagerAdapter.count)
-            if (progressiveInternalViewer) updatePhotoBoundaryWait()
+            if (progressiveInternalViewer) {
+                updatePhotoBoundaryWait(retainedPixels = retainedPages && currentPageHasPixels())
+            }
             if (isPhotoProfile) {
                 if (photoCatalogMode) validatePhotoPageWindow(fullCatalogPosition(mPos))
                 requestPhotoPartialExpand(fullCatalogPosition(mPos))
@@ -5585,7 +5596,15 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
                 "viewer_adjacent_image_rendered", adjacentReadyStarted, 1
             )
         }
+        if (page === getCurrentFragment() && path == getCurrentPath() && photoNavigation.pending == null) {
+            // The page this indicator waited on now shows its own media: it does not owe the
+            // minimum visible frame, which would only keep the spinner over the photo.
+            viewerLoading.dismissAfterRender()
+        }
     }
+
+    /** True when the page on screen already shows decoded pixels for its own medium. */
+    private fun currentPageHasPixels(): Boolean = getCurrentFragment()?.hasRenderedContent() == true
 
     override fun entryMediaLoadFailed(path: String, page: ViewPagerFragment) {
         val entry = mediaEntry ?: return

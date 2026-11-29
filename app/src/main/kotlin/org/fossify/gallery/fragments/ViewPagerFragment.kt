@@ -25,6 +25,22 @@ abstract class ViewPagerFragment : Fragment() {
         arguments?.putSerializable(MEDIUM, medium)
     }
 
+    /**
+     * Re-decode this page's pixels in place, keeping the instance, its view and its
+     * position. Called when the catalog disagrees about content facts for a path that is
+     * still present, so the page must show the new pixels - but only once they are ready.
+     */
+    open fun reloadContent() {}
+
+    /** True while this page already shows decoded pixels for the medium it holds. */
+    open fun hasRenderedContent(): Boolean = false
+
+    /**
+     * True when a dismiss drag cannot start yet because this page has no frame to move,
+     * but a frame is expected: the press is remembered instead of being thrown away.
+     */
+    protected open fun canDeferDismissStart(): Boolean = false
+
     private var mTouchDownTime = 0L
     private var mTouchDownX = 0f
     private var mTouchDownY = 0f
@@ -35,6 +51,10 @@ abstract class ViewPagerFragment : Fragment() {
     private var dismissVelocityTracker: VelocityTracker? = null
     private var dismissGestureClaimed = false
     private var dismissGestureInterruptedSettle = false
+
+    /** A press that arrived while this page had no frame yet, kept for its displacement. */
+    private var dismissGestureHeld = false
+    private var heldDismissFrame: MediaTransitionGestureController.Frame? = null
 
     abstract fun fullscreenToggled(isFullscreen: Boolean)
 
@@ -75,6 +95,7 @@ abstract class ViewPagerFragment : Fragment() {
         dismissVelocityTracker = null
         dismissGestureClaimed = false
         dismissGestureInterruptedSettle = false
+        clearHeldDismissGesture()
         super.onDestroyView()
     }
 
@@ -227,12 +248,26 @@ abstract class ViewPagerFragment : Fragment() {
                 val frame = controller.move(pointerId, event.getX(pointerIndex), event.getY(pointerIndex))
                 if (frame != null) {
                     if (frame.began) {
-                        if (!canDismiss() || listener?.mediaDismissProgress(frame.progress, frame.deltaX, frame.deltaY) != true) {
-                            controller.cancel()
-                            return false
+                        val claimed = canDismiss() &&
+                            listener?.mediaDismissProgress(frame.progress, frame.deltaX, frame.deltaY) == true
+                        if (!claimed) {
+                            if (!canDeferDismissStart()) {
+                                controller.cancel()
+                                return false
+                            }
+                            // No frame to move yet. Keep the pointer and its displacement
+                            // instead of dropping the press; the drag continues from here
+                            // as soon as the page draws the pixels for its path.
+                            dismissGestureHeld = true
+                            heldDismissFrame = frame
+                            view.parent?.requestDisallowInterceptTouchEvent(true)
+                            return true
                         }
                         view.parent?.requestDisallowInterceptTouchEvent(true)
                         dismissGestureClaimed = true
+                    } else if (dismissGestureHeld) {
+                        heldDismissFrame = frame
+                        resumeHeldDismissGesture()
                     } else {
                         listener?.mediaDismissProgress(frame.progress, frame.deltaX, frame.deltaY)
                     }
@@ -250,6 +285,7 @@ abstract class ViewPagerFragment : Fragment() {
                 view.parent?.requestDisallowInterceptTouchEvent(false)
                 dismissGestureClaimed = false
                 dismissGestureInterruptedSettle = false
+                clearHeldDismissGesture()
                 return false
             }
             MotionEvent.ACTION_UP -> {
@@ -268,6 +304,7 @@ abstract class ViewPagerFragment : Fragment() {
                 view.parent?.requestDisallowInterceptTouchEvent(false)
                 dismissGestureClaimed = false
                 dismissGestureInterruptedSettle = false
+                clearHeldDismissGesture()
                 return wasClaimed
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -281,10 +318,30 @@ abstract class ViewPagerFragment : Fragment() {
                 view.parent?.requestDisallowInterceptTouchEvent(false)
                 dismissGestureClaimed = false
                 dismissGestureInterruptedSettle = false
+                clearHeldDismissGesture()
                 return wasClaimed
             }
         }
         return dismissGestureClaimed
+    }
+
+    private fun clearHeldDismissGesture() {
+        dismissGestureHeld = false
+        heldDismissFrame = null
+    }
+
+    /**
+     * Continues a press that was held because this page had no frame yet, using the
+     * displacement the finger has already accumulated. Returns false while the page still
+     * cannot start the gesture, in which case the press stays held.
+     */
+    protected fun resumeHeldDismissGesture(): Boolean {
+        if (!dismissGestureHeld) return false
+        val frame = heldDismissFrame ?: run { clearHeldDismissGesture(); return false }
+        if (listener?.mediaDismissProgress(frame.progress, frame.deltaX, frame.deltaY) != true) return false
+        clearHeldDismissGesture()
+        dismissGestureClaimed = true
+        return true
     }
 
     protected fun handleEvent(event: MotionEvent) {

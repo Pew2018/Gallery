@@ -36,9 +36,13 @@ class MyPagerAdapterLifecycleTest {
 
     class ProbeFragment : ViewPagerFragment() {
         var listenerReadyAtViewCreation = false
+        var reloadCount = 0
         override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?): View {
             listenerReadyAtViewCreation = listener != null
             return FrameLayout(requireContext())
+        }
+        override fun reloadContent() {
+            reloadCount++
         }
         override fun fullscreenToggled(isFullscreen: Boolean) {}
     }
@@ -88,20 +92,72 @@ class MyPagerAdapterLifecycleTest {
         } finally { controller.pause().stop().destroy() }
     }
 
-    @Test fun knownContentChangeInvalidatesAndReplacesTheOldFragment() {
+    @Test fun knownContentChangeReDecodesTheSameFragmentInPlace() {
         val controller = Robolectric.buildActivity(Host::class.java).setup()
         try {
             val host = controller.get()
             val container = FrameLayout(host).apply { id = View.generateViewId() }
             host.setContentView(container)
-            val adapter = MyPagerAdapter(host, host.supportFragmentManager, listOf(medium(10L)), fragmentFactory = { ProbeFragment() })
+            val items = (0 until 3).map { medium(10L, "${'a' + it}.jpg") }
+            val adapter = MyPagerAdapter(host, host.supportFragmentManager, items, fragmentFactory = { ProbeFragment() })
+            val pages = items.indices.map { adapter.instantiateItem(container, it) as ProbeFragment }
+
+            // The same paths, but the scan disagrees about the middle file's content facts.
+            val refreshed = listOf(items[0], items[1].copy(modified = 11L), items[2])
+            assertTrue(adapter.updateMedia(refreshed))
+            assertTrue(adapter.lastPublicationRetainedPages)
+
+            assertEquals(1, adapter.getItemPosition(pages[1]))
+            assertEquals(1, pages[1].reloadCount)
+            assertSame(pages[1], adapter.instantiateItem(container, 1))
+            assertTrue(pages[1].isAdded)
+            assertEquals(1, pages[1].reloadCount)
+            // The refresh is scoped to the page whose content facts changed.
+            assertEquals(0, pages[0].reloadCount)
+            assertEquals(0, pages[2].reloadCount)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun unknownFactsBecomingKnownDoNotReDecodeThePage() {
+        val controller = Robolectric.buildActivity(Host::class.java).setup()
+        try {
+            val host = controller.get()
+            val container = FrameLayout(host).apply { id = View.generateViewId() }
+            host.setContentView(container)
+            val provisional = medium(0L).copy(size = 0L, taken = 0L, mediaStoreId = 0L)
+            val adapter = MyPagerAdapter(host, host.supportFragmentManager, listOf(provisional),
+                fragmentFactory = { ProbeFragment() })
+            val page = adapter.instantiateItem(container, 0) as ProbeFragment
+
+            adapter.updateMedia(listOf(provisional.copy(id = 42L, size = 400L, modified = 11L, mediaStoreId = 7L)))
+
+            assertEquals(0, adapter.getItemPosition(page))
+            assertEquals(0, page.reloadCount)
+            assertSame(page, adapter.instantiateItem(container, 0))
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun typeChangeAtTheSamePathStillReplacesTheOldPage() {
+        val controller = Robolectric.buildActivity(Host::class.java).setup()
+        try {
+            val host = controller.get()
+            val container = FrameLayout(host).apply { id = View.generateViewId() }
+            host.setContentView(container)
+            val photo = medium(10L)
+            val adapter = MyPagerAdapter(host, host.supportFragmentManager, listOf(photo),
+                fragmentFactory = { ProbeFragment() })
             val old = adapter.instantiateItem(container, 0) as ProbeFragment
 
-            adapter.updateMedia(listOf(medium(11L)))
+            adapter.updateMedia(listOf(photo.copy(type = 2)))
+
+            assertFalse(adapter.lastPublicationRetainedPages)
             assertEquals(androidx.viewpager.widget.PagerAdapter.POSITION_NONE, adapter.getItemPosition(old))
-            adapter.destroyItem(container, 0, old)
-            val fresh = adapter.instantiateItem(container, 0)
-            assertNotSame(old, fresh)
+            assertEquals(0, old.reloadCount)
+            assertNotSame(old, adapter.instantiateItem(container, 0))
         } finally {
             controller.pause().stop().destroy()
         }
@@ -154,23 +210,32 @@ class MyPagerAdapterLifecycleTest {
         } finally { controller.pause().stop().destroy() }
     }
 
-    @Test fun explicitSamePathInvalidationCannotBeSwallowedByIdenticalCatalogFastPath() {
+    @Test fun explicitSamePathInvalidationReDecodesTheLivePageInsteadOfReplacingIt() {
         val controller = Robolectric.buildActivity(Host::class.java).setup()
         try {
             val host = controller.get()
             val container = FrameLayout(host).apply { id = View.generateViewId() }
             host.setContentView(container)
-            val items = listOf(medium(10L))
+            val items = listOf(medium(10L), medium(10L, "b.jpg"))
             val adapter = MyPagerAdapter(host, host.supportFragmentManager, items, fragmentFactory = { ProbeFragment() })
             val old = adapter.instantiateItem(container, 0) as ProbeFragment
+            val neighbor = adapter.instantiateItem(container, 1) as ProbeFragment
             org.fossify.gallery.helpers.ViewerContentInvalidationRegistry.invalidate(items[0].path)
+
+            // The identical catalog must not swallow the explicit invalidation.
             assertTrue(adapter.updateMedia(items))
-            assertEquals(androidx.viewpager.widget.PagerAdapter.POSITION_NONE, adapter.getItemPosition(old))
-            // Even direct instantiation cannot return the obsolete same-path fragment.
-            val fresh = adapter.instantiateItem(container, 0)
-            assertNotSame(old, fresh)
-            assertEquals(items[0].path, ((fresh as ProbeFragment).arguments!!.getSerializable(MEDIUM) as Medium).path)
-        } finally { controller.pause().stop().destroy() }
+
+            assertEquals(0, adapter.getItemPosition(old))
+            assertEquals(1, old.reloadCount)
+            assertSame(old, adapter.instantiateItem(container, 0))
+            assertTrue(old.isAdded)
+            assertEquals(items[0].path, ((old.arguments!!.getSerializable(MEDIUM) as Medium).path))
+            // Only the invalidated path is decoded again.
+            assertEquals(0, neighbor.reloadCount)
+            assertEquals(1, old.reloadCount)
+        } finally {
+            controller.pause().stop().destroy()
+        }
     }
 
     @Test fun deletingCurrentPathRebindsReplacementByIdentityRatherThanReusingItsPosition() {

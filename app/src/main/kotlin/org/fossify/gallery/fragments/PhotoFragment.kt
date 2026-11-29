@@ -152,10 +152,19 @@ class PhotoFragment : ViewPagerFragment() {
     private var staticGlideGeneration = -1L
     private var staticGlideSignature: String? = null
 
-    private fun beginImageRequest(): Long {
+    private fun beginImageRequest(): Long = beginImageRequest(keepRenderedFrame = false)
+
+    /**
+     * Starts a new decode. When [keepRenderedFrame] is set the page keeps the frame it is
+     * already showing, the path it was reported for, and the fit baseline captured for it;
+     * the new resource replaces that frame once it is ready.
+     */
+    private fun beginImageRequest(keepRenderedFrame: Boolean): Long {
         val request = ++imageRequestGeneration
-        deliveredImage = null
-        mReportedImagePath = null
+        if (!keepRenderedFrame) {
+            deliveredImage = null
+            mReportedImagePath = null
+        }
         if (hasPicassoRequest) {
             hasPicassoRequest = false
             Picasso.get().cancelRequest(binding.gesturesView)
@@ -163,11 +172,47 @@ class PhotoFragment : ViewPagerFragment() {
         return request
     }
 
+    /**
+     * True while the renderer holds this page's own decoded frame. A refresh of such a page
+     * keeps the drawable and the path it was reported for: the new resource replaces the
+     * old one when it lands, so the user never sees an empty black page in between.
+     */
+    private fun renderedFrameIsForCurrentPath(): Boolean {
+        if (!this::binding.isInitialized || !::mMedium.isInitialized) return false
+        val shown = binding.gesturesView.drawable ?: return false
+        return mReportedImagePath == mMedium.path && deliveredImage === shown
+    }
+
+    override fun hasRenderedContent(): Boolean = renderedFrameIsForCurrentPath()
+
+    override fun reloadContent() {
+        if (!mWasInit || view == null || !this::binding.isInitialized) return
+        // The tile renderer owns the visible pixels at zoom; drop it so the refresh
+        // re-decodes them with the new content version instead of leaving stale tiles.
+        if (mIsSubsamplingVisible || mSubsamplingImageLoading) hideZoomableView()
+        loadImage()
+    }
+
+    override fun canDeferDismissStart(): Boolean {
+        if (!mIsFragmentVisible || !this::binding.isInitialized || !::mMedium.isInitialized) return false
+        if (renderedFrameIsForCurrentPath()) return false
+        return !mMedium.isGIF()
+    }
+
     private fun reportImageRendered(resource: Drawable? = deliveredImage) {
         if (resource == null) return
         deliveredImage = resource
         val path = mMedium.path
         logResourceBound(resource)
+        if (this::binding.isInitialized) {
+            // A press that arrived before this page had a frame is continued from the
+            // displacement it accumulated, once the frame is really on the renderer.
+            binding.gesturesView.post {
+                if (this::binding.isInitialized && binding.gesturesView.drawable === resource) {
+                    resumeHeldDismissGesture()
+                }
+            }
+        }
         if (mReportedImagePath == path || !mIsFragmentVisible) return
         val request = imageRequestGeneration
         val root = binding.root
@@ -725,9 +770,13 @@ class PhotoFragment : ViewPagerFragment() {
     }
 
     private fun loadImage() {
-        val request = beginImageRequest()
+        // Refreshing a page that already shows its own frame keeps that frame and the
+        // fit baseline captured for it: the drawable is replaced when the new resource
+        // lands, and GestureZoomBaseline re-derives the fit from the resource size.
+        val keepsFrame = renderedFrameIsForCurrentPath()
+        val request = beginImageRequest(keepRenderedFrame = keepsFrame)
         val root = binding.root
-        zoomBaseline.invalidate()
+        if (!keepsFrame) zoomBaseline.invalidate()
         checkScreenDimensions()
 
         if (mMedium.isPortrait() && context != null) {
@@ -814,8 +863,9 @@ class PhotoFragment : ViewPagerFragment() {
     }
 
     private fun loadBitmap(addZoomableView: Boolean = true) {
-        val request = beginImageRequest()
-        zoomBaseline.invalidate()
+        val keepsFrame = renderedFrameIsForCurrentPath()
+        val request = beginImageRequest(keepRenderedFrame = keepsFrame)
+        if (!keepsFrame) zoomBaseline.invalidate()
         if (context == null) return
         val path = getFilePathToShow()
         if (path.isWebP()) {
@@ -839,6 +889,10 @@ class PhotoFragment : ViewPagerFragment() {
                 version.invalidation == org.fossify.gallery.helpers.ViewerContentInvalidationRegistry.current(mMedium.path)
         }?.signature
         val priority = if (mIsFragmentVisible) Priority.IMMEDIATE else Priority.NORMAL
+        // Glide clears the target to the placeholder when a request starts. Refreshing a
+        // page that already shows this path therefore hands the current frame back as the
+        // placeholder: the renderer keeps its pixels until the new decode is applied.
+        val keptFrame = if (renderedFrameIsForCurrentPath()) binding.gesturesView.drawable else null
         val options = RequestOptions()
             .signature(verifiedSignature?.let { com.bumptech.glide.signature.ObjectKey(it) } ?: mMedium.getKey())
             .format(DecodeFormat.PREFER_ARGB_8888)
@@ -852,6 +906,9 @@ class PhotoFragment : ViewPagerFragment() {
                 } else {
                     this
                 }
+            }
+            .run {
+                if (keptFrame != null) placeholder(keptFrame).error(keptFrame) else this
             }
 
         // Only the entry photo, whose identity and file version were checked against the
