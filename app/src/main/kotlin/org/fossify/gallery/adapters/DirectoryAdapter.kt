@@ -321,10 +321,12 @@ class DirectoryAdapter(
             val thumbnail = bindItem(holder.itemView).dirThumbnail
             Picasso.get().cancelRequest(thumbnail)
             Glide.with(activity).clear(thumbnail)
-            thumbnail.setImageDrawable(null)
+            // Keep the painted frame and its path tag. `DirectoryThumbnailBinder.bind` only
+            // reuses that frame when it belongs to the same folder, so a recycled card that
+            // returns to the same album keeps its cover instead of flashing the grey
+            // placeholder; a card rebound to another album is still cleared on bind.
             thumbnail.setTag(R.id.thumbnail_request_key, null)
             thumbnail.setTag(R.id.thumbnail_loaded_key, null)
-            thumbnail.tag = null
         }
     }
 
