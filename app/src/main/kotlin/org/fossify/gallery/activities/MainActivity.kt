@@ -31,6 +31,7 @@ import org.fossify.gallery.helpers.DirectoryGridItemAnimator
 import org.fossify.gallery.helpers.FolderMediaReadResult
 import org.fossify.gallery.helpers.FolderReadStatus
 import org.fossify.gallery.helpers.HomeDirectorySorter
+import org.fossify.gallery.helpers.AlbumRescanPolicy
 import org.fossify.gallery.helpers.OxygenClassicActivityMotion
 import org.fossify.gallery.helpers.GalleryEntryMotion
 import org.fossify.gallery.helpers.ClassicSettingsPageTransition
@@ -235,6 +236,10 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
     private var mFavoriteAuthRequested = false
     private var mIsGettingDirs = false
     private var mLoadedInitialPhotos = false
+
+    /** Bookkeeping for [AlbumRescanPolicy]; a resume inside the interval must not rescan. */
+    private var lastDirectoryScanAtMs = 0L
+    private var directoryRevisionAtLastScan = -1L
     @Volatile private var mShouldStopFetching = false
     private var mWasDefaultFolderChecked = false
     private var mWasMediaManagementPromptShown = false
@@ -669,7 +674,9 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
         resumeCategorizedLoadIfNeeded()
         if (!binding.mainMenu.isSearchOpen) {
             refreshMenuItems()
-            tryLoadGallery()
+            // Returning from a folder (or the viewer) must not re-read the whole library;
+            // AlbumRescanPolicy decides from first load, content revision and elapsed time.
+            tryLoadGallery(allowFreshCatalog = true)
             promptProtectedFavoriteFilters()
         }
 
@@ -1204,7 +1211,12 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
         }
     }
 
-    private fun tryLoadGallery() {
+    /**
+     * [allowFreshCatalog] is set by [onResume]: returning from a folder must not re-read the
+     * whole library just because the Activity resumed. Every non-scan side effect (permissions,
+     * OTG, spam folders, layout manager) still runs.
+     */
+    private fun tryLoadGallery(allowFreshCatalog: Boolean = false) {
         // avoid calling anything right after granting the permission, it will be called from onResume()
         val wasMissingPermission =
             config.appRunCount == 1 && !hasAllPermissions(getPermissionsToRequest())
@@ -1225,13 +1237,24 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
 
             if (mIsThirdPartyIntent && config.showAll) {
                 showAllMedia()
-            } else {
+            } else if (!allowFreshCatalog || AlbumRescanPolicy.shouldScan(albumRescanTrigger())) {
                 getDirectories()
             }
 
             setupLayoutManager()
         }
     }
+
+    private fun albumRescanTrigger(): AlbumRescanPolicy.Trigger = AlbumRescanPolicy.decide(
+        isFirstLoad = !mLoadedInitialPhotos,
+        hasVisibleAlbums = mDirs.isNotEmpty(),
+        lastScanAtMs = lastDirectoryScanAtMs,
+        nowMs = android.os.SystemClock.elapsedRealtime(),
+        revisionAtLastScan = directoryRevisionAtLastScan,
+        revisionNow = org.fossify.gallery.helpers.FolderContentRevision.current(),
+        isManual = false,
+        isExternalIntent = mIsThirdPartyIntent,
+    )
 
     private fun getDirectories(forceFavoriteReload: Boolean = false, forceRefresh: Boolean = false) {
         // Favorites have their own versioned state. The normal gallery scan lock
@@ -1275,6 +1298,9 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
         fun launch(cached: ArrayList<Directory>) {
             if (!isCurrentDirectoryScan(scanRequest) || !launched.compareAndSet(false, true)) return
             queuedAtElapsedMs = android.os.SystemClock.elapsedRealtime()
+            // A real scan is starting: record it so a plain resume inside the interval can skip.
+            lastDirectoryScanAtMs = queuedAtElapsedMs
+            directoryRevisionAtLastScan = org.fossify.gallery.helpers.FolderContentRevision.current()
             try {
                 org.fossify.gallery.helpers.GalleryAlbumScanExecutor.execute {
                     if (!isCurrentDirectoryScan(scanRequest)) {
