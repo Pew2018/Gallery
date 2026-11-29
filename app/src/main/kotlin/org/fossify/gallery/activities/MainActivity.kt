@@ -2613,6 +2613,21 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
                 sortValue = "",
                 stats = newDir.stats
             ).also { it.folderStatuses = directory.folderStatuses }
+            if (directory.tmb != revisedDir.tmb &&
+                org.fossify.gallery.helpers.GalleryDiagnosticLogger.isEnabled()
+            ) {
+                // Covers are the only album card field the user reads instantly; record when a
+                // scan swaps one so a "cover changed by itself" report can be traced to a stage.
+                org.fossify.gallery.helpers.GalleryDiagnosticLogger.event(
+                    org.fossify.gallery.helpers.DiagnosticLevel.DEBUG, "MediaUI", "album_cover_selected",
+                    scanRequest, mapOf(
+                        "scopeKey" to org.fossify.gallery.helpers.GalleryDiagnosticLogger.anonymousId(directory.path),
+                        "oldCover" to org.fossify.gallery.helpers.GalleryDiagnosticLogger.anonymousId(directory.tmb),
+                        "newCover" to org.fossify.gallery.helpers.GalleryDiagnosticLogger.anonymousId(revisedDir.tmb),
+                        "scanStatus" to (physicalRead?.status?.name ?: "UNKNOWN")
+                    )
+                )
+            }
             if (directory == revisedDir) continue
             dirs[index] = revisedDir
             cachedCardUpdates++

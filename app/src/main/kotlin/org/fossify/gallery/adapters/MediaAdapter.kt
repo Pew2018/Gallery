@@ -8,6 +8,7 @@ import org.fossify.gallery.helpers.DiagnosticLevel
 import org.fossify.gallery.helpers.DiagnosticSequence
 import org.fossify.gallery.helpers.GalleryDiagnosticLogger
 import org.fossify.gallery.helpers.GalleryListDiffExecutor
+import org.fossify.gallery.helpers.ListUpdateCounter
 import org.fossify.gallery.helpers.MediaUpdatePolicy
 import org.fossify.gallery.helpers.MediaUpdateReason
 import org.fossify.gallery.helpers.MediaThumbnailPriorityPolicy
@@ -994,7 +995,8 @@ class MediaAdapter(
         selectedKeys.retainAll(media.filterIsInstance<Medium>().map { it.path.hashCode() }.toSet())
         if (selectedKeys.isEmpty()) finishActMode() else actMode?.invalidate()
         listener?.updateMediaGridDecoration(media)
-        prepared.result.dispatchUpdatesTo(this)
+        val updates = ListUpdateCounter(this)
+        prepared.result.dispatchUpdatesTo(updates)
         logAdapterCommit(pending, AdapterCommitKind.DIFF)
         if (pending.diagnosticsEnabled)
             GalleryDiagnosticLogger.event(
@@ -1007,7 +1009,10 @@ class MediaAdapter(
                     "elapsedMs" to (android.os.SystemClock.elapsedRealtime() - pending.submittedAt),
                     "updateReason" to pending.reason.name, "commitStrategy" to "diff",
                     "snapshotVersion" to pending.snapshotVersion, "snapshotStage" to pending.snapshotStage,
-                    "adapterVersion" to committedVersion, "scopeKey" to GalleryDiagnosticLogger.anonymousId(path)
+                    "adapterVersion" to committedVersion, "scopeKey" to GalleryDiagnosticLogger.anonymousId(path),
+                    "insertedCount" to updates.inserted, "removedCount" to updates.removed,
+                    "movedCount" to updates.moved, "changedCount" to updates.changed,
+                    "affectedFrom" to updates.firstAffectedPosition, "affectedTo" to updates.lastAffectedPosition
                 )
             )
         restoreRefreshScroll(pending)
