@@ -115,7 +115,11 @@ data class Medium(
         }
 
         val version = org.fossify.gallery.helpers.ViewerContentInvalidationRegistry.current(path)
-        val key = "$path-$lastModified-$size"
+        // MediaStore reports DATE_MODIFIED in seconds while a direct file read returns
+        // milliseconds. Both describe the same unchanged file, so the cache key folds the
+        // sub-second part away instead of forcing a re-decode when the sources swap.
+        val stableModified = if (lastModified > 1) (lastModified / 1000L) * 1000L else lastModified
+        val key = "$path-$stableModified-$size"
         return if (version == 0L) key else "$key-$version"
     }
 

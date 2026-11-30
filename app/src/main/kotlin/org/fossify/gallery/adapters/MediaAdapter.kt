@@ -1615,16 +1615,27 @@ class MediaAdapter(
             mediumThumbnail.setTag(R.id.media_bound_path, medium.path)
             if (mediumThumbnail.getTag(R.id.thumbnail_request_key) != requestKey) {
                 InteractiveGridThumbnail.restoreBeforeRebind(mediumThumbnail)
+                // A signature change for the same file (rescanned modification time, edited
+                // content) must not blank a cell that is already showing that file. Keep the
+                // painted frame as the request's placeholder instead.
+                val retainedFrame = mediumThumbnail.drawable.takeIf { mediumThumbnail.tag == medium.path }
                 cancelThumbnailLoad(mediumThumbnail, "binding_key_changed")
                 // Change the token before cancellation so an obsolete failure cannot start a fallback.
                 mediumThumbnail.setTag(R.id.thumbnail_request_key, requestKey)
                 mediumThumbnail.setTag(R.id.thumbnail_loaded_key, null)
                 Picasso.get().cancelRequest(mediumThumbnail)
                 Glide.with(activity).clear(mediumThumbnail)
-                mediumThumbnail.setImageDrawable(null)
-                logVisibleDrawable(mediumThumbnail, medium, requestKey, "visible_drawable_cleared", "binding_key_changed")
+                if (retainedFrame == null) {
+                    mediumThumbnail.setImageDrawable(null)
+                }
+                logVisibleDrawable(
+                    mediumThumbnail, medium, requestKey, "visible_drawable_cleared",
+                    if (retainedFrame != null) "binding_key_changed_kept_frame" else "binding_key_changed"
+                )
                 mediumThumbnail.tag = path
-                OxygenThumbnailPlaceholder.apply(activity, mediumThumbnail, roundedCorners)
+                if (retainedFrame == null) {
+                    OxygenThumbnailPlaceholder.apply(activity, mediumThumbnail, roundedCorners)
+                }
                 mediumThumbnail.scaleType = if (cropThumbnails) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
                 val trace = thumbnailTrace(mediumThumbnail, medium.path, thumbnailPriority)
                 val load = ThumbnailLoad(requestKey, trace)
@@ -1642,6 +1653,7 @@ class MediaAdapter(
                         signature = signature,
                         skipMemoryCacheAtPaths = rotatedImagePaths,
                         crossFadeDuration = 0,
+                        placeholderDrawable = retainedFrame,
                         priority = priority,
                         onLoadStage = trace?.let {
                             { stage, reason, cache ->
