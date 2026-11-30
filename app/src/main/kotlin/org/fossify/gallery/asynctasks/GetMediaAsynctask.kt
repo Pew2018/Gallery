@@ -339,14 +339,20 @@ internal class GetMediaAsynctask(
             val preview = LinkedHashMap<String, Medium>()
             val started = android.os.SystemClock.elapsedRealtime()
             var published = false
+            // With a cache preview already on screen, the cursor-order slice would only be a
+            // second, differently ordered 24-row publication; publish the sorted viewport once.
+            val publishEarlySlice = IndexPreviewDecision.shouldPublishEarlySlice(cachedMediaFallback.isNotEmpty())
             fun publishIndex() {
                 if (published || preview.isEmpty()) return
                 published = true
-                deliver(DisplayedSourceStage.INDEX_PREVIEW, ArrayList(preview.values)) { true }
+                val rows = if (publishEarlySlice) {
+                    CachedMediaPreviewOrder.order(preview.values.toList(), folderSorting, mediaFetcher)
+                } else ArrayList(preview.values)
+                deliver(DisplayedSourceStage.INDEX_PREVIEW, rows) { true }
             }
             mediaFetcher.queryPageIndex(isPickImage, isPickVideo, favoritePaths, dateTakens,
                 if (showAll) null else setOf(mPath)) { item ->
-                if (progressivePage && !published) {
+                if (progressivePage && publishEarlySlice && !published) {
                     val verified = visibility.checkedIndexedFile(item)
                     if (verified != null) preview.putIfAbsent(item.path, verified)
                     if (preview.size >= pagePreviewTarget || android.os.SystemClock.elapsedRealtime() - started >= 150L) {
