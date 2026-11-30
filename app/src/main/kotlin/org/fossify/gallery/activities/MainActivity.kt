@@ -32,6 +32,7 @@ import org.fossify.gallery.helpers.FolderMediaReadResult
 import org.fossify.gallery.helpers.FolderReadStatus
 import org.fossify.gallery.helpers.HomeDirectorySorter
 import org.fossify.gallery.helpers.AlbumRescanPolicy
+import org.fossify.gallery.helpers.AlbumCoverPolicy
 import org.fossify.gallery.helpers.OxygenClassicActivityMotion
 import org.fossify.gallery.helpers.GalleryEntryMotion
 import org.fossify.gallery.helpers.ClassicSettingsPageTransition
@@ -2491,6 +2492,8 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
             return accepted && read.stats?.has(org.fossify.gallery.models.DirectoryStats.ALL) == true
         }
         var cachedCardUpdates = 0
+        // Covers computed during this scan, applied in one batch at the final commit.
+        val pendingCovers = HashMap<String, String>()
         for (index in dirs.indices) {
             val directory = dirs[index]
             if (!isCurrentDirectoryScan(scanRequest)) {
@@ -2628,8 +2631,20 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
 
             // Adapter holds the previous Directory instance. Replace it, so
             // DiffUtil can compare stable immutable before/after snapshots.
+            val hasCustomCover = albumCovers.any {
+                it.path == directory.path && getDoesFilePathExist(it.tmb, config.OTGPath)
+            }
+            val resolvedCover = AlbumCoverPolicy.resolve(
+                computedCover = newDir.tmb,
+                previousCover = directory.tmb,
+                scanComplete = false,
+                hasCustomCover = hasCustomCover,
+            )
+            if (AlbumCoverPolicy.defersUpdate(newDir.tmb, resolvedCover)) {
+                pendingCovers[directory.path] = newDir.tmb
+            }
             val revisedDir = directory.copy(
-                tmb = newDir.tmb,
+                tmb = resolvedCover,
                 name = newDir.name,
                 mediaCnt = newDir.mediaCnt,
                 modified = newDir.modified,
@@ -2858,6 +2873,27 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
             scanFetcher.folderDiscovery.complete && periodicDiscovery.complete)
         if (outcome.complete) checkInvalidDirectories(dirs, scanRequest, folderFailures.keys)
         if (!isCurrentDirectoryScan(scanRequest)) return GalleryScanResult(GalleryScanState.CANCELLED)
+        // Default covers were frozen while the scan ran; apply the final ones in this single
+        // commit so a cover never swaps on the grid between two progressive publications.
+        if (pendingCovers.isNotEmpty()) {
+            val logCovers = org.fossify.gallery.helpers.GalleryDiagnosticLogger.isEnabled()
+            dirs.forEach { dir ->
+                val next = pendingCovers[dir.path] ?: return@forEach
+                if (logCovers && next != dir.tmb) {
+                    org.fossify.gallery.helpers.GalleryDiagnosticLogger.event(
+                        org.fossify.gallery.helpers.DiagnosticLevel.DEBUG, "MediaUI", "album_cover_selected",
+                        scanRequest, mapOf(
+                            "scopeKey" to org.fossify.gallery.helpers.GalleryDiagnosticLogger.anonymousId(dir.path),
+                            "oldCover" to org.fossify.gallery.helpers.GalleryDiagnosticLogger.anonymousId(dir.tmb),
+                            "newCover" to org.fossify.gallery.helpers.GalleryDiagnosticLogger.anonymousId(next),
+                            "scanStatus" to "FINAL"
+                        )
+                    )
+                }
+                dir.tmb = next
+            }
+            pendingCovers.clear()
+        }
         if (outcome.state != GalleryScanState.FAILED)
             setupAdapter(dirs, sortDirs = true, scanRequest = scanRequest, scanComplete = outcome.complete)
         mLoadedInitialPhotos = true
