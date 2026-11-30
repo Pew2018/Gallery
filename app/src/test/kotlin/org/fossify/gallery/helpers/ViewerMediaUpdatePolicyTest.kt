@@ -120,7 +120,10 @@ class ViewerMediaUpdatePolicyTest {
         val item = medium("cache-version.jpg")
         val original = item.getSignature()
         assertFalse(original == item.copy(size = item.size + 1).getSignature())
-        assertFalse(original == item.copy(modified = item.modified + 1).getSignature())
+        // The signature folds sub-second precision away (MediaStore seconds vs file millis),
+        // so only a real, whole-second change may produce a new decode key.
+        assertEquals(original, item.copy(modified = item.modified + 1).getSignature())
+        assertFalse(original == item.copy(modified = item.modified + 1_000).getSignature())
         val unrelated = medium("unrelated.jpg").getSignature()
         ViewerContentInvalidationRegistry.invalidate(item.path)
         assertFalse(original == item.getSignature())

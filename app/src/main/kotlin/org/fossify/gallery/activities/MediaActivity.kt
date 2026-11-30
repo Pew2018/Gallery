@@ -6529,6 +6529,12 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener, FolderBackPage 
             // the preview already showed the same ordered media.
             val displayedContentChanged = !org.fossify.gallery.helpers.MediaUpdatePolicy
                 .sameDisplayedContent(mMedia, media)
+            // A finished scan that found a different catalog is the one signal the album grid
+            // must not miss: without it, gating the resume rescan would hide media copied in
+            // from another app until the next interval. Progressive previews are ignored here.
+            if (displayedContentChanged && !isFromCache && outcome.complete && mPath.startsWith('/')) {
+                org.fossify.gallery.helpers.FolderContentRevision.changed()
+            }
             // A search over an earlier preview must not overwrite a newer stage of this request.
             if (isPhotoProfiles && displayedContentChanged) mediaSearchGeneration++
             displayedSourceVersion++

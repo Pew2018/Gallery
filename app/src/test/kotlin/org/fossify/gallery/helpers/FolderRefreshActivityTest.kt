@@ -69,8 +69,10 @@ class FolderRefreshActivityTest {
     private fun await(condition: () -> Boolean) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
         while (!condition() && System.nanoTime() < deadline) {
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(10)
+            // Preview publications are coalesced with a short delay, so the loop must let the
+            // test clock advance instead of only running tasks that are already due.
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16))
+            Thread.sleep(5)
         }
         assertTrue("Activity/Adapter did not reach the expected state", condition())
     }
