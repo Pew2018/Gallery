@@ -58,9 +58,12 @@ class GalleryRefreshRecoveryTest {
         Directory().apply { this.path = path; name = "album"; tmb = cover; mediaCnt = count }
 
     private fun reconcile(cached: List<Directory>, fav: Long? = 1, deleted: Long? = 1,
-                          showBin: Boolean = true, locked: Boolean = false) =
+                          showBin: Boolean = true, locked: Boolean = false,
+                          favoritesMedia: Int = VirtualAlbumCounts.UNKNOWN,
+                          recycleBinMedia: Int = VirtualAlbumCounts.UNKNOWN) =
         RootVirtualAlbumPolicy.reconcile(
-            cached, fav, deleted, showBin, locked, false, "Favorites", "Recycle", LOCATION_INTERNAL
+            cached, fav, deleted, showBin, locked, false, "Favorites", "Recycle", LOCATION_INTERNAL,
+            favoritesMedia, recycleBinMedia
         )
 
     @Test fun disabledRecycleBinIsNeverReaddedFromPreviousRows() {
@@ -85,5 +88,37 @@ class GalleryRefreshRecoveryTest {
         val entry = reconcile(listOf(album(FAVORITES, "/abc/.secret.jpg")))
             .single { it.path == FAVORITES }
         assertEquals("", entry.tmb)
+    }
+
+    @Test fun storedZeroIsRepairedFromTheAlbumTableCount() {
+        // The album has media but the row still says 0, what an unreadable snapshot persisted.
+        val output = reconcile(
+            listOf(album(FAVORITES, "/cover.jpg", 0), album(RECYCLE_BIN, "/gone.jpg", 0)),
+            favoritesMedia = 247, recycleBinMedia = 12
+        )
+        assertEquals(247, output.single { it.path == FAVORITES }.mediaCnt)
+        assertEquals(247, output.single { it.path == FAVORITES }.subfoldersMediaCount)
+        assertEquals(12, output.single { it.path == RECYCLE_BIN }.mediaCnt)
+        assertEquals(12, output.single { it.path == RECYCLE_BIN }.subfoldersMediaCount)
+    }
+
+    @Test fun verifiedCountIsNotReplacedByTheTableCount() {
+        val output = reconcile(listOf(album(FAVORITES, "/cover.jpg", 9)), favoritesMedia = 388)
+        assertEquals("A completed scan outranks the relationship count", 9,
+            output.single { it.path == FAVORITES }.mediaCnt)
+    }
+
+    @Test fun protectedAlbumNeverReceivesATableCount() {
+        val entry = reconcile(listOf(album(FAVORITES, "/private.jpg", 0)), locked = true,
+            favoritesMedia = 388)
+            .single { it.path == FAVORITES }
+        assertEquals(0, entry.mediaCnt)
+        assertEquals(0, entry.subfoldersMediaCount)
+    }
+
+    @Test fun emptyAlbumStaysAtZeroWithoutACounter() {
+        val entry = reconcile(listOf(album(FAVORITES, "", 0)), fav = 1, favoritesMedia = 0)
+            .single { it.path == FAVORITES }
+        assertEquals(0, entry.mediaCnt)
     }
 }

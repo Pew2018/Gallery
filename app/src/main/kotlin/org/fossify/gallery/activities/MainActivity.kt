@@ -364,7 +364,9 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
                     config.isFavoritePasswordProtectionOn || config.isFolderProtected(FAVORITES),
                     config.shouldShowHidden,
                     getString(org.fossify.commons.R.string.favorites),
-                    getString(org.fossify.commons.R.string.recycle_bin), LOCATION_INTERNAL
+                    getString(org.fossify.commons.R.string.recycle_bin), LOCATION_INTERNAL,
+                    favoriteCount?.toInt() ?: org.fossify.gallery.helpers.VirtualAlbumCounts.UNKNOWN,
+                    deletedCount?.toInt() ?: org.fossify.gallery.helpers.VirtualAlbumCounts.UNKNOWN
                 )
             } catch (error: Exception) {
                 failDirectoryMetadataRebind(request.id, error)
@@ -2423,6 +2425,15 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
         }
 
         if (!isCurrentDirectoryScan(scanRequest)) return GalleryScanResult(GalleryScanState.CANCELLED)
+        // The scan below only revises a virtual album at its own position in the list, and a
+        // cancelled scan never got that far, so a zero persisted by an unreadable snapshot
+        // stayed on the card. Seed it from the album's own table count before publishing.
+        org.fossify.gallery.helpers.VirtualAlbumCounts.repair(
+            dirs,
+            org.fossify.gallery.helpers.VirtualAlbumCounts.favorites(applicationContext),
+            org.fossify.gallery.helpers.VirtualAlbumCounts.recycleBin(applicationContext),
+            config.isFavoritePasswordProtectionOn || config.isFolderProtected(FAVORITES)
+        )
         // Each publication sorts against the current UI setting below; a worker
         // must not freeze the order selected before a long scan began.
 
@@ -2497,7 +2508,14 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
         // One grid commit at the end instead of one every 8 changed cards.
         val batchPublisher = org.fossify.gallery.helpers.DirectoryBatchPublisher()
         batchPublisher.onPublished(android.os.SystemClock.elapsedRealtime())
-        for (index in dirs.indices) {
+        // A virtual album costs one table read, but it used to sit at the end of this list,
+        // so a cancelled scan never reached it. Scan it first; the presentation order of
+        // `dirs` stays as built.
+        val scanOrder = ArrayList<Int>(dirs.size)
+        dirs.forEachIndexed { index, dir -> if (dir.areFavorites() || dir.isRecycleBin()) scanOrder.add(index) }
+        dirs.forEachIndexed { index, dir -> if (!dir.areFavorites() && !dir.isRecycleBin()) scanOrder.add(index) }
+        val lastVirtualPosition = scanOrder.lastOrNull { dirs[it].let { dir -> dir.areFavorites() || dir.isRecycleBin() } }
+        for (index in scanOrder) {
             val directory = dirs[index]
             if (!isCurrentDirectoryScan(scanRequest)) {
                 return GalleryScanResult(GalleryScanState.CANCELLED)
@@ -2698,7 +2716,12 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
             if (directory == revisedDir) continue
             dirs[index] = revisedDir
             cachedCardUpdates++
-            if (batchPublisher.shouldPublish(
+            if (index == lastVirtualPosition) {
+                // Two cards, no cover swap, nothing to debounce: hand the number over now
+                // instead of waiting for a final commit that a cancelled scan never makes.
+                setupAdapter(dirs, sortDirs = true, scanRequest = scanRequest)
+                cachedCardUpdates = 0
+            } else if (batchPublisher.shouldPublish(
                     android.os.SystemClock.elapsedRealtime(), cachedCardUpdates, mDirs.isNotEmpty()
                 )
             ) {

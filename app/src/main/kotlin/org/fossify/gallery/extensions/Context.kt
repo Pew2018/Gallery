@@ -1102,7 +1102,9 @@ fun Context.updateDBDirectory(directory: Directory) {
         // Favorites and the recycle bin need the full row (including DirectoryStats)
         // so ascending date sorts use minModified/minTaken. updateDirectory() clears
         // stats_known and never writes the min fields.
-        directoryDB.update(directory)
+        // A virtual album may have no row at all - the recycle bin card is synthesized on
+        // demand and @Update matches nothing then, which silently dropped its count.
+        if (directoryDB.update(directory) == 0) directoryDB.insert(directory)
     } catch (error: Exception) {
         android.util.Log.w("GalleryDirs", "Cannot update directory statistics", error)
     }

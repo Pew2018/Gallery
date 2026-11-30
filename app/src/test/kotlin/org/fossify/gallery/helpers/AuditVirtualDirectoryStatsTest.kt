@@ -103,4 +103,23 @@ class AuditVirtualDirectoryStatsTest {
         assertEquals(1, stored.mediaCnt)
         assertEquals(42L, stored.stats.scannedAt)
     }
+
+    @Test fun virtualAlbumWithoutARowIsInsertedWithItsCount() {
+        // The recycle bin card is synthesized on demand, so the very first count write has
+        // no row to update. @Update alone matched nothing and the count was never stored.
+        db {
+            context.directoryDB.deleteRecycleBin()
+            context.updateDBDirectory(
+                Directory(
+                    id = null, path = RECYCLE_BIN, tmb = "", name = "Recycle bin", mediaCnt = 12,
+                    modified = 1, taken = 1, size = 1, location = 0, types = 1, sortValue = "",
+                    stats = DirectoryStats(known = DirectoryStats.ALL, scope = "virtual"),
+                )
+            )
+        }
+
+        val stored = db { context.directoryDB.getByPath(RECYCLE_BIN) }
+        assertNotNull("A missing virtual album row must be inserted, not skipped", stored)
+        assertEquals(12, stored!!.mediaCnt)
+    }
 }

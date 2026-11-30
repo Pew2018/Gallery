@@ -142,4 +142,40 @@ class AuditFixSourceWiringTest {
             "if (directory.path == FAVORITES && pathsForCard.isEmpty() && favoritePaths.isNotEmpty()) continue"
         ))
     }
+
+    /** A virtual album has no folder to measure; its count must not wait for the scan's end. */
+    @Test fun virtualAlbumCountsSurviveACancelledHomeScan() {
+        val main = source.resolve("activities/MainActivity.kt").readText()
+        val gotDirectories = main.substringAfter("private fun gotDirectories(")
+            .substringBefore("private fun setupAdapter(")
+
+        // Seeded before the first publication, so an already-cancelled scan still shows a number.
+        val seedIndex = gotDirectories.indexOf("VirtualAlbumCounts.repair(")
+        val publishIndex = gotDirectories.indexOf("setupAdapter(dirs, sortDirs = true, scanRequest = scanRequest)")
+        assertTrue("the card count must be seeded from the album table", seedIndex > 0)
+        assertTrue("the seed must run before the first publication", seedIndex < publishIndex)
+
+        // Virtual entries are scanned first and publish as soon as they are computed.
+        assertTrue(gotDirectories.contains("val scanOrder = ArrayList<Int>(dirs.size)"))
+        assertTrue(gotDirectories.contains("for (index in scanOrder) {"))
+        assertTrue(gotDirectories.contains("val lastVirtualPosition = scanOrder.lastOrNull"))
+        assertTrue(gotDirectories.contains("if (index == lastVirtualPosition) {"))
+
+        val recovery = source.resolve("helpers/GalleryRefreshRecovery.kt").readText()
+        assertTrue(recovery.contains("object VirtualAlbumCounts"))
+        assertTrue(recovery.contains("context.favoritesDB.getFavoritesCount()"))
+        assertTrue(recovery.contains("context.mediaDB.getDeletedMediaCount()"))
+        // A verified count from a completed scan must never be replaced by the table count.
+        assertTrue(recovery.contains("if (counter <= 0 || mediaCnt > 0) return"))
+    }
+
+    /** The recycle bin card is synthesized on demand, so its first count write has no row. */
+    @Test fun virtualAlbumCountWriteUpserts() {
+        val text = source.resolve("extensions/Context.kt").readText()
+        val updater = text.substringAfter("fun Context.updateDBDirectory(directory: Directory) {")
+            .substringBefore("fun Context.getOTGFolderChildren")
+        assertTrue(updater.contains(
+            "if (directoryDB.update(directory) == 0) directoryDB.insert(directory)"
+        ))
+    }
 }
