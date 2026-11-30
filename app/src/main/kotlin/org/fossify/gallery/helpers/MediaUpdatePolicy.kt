@@ -82,6 +82,30 @@ internal object MediaUpdatePolicy {
         return oldByPath.isEmpty() && orderChanged
     }
 
+    /** Common head/tail of two catalogs, so a replacement can notify only the changed window. */
+    data class ReplacementBounds(val prefix: Int, val suffix: Int) {
+        fun removedCount(oldSize: Int): Int = (oldSize - prefix - suffix).coerceAtLeast(0)
+        fun insertedCount(newSize: Int): Int = (newSize - prefix - suffix).coerceAtLeast(0)
+        val isWholeList: Boolean get() = prefix == 0 && suffix == 0
+    }
+
+    private fun identity(item: ThumbnailItem): String = when (item) {
+        is Medium -> "m:${item.path}"
+        is ThumbnailSection -> "s:${item.key}"
+        else -> error("Unknown thumbnail item")
+    }
+
+    /** Linear scan over identities; mirrors the bound [shouldReplace] uses for its decision. */
+    fun replacementBounds(before: List<ThumbnailItem>, after: List<ThumbnailItem>): ReplacementBounds {
+        val common = minOf(before.size, after.size)
+        var prefix = 0
+        while (prefix < common && identity(before[prefix]) == identity(after[prefix])) prefix++
+        var suffix = 0
+        while (suffix < common - prefix &&
+            identity(before[before.lastIndex - suffix]) == identity(after[after.lastIndex - suffix])) suffix++
+        return ReplacementBounds(prefix, suffix)
+    }
+
     /** Bound edit-distance work, not simply list size. Equal identities/metadata-only
      * refreshes and small edits retain granular notifications even on huge lists. */
     fun shouldReplace(before: List<ThumbnailItem>, after: List<ThumbnailItem>,
@@ -89,20 +113,10 @@ internal object MediaUpdatePolicy {
         if (reason == MediaUpdateReason.USER_FILTER) return true
         if (diffRunning && reason in setOf(MediaUpdateReason.USER_SORT, MediaUpdateReason.USER_SEARCH)) return true
         if (maxOf(before.size, after.size) < LARGE_EDIT_WINDOW) return false
-        fun identity(item: ThumbnailItem): String = when (item) {
-            is Medium -> "m:${item.path}"
-            is ThumbnailSection -> "s:${item.key}"
-            else -> error("Unknown thumbnail item")
-        }
         // A linear upper bound on the differing identity window. Do not run Myers
         // over a large permutation or a search that removes/restores most rows.
-        var prefix = 0
-        val common = minOf(before.size, after.size)
-        while (prefix < common && identity(before[prefix]) == identity(after[prefix])) prefix++
-        var suffix = 0
-        while (suffix < common - prefix &&
-            identity(before[before.lastIndex - suffix]) == identity(after[after.lastIndex - suffix])) suffix++
-        return maxOf(before.size, after.size) - prefix - suffix >= LARGE_EDIT_WINDOW
+        val bounds = replacementBounds(before, after)
+        return maxOf(before.size, after.size) - bounds.prefix - bounds.suffix >= LARGE_EDIT_WINDOW
     }
 
     fun durationOnly(before: Medium, after: Medium): Boolean =

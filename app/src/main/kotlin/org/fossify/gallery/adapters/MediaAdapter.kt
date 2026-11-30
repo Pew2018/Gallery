@@ -1056,6 +1056,10 @@ class MediaAdapter(
      * gates as a diff. The old worker remains single-flight but cannot commit. */
     private fun commitReplacement(pending: PendingUpdate) {
         val oldCount = media.size
+        // Rows above/below the changed window are identical, so they keep their holders and
+        // their already decoded thumbnails. Only a replacement that touches the whole list
+        // still falls back to notifyDataSetChanged().
+        val bounds = MediaUpdatePolicy.replacementBounds(media, pending.items)
         rememberRefreshScroll(pending)
         sorting = pending.sorting
         media = pending.items
@@ -1064,9 +1068,18 @@ class MediaAdapter(
         selectedKeys.retainAll(media.filterIsInstance<Medium>().map { it.path.hashCode() }.toSet())
         if (selectedKeys.isEmpty()) finishActMode() else actMode?.invalidate()
         listener?.updateMediaGridDecoration(media)
-        notifyDataSetChanged()
-        logUpdate(pending, "adapter_snapshot_fast_commit", "replace", oldCount)
-        logAdapterCommit(pending, AdapterCommitKind.REPLACE)
+        if (bounds.isWholeList) {
+            notifyDataSetChanged()
+            logUpdate(pending, "adapter_snapshot_fast_commit", "replace", oldCount)
+            logAdapterCommit(pending, AdapterCommitKind.REPLACE)
+        } else {
+            val removed = bounds.removedCount(oldCount)
+            val inserted = bounds.insertedCount(media.size)
+            if (removed > 0) notifyItemRangeRemoved(bounds.prefix, removed)
+            if (inserted > 0) notifyItemRangeInserted(bounds.prefix, inserted)
+            logUpdate(pending, "adapter_snapshot_fast_commit", "range_replace", oldCount)
+            logAdapterCommit(pending, AdapterCommitKind.RANGE_REPLACE)
+        }
         restoreRefreshScroll(pending)
         pending.committed()
     }

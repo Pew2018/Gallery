@@ -119,5 +119,5 @@ internal enum class FrameEvidence {
 internal data class AdapterSubmission(val adapterId: Long, val generation: Int, val requestId: Long?)
 
 internal enum class AdapterCommitKind(val visibleListChanged: Boolean) {
-    NO_OP(false), APPEND(true), REORDER(true), REPLACE(true), DIFF(true)
+    NO_OP(false), APPEND(true), REORDER(true), REPLACE(true), RANGE_REPLACE(true), DIFF(true)
 }
