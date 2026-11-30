@@ -23,6 +23,7 @@ on:
       - fix/photo-profile-toolbar-stability
       - cursor/selection-theme-chrome-motion-c1c3
       - cursor/audit-fixes-7a8d
+      - fix/thumbnail-stability
     paths:
       - "app/**"
       - "buildSrc/**"
