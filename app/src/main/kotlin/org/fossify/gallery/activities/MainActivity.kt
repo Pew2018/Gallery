@@ -2517,15 +2517,23 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
                 continue
             }
 
-            val pathsForCard = if (directory.path == FAVORITES) {
+            val pathsForCard: ArrayList<String>? = if (directory.path == FAVORITES) {
                 runCatching {
                     FavoriteAccessPolicy.unprotectedPaths(
                         FavoriteAccessSessionManager.captureSnapshot(
                             favoritePaths, applicationContext::favoriteProtection
                         )
                     ).toCollection(ArrayList())
-                }.getOrDefault(arrayListOf())
+                }.getOrElse { error ->
+                    if (error is InterruptedException) throw error
+                    // An unreadable snapshot means "not computed", never "no favorites":
+                    // writing 0 here is what left the virtual album empty until the next scan.
+                    android.util.Log.w("GalleryDirs", "Favorites snapshot unavailable; keeping the album card", error)
+                    null
+                }
             } else favoritePaths
+            // Keep the previously published card instead of persisting an empty album.
+            if (pathsForCard == null) continue
 
             val getProperDateTaken = true
 
@@ -2576,6 +2584,8 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
             if (directory.path == FAVORITES) {
                 // Match the album's current saved and unprotected paths, even
                 // if the favorites table or source locks changed during the scan.
+                // A failed capture is not an empty relationship: retaining against it
+                // dropped every scanned favorite and published a 0-count album.
                 val latestPublicPaths = runCatching {
                     val saved = getFavoritePaths()
                     FavoriteAccessPolicy.unprotectedPaths(
@@ -2583,8 +2593,12 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
                             saved, applicationContext::favoriteProtection
                         )
                     )
-                }.getOrDefault(emptySet())
-                curMedia.retainAll { it.path in latestPublicPaths }
+                }.getOrElse { error ->
+                    if (error is InterruptedException) throw error
+                    android.util.Log.w("GalleryDirs", "Favorites relationship unavailable; keeping scanned media", error)
+                    null
+                }
+                if (latestPublicPaths != null) curMedia.retainAll { it.path in latestPublicPaths }
                 if (config.isFavoritePasswordProtectionOn || config.isFolderProtected(FAVORITES)) {
                     directory.tmb = ""
                     directory.mediaCnt = 0

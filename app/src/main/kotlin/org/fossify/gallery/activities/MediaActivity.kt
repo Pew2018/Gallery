@@ -5300,7 +5300,15 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener, FolderBackPage 
                 if (!current()) return@runOnUiThread
                 if (fullSnapshot == null || visibleSnapshot == null) {
                     resolvingFavoriteAccess = false
-                    finish()
+                    // With protection off nothing can be behind a lock, so an unreadable
+                    // snapshot must not close the album: load it without a capability and
+                    // let the scan retry the snapshot instead.
+                    if (!protectionEnabled) {
+                        favoriteSessionId = null
+                        onResolved(paths)
+                    } else {
+                        finish()
+                    }
                     return@runOnUiThread
                 }
 

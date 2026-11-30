@@ -263,16 +263,32 @@ internal class GetMediaAsynctask(
         val savedFavorites = FolderRefreshDiagnostics.measure(requestId, "favorite_relationships") { context.getFavoritePaths() }
         if (mPath == FAVORITES) favoriteRelationshipSnapshot = savedFavorites.toSet()
         val favoritePaths = if (mPath == FAVORITES) {
+            val members = favoritePathsOverride ?: savedFavorites
             val allowed = if (favoriteSessionId != null) {
-                FavoriteAccessSessionManager.validatePaths(favoriteSessionId, savedFavorites)?.paths.orEmpty()
+                FavoriteAccessSessionManager.validatePaths(favoriteSessionId, savedFavorites)?.paths
+                    // A live session that merely failed to re-read its filenames must not turn
+                    // into "no favorites": the hand-off batch was authorized by this same
+                    // session, so keep publishing exactly what the session captured.
+                    ?: FavoriteAccessSessionManager.getCapturedPaths(favoriteSessionId)?.intersect(members.toSet())
+                    ?: emptySet()
             } else {
                 runCatching {
                     FavoriteAccessPolicy.unprotectedPaths(
                         FavoriteAccessSessionManager.captureSnapshot(savedFavorites, context::favoriteProtection)
                     )
-                }.getOrDefault(emptySet())
+                }.getOrElse { error ->
+                    if (error is InterruptedException) throw error
+                    // Nothing can be hidden behind a lock while favorites protection is off, so
+                    // an unreadable snapshot must not be interpreted as an empty album.
+                    if (context.config.isFavoritePasswordProtectionOn ||
+                        context.config.isFolderProtected(FAVORITES)) {
+                        throw error
+                    }
+                    android.util.Log.w("GalleryFavorites", "Snapshot unavailable; using saved paths", error)
+                    savedFavorites.toSet()
+                }
             }
-            (favoritePathsOverride ?: savedFavorites).filter { it in allowed }.toCollection(ArrayList())
+            members.filter { it in allowed }.toCollection(ArrayList())
         } else favoritePathsOverride ?: savedFavorites
         val ordinaryFolder = (onFolderPreview != null || progressivePage) && !showAll &&
             mPath.startsWith('/') && mPath != RECYCLE_BIN && mPath != FAVORITES
@@ -614,7 +630,6 @@ internal class GetMediaAsynctask(
                 // CancellationException in RuntimeException and crash the process.
                 scanResult = GalleryScanResult(GalleryScanState.CANCELLED)
                 mediaFetcher.shouldStop = true
-                if (error is InterruptedException) Thread.currentThread().interrupt()
                 return ArrayList()
             }
             scanResult = GalleryScanResult(
@@ -626,6 +641,10 @@ internal class GetMediaAsynctask(
         } finally {
             workerFinishedElapsedMs = android.os.SystemClock.elapsedRealtime()
             requestDiagnostics?.workerFinished(scanResult.state, isCancelled)
+            // Scan workers are pooled. A cancellation interrupt that is still pending here would
+            // leak into the next scan admitted on this thread and make every interruptible
+            // favorites snapshot abort, which used to surface as an empty favorites album.
+            Thread.interrupted()
         }
     }
 
