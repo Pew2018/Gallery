@@ -2494,6 +2494,9 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
         var cachedCardUpdates = 0
         // Covers computed during this scan, applied in one batch at the final commit.
         val pendingCovers = HashMap<String, String>()
+        // One grid commit at the end instead of one every 8 changed cards.
+        val batchPublisher = org.fossify.gallery.helpers.DirectoryBatchPublisher()
+        batchPublisher.onPublished(android.os.SystemClock.elapsedRealtime())
         for (index in dirs.indices) {
             val directory = dirs[index]
             if (!isCurrentDirectoryScan(scanRequest)) {
@@ -2672,7 +2675,10 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
             if (directory == revisedDir) continue
             dirs[index] = revisedDir
             cachedCardUpdates++
-            if (cachedCardUpdates >= 8) {
+            if (batchPublisher.shouldPublish(
+                    android.os.SystemClock.elapsedRealtime(), cachedCardUpdates, mDirs.isNotEmpty()
+                )
+            ) {
                 setupAdapter(dirs, sortDirs = true, scanRequest = scanRequest)
                 cachedCardUpdates = 0
             }
@@ -2719,8 +2725,13 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
             }
         }
 
-        if (cachedCardUpdates > 0 && isCurrentDirectoryScan(scanRequest)) {
+        if (cachedCardUpdates > 0 && isCurrentDirectoryScan(scanRequest) &&
+            batchPublisher.shouldPublish(
+                android.os.SystemClock.elapsedRealtime(), cachedCardUpdates, mDirs.isNotEmpty()
+            )
+        ) {
             setupAdapter(dirs, sortDirs = true, scanRequest = scanRequest)
+            cachedCardUpdates = 0
         }
 
 
@@ -2855,9 +2866,16 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
                 pendingMedia.addAll(newMedia)
             }
             foldersSinceUpdate++
+            cachedCardUpdates++
             if (foldersSinceUpdate >= 8 || pendingMedia.size >= 1200) {
                 commitBatch()
-                setupAdapter(dirs, sortDirs = true, scanRequest = scanRequest)
+                if (batchPublisher.shouldPublish(
+                        android.os.SystemClock.elapsedRealtime(), cachedCardUpdates, mDirs.isNotEmpty()
+                    )
+                ) {
+                    setupAdapter(dirs, sortDirs = true, scanRequest = scanRequest)
+                    cachedCardUpdates = 0
+                }
                 foldersSinceUpdate = 0
             }
         }

@@ -2165,6 +2165,21 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener, FolderBackPage 
     private var mediaPageOrder = StagedMediaOrder()
     private var mediaPagePreviewJob: Job? = null
     private var mediaPagePendingAccess: (() -> Boolean)? = null
+
+    /**
+     * Preview publications that arrive while the grid is already showing are coalesced into a
+     * single sort: a folder open used to publish cache, index, refined index, partial and final
+     * within a few hundred milliseconds, and every publication reshuffled the visible rows.
+     */
+    private val pagePreviewFlushHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var pagePreviewPending: PagePreviewPending? = null
+    private val pagePreviewFlushRunnable = Runnable { flushPendingPagePreview() }
+    private data class PagePreviewPending(
+        val request: Long,
+        val stage: DisplayedSourceStage,
+        val rows: List<Medium>,
+        val access: () -> Boolean,
+    )
     private var mediaPageAccess: (() -> Boolean)? = null
     private var mediaPageRequest = -1L
     private var firstAdapterCommit = -1L
@@ -2335,6 +2350,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener, FolderBackPage 
     companion object {
         var mMedia = ArrayList<ThumbnailItem>()
         private val mediaPageCacheExecutor = BoundedScanExecutor("gallery-page-cache", workers = 1, queued = 2)
+        private const val PAGE_PREVIEW_COALESCE_MS = 120L
     }
 
     private var folderUnlockSessionId: String? = null
@@ -4693,6 +4709,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener, FolderBackPage 
             val target = mediaViewportItems()
             mediaPageRequest = request
             mediaPagePreviewJob?.cancel()
+            cancelPendingPagePreview()
             mediaPagePreview = MediaPagePreview()
             mediaPageOrder = StagedMediaOrder()
             mediaPagePendingAccess = null
@@ -4891,7 +4908,25 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener, FolderBackPage 
         val previousAccess = mediaPagePendingAccess
         val access = { batch.accessCurrent() && previousAccess?.invoke() != false }
         mediaPagePendingAccess = access
+        if (displayedMediaRequest == request && batch.stage != DisplayedSourceStage.SCAN_COMPLETE) {
+            pagePreviewPending = PagePreviewPending(request, batch.stage, rows, access)
+            pagePreviewFlushHandler.removeCallbacks(pagePreviewFlushRunnable)
+            pagePreviewFlushHandler.postDelayed(pagePreviewFlushRunnable, PAGE_PREVIEW_COALESCE_MS)
+            return
+        }
         sortPagePreview(request, batch.stage, rows, access)
+    }
+
+    private fun flushPendingPagePreview() {
+        val pending = pagePreviewPending ?: return
+        pagePreviewPending = null
+        if (!mediaLoadRequests.isCurrent(pending.request) || isFinishing || isDestroyed) return
+        sortPagePreview(pending.request, pending.stage, pending.rows, pending.access)
+    }
+
+    private fun cancelPendingPagePreview() {
+        pagePreviewFlushHandler.removeCallbacks(pagePreviewFlushRunnable)
+        pagePreviewPending = null
     }
 
     private fun sortPagePreview(
@@ -4976,6 +5011,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener, FolderBackPage 
             return
         }
         mediaPagePreviewJob?.cancel()
+        cancelPendingPagePreview()
         val stage = if (mediaScanOutcome.complete) DisplayedSourceStage.SCAN_COMPLETE else DisplayedSourceStage.SCAN_PARTIAL
         logMediaPage(request, "media_scan_complete", "state=${mediaScanOutcome.state} count=${media.size}")
         publishMedia(media, false, request, stage, access)
