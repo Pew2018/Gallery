@@ -63,4 +63,83 @@ class AuditFixSourceWiringTest {
             .substringBefore("override fun onConfigurationChanged")
         assertTrue(visibility.contains("restoreIdleVideoChrome()"))
     }
+
+    /** Favorites is a path list: it must not own a whole-library metadata index. */
+    @Test fun favoritesAlbumReadsNoWholeLibraryMetadataIndex() {
+        val text = source.resolve("asynctasks/GetMediaAsynctask.kt").readText()
+        val lastModifieds = text.substringAfter("val lastModifieds = ").substringBefore("val dateTakens = when")
+        assertTrue(lastModifieds.contains("&& showAll"))
+        assertFalse(lastModifieds.contains("!mPath.startsWith('/')"))
+        assertFalse(lastModifieds.contains("getFolderLastModifieds"))
+        assertTrue(lastModifieds.contains("mediaFetcher.getLastModifieds()"))
+        val dateTakens = text.substringAfter("val dateTakens = when")
+            .substringBefore("val access = if (progressivePage)")
+        assertTrue(dateTakens.contains("else -> mediaFetcher.getCustomDateTakenOverrides()"))
+        assertFalse(dateTakens.contains("else -> mediaFetcher.getDateTakens()"))
+        // The recycle bin keeps its saved-directory date arm untouched.
+        assertTrue(dateTakens.contains("!showAll && mPath.startsWith('/') -> mediaFetcher.getFolderDateTakens(mPath)"))
+    }
+
+    /** The album and the viewer both read their favorites from one bounded path query. */
+    @Test fun favoritesAreReadThroughTheBoundedPathQuery() {
+        val text = source.resolve("helpers/MediaFetcher.kt").readText()
+        val block = text.substringAfter("if (curPath == FAVORITES && isRPlus())")
+            .substringBefore("} else if (scopedFolder) {")
+        assertFalse(block.contains("isExternalStorageManager()"))
+        assertFalse(block.contains("getAndroid11FolderMedia"))
+        assertTrue(block.contains("getIndexedMedia("))
+        assertTrue(block.contains("emptySet(), favoritePaths.toSet()"))
+        assertTrue(block.contains("FavoriteMediaSizeReconciler.apply"))
+        assertTrue(block.contains("FavoriteMediaLoadPolicy.mergeByPath"))
+    }
+
+    @Test fun cachedFavoritesAreAlsoReadByAllowedPath() {
+        val text = source.resolve("extensions/Context.kt").readText()
+        val cache = text.substringAfter("fun Context.getCachedMedia(")
+        val block = cache.substringAfter("if (path == FAVORITES) {").substringBefore("if (path == RECYCLE_BIN) {")
+        assertTrue(block.contains("getCachedFavoriteMedia()"))
+        assertTrue(block.contains("getCachedMediaFromFiles("))
+        assertTrue(block.contains("chunked(400)"))
+        assertTrue(block.contains("FavoriteMediaLoadPolicy.mergeByPath"))
+        assertTrue(block.contains("item.path in allowedFavoritePaths"))
+        assertTrue(block.contains("it.locks.isEmpty()"))
+    }
+
+    /** The grid preview is validated and published before the scan can be cancelled. */
+    @Test fun favoritesGridPreviewIsValidatedBeforePublication() {
+        val text = source.resolve("activities/MediaActivity.kt").readText()
+        val preview = text.substringAfter("onFavoritePreview = favoritesPreview@{")
+            .substringBefore("onScanCancelled = {")
+        assertTrue(preview.contains("mediaLoadRequests.isCurrent(request)"))
+        assertTrue(preview.contains("scanGeneration != mediaScanGeneration"))
+        assertTrue(preview.contains("requestedFolder != mPath"))
+        assertTrue(preview.contains("FavoriteAccessPolicy.validateViewerPreview("))
+        assertTrue(preview.contains("gotMedia(ArrayList<ThumbnailItem>(authorized.items), true, request)"))
+        // The final scan still owns completion and relationship retention.
+        assertTrue(text.contains("gotMedia(scannedMedia, false, request)"))
+    }
+
+    /** A blanked locked card, or a scan that could not read favorites, must not persist 0. */
+    @Test fun favoritesAlbumCardIsOnlyZeroedWhenTheAlbumIsVerifiedEmpty() {
+        val text = source.resolve("activities/MainActivity.kt").readText()
+        val permissionBlock = text.substringAfter("if (directory.path == FAVORITES && config.isFavoritePasswordProtectionOn) {")
+            .substringBefore("setupAdapter(dirs, sortDirs = true, scanRequest = scanRequest)")
+        assertTrue(permissionBlock.contains("directory.mediaCnt = 0"))
+        assertFalse(permissionBlock.contains("updateDBDirectory"))
+
+        val lockedBlocks = text.split("if (config.isFavoritePasswordProtectionOn || config.isFolderProtected(FAVORITES)) {")
+            .drop(1)
+            .map { it.substringBefore("setupAdapter(dirs, sortDirs = true, scanRequest = scanRequest)") }
+            .filter { it.contains("directory.mediaCnt = 0") }
+        assertEquals(1, lockedBlocks.size)
+        assertFalse(lockedBlocks.first().contains("updateDBDirectory"))
+
+        val emptyFavorites = text.substringAfter("if (directory.areFavorites()) {").substringBefore("} else directory")
+        assertTrue(emptyFavorites.contains("favoritePaths.isNotEmpty()"))
+        assertTrue(emptyFavorites.contains("isCurrentDirectoryScan(scanRequest)"))
+        assertTrue(emptyFavorites.contains("continue"))
+        assertTrue(text.contains(
+            "if (directory.path == FAVORITES && pathsForCard.isEmpty() && favoritePaths.isNotEmpty()) continue"
+        ))
+    }
 }

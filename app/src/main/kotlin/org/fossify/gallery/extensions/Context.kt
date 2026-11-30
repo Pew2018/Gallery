@@ -984,11 +984,17 @@ fun Context.getCachedMedia(
             if (path == FAVORITES) {
                 // Cached metadata can contain protected media from an earlier
                 // authorized session. It is never authorization by itself.
-                media.addAll(mediaDB.getCachedFavoriteMedia().filter { item ->
+                val favoriteRows = mediaDB.getCachedFavoriteMedia().filter { item ->
                     if (allowedFavoritePaths != null) item.path in allowedFavoritePaths
                     else FavoriteAccessSessionManager.captureSnapshot(listOf(item.path), ::favoriteProtection)
                         .entries.values.all { it.locks.isEmpty() }
-                })
+                }
+                // The relationship-carrying join misses favorites whose cached media row
+                // was never inserted by a folder scan. The allowed paths are authoritative
+                // for this session, so read those rows by path in bounded batches.
+                val pathRows = if (allowedFavoritePaths.isNullOrEmpty()) emptyList() else
+                    allowedFavoritePaths.chunked(400).flatMap { batch -> mediaDB.getCachedMediaFromFiles(batch) }
+                media.addAll(FavoriteMediaLoadPolicy.mergeByPath(favoriteRows, pathRows) { it.path })
             }
 
             if (path == RECYCLE_BIN) {

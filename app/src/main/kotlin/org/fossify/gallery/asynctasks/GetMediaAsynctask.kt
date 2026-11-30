@@ -310,15 +310,21 @@ internal class GetMediaAsynctask(
             (ordinaryFolder && !context.isPathOnOTG(mPath) && !noMediaFolder &&
                 !context.isRestrictedWithSAFSdk30(mPath)))
         val indexedMetadata = pageIndex || (scopedAvailable && (showAll || scopedFolder))
-        val lastModifieds = if (getProperLastModified && !indexedMetadata && !noMediaFolder && (showAll || !mPath.startsWith('/'))) {
-            if (!showAll && mPath.startsWith('/')) mediaFetcher.getFolderLastModifieds(mPath) else mediaFetcher.getLastModifieds()
+        // Only the whole-library source owns a whole-library modification index.
+        // Favorites is a path list, not a directory: it takes its modification
+        // times from the files it is given instead of opening a library cursor.
+        val lastModifieds = if (getProperLastModified && !indexedMetadata && !noMediaFolder && showAll) {
+            mediaFetcher.getLastModifieds()
         } else HashMap()
         val dateTakens = when {
             !getProperDateTaken -> HashMap<String, Long>()
             (pageIndex || scopedAvailable) && showAll -> mediaFetcher.getCustomDateTakenOverrides()
             noMediaFolder || scopedFolder || pageIndex -> mediaFetcher.getSelectedFolderDateOverrides(listOf(mPath))
             !showAll && mPath.startsWith('/') -> mediaFetcher.getFolderDateTakens(mPath)
-            else -> mediaFetcher.getDateTakens()
+            // The indexed path query already carries DATE_TAKEN. Only user-edited
+            // dates still need a lookup, and Room can answer that without a
+            // whole-library MediaStore cursor.
+            else -> mediaFetcher.getCustomDateTakenOverrides()
         }
 
         val access = if (progressivePage) DirectoryAccessState.capture(context) else null

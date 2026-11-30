@@ -2509,10 +2509,11 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
                     FolderUnlockSessionManager.findProtectedAncestor(
                         directory.path, config::isFolderProtected) != null)) continue
             if (directory.path == FAVORITES && config.isFavoritePasswordProtectionOn) {
+                // Blank the card on screen only. The saved directories row keeps the real
+                // count, so turning protection back off does not inherit this zero.
                 directory.tmb = ""
                 directory.mediaCnt = 0
                 directory.subfoldersMediaCount = 0
-                updateDBDirectory(directory)
                 setupAdapter(dirs, sortDirs = true, scanRequest = scanRequest)
                 continue
             }
@@ -2534,6 +2535,9 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
             } else favoritePaths
             // Keep the previously published card instead of persisting an empty album.
             if (pathsForCard == null) continue
+            // A saved favorite list with nothing unprotected to show is a permissions or
+            // snapshot outcome, not an empty album - do not overwrite the card with 0.
+            if (directory.path == FAVORITES && pathsForCard.isEmpty() && favoritePaths.isNotEmpty()) continue
 
             val getProperDateTaken = true
 
@@ -2600,10 +2604,11 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
                 }
                 if (latestPublicPaths != null) curMedia.retainAll { it.path in latestPublicPaths }
                 if (config.isFavoritePasswordProtectionOn || config.isFolderProtected(FAVORITES)) {
+                    // Screen-only blank. Persisting it made the 0 permanent once
+                    // protection was turned back off.
                     directory.tmb = ""
                     directory.mediaCnt = 0
                     directory.subfoldersMediaCount = 0
-                    updateDBDirectory(directory)
                     setupAdapter(dirs, sortDirs = true, scanRequest = scanRequest)
                     continue
                 }
@@ -2618,8 +2623,12 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
                 // An empty scan can mean permission loss, a changed filter,
                 // or a temporarily unavailable volume. Never delete a valid
                 // directory record based only on an empty result.
-                if (directory.areFavorites()) directory.copy(tmb = "", mediaCnt = 0)
-                else directory
+                if (directory.areFavorites()) {
+                    // Only a verified "no favorites at all" may zero this card; a cancelled
+                    // or unreadable relationship read keeps whatever was published before.
+                    if (favoritePaths.isNotEmpty() || !isCurrentDirectoryScan(scanRequest)) continue
+                    directory.copy(tmb = "", mediaCnt = 0)
+                } else directory
             } else {
                 createDirectoryFromMedia(
                     path = directory.path,

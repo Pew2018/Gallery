@@ -174,13 +174,15 @@ class MediaFetcher(
                     indexedMetadata = indexed, onCandidateBatch = onCandidateBatch
                 )
 
-                if (curPath == FAVORITES && isRPlus() && !isExternalStorageManager()) {
-                    // Scoped storage can expose a valid favorite via MediaStore
-                    // even when File.length()/exists() cannot see it. Reconcile
-                    // both sources by exact path without dropping either one.
-                    val files = getAndroid11FolderMedia(
+                if (curPath == FAVORITES && isRPlus()) {
+                    // Favorites is a path list, not a folder: read exactly those paths
+                    // in bounded batches instead of opening a whole-library cursor.
+                    // This holds with and without all-files access - the index supplies
+                    // _ID/DATE_TAKEN/SIZE even when File metadata is unavailable, and it
+                    // is the only MediaStore read the album needs.
+                    val files = getIndexedMedia(
                         isPickImage, isPickVideo, favoritePaths, true, getProperDateTaken,
-                        dateTakens
+                        dateTakens, emptySet(), favoritePaths.toSet()
                     )
                     FavoriteMediaSizeReconciler.apply(newMedia, files)
                     val indexedFavorites = files.values.flatten().filter {

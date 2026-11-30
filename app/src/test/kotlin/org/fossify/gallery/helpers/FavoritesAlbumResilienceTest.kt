@@ -7,10 +7,13 @@ import org.fossify.commons.helpers.FAVORITES
 import org.fossify.gallery.asynctasks.GetMediaAsynctask
 import org.fossify.gallery.databases.GalleryDatabase
 import org.fossify.gallery.extensions.config
+import org.fossify.gallery.extensions.getCachedMedia
 import org.fossify.gallery.extensions.getFavoritePaths
 import org.fossify.gallery.extensions.favoritesDB
+import org.fossify.gallery.extensions.mediaDB
 import org.fossify.gallery.models.Favorite
 import org.fossify.gallery.models.Medium
+import org.fossify.gallery.models.ThumbnailItem
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,6 +27,7 @@ import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -110,6 +114,35 @@ class FavoritesAlbumResilienceTest {
         seedFavorites((0 until 4).map { photo("cancel-%02d.jpg".format(it)).path })
         runScan(interruptWorker = true)
         // runScan asserts the flag is clear when the worker terminates.
+    }
+
+    /** Meanwhile the grid still needs a first screen before the scan can finish. */
+    private fun cachedPreview(allowed: Set<String>): ArrayList<ThumbnailItem> {
+        val latch = CountDownLatch(1)
+        var preview = arrayListOf<ThumbnailItem>()
+        context.getCachedMedia(FAVORITES, allowedFavoritePaths = allowed) { cached ->
+            preview = cached
+            latch.countDown()
+        }
+        assertTrue("cached favorites must be delivered", latch.await(20, TimeUnit.SECONDS))
+        return preview
+    }
+
+    @Test fun cachedFavoriteRowsAreReadFromTheAllowedPathsNotOnlyTheJoin() {
+        val files = (0 until 3).map { photo("cached-%02d.jpg".format(it)) }
+        // Only the first file still has a favorites row; the session snapshot captured all
+        // three. The relationship INNER JOIN alone previews one of them, so the album shows
+        // nothing for the other two until the scan finishes.
+        seedFavorites(listOf(files.first().path))
+        dbExecutor.submit {
+            context.mediaDB.insertAll(files.map { file ->
+                Medium(null, file.name, file.path, root.path, 1000L, 1000L, 2L, TYPE_IMAGES, 0, false, 0L, 0L)
+            })
+        }.get(5, TimeUnit.SECONDS)
+
+        assertEquals(3, cachedPreview(files.map { it.path }.toSet()).count { it is Medium })
+        // An allowed list that names no cached row still yields nothing, not a crash.
+        assertEquals(0, cachedPreview(emptySet()).count { it is Medium })
     }
 
 }

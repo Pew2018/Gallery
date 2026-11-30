@@ -5076,6 +5076,18 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener, FolderBackPage 
                     publishPagePreview(request, batch)
                 }
             } else null,
+            // Favorites has no folder to enumerate: publish the first validated rows as
+            // soon as the path query hands them over, so leaving the page before the
+            // whole scan ends no longer discards everything it already knew.
+            onFavoritePreview = favoritesPreview@{ preview, _ ->
+                if (!mediaLoadRequests.isCurrent(request) || scanGeneration != mediaScanGeneration ||
+                    requestedFolder != mPath || isFinishing || isDestroyed) return@favoritesPreview
+                val requiredPath = preview.firstOrNull()?.path ?: return@favoritesPreview
+                val authorized = FavoriteAccessPolicy.validateViewerPreview(
+                    favoriteSessionId, preview, { it.path }, requiredPath
+                ) ?: return@favoritesPreview
+                gotMedia(ArrayList<ThumbnailItem>(authorized.items), true, request)
+            },
             onScanCancelled = {
                 if (scanGeneration == mediaScanGeneration &&
                     renderMediaScanState(request, GalleryScanResult(GalleryScanState.CANCELLED))) {
