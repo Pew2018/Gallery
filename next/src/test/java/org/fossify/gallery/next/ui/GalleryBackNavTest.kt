@@ -123,10 +123,14 @@ class GalleryBackNavTest {
         assertEquals(1f, predictiveDismissScale(0f), 0.0001f)
         assertEquals(0.9f, predictiveDismissScale(1f), 0.0001f)
         assertEquals(1f, predictiveDismissAlpha(0f), 0.0001f)
-        assertEquals(0.6f, predictiveDismissAlpha(1f), 0.0001f)
+        // Foreground stays nearly opaque so underlay chrome does not ghost through.
+        assertEquals(0.98f, predictiveDismissAlpha(1f), 0.0001f)
         assertEquals(0f, predictiveDismissTranslationX(0f, 1000f, fromRightEdge = false), 0.0001f)
         assertEquals(-120f, predictiveDismissTranslationX(1f, 1000f, fromRightEdge = false), 0.0001f)
         assertEquals(120f, predictiveDismissTranslationX(1f, 1000f, fromRightEdge = true), 0.0001f)
         assertEquals(0.95f, predictiveDismissScale(0.5f), 0.0001f)
+        assertEquals(0f, predictiveDismissCornerRadiusDp(0f), 0.0001f)
+        assertEquals(28f, predictiveDismissCornerRadiusDp(1f), 0.0001f)
+        assertEquals(14f, predictiveDismissCornerRadiusDp(0.5f), 0.0001f)
     }
 }

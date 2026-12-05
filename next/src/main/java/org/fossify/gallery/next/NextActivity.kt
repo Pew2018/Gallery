@@ -102,7 +102,7 @@ import org.fossify.gallery.next.ui.LocalMediaSharedOpen
 import org.fossify.gallery.next.ui.LocalSharedTransitionScope
 import org.fossify.gallery.next.ui.MediaSharedOpenState
 import org.fossify.gallery.next.ui.PredictiveBackCommit
-import org.fossify.gallery.next.ui.PredictiveBackDismissBox
+import org.fossify.gallery.next.ui.PredictiveBackDestinationLayers
 import org.fossify.gallery.next.ui.SettingsScreen
 import org.fossify.gallery.next.ui.canNavigateUp
 import org.fossify.gallery.next.ui.historyAfterNavigate
@@ -400,6 +400,12 @@ class NextActivity : FragmentActivity() {
             val contentKey = destination.contentKey ?: ALL_CONTENT_KEY
             val contentPrefs by contentViewPreferences.prefsFor(contentKey)
                 .collectAsState(initial = ContentViewPrefs())
+            val parentDestination = remember(destination, destinationHistory) {
+                resolveNavigateUp(destination, destinationHistory)?.first
+            }
+            val parentContentKey = parentDestination?.contentKey ?: ALL_CONTENT_KEY
+            val parentContentPrefs by contentViewPreferences.prefsFor(parentContentKey)
+                .collectAsState(initial = ContentViewPrefs())
             val albums = remember(library, userState, albumPrefs, recycleRootPath, hiddenForDisplay) {
                 presentAlbums(
                     snapshot = library,
@@ -488,6 +494,46 @@ class NextActivity : FragmentActivity() {
                     recycleRoot = recycleRootPath,
                     hiddenPaths = hiddenForDisplay,
                     scopedOverride = scopedOverride,
+                )
+            }
+            val parentScopedOverride = when (parentDestination) {
+                GalleryDestination.Favorites -> resolvedFavorites.files
+                is GalleryDestination.PhotoConfigView ->
+                    resolvedPhotoById[parentDestination.id]?.items ?: emptyList()
+                GalleryDestination.Search -> searchMedia(
+                    itemsForDestination(
+                        allItems = library.items,
+                        folderKey = ALL_CONTENT_KEY,
+                        recycleRoot = recycleRootPath,
+                        hiddenPaths = hiddenForDisplay,
+                    ),
+                    searchQuery,
+                )
+                else -> null
+            }
+            val parentContentBrowse = remember(
+                library,
+                parentContentKey,
+                parentContentPrefs,
+                userState,
+                recycleRootPath,
+                parentScopedOverride,
+                hiddenForDisplay,
+            ) {
+                browseContent(
+                    allItems = library.items,
+                    folderKey = parentContentKey,
+                    kinds = parentContentPrefs.filterKinds,
+                    sort = parentContentPrefs.sort,
+                    descending = parentContentPrefs.sortDescending,
+                    randomSeed = parentContentPrefs.randomSeed,
+                    groupMode = parentContentPrefs.groupMode,
+                    reverseGroups = parentContentPrefs.reverseGroups,
+                    showCount = parentContentPrefs.showCount,
+                    zoneId = ZoneId.systemDefault(),
+                    recycleRoot = recycleRootPath,
+                    hiddenPaths = hiddenForDisplay,
+                    scopedOverride = parentScopedOverride,
                 )
             }
             val viewerSession by viewerViewModel.session.collectAsStateWithLifecycle()
@@ -633,33 +679,7 @@ class NextActivity : FragmentActivity() {
                     )
                     return@NextTheme
                 }
-                if (securityOpen) {
-                    SecurityRoute(
-                        locks = lockState,
-                        excludedPrefixes = userState.excludedPrefixes,
-                        unlockedKinds = unlockedKinds,
-                        onBack = { securityOpen = false },
-                        onSave = { kind, config ->
-                            val saved = lockStore.set(kind, config)
-                            if (!saved) {
-                                Toast.makeText(
-                                    this@NextActivity,
-                                    getString(R.string.security_save_failed),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            }
-                            saved
-                        },
-                        onGrant = { kind -> grant(kind) },
-                        onUnexclude = { prefix ->
-                            requestChange(MediaChange.Unexclude(listOf(prefix)))
-                        },
-                        onRequestBiometric = ::requestBiometric,
-                        onCancelBiometric = ::cancelBiometric,
-                    )
-                    return@NextTheme
-                }
-                if (settingsOpen || surface == SystemSurface.AppSettings) {
+                if (surface == SystemSurface.AppSettings) {
                     SettingsScreen(
                         language = appSettings.resolvedLanguage(),
                         dateFormat = appSettings.resolvedDateFormat(),
@@ -710,12 +730,38 @@ class NextActivity : FragmentActivity() {
                             pendingImport = null
                             importPreview = null
                             settingsMessage = null
-                            if (surface == SystemSurface.AppSettings) finish() else settingsOpen = false
+                            finish()
                         },
+                        predictiveLayer = false,
                     )
+                    if (securityOpen) {
+                        SecurityRoute(
+                            locks = lockState,
+                            excludedPrefixes = userState.excludedPrefixes,
+                            unlockedKinds = unlockedKinds,
+                            onBack = { securityOpen = false },
+                            onSave = { kind, config ->
+                                val saved = lockStore.set(kind, config)
+                                if (!saved) {
+                                    Toast.makeText(
+                                        this@NextActivity,
+                                        getString(R.string.security_save_failed),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                                saved
+                            },
+                            onGrant = { kind -> grant(kind) },
+                            onUnexclude = { prefix ->
+                                requestChange(MediaChange.Unexclude(listOf(prefix)))
+                            },
+                            onRequestBiometric = ::requestBiometric,
+                            onCancelBiometric = ::cancelBiometric,
+                        )
+                    }
                     return@NextTheme
                 }
-                if (pageGate != null) {
+                if (pageGate != null && !settingsOpen && !securityOpen) {
                     LockPromptScreen(
                         kind = pageGate,
                         config = lockState.lockOf(pageGate),
@@ -736,19 +782,28 @@ class NextActivity : FragmentActivity() {
                     LocalMediaSharedOpen provides mediaSharedOpen,
                 ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                PredictiveBackDismissBox(
+                PredictiveBackDestinationLayers(
+                    destination = destination,
+                    history = destinationHistory,
                     enabled = selectedIds.isEmpty() &&
+                        session == null &&
+                        !settingsOpen &&
+                        !securityOpen &&
                         canNavigateUp(destination, destinationHistory),
-                    onDismiss = { navigateUpFromDestination() },
-                ) {
+                    onNavigateUp = { navigateUpFromDestination() },
+                ) { layerDestination ->
+                val layerBrowse =
+                    if (layerDestination == destination) contentBrowse else parentContentBrowse
+                val layerPrefs =
+                    if (layerDestination == destination) contentPrefs else parentContentPrefs
                 AccessHome(
                     access = access,
-                    destination = destination,
+                    destination = layerDestination,
                     albums = albums,
                     folderItems = folderItems,
                     albumPrefs = albumPrefs,
-                    contentPrefs = contentPrefs,
-                    contentBrowse = contentBrowse,
+                    contentPrefs = layerPrefs,
+                    contentBrowse = layerBrowse,
                     selectedIds = selectedIds,
                     scanning = scanning,
                     sdkInt = Build.VERSION.SDK_INT,
@@ -1025,8 +1080,8 @@ class NextActivity : FragmentActivity() {
                 )
                 }
                 // Selection clear is intentionally commit-only (no layer to scrub).
-                // Destination up uses PredictiveBackDismissBox above. Viewer wins when open.
-                PredictiveBackCommit(enabled = selectedIds.isNotEmpty()) {
+                // Destination up uses PredictiveBackDestinationLayers above. Viewer wins when open.
+                PredictiveBackCommit(enabled = selectedIds.isNotEmpty() && session == null) {
                     selectedIds = emptySet()
                 }
                 if (session != null) {
@@ -1062,6 +1117,87 @@ class NextActivity : FragmentActivity() {
                 }
                 }
                 }
+                }
+                if (settingsOpen) {
+                    SettingsScreen(
+                        language = appSettings.resolvedLanguage(),
+                        dateFormat = appSettings.resolvedDateFormat(),
+                        viewerPrefs = viewerPrefs,
+                        preview = importPreview,
+                        message = settingsMessage,
+                        settingsUnavailable = appSettingsUnavailable,
+                        onExport = { exportBackupLauncher.launch("gallery-backup.zip") },
+                        onImport = {
+                            importBackupLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
+                        },
+                        onConfirmRestore = ::confirmImport,
+                        onCancelRestore = {
+                            pendingImport = null
+                            importPreview = null
+                        },
+                        onLanguage = { language ->
+                            val current = appSettingsStore.state.value.resolvedLanguage()
+                            if (language != current) {
+                                appSettingsStore.setLanguage(language)
+                                recreate()
+                            }
+                        },
+                        onDateFormat = { style -> appSettingsStore.setDateFormat(style) },
+                        onViewerPrefs = { next ->
+                            lifecycleScope.launch { viewerPreferences.update { next } }
+                        },
+                        onClearThumbs = {
+                            val cleared = clearThumbnailCache(filesDir)
+                            settingsMessage = if (cleared.removedFiles == 0) {
+                                getString(R.string.settings_thumbs_empty)
+                            } else {
+                                getString(R.string.settings_thumbs_cleared, cleared.removedFiles)
+                            }
+                        },
+                        onExportDiagnostics = {
+                            exportDiagnosticsLauncher.launch("gallery-diagnostics.zip")
+                        },
+                        onOpenSecurity = { securityOpen = true },
+                        onOpenSystemSettings = {
+                            appSettingsUnavailable = !openApplicationSettings()
+                        },
+                        navSlots = albumPrefs.navSlots,
+                        onNavSlots = { slots ->
+                            lifecycleScope.launch { albumHomePreferences.setNavSlots(slots) }
+                        },
+                        onClose = {
+                            pendingImport = null
+                            importPreview = null
+                            settingsMessage = null
+                            settingsOpen = false
+                        },
+                        predictiveLayer = true,
+                    )
+                }
+                if (securityOpen) {
+                    SecurityRoute(
+                        locks = lockState,
+                        excludedPrefixes = userState.excludedPrefixes,
+                        unlockedKinds = unlockedKinds,
+                        onBack = { securityOpen = false },
+                        onSave = { kind, config ->
+                            val saved = lockStore.set(kind, config)
+                            if (!saved) {
+                                Toast.makeText(
+                                    this@NextActivity,
+                                    getString(R.string.security_save_failed),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                            saved
+                        },
+                        onGrant = { kind -> grant(kind) },
+                        onUnexclude = { prefix ->
+                            requestChange(MediaChange.Unexclude(listOf(prefix)))
+                        },
+                        onRequestBiometric = ::requestBiometric,
+                        onCancelBiometric = ::cancelBiometric,
+                    )
                 }
             }
             }

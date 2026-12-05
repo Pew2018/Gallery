@@ -226,7 +226,15 @@ fun ViewerScreen(
                     predictiveFromRight = event.swipeEdge == BackEventCompat.EDGE_RIGHT
                     predictiveProgress = event.progress
                 }
-                requestClose()
+                val settleFrom = predictiveProgress
+                if (settleFrom < 1f) {
+                    animate(settleFrom, 1f, animationSpec = spring()) { value, _ ->
+                        predictiveProgress = value
+                    }
+                }
+                // Grid underlay is already visible; drop the viewer without stacking
+                // a second fade/shared-element transition on top of predictive settle.
+                onClose()
             }
         } catch (e: CancellationException) {
             if (sheetOpen && sheetFraction < sheetStart) {
@@ -249,7 +257,7 @@ fun ViewerScreen(
             throw e
         }
     }
-    val baseAppear by animateFloatAsState(
+    val appear by animateFloatAsState(
         targetValue = when {
             closing -> 0f
             entered -> 1f
@@ -257,13 +265,10 @@ fun ViewerScreen(
         },
         label = "viewerAppear",
     )
-    // Without shared elements, fold progress into appear. With shared elements,
-    // predictiveBackLayer owns the dismiss transform so appear stays for open/close.
-    val appear = if (sharedScope != null) {
-        baseAppear
-    } else {
-        (baseAppear * (1f - predictiveProgress)).coerceIn(0f, 1f)
-    }
+    val predictiveActive = predictiveProgress > 0.02f
+    // Fade letterbox scrim during predictive back so the real grid shows through;
+    // keep the media layer opaque via predictiveBackLayer to avoid dual chrome.
+    val scrimAppear = (appear * (1f - predictiveProgress)).coerceIn(0f, 1f)
     fun toggleChrome() {
         if (!closing && sheetFraction < 0.05f) chromeVisible = !chromeVisible
     }
@@ -419,16 +424,16 @@ fun ViewerScreen(
                         scaleY = scale
                     }
                 } else {
-                    // Shared-element open owns appear; still scrub a clear dismiss transform.
-                    Modifier.predictiveBackLayer(predictiveProgress, predictiveFromRight)
+                    Modifier
                 },
-            ),
+            )
+            .predictiveBackLayer(predictiveProgress, predictiveFromRight),
     ) {
         val viewportH = constraints.maxHeight.toFloat()
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = appear }
+                .graphicsLayer { alpha = scrimAppear }
                 .background(MaterialTheme.colorScheme.scrim),
         )
         HorizontalPager(
@@ -484,7 +489,7 @@ fun ViewerScreen(
             }
         }
 
-        if (chromeVisible) {
+        if (chromeVisible && !predictiveActive && !closing) {
             Row(
                 modifier = Modifier
                     .align(Alignment.TopCenter)

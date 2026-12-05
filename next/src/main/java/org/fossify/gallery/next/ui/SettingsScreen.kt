@@ -54,6 +54,8 @@ fun SettingsScreen(
     navSlots: List<HomeNavSlot>,
     onNavSlots: (List<HomeNavSlot>) -> Unit,
     onClose: () -> Unit,
+    /** False when finishing the activity (system underlay / launcher should show). */
+    predictiveLayer: Boolean = true,
 ) {
     // Dialog handles its own dismiss-on-back; only close settings when no restore dialog.
     if (preview != null) {
@@ -104,7 +106,72 @@ fun SettingsScreen(
             },
         )
     }
-    PredictiveBackDismissBox(enabled = preview == null, onDismiss = onClose) {
+    if (predictiveLayer) {
+        PredictiveBackDismissBox(enabled = preview == null, onDismiss = onClose) {
+            SettingsBody(
+                language = language,
+                dateFormat = dateFormat,
+                viewerPrefs = viewerPrefs,
+                message = message,
+                settingsUnavailable = settingsUnavailable,
+                onExport = onExport,
+                onImport = onImport,
+                onLanguage = onLanguage,
+                onDateFormat = onDateFormat,
+                onViewerPrefs = onViewerPrefs,
+                onClearThumbs = onClearThumbs,
+                onExportDiagnostics = onExportDiagnostics,
+                onOpenSecurity = onOpenSecurity,
+                onOpenSystemSettings = onOpenSystemSettings,
+                navSlots = navSlots,
+                onNavSlots = onNavSlots,
+                onClose = onClose,
+            )
+        }
+    } else {
+        PredictiveBackCommit(enabled = preview == null, onCommit = onClose)
+        SettingsBody(
+            language = language,
+            dateFormat = dateFormat,
+            viewerPrefs = viewerPrefs,
+            message = message,
+            settingsUnavailable = settingsUnavailable,
+            onExport = onExport,
+            onImport = onImport,
+            onLanguage = onLanguage,
+            onDateFormat = onDateFormat,
+            onViewerPrefs = onViewerPrefs,
+            onClearThumbs = onClearThumbs,
+            onExportDiagnostics = onExportDiagnostics,
+            onOpenSecurity = onOpenSecurity,
+            onOpenSystemSettings = onOpenSystemSettings,
+            navSlots = navSlots,
+            onNavSlots = onNavSlots,
+            onClose = onClose,
+        )
+    }
+}
+
+@Composable
+private fun SettingsBody(
+    language: AppLanguage,
+    dateFormat: DateFormatStyle,
+    viewerPrefs: ViewerPrefs,
+    message: String?,
+    settingsUnavailable: Boolean,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
+    onLanguage: (AppLanguage) -> Unit,
+    onDateFormat: (DateFormatStyle) -> Unit,
+    onViewerPrefs: (ViewerPrefs) -> Unit,
+    onClearThumbs: () -> Unit,
+    onExportDiagnostics: () -> Unit,
+    onOpenSecurity: () -> Unit,
+    onOpenSystemSettings: () -> Unit,
+    navSlots: List<HomeNavSlot>,
+    onNavSlots: (List<HomeNavSlot>) -> Unit,
+    onClose: () -> Unit,
+) {
     Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
         Column(
             modifier = Modifier
@@ -423,7 +490,6 @@ fun SettingsScreen(
                 Text(text = stringResource(R.string.system_close))
             }
         }
-    }
     }
 }
 
