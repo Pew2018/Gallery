@@ -13,6 +13,12 @@ import org.fossify.gallery.next.media.extensionOf
 /** Preference / navigation key for the "all media" destination. */
 const val ALL_CONTENT_KEY = "__all__"
 
+/**
+ * Viewer-session key for an external VIEW / camera-review intent.
+ * Not a folder path and not a content-grid destination.
+ */
+const val EXTERNAL_VIEW_KEY = "__external__"
+
 enum class ContentSortMode {
     Name,
     NameNumeric,
@@ -209,7 +215,7 @@ fun monthKey(epochMs: Long, zoneId: ZoneId): String =
  * - Opening a real folder: same path → that path; deeper paths → first segment under the folder.
  * - [ALL_CONTENT_KEY]: volume-root first level (`/storage/.../0/DCIM/...` → `.../0/DCIM`),
  *   otherwise first two segments (`/sdcard/Pictures/Trip` → `/sdcard/Pictures`).
- * - Other synthetic keys (favorites, photo configs, search): the item's own folder path.
+ * - Other synthetic keys (favorites, photo configs, search, external view): the item's own folder path.
  */
 fun directSubfolderKey(folderPath: String, folderKey: String): String {
     val path = normalizeAbsolutePath(folderPath)

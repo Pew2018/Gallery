@@ -1,5 +1,6 @@
 package org.fossify.gallery.next.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -127,6 +128,9 @@ fun AccessHome(
     onOpenSearch: () -> Unit = {},
     onCloseSearch: () -> Unit = {},
     onOpenSecurity: () -> Unit = {},
+    selectionHint: String? = null,
+    showCamera: Boolean = false,
+    onOpenCamera: () -> Unit = {},
 ) {
     when (access.level) {
         AccessLevel.None, AccessLevel.Partial -> AccessExplanation(
@@ -179,6 +183,17 @@ fun AccessHome(
                         .fillMaxSize()
                         .padding(innerPadding),
                 ) {
+                    if (selectionHint != null) {
+                        Text(
+                            text = selectionHint,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
                     when (destination) {
                         GalleryDestination.Albums -> FolderListHome(
                             albums = albums,
@@ -206,6 +221,8 @@ fun AccessHome(
                             onToggleFavoriteFolder = onToggleFavoriteFolder,
                             onOpenSearch = onOpenSearch,
                             onOpenSecurity = onOpenSecurity,
+                            showCamera = showCamera,
+                            onOpenCamera = onOpenCamera,
                         )
                         GalleryDestination.Favorites -> FavoritesHome(
                             resolved = resolvedFavorites,

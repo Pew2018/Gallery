@@ -1,6 +1,14 @@
 package org.fossify.gallery.next
 
+import android.app.WallpaperManager
+import android.appwidget.AppWidgetManager
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
 import android.database.ContentObserver
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -12,7 +20,10 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -25,6 +36,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import java.io.File
+import java.io.FileInputStream
 import java.time.ZoneId
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -48,6 +60,8 @@ import org.fossify.gallery.next.files.AndroidImageFileEditor
 import org.fossify.gallery.next.files.FileMediaChangeExecutor
 import org.fossify.gallery.next.files.MediaChange
 import org.fossify.gallery.next.files.copyPathToClipboard
+import org.fossify.gallery.next.files.fileProviderUri
+import org.fossify.gallery.next.files.mimeForExtension
 import org.fossify.gallery.next.files.createShortcutHint
 import org.fossify.gallery.next.files.openWithMedia
 import org.fossify.gallery.next.files.printImage
@@ -61,6 +75,20 @@ import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.index.normalizeAbsolutePath
 import org.fossify.gallery.next.index.scanIndex
 import org.fossify.gallery.next.media.AndroidMediaStoreQuery
+import org.fossify.gallery.next.media.extensionOf
+import org.fossify.gallery.next.system.ACTION_OPEN_CAMERA
+import org.fossify.gallery.next.system.CAMERA_LAUNCH_ACTIONS
+import org.fossify.gallery.next.system.EXTRA_FOLDER_PATH
+import org.fossify.gallery.next.system.FOLDER_WIDGET_PREFS
+import org.fossify.gallery.next.system.FolderWidgetProvider
+import org.fossify.gallery.next.system.SystemIntentKind
+import org.fossify.gallery.next.system.classifySystemIntent
+import org.fossify.gallery.next.system.externalViewerTarget
+import org.fossify.gallery.next.system.folderDisplayName
+import org.fossify.gallery.next.system.mediaItemForExternalPath
+import org.fossify.gallery.next.system.resolveIncomingMediaPath
+import org.fossify.gallery.next.system.snapshotForSelection
+import org.fossify.gallery.next.system.widgetBindingEntries
 import org.fossify.gallery.next.security.BiometricAuthenticator
 import org.fossify.gallery.next.security.FileLockStore
 import org.fossify.gallery.next.security.LockKind
@@ -71,11 +99,15 @@ import org.fossify.gallery.next.security.displayHiddenPaths
 import org.fossify.gallery.next.security.lockOf
 import org.fossify.gallery.next.security.shouldRevealHidden
 import org.fossify.gallery.next.ui.AccessHome
+import org.fossify.gallery.next.ui.AppSettingsEntryScreen
+import org.fossify.gallery.next.ui.EditNotAvailableScreen
+import org.fossify.gallery.next.ui.ExternalViewFailedScreen
 import org.fossify.gallery.next.ui.GalleryDestination
 import org.fossify.gallery.next.ui.LockPromptScreen
 import org.fossify.gallery.next.ui.NextTheme
 import org.fossify.gallery.next.ui.SecurityRoute
 import org.fossify.gallery.next.ui.ViewerScreen
+import org.fossify.gallery.next.ui.WidgetConfigureScreen
 import org.fossify.gallery.next.ui.protectingLock
 import org.fossify.gallery.next.userdata.AlbumHomePreferences
 import org.fossify.gallery.next.userdata.AlbumHomePrefs
@@ -101,6 +133,17 @@ private val ComponentActivity.viewerDataStore by preferencesDataStore(
     name = ViewerPreferences.DATASTORE_NAME,
 )
 
+private enum class SystemSurface {
+    Home,
+    ViewFile,
+    ViewUnresolved,
+    EditUnavailable,
+    Pick,
+    WallpaperPick,
+    AppSettings,
+    WidgetConfigure,
+}
+
 class NextActivity : FragmentActivity() {
     private var access by mutableStateOf(
         AccessSnapshot(level = AccessLevel.None, canReadMediaLocation = false),
@@ -111,6 +154,14 @@ class NextActivity : FragmentActivity() {
     private var destination by mutableStateOf<GalleryDestination>(GalleryDestination.Albums)
     private var selectedIds by mutableStateOf<Set<String>>(emptySet())
     private var searchQuery by mutableStateOf("")
+    private var surface by mutableStateOf(SystemSurface.Home)
+    private var externalPath by mutableStateOf<String?>(null)
+    private var externalMime by mutableStateOf<String?>(null)
+    private var pickMime by mutableStateOf<String?>(null)
+    private var viewRequest by mutableStateOf(0)
+    private var widgetId by mutableStateOf(AppWidgetManager.INVALID_APPWIDGET_ID)
+    private var widgetShowName by mutableStateOf(true)
+    private var openCameraOnStart = false
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val debouncedRefresh = Runnable {
@@ -197,8 +248,20 @@ class NextActivity : FragmentActivity() {
             folderUserStore = folderUserStore,
         )
         registerMediaObserver()
+        applyIncomingIntent(intent)
+        if (isFinishing) return
+        publishCameraShortcut()
         setContent {
             val index by repository.snapshot.collectAsState()
+            val selecting = surface == SystemSurface.Pick || surface == SystemSurface.WallpaperPick
+            val library = if (selecting) {
+                snapshotForSelection(
+                    index,
+                    if (surface == SystemSurface.WallpaperPick) "image/*" else pickMime,
+                )
+            } else {
+                index
+            }
             val scanning by repository.isScanning.collectAsState()
             val userState by folderUserStore.state.collectAsState()
             val lockState by lockStore.locks.collectAsState()
@@ -245,9 +308,9 @@ class NextActivity : FragmentActivity() {
             val contentKey = destination.contentKey ?: ALL_CONTENT_KEY
             val contentPrefs by contentViewPreferences.prefsFor(contentKey)
                 .collectAsState(initial = ContentViewPrefs())
-            val albums = remember(index, userState, albumPrefs, recycleRootPath, hiddenForDisplay) {
+            val albums = remember(library, userState, albumPrefs, recycleRootPath, hiddenForDisplay) {
                 presentAlbums(
-                    snapshot = index,
+                    snapshot = library,
                     records = userState.folders,
                     sort = albumPrefs.sort,
                     descending = albumPrefs.sortDescending,
@@ -257,24 +320,24 @@ class NextActivity : FragmentActivity() {
                     recycleLabel = getString(R.string.recycle_bin),
                 )
             }
-            val folderItems = remember(index) {
-                index.items.groupBy { it.folderPath }
+            val folderItems = remember(library) {
+                library.items.groupBy { it.folderPath }
             }
             val resolvedFavorites = remember(
-                index,
+                library,
                 favoriteState,
                 hiddenForDisplay,
                 recycleRootPath,
             ) {
                 resolveFavorites(
-                    snapshot = index,
+                    snapshot = library,
                     favorites = favoriteState,
                     hiddenPaths = hiddenForDisplay,
                     recycleRoot = recycleRootPath,
                 )
             }
             val resolvedPhotoById = remember(
-                index,
+                library,
                 photoConfigs,
                 favoriteState.files,
                 hiddenForDisplay,
@@ -283,7 +346,7 @@ class NextActivity : FragmentActivity() {
                 photoConfigs.associate { config ->
                     config.id to resolvePhotoConfig(
                         config = config,
-                        snapshot = index,
+                        snapshot = library,
                         favoriteFilePaths = favoriteState.files,
                         hiddenPaths = hiddenForDisplay,
                         recycleRoot = recycleRootPath,
@@ -296,7 +359,7 @@ class NextActivity : FragmentActivity() {
                     resolvedPhotoById[dest.id]?.items ?: emptyList()
                 GalleryDestination.Search -> searchMedia(
                     itemsForDestination(
-                        allItems = index.items,
+                        allItems = library.items,
                         folderKey = ALL_CONTENT_KEY,
                         recycleRoot = recycleRootPath,
                         hiddenPaths = hiddenForDisplay,
@@ -306,7 +369,7 @@ class NextActivity : FragmentActivity() {
                 else -> null
             }
             val contentBrowse = remember(
-                index,
+                library,
                 contentKey,
                 contentPrefs,
                 userState,
@@ -315,7 +378,7 @@ class NextActivity : FragmentActivity() {
                 hiddenForDisplay,
             ) {
                 browseContent(
-                    allItems = index.items,
+                    allItems = library.items,
                     folderKey = contentKey,
                     kinds = contentPrefs.filterKinds,
                     sort = contentPrefs.sort,
@@ -332,8 +395,31 @@ class NextActivity : FragmentActivity() {
             }
             val viewerSession by viewerViewModel.session.collectAsStateWithLifecycle()
             val viewerPrefs by viewerPreferences.prefs.collectAsState(initial = ViewerPrefs())
-            val itemsById = remember(index) { index.items.associateBy { it.id } }
+            val externalMedia = externalPath?.let { path ->
+                if (surface == SystemSurface.ViewFile) {
+                    mediaItemForExternalPath(path, externalMime, index.items)
+                } else {
+                    null
+                }
+            }
+            val itemsById = remember(index, externalMedia) {
+                val map = index.items.associateBy { it.id }.toMutableMap()
+                if (externalMedia != null) map[externalMedia.id] = externalMedia
+                map
+            }
             NextTheme {
+                LaunchedEffect(viewRequest) {
+                    val path = externalPath
+                    if (viewRequest > 0 && surface == SystemSurface.ViewFile && path != null) {
+                        val target = externalViewerTarget(path)
+                        viewerViewModel.open(target.folderKey, target.ids, target.ids.first())
+                    }
+                }
+                LaunchedEffect(index.generation, index.complete) {
+                    if (index.complete) {
+                        FolderWidgetProvider.refreshAll(this@NextActivity)
+                    }
+                }
                 if (appBlocked) {
                     LockPromptScreen(
                         kind = LockKind.App,
@@ -346,16 +432,51 @@ class NextActivity : FragmentActivity() {
                     )
                     return@NextTheme
                 }
+                if (surface == SystemSurface.EditUnavailable) {
+                    EditNotAvailableScreen(onClose = { finish() })
+                    return@NextTheme
+                }
+                if (surface == SystemSurface.ViewUnresolved) {
+                    ExternalViewFailedScreen(onClose = { finish() })
+                    return@NextTheme
+                }
+                if (surface == SystemSurface.WidgetConfigure) {
+                    WidgetConfigureScreen(
+                        albums = albums.filter { it.path != recycleRootPath },
+                        showName = widgetShowName,
+                        onShowNameChange = { widgetShowName = it },
+                        onPickFolder = { album -> bindWidget(album.path) },
+                        onRequestAccess = if (
+                            access.level == AccessLevel.None || access.level == AccessLevel.Partial
+                        ) {
+                            {
+                                mediaPermissionLauncher.launch(
+                                    permissionsToRequest(Build.VERSION.SDK_INT),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                    return@NextTheme
+                }
                 val session = viewerSession
-                if (session != null) {
+                if (session != null && surface != SystemSurface.AppSettings) {
                     ViewerScreen(
                         viewModel = viewerViewModel,
                         session = session,
                         itemsById = itemsById,
                         prefs = viewerPrefs,
                         folderCount = index.folders.size,
-                        onClose = { viewerViewModel.close() },
+                        onClose = {
+                            viewerViewModel.close()
+                            if (surface == SystemSurface.ViewFile) finish()
+                        },
                     )
+                    return@NextTheme
+                }
+                if (surface == SystemSurface.ViewFile) {
+                    Box(modifier = Modifier.fillMaxSize())
                     return@NextTheme
                 }
                 val pendingGate = actionGate
@@ -403,6 +524,17 @@ class NextActivity : FragmentActivity() {
                         },
                         onRequestBiometric = ::requestBiometric,
                         onCancelBiometric = ::cancelBiometric,
+                    )
+                    return@NextTheme
+                }
+                if (surface == SystemSurface.AppSettings) {
+                    AppSettingsEntryScreen(
+                        settingsUnavailable = appSettingsUnavailable,
+                        onOpenSecurity = { securityOpen = true },
+                        onOpenSystemSettings = {
+                            appSettingsUnavailable = !openApplicationSettings()
+                        },
+                        onClose = { finish() },
                     )
                     return@NextTheme
                 }
@@ -500,6 +632,7 @@ class NextActivity : FragmentActivity() {
                         selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
                     },
                     onEnterSelect = { id ->
+                        if (selecting) return@AccessHome
                         selectedIds = selectedIds + id
                     },
                     onClearSelection = { selectedIds = emptySet() },
@@ -557,12 +690,22 @@ class NextActivity : FragmentActivity() {
                         lifecycleScope.launch { contentViewPreferences.setColumnsLandscape(key, n) }
                     },
                     onOpenItem = { item ->
-                        val key = destination.contentKey ?: return@AccessHome
-                        viewerViewModel.open(
-                            folderKey = key,
-                            ids = contentBrowse.flatItems.map { it.id },
-                            currentId = item.id,
-                        )
+                        when (surface) {
+                            SystemSurface.Pick -> returnPickedPath(item.id)
+                            SystemSurface.WallpaperPick -> {
+                                if (item.kind != MediaKind.Video && applyWallpaper(item.id)) {
+                                    finish()
+                                }
+                            }
+                            else -> {
+                                val key = destination.contentKey ?: return@AccessHome
+                                viewerViewModel.open(
+                                    folderKey = key,
+                                    ids = contentBrowse.flatItems.map { it.id },
+                                    currentId = item.id,
+                                )
+                            }
+                        }
                     },
                     onHideAlbum = { album -> applyUserChange(MediaChange.Hide(listOf(album.path))) },
                     onExcludeAlbum = { album ->
@@ -661,10 +804,31 @@ class NextActivity : FragmentActivity() {
                         destination = GalleryDestination.Albums
                     },
                     onOpenSecurity = { securityOpen = true },
+                    selectionHint = when (surface) {
+                        SystemSurface.Pick -> getString(R.string.system_pick_hint)
+                        SystemSurface.WallpaperPick -> getString(R.string.system_wallpaper_hint)
+                        else -> null
+                    },
+                    showCamera = surface == SystemSurface.Home,
+                    onOpenCamera = ::openCamera,
                 )
             }
         }
         warmStartAndRefresh()
+        if (openCameraOnStart) {
+            openCameraOnStart = false
+            openCamera()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        applyIncomingIntent(intent)
+        if (openCameraOnStart) {
+            openCameraOnStart = false
+            openCamera()
+        }
     }
 
     override fun onResume() {
@@ -684,6 +848,191 @@ class NextActivity : FragmentActivity() {
         contentResolver.unregisterContentObserver(mediaObserver)
         repository.cancel()
         super.onDestroy()
+    }
+
+    private fun applyIncomingIntent(intent: Intent) {
+        when (classifySystemIntent(intent.action)) {
+            SystemIntentKind.View, SystemIntentKind.CameraReview -> {
+                val path = resolvePath(intent)
+                externalMime = intent.type
+                viewerViewModel.close()
+                if (path == null) {
+                    externalPath = null
+                    surface = SystemSurface.ViewUnresolved
+                } else {
+                    externalPath = path
+                    surface = SystemSurface.ViewFile
+                    viewRequest += 1
+                }
+            }
+            SystemIntentKind.Edit, SystemIntentKind.Crop -> {
+                viewerViewModel.close()
+                externalPath = null
+                surface = SystemSurface.EditUnavailable
+            }
+            SystemIntentKind.Pick, SystemIntentKind.GetContent -> {
+                viewerViewModel.close()
+                pickMime = intent.type
+                surface = SystemSurface.Pick
+                destination = GalleryDestination.Albums
+                selectedIds = emptySet()
+                setResult(RESULT_CANCELED)
+            }
+            SystemIntentKind.SetWallpaper -> {
+                val path = resolvePath(intent)
+                if (path != null && applyWallpaper(path)) {
+                    setResult(RESULT_OK)
+                    finish()
+                    return
+                }
+                viewerViewModel.close()
+                pickMime = "image/*"
+                surface = SystemSurface.WallpaperPick
+                destination = GalleryDestination.Albums
+                selectedIds = emptySet()
+                setResult(RESULT_CANCELED)
+            }
+            SystemIntentKind.AppSettings -> {
+                viewerViewModel.close()
+                surface = SystemSurface.AppSettings
+            }
+            SystemIntentKind.WidgetConfigure -> {
+                widgetId = intent.getIntExtra(
+                    AppWidgetManager.EXTRA_APPWIDGET_ID,
+                    AppWidgetManager.INVALID_APPWIDGET_ID,
+                )
+                surface = SystemSurface.WidgetConfigure
+                setResult(
+                    RESULT_CANCELED,
+                    Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId),
+                )
+            }
+            SystemIntentKind.OpenFolder -> {
+                viewerViewModel.close()
+                externalPath = null
+                surface = SystemSurface.Home
+                val raw = intent.getStringExtra(EXTRA_FOLDER_PATH)
+                if (!raw.isNullOrBlank() && raw.startsWith("/")) {
+                    val path = normalizeAbsolutePath(raw)
+                    selectedIds = emptySet()
+                    destination = GalleryDestination.Folder(path, folderDisplayName(path))
+                }
+            }
+            SystemIntentKind.OpenCamera -> {
+                surface = SystemSurface.Home
+                openCameraOnStart = true
+            }
+            SystemIntentKind.None -> Unit
+        }
+    }
+
+    private fun resolvePath(intent: Intent): String? {
+        val uris = ArrayList<Uri?>()
+        uris.add(intent.data)
+        intent.clipData?.let { clip ->
+            for (i in 0 until clip.itemCount) {
+                uris.add(clip.getItemAt(i).uri)
+            }
+        }
+        streamExtra(intent)?.let { uris.add(it) }
+        val extra = intent.getStringExtra("path") ?: intent.getStringExtra("file_path")
+        return resolveIncomingMediaPath(
+            resolver = contentResolver,
+            fileProviderAuthority = "$packageName.fileprovider",
+            candidates = uris,
+            extraPath = extra,
+        )
+    }
+
+    private fun streamExtra(intent: Intent): Uri? {
+        return if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
+    }
+
+    private fun returnPickedPath(path: String) {
+        try {
+            val uri = fileProviderUri(this, path)
+            val mime = mimeForExtension(extensionOf(path))
+            val result = Intent().apply {
+                setDataAndType(uri, mime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                clipData = ClipData.newUri(contentResolver, "media", uri)
+            }
+            callingPackage?.let { caller ->
+                grantUriPermission(caller, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            setResult(RESULT_OK, result)
+            finish()
+        } catch (_: Exception) {
+            Toast.makeText(this, getString(R.string.system_pick_failed), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun applyWallpaper(path: String): Boolean {
+        return try {
+            val manager = WallpaperManager.getInstance(this)
+            FileInputStream(path).use { stream -> manager.setStream(stream) }
+            Toast.makeText(this, getString(R.string.system_wallpaper_done), Toast.LENGTH_SHORT).show()
+            true
+        } catch (_: Exception) {
+            Toast.makeText(this, getString(R.string.system_wallpaper_failed), Toast.LENGTH_SHORT).show()
+            false
+        }
+    }
+
+    private fun openCamera() {
+        for (action in CAMERA_LAUNCH_ACTIONS) {
+            try {
+                startActivity(Intent(action))
+                return
+            } catch (_: ActivityNotFoundException) {
+                continue
+            }
+        }
+        Toast.makeText(this, getString(R.string.system_camera_unavailable), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun bindWidget(folderPath: String) {
+        val id = widgetId
+        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) {
+            finish()
+            return
+        }
+        val prefs = getSharedPreferences(FOLDER_WIDGET_PREFS, MODE_PRIVATE)
+        val editor = prefs.edit()
+        for ((key, value) in widgetBindingEntries(id, folderPath, widgetShowName)) {
+            if (key.endsWith(".show_name")) {
+                editor.putBoolean(key, value == "true")
+            } else {
+                editor.putString(key, value)
+            }
+        }
+        editor.commit()
+        FolderWidgetProvider.update(this, intArrayOf(id))
+        setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+        finish()
+    }
+
+    private fun publishCameraShortcut() {
+        try {
+            val manager = getSystemService(ShortcutManager::class.java) ?: return
+            val shortcut = ShortcutInfo.Builder(this, "open_camera")
+                .setShortLabel(getString(R.string.system_open_camera))
+                .setIcon(Icon.createWithResource(this, R.mipmap.ic_launcher))
+                .setIntent(
+                    Intent(this, NextActivity::class.java).apply {
+                        action = ACTION_OPEN_CAMERA
+                    },
+                )
+                .build()
+            manager.dynamicShortcuts = listOf(shortcut)
+        } catch (_: Exception) {
+            // Some launchers reject shortcut updates.
+        }
     }
 
     private fun requestChange(change: MediaChange) {

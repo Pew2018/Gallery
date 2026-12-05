@@ -118,6 +118,8 @@ data class IndexSnapshot(
 | 扫描防抖 | `1000` ms | 阶段 2.4 |
 | 隐藏项临时显示 | `300000` ms（5 分钟）。`isUnlockValid` 在 `unlockedAt + duration` 这一刻失效 | 阶段 9 |
 | 锁配置 | `filesDir/userdata/locks.json`（schemaVersion=1） | 阶段 9 |
+| 外部查看键 | `__external__` | 阶段 10 |
+| 文件夹小部件 | SharedPreferences `folder_widgets`（`widget.{id}.folder`、`widget.{id}.show_name`） | 阶段 10 |
 
 ## 相册首页偏好（阶段 3）
 
@@ -175,6 +177,18 @@ data class IndexSnapshot(
 - `App` 在打开时挡住整个首页，直到本进程解锁。
 - `Delete` 在 `applyChange` 执行 `DeleteToRecycle`、`DeleteEmptyFolders`、`DeleteFoldersToRecycle` 之前要求解锁。`EmptyRecycle` 不是这三类，不走这把锁。
 - `Favorites` 挡住收藏目的地。`PhotoConfigs` 挡住照片列表、照片配置查看和编辑。
+
+## 系统入口（阶段 10）
+
+- 外部 `VIEW`（`image/*`、`video/*`）和相机回看（`com.android.camera.action.REVIEW`、`android.provider.action.REVIEW`、`android.provider.action.REVIEW_SECURE`）解析出一条规范化绝对路径后，查看器会话的 `folderKey` 是 `__external__`，`ids` 只有这一条。快照里的其他 id 不带入。路径已在当前快照里时，查看器用那条 `MediaItem`；不在快照里时，用这条路径合成一条只用于显示的条目，不写回索引。
+- `__external__` 是合成键。`isSyntheticContentKey` 为真。它不是文件夹路径，也不进内容网格。
+- `PICK` / `GET_CONTENT` 进入选择模式。点按一项后 `setResult` 的 data 是 FileProvider Uri（authority `${applicationId}.fileprovider`），并授予调用方读权限。
+- `SET_WALLPAPER` / `ATTACH_DATA`：意图里已经带了文件就直接设为壁纸，否则进入只选图片的选择模式。
+- `EDIT` / `CROP` 只打开「编辑尚未提供」页，不修改文件。阶段 12 替换这一页。
+- `APPLICATION_PREFERENCES` 打开应用设置入口（安全锁、系统权限页）。这里没有备份。
+- 打开相机先发 `android.media.action.STILL_IMAGE_CAMERA`，没有相机再试 `IMAGE_CAPTURE`。
+- 桌面小部件绑定一个文件夹。封面优先用户封面覆盖，否则用当前快照的自动封面。目录不存在时显示空状态。点击打开该文件夹。
+- 启动图标只有一个自适应图标。API 33 及以上提供 monochrome 层，由系统按动态颜色着色。不提供彩色启动图标别名。
 
 ## 文件系统来源的扩展名白名单
 
