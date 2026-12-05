@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.view.WindowManager
 import android.widget.ImageView
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
@@ -178,6 +179,7 @@ fun ViewerScreen(
     var dismissDragY by remember { mutableFloatStateOf(0f) }
     var entered by remember { mutableStateOf(false) }
     var predictiveProgress by remember { mutableFloatStateOf(0f) }
+    var predictiveFromRight by remember { mutableStateOf(false) }
     val sharedOpen = LocalMediaSharedOpen.current
     val sharedScope = LocalSharedTransitionScope.current
     LaunchedEffect(Unit) { entered = true }
@@ -221,17 +223,28 @@ fun ViewerScreen(
                 sheetFraction = 0f
             } else {
                 progress.collect { event ->
+                    predictiveFromRight = event.swipeEdge == BackEventCompat.EDGE_RIGHT
                     predictiveProgress = event.progress
                 }
                 requestClose()
             }
         } catch (e: CancellationException) {
-            predictiveProgress = 0f
             if (sheetOpen && sheetFraction < sheetStart) {
                 val restoreFrom = sheetFraction
-                animate(restoreFrom, sheetStart, animationSpec = spring()) { value, _ ->
-                    sheetFraction = value
+                scope.launch {
+                    animate(restoreFrom, sheetStart, animationSpec = spring()) { value, _ ->
+                        sheetFraction = value
+                    }
                 }
+            } else if (predictiveProgress > 0f) {
+                val restoreFrom = predictiveProgress
+                scope.launch {
+                    animate(restoreFrom, 0f, animationSpec = spring()) { value, _ ->
+                        predictiveProgress = value
+                    }
+                }
+            } else {
+                predictiveProgress = 0f
             }
             throw e
         }
@@ -244,7 +257,13 @@ fun ViewerScreen(
         },
         label = "viewerAppear",
     )
-    val appear = (baseAppear * (1f - predictiveProgress)).coerceIn(0f, 1f)
+    // Without shared elements, fold progress into appear. With shared elements,
+    // predictiveBackLayer owns the dismiss transform so appear stays for open/close.
+    val appear = if (sharedScope != null) {
+        baseAppear
+    } else {
+        (baseAppear * (1f - predictiveProgress)).coerceIn(0f, 1f)
+    }
     fun toggleChrome() {
         if (!closing && sheetFraction < 0.05f) chromeVisible = !chromeVisible
     }
@@ -400,7 +419,8 @@ fun ViewerScreen(
                         scaleY = scale
                     }
                 } else {
-                    Modifier
+                    // Shared-element open owns appear; still scrub a clear dismiss transform.
+                    Modifier.predictiveBackLayer(predictiveProgress, predictiveFromRight)
                 },
             ),
     ) {

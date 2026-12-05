@@ -102,6 +102,7 @@ import org.fossify.gallery.next.ui.LocalMediaSharedOpen
 import org.fossify.gallery.next.ui.LocalSharedTransitionScope
 import org.fossify.gallery.next.ui.MediaSharedOpenState
 import org.fossify.gallery.next.ui.PredictiveBackCommit
+import org.fossify.gallery.next.ui.PredictiveBackDismissBox
 import org.fossify.gallery.next.ui.SettingsScreen
 import org.fossify.gallery.next.ui.canNavigateUp
 import org.fossify.gallery.next.ui.historyAfterNavigate
@@ -735,6 +736,11 @@ class NextActivity : FragmentActivity() {
                     LocalMediaSharedOpen provides mediaSharedOpen,
                 ) {
                 Box(modifier = Modifier.fillMaxSize()) {
+                PredictiveBackDismissBox(
+                    enabled = selectedIds.isEmpty() &&
+                        canNavigateUp(destination, destinationHistory),
+                    onDismiss = { navigateUpFromDestination() },
+                ) {
                 AccessHome(
                     access = access,
                     destination = destination,
@@ -1017,16 +1023,11 @@ class NextActivity : FragmentActivity() {
                         else -> null
                     },
                 )
-                // Selection clear + destination up — below AccessHome so it wins over
-                // nothing local; ViewerScreen composes after and takes priority when open.
-                PredictiveBackCommit(
-                    enabled = selectedIds.isNotEmpty() ||
-                        canNavigateUp(destination, destinationHistory),
-                ) {
-                    when {
-                        selectedIds.isNotEmpty() -> selectedIds = emptySet()
-                        else -> navigateUpFromDestination()
-                    }
+                }
+                // Selection clear is intentionally commit-only (no layer to scrub).
+                // Destination up uses PredictiveBackDismissBox above. Viewer wins when open.
+                PredictiveBackCommit(enabled = selectedIds.isNotEmpty()) {
+                    selectedIds = emptySet()
                 }
                 if (session != null) {
                     ViewerScreen(

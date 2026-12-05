@@ -56,7 +56,6 @@ fun SettingsScreen(
     onClose: () -> Unit,
 ) {
     // Dialog handles its own dismiss-on-back; only close settings when no restore dialog.
-    PredictiveBackCommit(enabled = preview == null, onCommit = onClose)
     if (preview != null) {
         AlertDialog(
             onDismissRequest = onCancelRestore,
@@ -105,6 +104,7 @@ fun SettingsScreen(
             },
         )
     }
+    PredictiveBackDismissBox(enabled = preview == null, onDismiss = onClose) {
     Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
         Column(
             modifier = Modifier
@@ -423,6 +423,7 @@ fun SettingsScreen(
                 Text(text = stringResource(R.string.system_close))
             }
         }
+    }
     }
 }
 

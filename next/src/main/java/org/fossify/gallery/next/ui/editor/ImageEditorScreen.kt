@@ -77,7 +77,7 @@ import org.fossify.gallery.next.editor.writeNewFile
 import org.fossify.gallery.next.editor.writeToDestination
 import org.fossify.gallery.next.files.uniqueDestination
 import org.fossify.gallery.next.media.extensionOf
-import org.fossify.gallery.next.ui.PredictiveBackCommit
+import org.fossify.gallery.next.ui.PredictiveBackDismissBox
 
 @Composable
 fun ImageEditorScreen(
@@ -115,7 +115,6 @@ fun ImageEditorScreen(
             model.release()
         }
     }
-    PredictiveBackCommit(enabled = !model.saving, onCommit = requestClose)
 
     val createDocument = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("image/jpeg"),
@@ -162,6 +161,10 @@ fun ImageEditorScreen(
         )
     }
 
+    PredictiveBackDismissBox(
+        enabled = !model.saving && !confirmOverwrite,
+        onDismiss = requestClose,
+    ) {
     Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
         Column(
             modifier = Modifier
@@ -419,29 +422,31 @@ fun ImageEditorScreen(
             }
         }
     }
+    }
 }
 
 @Composable
 fun VideoEditRejectedScreen(onClose: () -> Unit) {
-    PredictiveBackCommit(onCommit = onClose)
-    Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.edit_video_rejected),
-                style = MaterialTheme.typography.headlineMedium,
-            )
-            Text(
-                text = stringResource(R.string.edit_video_rejected_body),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            TextButton(onClick = onClose) {
-                Text(text = stringResource(R.string.system_close))
+    PredictiveBackDismissBox(onDismiss = onClose) {
+        Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.edit_video_rejected),
+                    style = MaterialTheme.typography.headlineMedium,
+                )
+                Text(
+                    text = stringResource(R.string.edit_video_rejected_body),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                TextButton(onClick = onClose) {
+                    Text(text = stringResource(R.string.system_close))
+                }
             }
         }
     }

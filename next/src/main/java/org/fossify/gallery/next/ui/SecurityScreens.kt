@@ -74,8 +74,7 @@ fun LockPromptScreen(
     onRequestBiometric: BiometricRequest,
     onCancelBiometric: () -> Unit,
 ) {
-    // App lock still finishes via onCancel; other prompts cancel unlock.
-    PredictiveBackCommit(onCommit = onCancel)
+    // App lock (!allowCancel) leaves system predictive finish; cancelable prompts scrub-dismiss.
     var error by remember { mutableStateOf<String?>(null) }
     var useBackup by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -101,6 +100,7 @@ fun LockPromptScreen(
         )
     }
 
+    PredictiveBackDismissBox(enabled = allowCancel, onDismiss = onCancel) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -198,6 +198,7 @@ fun LockPromptScreen(
         }
     }
     }
+    }
 }
 
 private enum class PromptPurpose { Edit, Disable, RevealHidden, ManageExcluded }
@@ -218,9 +219,6 @@ fun SecurityRoute(
 ) {
     var editor by remember { mutableStateOf<LockKind?>(null) }
     var prompt by remember { mutableStateOf<PendingPrompt?>(null) }
-    PredictiveBackCommit(enabled = prompt == null) {
-        if (editor != null) editor = null else onBack()
-    }
     val pending = prompt
     when {
         pending != null -> {
@@ -244,40 +242,44 @@ fun SecurityRoute(
         }
         editor != null -> {
             val kind = editor ?: return
-            LockEditor(
-                kind = kind,
-                existing = locks.lockOf(kind),
-                onBack = { editor = null },
-                onSave = { config -> onSave(kind, config) },
-                onRequestBiometric = onRequestBiometric,
-                onCancelBiometric = onCancelBiometric,
+            PredictiveBackDismissBox(onDismiss = { editor = null }) {
+                LockEditor(
+                    kind = kind,
+                    existing = locks.lockOf(kind),
+                    onBack = { editor = null },
+                    onSave = { config -> onSave(kind, config) },
+                    onRequestBiometric = onRequestBiometric,
+                    onCancelBiometric = onCancelBiometric,
+                )
+            }
+        }
+        else -> PredictiveBackDismissBox(onDismiss = onBack) {
+            SecurityList(
+                locks = locks,
+                excludedPrefixes = excludedPrefixes,
+                unlockedKinds = unlockedKinds,
+                onBack = onBack,
+                onEdit = { kind ->
+                    if (locks.lockOf(kind).isEngaged && kind !in unlockedKinds) {
+                        prompt = PendingPrompt(kind, PromptPurpose.Edit)
+                    } else {
+                        editor = kind
+                    }
+                },
+                onDisable = { kind ->
+                    if (locks.lockOf(kind).isEngaged && kind !in unlockedKinds) {
+                        prompt = PendingPrompt(kind, PromptPurpose.Disable)
+                    } else {
+                        onSave(kind, LockConfig())
+                    }
+                },
+                onRevealHidden = { prompt = PendingPrompt(LockKind.Hidden, PromptPurpose.RevealHidden) },
+                onUnlockExcluded = {
+                    prompt = PendingPrompt(LockKind.ExcludedVisible, PromptPurpose.ManageExcluded)
+                },
+                onUnexclude = onUnexclude,
             )
         }
-        else -> SecurityList(
-            locks = locks,
-            excludedPrefixes = excludedPrefixes,
-            unlockedKinds = unlockedKinds,
-            onBack = onBack,
-            onEdit = { kind ->
-                if (locks.lockOf(kind).isEngaged && kind !in unlockedKinds) {
-                    prompt = PendingPrompt(kind, PromptPurpose.Edit)
-                } else {
-                    editor = kind
-                }
-            },
-            onDisable = { kind ->
-                if (locks.lockOf(kind).isEngaged && kind !in unlockedKinds) {
-                    prompt = PendingPrompt(kind, PromptPurpose.Disable)
-                } else {
-                    onSave(kind, LockConfig())
-                }
-            },
-            onRevealHidden = { prompt = PendingPrompt(LockKind.Hidden, PromptPurpose.RevealHidden) },
-            onUnlockExcluded = {
-                prompt = PendingPrompt(LockKind.ExcludedVisible, PromptPurpose.ManageExcluded)
-            },
-            onUnexclude = onUnexclude,
-        )
     }
 }
 
