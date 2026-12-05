@@ -91,6 +91,11 @@ fun AccessHome(
     onExcludeAlbum: (PresentedAlbum) -> Unit = {},
     onDeleteAlbum: (PresentedAlbum) -> Unit = {},
     onDeleteEmptyFolder: (PresentedAlbum) -> Unit = {},
+    onCopyAlbum: (PresentedAlbum, String) -> Unit = { _, _ -> },
+    onMoveAlbum: (PresentedAlbum, String) -> Unit = { _, _ -> },
+    folderProperties: (PresentedAlbum) -> org.fossify.gallery.next.browse.FolderPropertiesView = {
+        org.fossify.gallery.next.browse.folderPropertiesView(it, emptySet(), emptySet())
+    },
     onShare: (List<String>) -> Unit = {},
     onOpenWith: (String) -> Unit = {},
     onSetAs: (String) -> Unit = {},
@@ -224,6 +229,9 @@ fun AccessHome(
                             onExcludeAlbum = onExcludeAlbum,
                             onDeleteAlbum = onDeleteAlbum,
                             onDeleteEmptyFolder = onDeleteEmptyFolder,
+                            onCopyAlbum = onCopyAlbum,
+                            onMoveAlbum = onMoveAlbum,
+                            folderProperties = folderProperties,
                             isFolderFavorite = isFolderFavorite,
                             onToggleFavoriteFolder = onToggleFavoriteFolder,
                             onOpenSearch = onOpenSearch,

@@ -26,6 +26,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -73,6 +74,11 @@ fun FolderListHome(
     onExcludeAlbum: (PresentedAlbum) -> Unit = {},
     onDeleteAlbum: (PresentedAlbum) -> Unit = {},
     onDeleteEmptyFolder: (PresentedAlbum) -> Unit = {},
+    onCopyAlbum: (PresentedAlbum, String) -> Unit = { _, _ -> },
+    onMoveAlbum: (PresentedAlbum, String) -> Unit = { _, _ -> },
+    folderProperties: (PresentedAlbum) -> org.fossify.gallery.next.browse.FolderPropertiesView = {
+        org.fossify.gallery.next.browse.folderPropertiesView(it, emptySet(), emptySet())
+    },
     isFolderFavorite: (String) -> Boolean = { false },
     onToggleFavoriteFolder: (PresentedAlbum) -> Unit = {},
     onOpenSearch: () -> Unit = {},
@@ -87,6 +93,10 @@ fun FolderListHome(
     var menuAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
     var coverPicker by remember { mutableStateOf<PresentedAlbum?>(null) }
     var pendingDeleteAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
+    var folderDestAction by remember { mutableStateOf<String?>(null) } // copy | move
+    var folderDestAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
+    var folderDestPath by remember { mutableStateOf("") }
+    var propertiesAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
     var sortMenuOpen by remember { mutableStateOf(false) }
     var viewMenuOpen by remember { mutableStateOf(false) }
 
@@ -329,6 +339,37 @@ fun FolderListHome(
                         TextButton(
                             onClick = {
                                 menuAlbum = null
+                                folderDestAlbum = album
+                                folderDestAction = "copy"
+                                folderDestPath = ""
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(text = stringResource(R.string.action_copy))
+                        }
+                        TextButton(
+                            onClick = {
+                                menuAlbum = null
+                                folderDestAlbum = album
+                                folderDestAction = "move"
+                                folderDestPath = ""
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(text = stringResource(R.string.action_move))
+                        }
+                        TextButton(
+                            onClick = {
+                                menuAlbum = null
+                                propertiesAlbum = album
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(text = stringResource(R.string.album_properties))
+                        }
+                        TextButton(
+                            onClick = {
+                                menuAlbum = null
                                 pendingDeleteAlbum = album
                             },
                             modifier = Modifier.fillMaxWidth(),
@@ -379,6 +420,88 @@ fun FolderListHome(
             },
             dismissButton = {
                 TextButton(onClick = { pendingDeleteAlbum = null }) {
+                    Text(text = stringResource(R.string.album_cancel))
+                }
+            },
+        )
+    }
+
+    val destAlbum = folderDestAlbum
+    val destAction = folderDestAction
+    if (destAlbum != null && destAction != null) {
+        AlertDialog(
+            onDismissRequest = {
+                folderDestAlbum = null
+                folderDestAction = null
+            },
+            title = {
+                Text(
+                    text = stringResource(
+                        if (destAction == "copy") R.string.action_copy else R.string.action_move,
+                    ),
+                )
+            },
+            text = {
+                OutlinedTextField(
+                    value = folderDestPath,
+                    onValueChange = { folderDestPath = it },
+                    label = { Text(text = stringResource(R.string.album_folder_dest_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val target = folderDestPath.trim()
+                        if (target.isEmpty()) return@TextButton
+                        if (destAction == "copy") onCopyAlbum(destAlbum, target) else onMoveAlbum(destAlbum, target)
+                        folderDestAlbum = null
+                        folderDestAction = null
+                    },
+                ) {
+                    Text(text = stringResource(R.string.action_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        folderDestAlbum = null
+                        folderDestAction = null
+                    },
+                ) {
+                    Text(text = stringResource(R.string.album_cancel))
+                }
+            },
+        )
+    }
+
+    propertiesAlbum?.let { album ->
+        val props = folderProperties(album)
+        AlertDialog(
+            onDismissRequest = { propertiesAlbum = null },
+            title = { Text(text = stringResource(R.string.album_properties)) },
+            text = {
+                Column {
+                    Text(text = stringResource(R.string.album_prop_name, props.name))
+                    Text(text = stringResource(R.string.album_prop_path, props.path))
+                    Text(text = stringResource(R.string.album_prop_count, props.count))
+                    Text(text = stringResource(R.string.album_prop_size, props.sizeBytes))
+                    Text(text = stringResource(R.string.album_prop_modified, props.modifiedAt))
+                    Text(
+                        text = stringResource(
+                            if (props.hidden) R.string.album_prop_hidden_yes else R.string.album_prop_hidden_no,
+                        ),
+                    )
+                    Text(
+                        text = stringResource(
+                            if (props.excluded) R.string.album_prop_excluded_yes else R.string.album_prop_excluded_no,
+                        ),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { propertiesAlbum = null }) {
                     Text(text = stringResource(R.string.album_cancel))
                 }
             },

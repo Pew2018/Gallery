@@ -142,6 +142,16 @@
     <string name="album_exclude">排除此文件夹</string>
     <string name="album_delete">删除文件夹</string>
     <string name="album_properties">属性</string>
+    <string name="album_folder_dest_hint">目标父目录绝对路径</string>
+    <string name="album_prop_name">名称：%1$s</string>
+    <string name="album_prop_path">路径：%1$s</string>
+    <string name="album_prop_count">数量：%1$d</string>
+    <string name="album_prop_size">大小：%1$d 字节</string>
+    <string name="album_prop_modified">修改时间：%1$d</string>
+    <string name="album_prop_hidden_yes">已隐藏：是</string>
+    <string name="album_prop_hidden_no">已隐藏：否</string>
+    <string name="album_prop_excluded_yes">已排除：是</string>
+    <string name="album_prop_excluded_no">已排除：否</string>
     <string name="nav_favorites">收藏</string>
     <string name="nav_photos">照片</string>
     <string name="favorites_files">文件</string>

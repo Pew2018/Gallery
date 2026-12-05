@@ -882,6 +882,19 @@ class NextActivity : FragmentActivity() {
                     onDeleteEmptyFolder = { album ->
                         requestChange(MediaChange.DeleteEmptyFolders(listOf(album.path)))
                     },
+                    onCopyAlbum = { album, dest ->
+                        requestChange(MediaChange.CopyFolder(album.path, dest))
+                    },
+                    onMoveAlbum = { album, dest ->
+                        requestChange(MediaChange.MoveFolder(album.path, dest))
+                    },
+                    folderProperties = { album ->
+                        org.fossify.gallery.next.browse.folderPropertiesView(
+                            album = album,
+                            hiddenPaths = userState.hiddenPaths,
+                            excludedPrefixes = userState.excludedPrefixes.toSet(),
+                        )
+                    },
                     onShare = { paths -> shareMedia(this@NextActivity, paths) },
                     onOpenWith = { path -> openWithMedia(this@NextActivity, path) },
                     onSetAs = { path -> setAsMedia(this@NextActivity, path) },
