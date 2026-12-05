@@ -22,7 +22,7 @@ next/
 | `media` | MediaStore 查询、mime → kind、人像判定 | 阶段 2.2 |
 | `files` | 文件系统直读、变更入口、回收站 | 阶段 2.3 / 6 |
 | `userdata` | 用户表（置顶、顺序、封面、隐藏、排除、收藏、照片配置）、DataStore | 阶段 3 / 7 |
-| `browse` | 相册/内容展示纯函数（排序、过滤、分组） | 阶段 3 / 4 |
+| `browse` | 相册/内容展示纯函数（排序、过滤、分组、搜索） | 阶段 3 / 4 / 8 |
 | `viewer` | 查看器会话、幻灯片步进、解码路由、详情读取 | 阶段 5 |
 | `ui` | Compose 界面、主题 | 阶段 0 起 |
 
@@ -51,6 +51,7 @@ sources: MediaStore · 文件系统      userdata: 用户表 · DataStore
    - `AllFiles`：MediaStore + 文件系统遍历，按规范化路径合并；两边都有时保留 MediaStore 的 id、mime 和拍摄时间，并标记 `underNomedia`。
 3. **发布**：一次只跑一个扫描，`generation` 递增，完成时 `generation` 未过期才替换；取消或过期丢弃；上一份 `complete` 快照在新快照完成前继续显示。冷启动先 `hydrate` 磁盘上的上一份 complete，再后台全量扫描。
 4. **界面**：只读当前快照。排序、分组、列数、列表/网格是用户偏好，另存，不写进扫描结果。
+5. **搜索**：对当前快照里与「全部」相同可见性的媒体，按显示名做不区分大小写的包含匹配。不写搜索库。删除仍走 `applyChange`，结果用修补后的快照重算。
 
 ## 存储
 
@@ -58,7 +59,7 @@ sources: MediaStore · 文件系统      userdata: 用户表 · DataStore
 | --- | --- | --- |
 | 扫描结果 | 内存快照；上一份 `complete` 另存 `filesDir/index/last_snapshot.json` 供冷启动先展示再重扫（D010） | 2.x |
 | 相册首页视图偏好 | DataStore `album_home`（布局、竖/横列数、排序、方向、随机种子） | 3 |
-| 内容网格视图偏好 | DataStore `content_view`（按文件夹键；`__all__`、`__favorites__`、`photo:{id}`） | 4 / 7 |
+| 内容网格视图偏好 | DataStore `content_view`（按文件夹键；`__all__`、`__favorites__`、`photo:{id}`、`__search__`） | 4 / 7 / 8 |
 | 置顶、自定义顺序、封面覆盖 | `filesDir/userdata/folders.json`（schemaVersion=1），扫描不读 | 3 |
 | 隐藏、排除 | `filesDir/userdata/folders.json` 的 `hiddenPaths` / `excludedPrefixes` | 6 |
 | 收藏 | `filesDir/userdata/favorites.json`（schemaVersion=1，文件与文件夹路径） | 7 |

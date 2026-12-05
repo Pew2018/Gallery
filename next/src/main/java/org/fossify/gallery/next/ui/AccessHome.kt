@@ -122,6 +122,10 @@ fun AccessHome(
     onDeletePhotoConfig: (String) -> Unit = {},
     onSavePhotoConfig: (PhotoConfigDraft) -> Unit = {},
     onCancelPhotoEdit: () -> Unit = {},
+    searchQuery: String = "",
+    onSearchQueryChange: (String) -> Unit = {},
+    onOpenSearch: () -> Unit = {},
+    onCloseSearch: () -> Unit = {},
 ) {
     when (access.level) {
         AccessLevel.None, AccessLevel.Partial -> AccessExplanation(
@@ -199,6 +203,7 @@ fun AccessHome(
                             onDeleteAlbum = onDeleteAlbum,
                             isFolderFavorite = isFolderFavorite,
                             onToggleFavoriteFolder = onToggleFavoriteFolder,
+                            onOpenSearch = onOpenSearch,
                         )
                         GalleryDestination.Favorites -> FavoritesHome(
                             resolved = resolvedFavorites,
@@ -260,6 +265,48 @@ fun AccessHome(
                                 onCancel = onCancelPhotoEdit,
                             )
                         }
+                        GalleryDestination.Search -> SearchScreen(
+                            query = searchQuery,
+                            onQueryChange = onSearchQueryChange,
+                            onClose = onCloseSearch,
+                            browse = contentBrowse,
+                            prefs = contentPrefs,
+                            selectedIds = selectedIds,
+                            scanning = scanning,
+                            onRefresh = onRefresh,
+                            onToggleSelect = onToggleSelect,
+                            onEnterSelect = onEnterSelect,
+                            onClearSelection = onClearSelection,
+                            onOpenItem = onOpenItem,
+                            onShare = onShare,
+                            onDelete = onDelete,
+                            onHide = onHideItems,
+                            favoriteIds = favoriteFileIds,
+                            onToggleFavorite = onToggleFavoriteFiles,
+                            contentActions = ContentGridActions(
+                                onSetSort = onSetContentSort,
+                                onReshuffleRandom = onReshuffleContentRandom,
+                                onSetGroup = onSetContentGroup,
+                                onToggleShowFileName = onToggleShowFileName,
+                                onSetLayout = onSetContentLayout,
+                                onToggleFilter = onToggleFilter,
+                                onSetColumnsPortrait = onSetContentColumnsPortrait,
+                                onSetColumnsLandscape = onSetContentColumnsLandscape,
+                                onOpenWith = onOpenWith,
+                                onSetAs = onSetAs,
+                                onCopyClipboard = onCopyClipboard,
+                                onPrint = onPrint,
+                                onShortcut = onShortcut,
+                                onRestore = onRestore,
+                                onEmptyRecycle = onEmptyRecycle,
+                                onCopyTo = onCopyTo,
+                                onMoveTo = onMoveTo,
+                                onRename = onRename,
+                                onRotate = onRotate,
+                                onResize = onResize,
+                                onFixTakenAt = onFixTakenAt,
+                            ),
+                        )
                         is GalleryDestination.Folder,
                         GalleryDestination.AllContent,
                         is GalleryDestination.PhotoConfigView -> {
@@ -309,6 +356,7 @@ fun AccessHome(
                                 onHide = onHideItems,
                                 favoriteIds = favoriteFileIds,
                                 onToggleFavorite = onToggleFavoriteFiles,
+                                onOpenSearch = onOpenSearch,
                             )
                         }
                     }

@@ -209,13 +209,11 @@ fun monthKey(epochMs: Long, zoneId: ZoneId): String =
  * - Opening a real folder: same path → that path; deeper paths → first segment under the folder.
  * - [ALL_CONTENT_KEY]: volume-root first level (`/storage/.../0/DCIM/...` → `.../0/DCIM`),
  *   otherwise first two segments (`/sdcard/Pictures/Trip` → `/sdcard/Pictures`).
+ * - Other synthetic keys (favorites, photo configs, search): the item's own folder path.
  */
 fun directSubfolderKey(folderPath: String, folderKey: String): String {
     val path = normalizeAbsolutePath(folderPath)
-    if (folderKey == ALL_CONTENT_KEY ||
-        folderKey == FAVORITES_CONTENT_KEY ||
-        folderKey.startsWith(PHOTO_CONFIG_KEY_PREFIX)
-    ) {
+    if (isSyntheticContentKey(folderKey)) {
         return if (folderKey == ALL_CONTENT_KEY) {
             allContentDirectSubfolder(path)
         } else {

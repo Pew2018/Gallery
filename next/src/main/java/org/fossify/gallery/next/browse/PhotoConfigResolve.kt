@@ -18,6 +18,7 @@ fun photoConfigContentKey(id: String): String = "$PHOTO_CONFIG_KEY_PREFIX$id"
 fun isSyntheticContentKey(folderKey: String): Boolean {
     return folderKey == ALL_CONTENT_KEY ||
         folderKey == FAVORITES_CONTENT_KEY ||
+        folderKey == SEARCH_CONTENT_KEY ||
         folderKey.startsWith(PHOTO_CONFIG_KEY_PREFIX)
 }
 

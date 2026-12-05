@@ -99,6 +99,7 @@ fun ContentGridScreen(
     onHide: (List<String>) -> Unit = {},
     favoriteIds: Set<String> = emptySet(),
     onToggleFavorite: (List<String>) -> Unit = {},
+    onOpenSearch: (() -> Unit)? = null,
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -135,7 +136,12 @@ fun ContentGridScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                // Toolbar: at most 5 actions already implemented.
+                val openSearch = onOpenSearch
+                if (openSearch != null) {
+                    TextButton(onClick = openSearch) {
+                        Text(text = stringResource(R.string.search_open))
+                    }
+                }
                 Box {
                     TextButton(onClick = { filterOpen = true }) {
                         Text(text = stringResource(R.string.content_filter))

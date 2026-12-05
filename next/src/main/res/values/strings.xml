@@ -151,4 +151,9 @@
     <string name="photo_empty">还没有照片配置。</string>
     <string name="action_favorite">收藏</string>
     <string name="action_unfavorite">取消收藏</string>
+    <string name="search_open">搜索</string>
+    <string name="search_title">搜索</string>
+    <string name="search_hint">文件名</string>
+    <string name="search_back">返回</string>
+    <string name="search_snapshot_note">按当前索引快照的显示名搜索，不另建索引。</string>
 </resources>

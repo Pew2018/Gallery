@@ -114,6 +114,7 @@ data class IndexSnapshot(
 | 照片配置内容键 | `photo:{id}` | 阶段 7 |
 | 收藏表 | `filesDir/userdata/favorites.json` | 阶段 7 |
 | 照片配置表 | `filesDir/userdata/photo_configs.json` | 阶段 7 |
+| 搜索内容键 | `__search__` | 阶段 8 |
 | 扫描防抖 | `1000` ms | 阶段 2.4 |
 | 隐藏项临时显示 | 5 分钟 | 阶段 9 |
 
@@ -148,6 +149,13 @@ data class IndexSnapshot(
 - `photo_configs.json`（schemaVersion=1）只存配置 id、名称和来源（`Folder` 的路径，或 `FavoritedFiles`）。不存媒体 id 列表。
 - 收藏页和照片页用当前 `IndexSnapshot` 过滤：`resolveFavorites` / `resolvePhotoConfig`。来源文件夹不在快照里时配置仍保留，该来源标为不可用。同一媒体被多个来源命中时按 id 去重。
 - 写操作产生 `pathRemap` 后，`FavoriteStore` 与 `PhotoConfigStore` 一并改写路径。
+
+## 搜索（阶段 8）
+
+- 目的地 `GalleryDestination.Search`，内容键 `__search__`。它是合成键，`encodeFolderKey` / `isSyntheticContentKey` / `directSubfolderKey` 都不把它当文件夹路径。
+- `searchMedia(items, query)` 对 `displayName` 做不区分大小写的包含匹配。空白查询没有结果。不建搜索库、不写磁盘。调用方传入当前 `IndexSnapshot` 里与「全部」相同可见性的媒体（不含回收站与隐藏项）。
+- 结果交给阶段 4 的 `browseContent`（`scopedOverride`）。网格可打开查看器。显示文件名开关记在 `content_view` 的 `__search__` 键上。
+- 删除仍走 `MediaRepository.applyChange`。快照修补后用新的 `items` 再过滤，结果与新快照一致。
 
 ## 文件系统来源的扩展名白名单
 

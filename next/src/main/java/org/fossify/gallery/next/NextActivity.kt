@@ -36,7 +36,9 @@ import org.fossify.gallery.next.browse.ALL_CONTENT_KEY
 import org.fossify.gallery.next.browse.AlbumSortMode
 import org.fossify.gallery.next.browse.ContentSortMode
 import org.fossify.gallery.next.browse.browseContent
+import org.fossify.gallery.next.browse.itemsForDestination
 import org.fossify.gallery.next.browse.presentAlbums
+import org.fossify.gallery.next.browse.searchMedia
 import org.fossify.gallery.next.browse.resolveFavorites
 import org.fossify.gallery.next.browse.resolvePhotoConfig
 import org.fossify.gallery.next.files.AndroidImageFileEditor
@@ -93,6 +95,7 @@ class NextActivity : ComponentActivity() {
     private var appSettingsUnavailable by mutableStateOf(false)
     private var destination by mutableStateOf<GalleryDestination>(GalleryDestination.Albums)
     private var selectedIds by mutableStateOf<Set<String>>(emptySet())
+    private var searchQuery by mutableStateOf("")
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val debouncedRefresh = Runnable {
@@ -230,6 +233,15 @@ class NextActivity : ComponentActivity() {
                 GalleryDestination.Favorites -> resolvedFavorites.files
                 is GalleryDestination.PhotoConfigView ->
                     resolvedPhotoById[dest.id]?.items ?: emptyList()
+                GalleryDestination.Search -> searchMedia(
+                    itemsForDestination(
+                        allItems = index.items,
+                        folderKey = ALL_CONTENT_KEY,
+                        recycleRoot = recycleRootPath,
+                        hiddenPaths = userState.hiddenPaths,
+                    ),
+                    searchQuery,
+                )
                 else -> null
             }
             val contentBrowse = remember(
@@ -495,6 +507,21 @@ class NextActivity : ComponentActivity() {
                         } else {
                             GalleryDestination.Photos
                         }
+                    },
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = { next ->
+                        if (next != searchQuery) {
+                            searchQuery = next
+                            selectedIds = emptySet()
+                        }
+                    },
+                    onOpenSearch = {
+                        selectedIds = emptySet()
+                        destination = GalleryDestination.Search
+                    },
+                    onCloseSearch = {
+                        selectedIds = emptySet()
+                        destination = GalleryDestination.Albums
                     },
                 )
             }
