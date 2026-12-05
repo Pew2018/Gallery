@@ -41,6 +41,19 @@ class ViewerSessionTest {
     }
 
     @Test
+    fun slideshowAnimationDoesNotChangeIndexLogic() {
+        val ids = listOf("/a/1.jpg", "/a/2.jpg", "/a/3.jpg")
+        val items = ids.associateWith { media(it, MediaKind.Image) }
+        val order = listOf(0, 1, 2)
+        val none = nextSlideshowIndex(0, ids, items, SlideshowConfig(animation = SlideshowAnimation.None), order)
+        val fade = nextSlideshowIndex(0, ids, items, SlideshowConfig(animation = SlideshowAnimation.Fade), order)
+        val slide = nextSlideshowIndex(0, ids, items, SlideshowConfig(animation = SlideshowAnimation.Slide), order)
+        assertEquals(1, none)
+        assertEquals(none, fade)
+        assertEquals(none, slide)
+    }
+
+    @Test
     fun slideshowStopsWithoutLoop() {
         val ids = listOf("/a/1.jpg", "/a/2.jpg")
         val items = ids.associateWith { media(it, MediaKind.Image) }

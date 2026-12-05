@@ -81,6 +81,7 @@ import org.fossify.gallery.next.viewer.DecodeKind
 import org.fossify.gallery.next.viewer.MediaDetails
 import org.fossify.gallery.next.viewer.ViewerSession
 import org.fossify.gallery.next.viewer.ViewerViewModel
+import org.fossify.gallery.next.viewer.SlideshowAnimation
 import org.fossify.gallery.next.viewer.computeOneToOneScale
 import org.fossify.gallery.next.viewer.decodeKindFor
 import org.fossify.gallery.next.viewer.loadMediaDetails
@@ -125,15 +126,29 @@ fun ViewerScreen(
         }
     }
 
+    var slideshowFadeAlpha by remember { mutableFloatStateOf(1f) }
+
     LaunchedEffect(slideshowActive, prefs.slideshow) {
-        if (!slideshowActive) return@LaunchedEffect
+        if (!slideshowActive) {
+            slideshowFadeAlpha = 1f
+            return@LaunchedEffect
+        }
         while (true) {
             delay(prefs.slideshow.intervalMs.coerceIn(1_000L, 60_000L))
             val advanced = viewModel.advanceSlideshow(itemsById, prefs.slideshow)
             if (!advanced) break
             val next = viewModel.session.value?.index ?: break
             slideshowDrivenPageChange = true
-            pagerState.scrollToPage(next)
+            when (prefs.slideshow.animation) {
+                SlideshowAnimation.None -> pagerState.scrollToPage(next)
+                SlideshowAnimation.Slide -> pagerState.animateScrollToPage(page = next)
+                SlideshowAnimation.Fade -> {
+                    slideshowFadeAlpha = 0f
+                    delay(160)
+                    pagerState.scrollToPage(next)
+                    slideshowFadeAlpha = 1f
+                }
+            }
         }
     }
 
@@ -174,7 +189,9 @@ fun ViewerScreen(
     ) {
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = slideshowFadeAlpha },
             // Zoomed images keep pan; otherwise left/right swipe always changes media.
             userScrollEnabled = !pageZoomed,
             key = { session.ids[it] },
