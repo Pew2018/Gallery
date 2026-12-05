@@ -37,6 +37,8 @@ import org.fossify.gallery.next.browse.AlbumSortMode
 import org.fossify.gallery.next.browse.ContentSortMode
 import org.fossify.gallery.next.browse.browseContent
 import org.fossify.gallery.next.browse.presentAlbums
+import org.fossify.gallery.next.browse.resolveFavorites
+import org.fossify.gallery.next.browse.resolvePhotoConfig
 import org.fossify.gallery.next.files.AndroidImageFileEditor
 import org.fossify.gallery.next.files.FileMediaChangeExecutor
 import org.fossify.gallery.next.files.MediaChange
@@ -62,7 +64,9 @@ import org.fossify.gallery.next.userdata.AlbumHomePreferences
 import org.fossify.gallery.next.userdata.AlbumHomePrefs
 import org.fossify.gallery.next.userdata.ContentViewPreferences
 import org.fossify.gallery.next.userdata.ContentViewPrefs
+import org.fossify.gallery.next.userdata.FileFavoriteStore
 import org.fossify.gallery.next.userdata.FileFolderUserStore
+import org.fossify.gallery.next.userdata.FilePhotoConfigStore
 import org.fossify.gallery.next.userdata.ViewerPreferences
 import org.fossify.gallery.next.userdata.ViewerPrefs
 import org.fossify.gallery.next.userdata.defaultDescending
@@ -110,6 +114,8 @@ class NextActivity : ComponentActivity() {
 
     private lateinit var repository: DefaultMediaRepository
     private lateinit var folderUserStore: FileFolderUserStore
+    private lateinit var favoriteStore: FileFavoriteStore
+    private lateinit var photoConfigStore: FilePhotoConfigStore
     private lateinit var albumHomePreferences: AlbumHomePreferences
     private lateinit var contentViewPreferences: ContentViewPreferences
     private lateinit var viewerPreferences: ViewerPreferences
@@ -137,6 +143,8 @@ class NextActivity : ComponentActivity() {
         val cacheDir = File(filesDir, "index").also { it.mkdirs() }
         val userDir = File(filesDir, "userdata").also { it.mkdirs() }
         folderUserStore = FileFolderUserStore(userDir)
+        favoriteStore = FileFavoriteStore(userDir)
+        photoConfigStore = FilePhotoConfigStore(userDir)
         albumHomePreferences = AlbumHomePreferences(albumHomeDataStore)
         contentViewPreferences = ContentViewPreferences(contentViewDataStore)
         viewerPreferences = ViewerPreferences(viewerDataStore)
@@ -167,6 +175,8 @@ class NextActivity : ComponentActivity() {
             val index by repository.snapshot.collectAsState()
             val scanning by repository.isScanning.collectAsState()
             val userState by folderUserStore.state.collectAsState()
+            val favoriteState by favoriteStore.state.collectAsState()
+            val photoConfigs by photoConfigStore.configs.collectAsState()
             val albumPrefs by albumHomePreferences.prefs.collectAsState(initial = AlbumHomePrefs())
             val contentKey = destination.contentKey ?: ALL_CONTENT_KEY
             val contentPrefs by contentViewPreferences.prefsFor(contentKey)
@@ -186,7 +196,50 @@ class NextActivity : ComponentActivity() {
             val folderItems = remember(index) {
                 index.items.groupBy { it.folderPath }
             }
-            val contentBrowse = remember(index, contentKey, contentPrefs, userState, recycleRootPath) {
+            val resolvedFavorites = remember(
+                index,
+                favoriteState,
+                userState.hiddenPaths,
+                recycleRootPath,
+            ) {
+                resolveFavorites(
+                    snapshot = index,
+                    favorites = favoriteState,
+                    hiddenPaths = userState.hiddenPaths,
+                    recycleRoot = recycleRootPath,
+                )
+            }
+            val resolvedPhotoById = remember(
+                index,
+                photoConfigs,
+                favoriteState.files,
+                userState.hiddenPaths,
+                recycleRootPath,
+            ) {
+                photoConfigs.associate { config ->
+                    config.id to resolvePhotoConfig(
+                        config = config,
+                        snapshot = index,
+                        favoriteFilePaths = favoriteState.files,
+                        hiddenPaths = userState.hiddenPaths,
+                        recycleRoot = recycleRootPath,
+                    )
+                }
+            }
+            val scopedOverride = when (val dest = destination) {
+                GalleryDestination.Favorites -> resolvedFavorites.files
+                is GalleryDestination.PhotoConfigView ->
+                    resolvedPhotoById[dest.id]?.items ?: emptyList()
+                else -> null
+            }
+            val contentBrowse = remember(
+                index,
+                contentKey,
+                contentPrefs,
+                userState,
+                recycleRootPath,
+                scopedOverride,
+            ) {
                 browseContent(
                     allItems = index.items,
                     folderKey = contentKey,
@@ -200,6 +253,7 @@ class NextActivity : ComponentActivity() {
                     zoneId = ZoneId.systemDefault(),
                     recycleRoot = recycleRootPath,
                     hiddenPaths = userState.hiddenPaths,
+                    scopedOverride = scopedOverride,
                 )
             }
             val viewerSession by viewerViewModel.session.collectAsStateWithLifecycle()
@@ -284,6 +338,14 @@ class NextActivity : ComponentActivity() {
                     onNavigateAll = {
                         selectedIds = emptySet()
                         destination = GalleryDestination.AllContent
+                    },
+                    onNavigateFavorites = {
+                        selectedIds = emptySet()
+                        destination = GalleryDestination.Favorites
+                    },
+                    onNavigatePhotos = {
+                        selectedIds = emptySet()
+                        destination = GalleryDestination.Photos
                     },
                     onToggleSelect = { id ->
                         selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
@@ -380,6 +442,60 @@ class NextActivity : ComponentActivity() {
                         applyChange(MediaChange.FixTakenAt(paths, System.currentTimeMillis()))
                     },
                     onHideItems = { paths -> applyUserChange(MediaChange.Hide(paths)) },
+                    onToggleFavoriteFolder = { album ->
+                        favoriteStore.setFolder(
+                            album.path,
+                            favorite = !favoriteStore.isFolderFavorite(album.path),
+                        )
+                    },
+                    onToggleFavoriteFiles = { paths ->
+                        val allFavorite = paths.isNotEmpty() &&
+                            paths.all { favoriteStore.isFileFavorite(it) }
+                        paths.forEach { path ->
+                            favoriteStore.setFile(path, favorite = !allFavorite)
+                        }
+                        if (allFavorite) {
+                            selectedIds = selectedIds - paths.toSet()
+                        }
+                    },
+                    isFolderFavorite = { path -> favoriteStore.isFolderFavorite(path) },
+                    favoriteFileIds = favoriteState.files,
+                    resolvedFavorites = resolvedFavorites,
+                    photoConfigs = photoConfigs,
+                    resolvedPhotoById = resolvedPhotoById,
+                    folders = index.folders,
+                    onOpenFavoriteFolder = { folder ->
+                        selectedIds = emptySet()
+                        destination = GalleryDestination.Folder(folder.path, folder.name)
+                    },
+                    onOpenPhotoConfig = { config ->
+                        selectedIds = emptySet()
+                        destination = GalleryDestination.PhotoConfigView(config.id, config.name)
+                    },
+                    onEditPhotoConfig = { config ->
+                        destination = GalleryDestination.PhotoConfigEdit(config?.id)
+                    },
+                    onDeletePhotoConfig = { id ->
+                        photoConfigStore.delete(id)
+                        val current = destination
+                        if (current is GalleryDestination.PhotoConfigView && current.id == id) {
+                            destination = GalleryDestination.Photos
+                        }
+                    },
+                    onSavePhotoConfig = { draft ->
+                        val saved = photoConfigStore.save(draft) ?: return@AccessHome
+                        selectedIds = emptySet()
+                        destination = GalleryDestination.PhotoConfigView(saved.id, saved.name)
+                    },
+                    onCancelPhotoEdit = {
+                        val edit = destination as? GalleryDestination.PhotoConfigEdit
+                        val existing = edit?.id?.let { photoConfigStore.get(it) }
+                        destination = if (existing != null) {
+                            GalleryDestination.PhotoConfigView(existing.id, existing.name)
+                        } else {
+                            GalleryDestination.Photos
+                        }
+                    },
                 )
             }
         }
@@ -408,6 +524,10 @@ class NextActivity : ComponentActivity() {
     private fun applyChange(change: MediaChange) {
         lifecycleScope.launch {
             val result = repository.applyChange(change)
+            if (result.pathRemap.isNotEmpty()) {
+                favoriteStore.remapPaths(result.pathRemap)
+                photoConfigStore.remapPaths(result.pathRemap)
+            }
             if (!result.ok) {
                 Toast.makeText(
                     this@NextActivity,

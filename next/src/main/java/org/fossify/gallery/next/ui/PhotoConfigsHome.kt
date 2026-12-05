@@ -1,0 +1,123 @@
+package org.fossify.gallery.next.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import org.fossify.gallery.next.R
+import org.fossify.gallery.next.browse.ResolvedPhotoConfig
+import org.fossify.gallery.next.browse.SourceStatus
+import org.fossify.gallery.next.userdata.PhotoConfig
+
+@Composable
+fun PhotoConfigsHome(
+    configs: List<PhotoConfig>,
+    resolvedById: Map<String, ResolvedPhotoConfig>,
+    onOpen: (PhotoConfig) -> Unit,
+    onEdit: (PhotoConfig?) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    var pendingDelete by remember { mutableStateOf<String?>(null) }
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.nav_photos),
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { onEdit(null) }) {
+                Text(text = stringResource(R.string.photo_new))
+            }
+        }
+        if (configs.isEmpty()) {
+            Text(
+                text = stringResource(R.string.photo_empty),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(24.dp),
+            )
+        } else {
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                items(configs, key = { it.id }) { config ->
+                    val resolved = resolvedById[config.id]
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpen(config) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        Text(text = config.name, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = stringResource(R.string.photo_source_count, config.sources.size),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        val statuses = resolved?.sources.orEmpty()
+                        if (statuses.any { it.status == SourceStatus.Unavailable }) {
+                            Text(
+                                text = stringResource(R.string.source_unavailable),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        if (statuses.any { it.status == SourceStatus.Protected }) {
+                            Text(
+                                text = stringResource(R.string.source_protected),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        Row {
+                            TextButton(onClick = { onEdit(config) }) {
+                                Text(text = stringResource(R.string.photo_edit))
+                            }
+                            TextButton(onClick = { pendingDelete = config.id }) {
+                                Text(text = stringResource(R.string.photo_delete))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    pendingDelete?.let { id ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(text = stringResource(R.string.photo_delete)) },
+            text = { Text(text = stringResource(R.string.photo_delete_confirm)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingDelete = null
+                        onDelete(id)
+                    },
+                ) {
+                    Text(text = stringResource(R.string.action_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) {
+                    Text(text = stringResource(R.string.album_cancel))
+                }
+            },
+        )
+    }
+}

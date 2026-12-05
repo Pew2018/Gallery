@@ -72,6 +72,8 @@ fun FolderListHome(
     onHideAlbum: (PresentedAlbum) -> Unit = {},
     onExcludeAlbum: (PresentedAlbum) -> Unit = {},
     onDeleteAlbum: (PresentedAlbum) -> Unit = {},
+    isFolderFavorite: (String) -> Boolean = { false },
+    onToggleFavoriteFolder: (PresentedAlbum) -> Unit = {},
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -268,6 +270,20 @@ fun FolderListHome(
                         ) {
                             Text(text = stringResource(R.string.album_move_down))
                         }
+                    }
+                    val favorited = isFolderFavorite(album.path)
+                    TextButton(
+                        onClick = {
+                            menuAlbum = null
+                            onToggleFavoriteFolder(album)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (favorited) R.string.action_unfavorite else R.string.album_favorite,
+                            ),
+                        )
                     }
                     val isRecycle = recycleRoot != null && album.path == recycleRoot
                     if (!isRecycle) {

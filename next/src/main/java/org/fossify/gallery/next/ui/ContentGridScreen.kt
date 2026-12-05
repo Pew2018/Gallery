@@ -97,6 +97,8 @@ fun ContentGridScreen(
     onResize: (List<String>, Int) -> Unit = { _, _ -> },
     onFixTakenAt: (List<String>) -> Unit = {},
     onHide: (List<String>) -> Unit = {},
+    favoriteIds: Set<String> = emptySet(),
+    onToggleFavorite: (List<String>) -> Unit = {},
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -373,6 +375,24 @@ fun ContentGridScreen(
                                         moreOpen = false
                                         onFixTakenAt(selectedList)
                                         onClearSelection()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        val allFavorite = selectedList.all { it in favoriteIds }
+                                        Text(
+                                            text = stringResource(
+                                                if (allFavorite) {
+                                                    R.string.action_unfavorite
+                                                } else {
+                                                    R.string.action_favorite
+                                                },
+                                            ),
+                                        )
+                                    },
+                                    onClick = {
+                                        moreOpen = false
+                                        onToggleFavorite(selectedList)
                                     },
                                 )
                                 DropdownMenuItem(

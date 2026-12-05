@@ -29,10 +29,15 @@ import org.fossify.gallery.next.browse.ContentBrowseResult
 import org.fossify.gallery.next.browse.ContentGroupMode
 import org.fossify.gallery.next.browse.ContentSortMode
 import org.fossify.gallery.next.browse.PresentedAlbum
+import org.fossify.gallery.next.browse.ResolvedFavorites
+import org.fossify.gallery.next.browse.ResolvedPhotoConfig
+import org.fossify.gallery.next.index.Folder
 import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.userdata.AlbumHomePrefs
 import org.fossify.gallery.next.userdata.ContentViewPrefs
+import org.fossify.gallery.next.userdata.PhotoConfig
+import org.fossify.gallery.next.userdata.PhotoConfigDraft
 
 @Composable
 fun AccessHome(
@@ -96,6 +101,27 @@ fun AccessHome(
     onResize: (List<String>, Int) -> Unit = { _, _ -> },
     onFixTakenAt: (List<String>) -> Unit = {},
     onHideItems: (List<String>) -> Unit = {},
+    onNavigateFavorites: () -> Unit = {},
+    onNavigatePhotos: () -> Unit = {},
+    onToggleFavoriteFolder: (PresentedAlbum) -> Unit = {},
+    onToggleFavoriteFiles: (List<String>) -> Unit = {},
+    isFolderFavorite: (String) -> Boolean = { false },
+    favoriteFileIds: Set<String> = emptySet(),
+    resolvedFavorites: ResolvedFavorites = ResolvedFavorites(
+        files = emptyList(),
+        unavailableFiles = emptyList(),
+        folders = emptyList(),
+        unavailableFolders = emptyList(),
+    ),
+    photoConfigs: List<PhotoConfig> = emptyList(),
+    resolvedPhotoById: Map<String, ResolvedPhotoConfig> = emptyMap(),
+    folders: List<Folder> = emptyList(),
+    onOpenFavoriteFolder: (Folder) -> Unit = {},
+    onOpenPhotoConfig: (PhotoConfig) -> Unit = {},
+    onEditPhotoConfig: (PhotoConfig?) -> Unit = {},
+    onDeletePhotoConfig: (String) -> Unit = {},
+    onSavePhotoConfig: (PhotoConfigDraft) -> Unit = {},
+    onCancelPhotoEdit: () -> Unit = {},
 ) {
     when (access.level) {
         AccessLevel.None, AccessLevel.Partial -> AccessExplanation(
@@ -125,6 +151,20 @@ fun AccessHome(
                             onClick = onNavigateAll,
                             icon = { Text(text = "全") },
                             label = { Text(text = stringResource(R.string.nav_all)) },
+                        )
+                        NavigationBarItem(
+                            selected = destination is GalleryDestination.Favorites,
+                            onClick = onNavigateFavorites,
+                            icon = { Text(text = "藏") },
+                            label = { Text(text = stringResource(R.string.nav_favorites)) },
+                        )
+                        NavigationBarItem(
+                            selected = destination is GalleryDestination.Photos ||
+                                destination is GalleryDestination.PhotoConfigView ||
+                                destination is GalleryDestination.PhotoConfigEdit,
+                            onClick = onNavigatePhotos,
+                            icon = { Text(text = "照") },
+                            label = { Text(text = stringResource(R.string.nav_photos)) },
                         )
                     }
                 },
@@ -157,10 +197,75 @@ fun AccessHome(
                             onHideAlbum = onHideAlbum,
                             onExcludeAlbum = onExcludeAlbum,
                             onDeleteAlbum = onDeleteAlbum,
+                            isFolderFavorite = isFolderFavorite,
+                            onToggleFavoriteFolder = onToggleFavoriteFolder,
                         )
-                        is GalleryDestination.Folder, GalleryDestination.AllContent -> {
+                        GalleryDestination.Favorites -> FavoritesHome(
+                            resolved = resolvedFavorites,
+                            browse = contentBrowse,
+                            prefs = contentPrefs,
+                            selectedIds = selectedIds,
+                            scanning = scanning,
+                            onRefresh = onRefresh,
+                            onToggleSelect = onToggleSelect,
+                            onEnterSelect = onEnterSelect,
+                            onClearSelection = onClearSelection,
+                            onOpenItem = onOpenItem,
+                            onOpenFolder = onOpenFavoriteFolder,
+                            onShare = onShare,
+                            onDelete = onDelete,
+                            onHide = onHideItems,
+                            favoriteIds = favoriteFileIds,
+                            onToggleFavorite = onToggleFavoriteFiles,
+                            contentActions = ContentGridActions(
+                                onSetSort = onSetContentSort,
+                                onReshuffleRandom = onReshuffleContentRandom,
+                                onSetGroup = onSetContentGroup,
+                                onToggleShowFileName = onToggleShowFileName,
+                                onSetLayout = onSetContentLayout,
+                                onToggleFilter = onToggleFilter,
+                                onSetColumnsPortrait = onSetContentColumnsPortrait,
+                                onSetColumnsLandscape = onSetContentColumnsLandscape,
+                                onOpenWith = onOpenWith,
+                                onSetAs = onSetAs,
+                                onCopyClipboard = onCopyClipboard,
+                                onPrint = onPrint,
+                                onShortcut = onShortcut,
+                                onRestore = onRestore,
+                                onEmptyRecycle = onEmptyRecycle,
+                                onCopyTo = onCopyTo,
+                                onMoveTo = onMoveTo,
+                                onRename = onRename,
+                                onRotate = onRotate,
+                                onResize = onResize,
+                                onFixTakenAt = onFixTakenAt,
+                            ),
+                        )
+                        GalleryDestination.Photos -> PhotoConfigsHome(
+                            configs = photoConfigs,
+                            resolvedById = resolvedPhotoById,
+                            onOpen = onOpenPhotoConfig,
+                            onEdit = onEditPhotoConfig,
+                            onDelete = onDeletePhotoConfig,
+                        )
+                        is GalleryDestination.PhotoConfigEdit -> {
+                            val existing = destination.id?.let { id ->
+                                photoConfigs.find { it.id == id }
+                            }
+                            PhotoConfigEditor(
+                                existing = existing,
+                                folders = folders,
+                                recycleRoot = recycleRoot,
+                                onSave = onSavePhotoConfig,
+                                onCancel = onCancelPhotoEdit,
+                            )
+                        }
+                        is GalleryDestination.Folder,
+                        GalleryDestination.AllContent,
+                        is GalleryDestination.PhotoConfigView -> {
                             val title = when (destination) {
                                 is GalleryDestination.Folder -> destination.name
+                                is GalleryDestination.PhotoConfigView -> destination.name
                                 else -> stringResource(R.string.nav_all)
                             }
                             val key = destination.contentKey!!
@@ -202,6 +307,8 @@ fun AccessHome(
                                 onResize = onResize,
                                 onFixTakenAt = onFixTakenAt,
                                 onHide = onHideItems,
+                                favoriteIds = favoriteFileIds,
+                                onToggleFavorite = onToggleFavoriteFiles,
                             )
                         }
                     }

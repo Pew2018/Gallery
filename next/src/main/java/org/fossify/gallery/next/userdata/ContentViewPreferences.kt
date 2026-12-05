@@ -12,10 +12,10 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import org.fossify.gallery.next.browse.ALL_CONTENT_KEY
 import org.fossify.gallery.next.browse.AlbumLayout
 import org.fossify.gallery.next.browse.ContentGroupMode
 import org.fossify.gallery.next.browse.ContentSortMode
+import org.fossify.gallery.next.browse.isSyntheticContentKey
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.index.normalizeAbsolutePath
 
@@ -116,8 +116,8 @@ class ContentViewPreferences(
 }
 
 fun encodeFolderKey(folderKey: String): String {
-    val raw = if (folderKey == ALL_CONTENT_KEY) {
-        ALL_CONTENT_KEY
+    val raw = if (isSyntheticContentKey(folderKey)) {
+        folderKey
     } else {
         normalizeAbsolutePath(folderKey)
     }

@@ -58,9 +58,11 @@ sources: MediaStore · 文件系统      userdata: 用户表 · DataStore
 | --- | --- | --- |
 | 扫描结果 | 内存快照；上一份 `complete` 另存 `filesDir/index/last_snapshot.json` 供冷启动先展示再重扫（D010） | 2.x |
 | 相册首页视图偏好 | DataStore `album_home`（布局、竖/横列数、排序、方向、随机种子） | 3 |
-| 内容网格视图偏好 | DataStore `content_view`（按文件夹键，全部内容用 `__all__`） | 4 |
+| 内容网格视图偏好 | DataStore `content_view`（按文件夹键；`__all__`、`__favorites__`、`photo:{id}`） | 4 / 7 |
 | 置顶、自定义顺序、封面覆盖 | `filesDir/userdata/folders.json`（schemaVersion=1），扫描不读 | 3 |
-| 隐藏、排除、收藏、照片配置 | 用户表，独立于扫描 | 6 / 7 |
+| 隐藏、排除 | `filesDir/userdata/folders.json` 的 `hiddenPaths` / `excludedPrefixes` | 6 |
+| 收藏 | `filesDir/userdata/favorites.json`（schemaVersion=1，文件与文件夹路径） | 7 |
+| 照片配置 | `filesDir/userdata/photo_configs.json`（schemaVersion=1，只存来源，展示时用当前快照过滤） | 7 |
 | 查看器手势 / 幻灯片 / 播放设置 | DataStore `viewer` | 5 |
 | 查看器会话顺序与视频进度 | 进程内 ViewModel（旋转保留，不进索引缓存） | 5 |
 | 回收站 | `Android/media/org.fossify.gallery.next/recycle` | 6 |
@@ -77,7 +79,7 @@ sources: MediaStore · 文件系统      userdata: 用户表 · DataStore
 
 固定根目录 `{primaryExternal}/Android/media/org.fossify.gallery.next/recycle`（契约字面包名，不跟 debug `.debug` 后缀），保留原相对路径。默认删除进回收站，可恢复单张、选中项和全部，可清空。回收站项留在 `IndexSnapshot` 内，展示层从普通文件夹/全部中滤掉，并在相册列表末尾合成「回收站」。
 
-写操作统一经 `MediaRepository.applyChange` → `FileMediaChangeExecutor`（磁盘）→ `patchSnapshot`（内存）→ 写 `SnapshotCache`；同时 `FolderUserStore.remapPaths`。隐藏只滤展示；排除写入用户表并在下次全量扫描时传入 `excludedPrefixes`。
+写操作统一经 `MediaRepository.applyChange` → `FileMediaChangeExecutor`（磁盘）→ `patchSnapshot`（内存）→ 写 `SnapshotCache`；`pathRemap` 同时交给 `FolderUserStore`、`FavoriteStore`、`PhotoConfigStore`。隐藏只滤展示；排除写入用户表并在下次全量扫描时传入 `excludedPrefixes`。照片配置不写入媒体列表，打开时用同一份快照按来源过滤。
 
 ## 与旧应用的关系
 

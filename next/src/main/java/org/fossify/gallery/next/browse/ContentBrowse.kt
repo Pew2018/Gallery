@@ -212,8 +212,15 @@ fun monthKey(epochMs: Long, zoneId: ZoneId): String =
  */
 fun directSubfolderKey(folderPath: String, folderKey: String): String {
     val path = normalizeAbsolutePath(folderPath)
-    if (folderKey == ALL_CONTENT_KEY) {
-        return allContentDirectSubfolder(path)
+    if (folderKey == ALL_CONTENT_KEY ||
+        folderKey == FAVORITES_CONTENT_KEY ||
+        folderKey.startsWith(PHOTO_CONFIG_KEY_PREFIX)
+    ) {
+        return if (folderKey == ALL_CONTENT_KEY) {
+            allContentDirectSubfolder(path)
+        } else {
+            path
+        }
     }
     val base = normalizeAbsolutePath(folderKey)
     if (path == base) return base
@@ -257,8 +264,10 @@ fun browseContent(
     zoneId: ZoneId,
     recycleRoot: String? = null,
     hiddenPaths: Set<String> = emptySet(),
+    scopedOverride: List<MediaItem>? = null,
 ): ContentBrowseResult {
-    val scoped = itemsForDestination(allItems, folderKey, recycleRoot, hiddenPaths)
+    val scoped = scopedOverride
+        ?: itemsForDestination(allItems, folderKey, recycleRoot, hiddenPaths)
     val filtered = filterByKinds(scoped, kinds)
     val sorted = sortMediaItems(filtered, sort, descending, randomSeed)
     val groups = groupMediaItems(sorted, groupMode, folderKey, zoneId, showCount, reverseGroups)

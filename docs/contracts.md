@@ -110,6 +110,10 @@ data class IndexSnapshot(
 | 查看器 DataStore | `viewer` | 阶段 5 |
 | FileProvider authority | `${applicationId}.fileprovider` | 阶段 5 |
 | 回收站根目录 | `Android/media/org.fossify.gallery.next/recycle` | 阶段 6 |
+| 收藏内容键 | `__favorites__` | 阶段 7 |
+| 照片配置内容键 | `photo:{id}` | 阶段 7 |
+| 收藏表 | `filesDir/userdata/favorites.json` | 阶段 7 |
+| 照片配置表 | `filesDir/userdata/photo_configs.json` | 阶段 7 |
 | 扫描防抖 | `1000` ms | 阶段 2.4 |
 | 隐藏项临时显示 | 5 分钟 | 阶段 9 |
 
@@ -137,6 +141,13 @@ data class IndexSnapshot(
 回收站保留原相对路径以便恢复；默认删除进回收站；回收站里的文件不出现在普通文件夹与「全部」。
 相对路径规则：`{primary}/DCIM/a.jpg` → `{recycleRoot}/DCIM/a.jpg`；冲突时文件名追加 ` (n)`。相册列表末尾追加合成「回收站」项。
 隐藏路径与排除前缀存在 `filesDir/userdata/folders.json`（同 schemaVersion=1 的 `hiddenPaths` / `excludedPrefixes`）；排除在下一次 `scanIndex` 经 `excludedPrefixes` 生效。路径变更后 `remapPaths` 更新置顶/封面/隐藏/排除键。
+
+## 收藏与照片配置（阶段 7）
+
+- `favorites.json`（schemaVersion=1）只存 `favorite_file` 与 `favorite_folder` 路径列表。主键是规范化绝对路径。
+- `photo_configs.json`（schemaVersion=1）只存配置 id、名称和来源（`Folder` 的路径，或 `FavoritedFiles`）。不存媒体 id 列表。
+- 收藏页和照片页用当前 `IndexSnapshot` 过滤：`resolveFavorites` / `resolvePhotoConfig`。来源文件夹不在快照里时配置仍保留，该来源标为不可用。同一媒体被多个来源命中时按 id 去重。
+- 写操作产生 `pathRemap` 后，`FavoriteStore` 与 `PhotoConfigStore` 一并改写路径。
 
 ## 文件系统来源的扩展名白名单
 
