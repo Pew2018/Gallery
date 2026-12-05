@@ -1,10 +1,39 @@
+import com.android.build.api.variant.FilterConfiguration
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     // AGP is already on the build classpath through buildSrc, so it is applied by id here.
     id("com.android.application")
     alias(libs.plugins.compose.compiler)
 }
+
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
+}
+
+fun hasSigningVars(): Boolean {
+    return providers.environmentVariable("SIGNING_KEY_ALIAS").orNull != null &&
+        providers.environmentVariable("SIGNING_KEY_PASSWORD").orNull != null &&
+        providers.environmentVariable("SIGNING_STORE_FILE").orNull != null &&
+        providers.environmentVariable("SIGNING_STORE_PASSWORD").orNull != null
+}
+
+val abiCodes = mapOf(
+    "armeabi-v7a" to 1,
+    "arm64-v8a" to 2,
+    "x86" to 3,
+    "x86_64" to 4,
+)
+val abiSplitsEnabled = providers.gradleProperty("ABI_SPLITS").map(String::toBoolean).getOrElse(false)
+val abiTarget = providers.gradleProperty("ABI_TARGET").orNull?.takeIf { it.isNotBlank() }
+require(abiTarget == null || (abiSplitsEnabled && abiCodes.containsKey(abiTarget))) {
+    "ABI_TARGET requires ABI_SPLITS=true and a supported ABI"
+}
+
+val baseVersionCode = 1
 
 android {
     namespace = "org.fossify.gallery.next"
@@ -21,14 +50,54 @@ android {
         applicationId = "org.fossify.gallery.next"
         minSdk = libs.versions.app.build.minimumSDK.get().toInt()
         targetSdk = libs.versions.app.build.targetSDK.get().toInt()
-        versionCode = 1
+        versionCode = baseVersionCode
         versionName = "0.1.0"
+    }
+
+    signingConfigs {
+        if (keystorePropertiesFile.exists()) {
+            register("release") {
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+            }
+        } else if (hasSigningVars()) {
+            register("release") {
+                keyAlias = providers.environmentVariable("SIGNING_KEY_ALIAS").get()
+                keyPassword = providers.environmentVariable("SIGNING_KEY_PASSWORD").get()
+                storeFile = file(providers.environmentVariable("SIGNING_STORE_FILE").get())
+                storePassword = providers.environmentVariable("SIGNING_STORE_PASSWORD").get()
+            }
+        } else {
+            logger.warn("Warning: No signing config found. Release APK will be unsigned.")
+        }
     }
 
     buildTypes {
         debug {
             // Keeps the rewritten shell installable next to the classic app.
             applicationIdSuffix = ".debug"
+        }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            if (keystorePropertiesFile.exists() || hasSigningVars()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
+
+    splits {
+        abi {
+            isEnable = abiSplitsEnabled
+            reset()
+            include(*(abiTarget?.let { arrayOf(it) } ?: abiCodes.keys.toTypedArray()))
+            isUniversalApk = abiTarget == null
         }
     }
 
@@ -40,12 +109,48 @@ android {
     buildFeatures {
         compose = true
     }
+
+    dependenciesInfo {
+        includeInApk = false
+    }
+
+    packaging {
+        resources {
+            excludes += "META-INF/library_release.kotlin_module"
+        }
+    }
 }
 
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.fromTarget(libs.versions.app.build.kotlinJVMTarget.get()))
     }
+}
+
+if (abiSplitsEnabled) {
+    androidComponents {
+        onVariants(selector().withBuildType("release")) { variant ->
+            variant.outputs.forEach { output ->
+                val abi = output.filters.find {
+                    it.filterType == FilterConfiguration.FilterType.ABI
+                }?.identifier
+                val versionCode = baseVersionCode + (abiCodes[abi] ?: 0)
+                val abiSuffix = abi?.let { "-$it" }.orEmpty()
+                val unsignedSuffix =
+                    if (output.outputFileName.get().endsWith("-unsigned.apk")) "-unsigned" else ""
+                output.versionCode.set(versionCode)
+                output.outputFileName.set(
+                    "gallery-next-$versionCode${abiSuffix}-release$unsignedSuffix.apk",
+                )
+            }
+        }
+    }
+}
+
+// AGP 9.3.1's produce*ComposeMapping asks for compose-group-mapping:2.2.10, which
+ // was never published. Force the Kotlin version already used by this project.
+configurations.configureEach {
+    resolutionStrategy.force("org.jetbrains.kotlin:compose-group-mapping:2.3.10")
 }
 
 dependencies {

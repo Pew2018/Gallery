@@ -87,6 +87,18 @@
 
 ---
 
+## D008 Release minify 强制 compose-group-mapping 2.3.10
+
+**背景**：`:next:assembleRelease` 在 AGP 9.3.1 下会跑 `produceReleaseComposeMapping`，它请求 `org.jetbrains.kotlin:compose-group-mapping:2.2.10`。该坐标从未发布；仓库 Kotlin 是 2.3.10，Maven 上有对应的 `2.3.10`。
+
+**决定**：在 `next/build.gradle.kts` 对所有 configuration `force("org.jetbrains.kotlin:compose-group-mapping:2.3.10")`。arm64 仍通过 `-PABI_SPLITS=true -PABI_TARGET=arm64-v8a` 拆分，与旧 `app` 的用法对齐。
+
+**代价**：若日后 AGP 改用正确版本，这行 force 变成多余的钉死，需要再核对一次。
+
+**回滚**：删掉 `resolutionStrategy.force`；若 AGP 仍要 2.2.10，只能关 minify 或等上游修复。
+
+---
+
 ## D007 待确认事项
 
 这些不影响当前阶段，但在对应阶段开始前必须由用户拍板：

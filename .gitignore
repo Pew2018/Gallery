@@ -9,3 +9,5 @@ build/
 /captures
 keystore.jks
 keystore.properties
+.tmp-signing/
+*.p12

@@ -53,7 +53,15 @@
 ./gradlew :next:assembleDebug :next:testDebugUnitTest --stacktrace
 ```
 
-CI 是 `.github/workflows/rewrite.yml`：push 到 `rewrite/material3`，以及 base 为该分支的 PR。Runner 上用 `GRADLE_OPTS` 把堆降到 4096m 以适配托管机器；根 `gradle.properties` 仍是 `-Xmx8192m`，**不要改它**。
+arm64 release（需签名环境变量或根目录 `keystore.properties`）：
+
+```bash
+./gradlew :next:assembleRelease -PABI_SPLITS=true -PABI_TARGET=arm64-v8a --stacktrace
+```
+
+产物在 `next/build/outputs/apk/release/gallery-next-*-arm64-v8a-release.apk`。applicationId 为 `org.fossify.gallery.next`（无 `.debug` 后缀）。签名变量：`SIGNING_STORE_FILE`、`SIGNING_KEY_ALIAS`、`SIGNING_KEY_PASSWORD`、`SIGNING_STORE_PASSWORD`。
+
+CI 是 `.github/workflows/rewrite.yml`：push 到 `rewrite/material3`，以及 base 为该分支的 PR。Runner 上用 `GRADLE_OPTS` 把堆降到 4096m 以适配托管机器；根 `gradle.properties` 仍是 `-Xmx8192m`，**不要改它**。阶段 13 之前不新建单独的 release workflow；日常 CI 仍只跑 debug 与单测。
 
 单元测试默认放 JVM、不碰 Android 框架。需要 Robolectric 或 instrumentation 时先说明理由再引入。
 
