@@ -162,6 +162,7 @@
     <string name="favorites_empty_folders">还没有收藏的文件夹。</string>
     <string name="source_unavailable">来源不可用</string>
     <string name="source_protected">受保护，暂不显示</string>
+    <string name="photo_source_protect">保护</string>
     <string name="photo_new">新建配置</string>
     <string name="photo_edit">编辑</string>
     <string name="photo_name">名称</string>

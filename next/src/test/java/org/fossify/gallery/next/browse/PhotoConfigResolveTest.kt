@@ -45,6 +45,36 @@ class PhotoConfigResolveTest {
     }
 
     @Test
+    fun protectedHiddenUntilPhotoConfigsUnlocked() {
+        val item = item("/sdcard/A/a.jpg", "/sdcard/A")
+        val snapshot = snapshot(items = listOf(item), folders = listOf(folder("/sdcard/A")))
+        val config = PhotoConfig(
+            id = "p",
+            name = "受保护",
+            sources = listOf(
+                PhotoSource(kind = PhotoSourceKind.Folder, path = "/sdcard/A", protected = true),
+            ),
+        )
+        val locked = resolvePhotoConfig(
+            config = config,
+            snapshot = snapshot,
+            favoriteFilePaths = emptySet(),
+            photoConfigsUnlocked = false,
+        )
+        assertEquals(SourceStatus.Protected, locked.sources.single().status)
+        assertTrue(locked.items.isEmpty())
+
+        val unlocked = resolvePhotoConfig(
+            config = config,
+            snapshot = snapshot,
+            favoriteFilePaths = emptySet(),
+            photoConfigsUnlocked = true,
+        )
+        assertEquals(SourceStatus.Available, unlocked.sources.single().status)
+        assertEquals(listOf("/sdcard/A/a.jpg"), unlocked.items.map { it.id })
+    }
+
+    @Test
     fun missingSourceKeepsConfig() {
         val kept = item("/sdcard/A/a.jpg", "/sdcard/A")
         val snapshot = snapshot(

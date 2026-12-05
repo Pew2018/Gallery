@@ -49,6 +49,11 @@ fun resolvePhotoConfig(
     favoriteFilePaths: Set<String>,
     hiddenPaths: Set<String> = emptySet(),
     recycleRoot: String? = null,
+    /**
+     * True when [org.fossify.gallery.next.security.LockKind.PhotoConfigs] is Off or unlocked
+     * in this process. Protected sources only hide media while this is false.
+     */
+    photoConfigsUnlocked: Boolean = true,
 ): ResolvedPhotoConfig {
     val recycle = recycleRoot?.let { normalizeAbsolutePath(it) }
     val byId = LinkedHashMap<String, MediaItem>()
@@ -58,7 +63,7 @@ fun resolvePhotoConfig(
 
     for (source in config.sources) {
         when {
-            source.protected -> {
+            source.protected && !photoConfigsUnlocked -> {
                 resolvedSources.add(ResolvedSource(source, SourceStatus.Protected))
             }
             source.kind == PhotoSourceKind.FavoritedFiles -> {

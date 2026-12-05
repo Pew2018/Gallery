@@ -115,6 +115,7 @@ import org.fossify.gallery.next.system.widgetBindingEntries
 import org.fossify.gallery.next.security.BiometricAuthenticator
 import org.fossify.gallery.next.security.FileLockStore
 import org.fossify.gallery.next.security.LockKind
+import org.fossify.gallery.next.security.LockMethod
 import org.fossify.gallery.next.security.SecurityViewModel
 import org.fossify.gallery.next.security.accessBlocked
 import org.fossify.gallery.next.security.changeBlocked
@@ -415,12 +416,16 @@ class NextActivity : FragmentActivity() {
                     recycleRoot = recycleRootPath,
                 )
             }
+            val photoConfigsUnlocked =
+                lockState.lockOf(LockKind.PhotoConfigs).method == LockMethod.Off ||
+                    (unlockGen >= 0 && securityViewModel.isUnlocked(LockKind.PhotoConfigs, nowMs))
             val resolvedPhotoById = remember(
                 library,
                 photoConfigs,
                 favoriteState.files,
                 hiddenForDisplay,
                 recycleRootPath,
+                photoConfigsUnlocked,
             ) {
                 photoConfigs.associate { config ->
                     config.id to resolvePhotoConfig(
@@ -429,6 +434,7 @@ class NextActivity : FragmentActivity() {
                         favoriteFilePaths = favoriteState.files,
                         hiddenPaths = hiddenForDisplay,
                         recycleRoot = recycleRootPath,
+                        photoConfigsUnlocked = photoConfigsUnlocked,
                     )
                 }
             }

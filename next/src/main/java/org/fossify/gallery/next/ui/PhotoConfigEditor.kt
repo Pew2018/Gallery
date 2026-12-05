@@ -46,20 +46,26 @@ fun PhotoConfigEditor(
             ?.toSet()
             .orEmpty()
     }
-    val protectedByPath = remember(existing?.id) {
-        existing?.sources
-            ?.filter { it.kind == PhotoSourceKind.Folder }
-            ?.mapNotNull { src -> src.path?.let { normalizeAbsolutePath(it) to src.protected } }
-            ?.toMap()
-            .orEmpty()
+    var protectedByPath by remember(existing?.id) {
+        mutableStateOf(
+            existing?.sources
+                ?.filter { it.kind == PhotoSourceKind.Folder }
+                ?.mapNotNull { src -> src.path?.let { normalizeAbsolutePath(it) to src.protected } }
+                ?.toMap()
+                .orEmpty(),
+        )
     }
     var selectedFolders by remember(existing?.id) { mutableStateOf(initialFolders) }
     var includeFavorites by remember(existing?.id) {
         mutableStateOf(existing?.sources?.any { it.kind == PhotoSourceKind.FavoritedFiles } == true)
     }
-    val favoritesProtected = existing?.sources
-        ?.firstOrNull { it.kind == PhotoSourceKind.FavoritedFiles }
-        ?.protected == true
+    var favoritesProtected by remember(existing?.id) {
+        mutableStateOf(
+            existing?.sources
+                ?.firstOrNull { it.kind == PhotoSourceKind.FavoritedFiles }
+                ?.protected == true,
+        )
+    }
     val visibleFolders = folders.filter { folder ->
         recycleRoot == null || !isUnderRecycle(folder.path, recycleRoot)
     }
@@ -87,7 +93,17 @@ fun PhotoConfigEditor(
                 checked = includeFavorites,
                 onCheckedChange = { includeFavorites = it },
             )
-            Text(text = stringResource(R.string.photo_source_favorites))
+            Text(
+                text = stringResource(R.string.photo_source_favorites),
+                modifier = Modifier.weight(1f),
+            )
+            if (includeFavorites) {
+                Checkbox(
+                    checked = favoritesProtected,
+                    onCheckedChange = { favoritesProtected = it },
+                )
+                Text(text = stringResource(R.string.photo_source_protect))
+            }
         }
         LazyColumn(modifier = Modifier.weight(1f)) {
             items(visibleFolders, key = { it.path }) { folder ->
@@ -105,7 +121,23 @@ fun PhotoConfigEditor(
                             }
                         },
                     )
-                    Text(text = folder.name)
+                    Text(
+                        text = folder.name,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (folder.path in selectedFolders) {
+                        Checkbox(
+                            checked = protectedByPath[folder.path] == true,
+                            onCheckedChange = { on ->
+                                protectedByPath = if (on) {
+                                    protectedByPath + (folder.path to true)
+                                } else {
+                                    protectedByPath + (folder.path to false)
+                                }
+                            },
+                        )
+                        Text(text = stringResource(R.string.photo_source_protect))
+                    }
                 }
             }
         }

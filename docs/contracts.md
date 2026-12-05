@@ -158,8 +158,9 @@ data class IndexSnapshot(
 ## 收藏与照片配置（阶段 7）
 
 - `favorites.json`（schemaVersion=1）只存 `favorite_file` 与 `favorite_folder` 路径列表。主键是规范化绝对路径。
-- `photo_configs.json`（schemaVersion=1）只存配置 id、名称和来源（`Folder` 的路径，或 `FavoritedFiles`）。不存媒体 id 列表。
+- `photo_configs.json`（schemaVersion=1）只存配置 id、名称和来源（`Folder` 的路径，或 `FavoritedFiles`）。不存媒体 id 列表。来源可标 `protected`。
 - 收藏页和照片页用当前 `IndexSnapshot` 过滤：`resolveFavorites` / `resolvePhotoConfig`。来源文件夹不在快照里时配置仍保留，该来源标为不可用。同一媒体被多个来源命中时按 id 去重。
+- `resolvePhotoConfig(..., photoConfigsUnlocked=)`：当 `LockKind.PhotoConfigs` 为 `Off` 或本进程已解锁时，`protected` 来源按普通来源解析媒体；锁已配置且未解锁时，这些来源为 `Protected` 且不贡献媒体，配置本身不删。
 - 写操作产生 `pathRemap` 后，`FavoriteStore` 与 `PhotoConfigStore` 一并改写路径。
 
 ## 搜索（阶段 8）
