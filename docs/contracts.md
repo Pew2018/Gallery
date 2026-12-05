@@ -109,7 +109,9 @@ data class IndexSnapshot(
 | 内容网格 DataStore | `content_view`（键为 URL 编码的文件夹路径或 `__all__`） | 阶段 4 |
 | 查看器 DataStore | `viewer` | 阶段 5 |
 | FileProvider authority | `${applicationId}.fileprovider` | 阶段 5 |
-| 回收站根目录 | `Android/media/org.fossify.gallery.next/recycle` | 阶段 6 |
+| 回收站根目录 | `Android/media/org.fossify.gallery.next/recycle` | 阶段 6（正式包名后仍固定此路径，D012/D014） |
+| 正式 applicationId | `org.fossify.gallery`（debug 后缀 `.debug`） | 阶段 13 |
+| versionCode | 从根 `gradle.properties` 读取，须 > 30 | 阶段 13 |
 | 收藏内容键 | `__favorites__` | 阶段 7 |
 | 照片配置内容键 | `photo:{id}` | 阶段 7 |
 | 收藏表 | `filesDir/userdata/favorites.json` | 阶段 7 |

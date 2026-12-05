@@ -34,9 +34,11 @@ require(abiTarget == null || (abiSplitsEnabled && abiCodes.containsKey(abiTarget
     "ABI_TARGET requires ABI_SPLITS=true and a supported ABI"
 }
 
-val baseVersionCode = 1
+val baseVersionCode = (rootProject.findProperty("VERSION_CODE") as String).toInt()
+val releaseVersionName = rootProject.findProperty("VERSION_NAME") as String
 
 android {
+    // Kotlin/Java package stays under .next; shipping applicationId is the classic id (phase 13).
     namespace = "org.fossify.gallery.next"
 
     // Compose 1.13 / material3 1.5.0 declare minCompileSdk=37 with minor API level 1.
@@ -48,11 +50,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "org.fossify.gallery.next"
+        applicationId = (rootProject.findProperty("APP_ID") as String)
         minSdk = libs.versions.app.build.minimumSDK.get().toInt()
         targetSdk = libs.versions.app.build.targetSDK.get().toInt()
         versionCode = baseVersionCode
-        versionName = "0.1.0"
+        versionName = releaseVersionName
     }
 
     signingConfigs {

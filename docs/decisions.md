@@ -174,10 +174,24 @@
 
 ---
 
+## D014 阶段 13 改正式包名但不合并 main
+
+**背景**：任务书要求 applicationId 改回 `org.fossify.gallery`、versionCode > 30，且合并 `main` 必须由用户当次明确要求。本分支无 `app/`（D002），直接合并会从 `main` 工作树删掉旧应用。
+
+**决定**：
+1. `:next` 的 `applicationId` 改为读 `gradle.properties` 的 `APP_ID=org.fossify.gallery`；`namespace` 仍为 `org.fossify.gallery.next`。debug 后缀 `.debug` 保留，以便与旧安装并存调试。
+2. `VERSION_CODE=31`、`VERSION_NAME=1.15.0`；`:next` 从根属性读取。
+3. `rewrite.yml` 仍是唯一 CI；校验包名改为 `org.fossify.gallery`。不新建第二个 workflow。
+4. **不合并 `main`**。合并策略待用户拍板：合并前从 `main` 恢复 `app/`，或仅发版 `:next` 并保留 `main` 历史中的 `app/`（D007）。
+5. 回收站路径仍按契约留在 `Android/media/org.fossify.gallery.next/recycle`（D012），不随 applicationId 改名。
+
+**代价**：正式包与 `main` 上旧应用同 applicationId，不能并列安装 release；debug 仍是 `.debug`。未合并前商店/正式渠道仍以分支 APK 为准。
+
+**回滚**：把 `APP_ID` / `applicationId` 改回 `org.fossify.gallery.next`，`VERSION_CODE` 退回 30，CI grep 改回 `.next`。
+
+---
+
 ## D007 待确认事项
 
-这些不影响当前阶段，但在对应阶段开始前必须由用户拍板：
-
-1. **阶段 13 如何合并 `main`**：本分支没有 `app/`，直接合并会删除 `main` 上的 `app/`，与任务书「不删除 `app/`」冲突。可选做法：合并前从 `main` 恢复 `app/` 到本分支、或改为「把 `next/` 的内容以新包名发版、`app/` 保留在 `main` 的历史里」。
-2. **旧 workflow 的替代**：`main` 上的 `pr.yml`、`release.yml`、`arm64-foss-release.yml` 已不在本分支，阶段 13 需要新的发布流程还是从 `main` 取回再改。
-3. **`gradle.properties` 的版本字段**：`APP_ID` / `VERSION_NAME` / `VERSION_CODE` 仍是旧应用的值，阶段 13 改包名时一并处理。
+1. **如何合并 `main`（仍待用户明确要求）**：本分支没有 `app/`，直接合并会删除 `main` 上的 `app/`。可选：合并前从 `main` 恢复 `app/`；或只发版 `:next`、旧 `app/` 留在 `main` 历史。
+2. **旧 workflow**：本分支只保留 `rewrite.yml`（D003/D009）。若需要 Fossify 上游式 release 流水线，再从 `main` 取回改造。

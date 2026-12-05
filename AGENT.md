@@ -2,7 +2,7 @@
 
 在本仓库工作的 agent 的操作手册。人也可以读，规则同样适用。
 
-适用分支：`rewrite/material3`。最后核对：2026-12-05，阶段 12 已接图片编辑器：外部 `EDIT` / `CROP` 和查看器里的「编辑」打开同一页。另存或覆盖会写回进入时读到的 EXIF，方向按摆正后的像素保存。视频显示「无法编辑视频」。
+适用分支：`rewrite/material3`。最后核对：2026-12-05，阶段 13 已把 shipping `applicationId` 改回 `org.fossify.gallery`（versionCode 31），**尚未合并 `main`**（D014）。
 
 ## 1. 目标
 
@@ -10,7 +10,7 @@
 
 - `main`：旧应用，只作行为对照。要核对旧行为时读它，不编译它，不把它的类拷进 `next/`。
 - `rewrite/material3`：新应用，唯一在开发的代码。
-- 新代码只放在 `next/`。包名 `org.fossify.gallery.next`，debug 变体为 `org.fossify.gallery.next.debug`，可与旧应用并排安装。
+- 新代码只放在 `next/`。Kotlin `namespace` 仍是 `org.fossify.gallery.next`；shipping `applicationId` 为 `org.fossify.gallery`，debug 为 `org.fossify.gallery.debug`。
 
 ## 2. 仓库现状
 
@@ -61,7 +61,7 @@ arm64 release（需签名环境变量或根目录 `keystore.properties`）：
 ./gradlew :next:assembleRelease -PABI_SPLITS=true -PABI_TARGET=arm64-v8a --stacktrace
 ```
 
-产物在 `next/build/outputs/apk/release/gallery-next-*-arm64-v8a-release.apk`。applicationId 为 `org.fossify.gallery.next`（无 `.debug` 后缀）。签名变量：`SIGNING_STORE_FILE`、`SIGNING_KEY_ALIAS`、`SIGNING_KEY_PASSWORD`、`SIGNING_STORE_PASSWORD`。
+产物在 `next/build/outputs/apk/release/gallery-next-*-arm64-v8a-release.apk`。applicationId 为 `org.fossify.gallery`（无 `.debug` 后缀）。签名变量：`SIGNING_STORE_FILE`、`SIGNING_KEY_ALIAS`、`SIGNING_KEY_PASSWORD`、`SIGNING_STORE_PASSWORD`。
 
 CI 是 `.github/workflows/rewrite.yml`：push / PR 到 `rewrite/material3`。命令为 `:next:testDebugUnitTest` + `:next:assembleRelease -PABI_SPLITS=true -PABI_TARGET=arm64-v8a`，**不**打 debug APK；artifact 名为 `gallery-next-arm64-v8a-release`。无仓库签名密钥时用临时 CI keystore（不可用于升级覆盖正式签名包）。Runner 上用 `GRADLE_OPTS` 把堆降到 4096m；根 `gradle.properties` 仍是 `-Xmx8192m`，**不要改它**。
 

@@ -103,7 +103,7 @@ jobs:
           fi
           TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
-          "$TOOLS/aapt" dump badging "$APK" | grep -E "^package: name='org.fossify.gallery.next'"
+          "$TOOLS/aapt" dump badging "$APK" | grep -E "^package: name='org.fossify.gallery'"
           mapfile -t ABIS < <(unzip -Z -1 "$APK" | awk -F/ '/^lib\/[^/]+\// {print $2}' | sort -u)
           if (( ${#ABIS[@]} == 0 )); then
             echo "No native libraries packaged; ABI split is still strictly arm64-only."
