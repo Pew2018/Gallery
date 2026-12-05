@@ -798,6 +798,18 @@ class NextActivity : FragmentActivity() {
                         val key = destination.contentKey ?: return@AccessHome
                         lifecycleScope.launch { contentViewPreferences.setGroupMode(key, mode) }
                     },
+                    onToggleReverseGroups = {
+                        val key = destination.contentKey ?: return@AccessHome
+                        lifecycleScope.launch {
+                            contentViewPreferences.setReverseGroups(key, !contentPrefs.reverseGroups)
+                        }
+                    },
+                    onToggleShowCount = {
+                        val key = destination.contentKey ?: return@AccessHome
+                        lifecycleScope.launch {
+                            contentViewPreferences.setShowCount(key, !contentPrefs.showCount)
+                        }
+                    },
                     onToggleShowFileName = {
                         val key = destination.contentKey ?: return@AccessHome
                         lifecycleScope.launch {

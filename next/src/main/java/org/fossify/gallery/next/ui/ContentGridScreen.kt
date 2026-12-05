@@ -75,6 +75,8 @@ fun ContentGridScreen(
     onSetSort: (ContentSortMode) -> Unit,
     onReshuffleRandom: () -> Unit,
     onSetGroup: (ContentGroupMode) -> Unit,
+    onToggleReverseGroups: () -> Unit = {},
+    onToggleShowCount: () -> Unit = {},
     onToggleShowFileName: () -> Unit,
     onSetLayout: (AlbumLayout) -> Unit,
     onToggleFilter: (MediaKind) -> Unit,
@@ -197,6 +199,30 @@ fun ContentGridScreen(
                                 },
                             )
                         }
+                        DropdownMenuItem(
+                            text = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(
+                                        checked = prefs.reverseGroups,
+                                        onCheckedChange = null,
+                                    )
+                                    Text(text = stringResource(R.string.content_group_reverse))
+                                }
+                            },
+                            onClick = { onToggleReverseGroups() },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(
+                                        checked = prefs.showCount,
+                                        onCheckedChange = null,
+                                    )
+                                    Text(text = stringResource(R.string.content_group_show_count))
+                                }
+                            },
+                            onClick = { onToggleShowCount() },
+                        )
                     }
                 }
                 Box {

@@ -84,6 +84,8 @@ fun SearchScreen(
                 onSetSort = contentActions.onSetSort,
                 onReshuffleRandom = contentActions.onReshuffleRandom,
                 onSetGroup = contentActions.onSetGroup,
+                onToggleReverseGroups = contentActions.onToggleReverseGroups,
+                onToggleShowCount = contentActions.onToggleShowCount,
                 onToggleShowFileName = contentActions.onToggleShowFileName,
                 onSetLayout = contentActions.onSetLayout,
                 onToggleFilter = contentActions.onToggleFilter,
