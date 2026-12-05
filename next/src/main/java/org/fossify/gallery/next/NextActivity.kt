@@ -5,68 +5,65 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.expressiveLightColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.fossify.gallery.next.access.AccessLevel
+import org.fossify.gallery.next.access.AccessSnapshot
+import org.fossify.gallery.next.access.openAllFilesSettings
+import org.fossify.gallery.next.access.openApplicationSettings
+import org.fossify.gallery.next.access.permissionsToRequest
+import org.fossify.gallery.next.access.readAccessSnapshot
+import org.fossify.gallery.next.ui.AccessHome
+import org.fossify.gallery.next.ui.NextTheme
 
 class NextActivity : ComponentActivity() {
+    private var snapshot by mutableStateOf(
+        AccessSnapshot(level = AccessLevel.None, canReadMediaLocation = false),
+    )
+    private var showDenial by mutableStateOf(false)
+    private var allFilesSettingsUnavailable by mutableStateOf(false)
+    private var appSettingsUnavailable by mutableStateOf(false)
+
+    private val mediaPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        snapshot = readAccessSnapshot()
+        showDenial = snapshot.level == AccessLevel.None
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        snapshot = readAccessSnapshot()
         setContent {
             NextTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding)
-                            .padding(horizontal = 24.dp)
-                    ) {
-                        Text(
-                            text = ShellInfo.NAME,
-                            style = MaterialTheme.typography.headlineMedium
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "新相册",
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                    }
-                }
+                AccessHome(
+                    snapshot = snapshot,
+                    sdkInt = Build.VERSION.SDK_INT,
+                    showDenial = showDenial,
+                    allFilesSettingsUnavailable = allFilesSettingsUnavailable,
+                    appSettingsUnavailable = appSettingsUnavailable,
+                    onRequestMedia = {
+                        mediaPermissionLauncher.launch(permissionsToRequest(Build.VERSION.SDK_INT))
+                    },
+                    onOpenAllFilesSettings = {
+                        allFilesSettingsUnavailable = !openAllFilesSettings()
+                    },
+                    onOpenAppSettings = {
+                        appSettingsUnavailable = !openApplicationSettings()
+                    },
+                )
             }
         }
     }
-}
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun NextTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    content: @Composable () -> Unit
-) {
-    val context = LocalContext.current
-    val colorScheme = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && darkTheme -> dynamicDarkColorScheme(context)
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> dynamicLightColorScheme(context)
-        darkTheme -> darkColorScheme()
-        else -> expressiveLightColorScheme()
+    override fun onResume() {
+        super.onResume()
+        snapshot = readAccessSnapshot()
+        if (snapshot.level != AccessLevel.None) {
+            showDenial = false
+        }
     }
-
-    MaterialExpressiveTheme(colorScheme = colorScheme, content = content)
 }

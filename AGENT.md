@@ -2,7 +2,7 @@
 
 在本仓库工作的 agent 的操作手册。人也可以读，规则同样适用。
 
-适用分支：`rewrite/material3`。最后核对：2026-12-05，阶段 0 结束后。
+适用分支：`rewrite/material3`。最后核对：2026-12-05，阶段 1 已接入访问级别。
 
 ## 1. 目标
 
@@ -14,7 +14,7 @@
 
 ## 2. 仓库现状
 
-以下是阶段 0 之后的**真实状态**。它与最初任务书的字面要求有差异，差异的原因和代价都记在 `docs/decisions.md`，读那份再动手。
+以下是阶段 1 接入访问级别之后的**真实状态**。它与最初任务书的字面要求有差异，差异的原因和代价都记在 `docs/decisions.md`，读那份再动手。
 
 | 项 | 值 |
 | --- | --- |
@@ -28,7 +28,7 @@
 | 模块 | 只有 `:next`，`settings.gradle.kts` 只 `include(":next")` |
 | `app/` | **不在本分支**，旧代码在 `main` 上完整保留 |
 | 旧 workflow | 已删除，只剩 `.github/workflows/rewrite.yml` |
-| 当前界面 | 一个 Scaffold，标题 `Gallery`，正文「新相册」，零权限 |
+| 当前界面 | 标题 `Gallery`。`None` / `Partial` 为所有文件说明页；`Media` / `AllFiles` 显示「索引尚未开始」。权限字符串只在 `access` 包解析 |
 
 `buildSrc` 现在只有 AGP 依赖、没有源码；根 `build.gradle.kts` 仍对 ksp / detekt 做 `apply(false)`，没有对应配置，属无害的空声明。这两处要清理时单独提交，不要顺手改。
 

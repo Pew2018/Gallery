@@ -1,4 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Gallery</string>
+    <string name="access_need_title">需要访问设备上的照片和视频</string>
+    <string name="access_media_explainer">普通媒体权限只能看到媒体库里的照片和视频。目录里如果有 .nomedia，媒体库不会收录这些文件。</string>
+    <string name="access_all_files_explainer">要看到带 .nomedia 的目录，需要授予所有文件访问。</string>
+    <string name="access_partial">目前只能访问选中的部分照片和视频。</string>
+    <string name="access_request_media">授予照片和视频访问</string>
+    <string name="access_request_full">授予完整的照片和视频访问</string>
+    <string name="access_open_all_files">打开所有文件设置</string>
+    <string name="access_legacy_storage">此系统版本通过存储权限即可读取全部文件，包括 .nomedia 目录。</string>
+    <string name="access_api29_limit">此版本最高只能到普通媒体访问。带 .nomedia 的目录要到 Android 11 及以上才能读取。</string>
+    <string name="access_denied">未授予权限，相册无法显示内容。</string>
+    <string name="access_open_app_settings">打开应用设置</string>
+    <string name="access_all_files_unavailable">无法打开系统的所有文件设置</string>
+    <string name="access_app_settings_unavailable">无法打开应用设置</string>
+    <string name="access_index_not_started">索引尚未开始</string>
 </resources>
