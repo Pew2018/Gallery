@@ -12,6 +12,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.fossify.gallery.next.browse.AlbumLayout
 import org.fossify.gallery.next.browse.AlbumSortMode
+import org.fossify.gallery.next.browse.DEFAULT_NAV_SLOTS
+import org.fossify.gallery.next.browse.HomeNavSlot
+import org.fossify.gallery.next.browse.encodeNavSlots
+import org.fossify.gallery.next.browse.sanitizeNavSlots
 
 data class AlbumHomePrefs(
     val layout: AlbumLayout = AlbumLayout.Grid,
@@ -20,6 +24,7 @@ data class AlbumHomePrefs(
     val sort: AlbumSortMode = AlbumSortMode.Name,
     val sortDescending: Boolean = false,
     val randomSeed: Long = 0L,
+    val navSlots: List<HomeNavSlot> = DEFAULT_NAV_SLOTS,
 )
 
 class AlbumHomePreferences(
@@ -58,6 +63,10 @@ class AlbumHomePreferences(
         }
     }
 
+    suspend fun setNavSlots(slots: List<HomeNavSlot>) {
+        dataStore.edit { it[KEY_NAV_SLOTS] = encodeNavSlots(slots) }
+    }
+
     companion object {
         const val DATASTORE_NAME = "album_home"
         const val MIN_COLUMNS = 2
@@ -71,6 +80,7 @@ class AlbumHomePreferences(
         val KEY_SORT = stringPreferencesKey("sort")
         val KEY_SORT_DESCENDING = booleanPreferencesKey("sort_descending")
         val KEY_RANDOM_SEED = longPreferencesKey("random_seed")
+        val KEY_NAV_SLOTS = stringPreferencesKey("nav_slots")
     }
 }
 
@@ -94,6 +104,9 @@ fun Preferences.toAlbumHomePrefs(): AlbumHomePrefs {
         sort = sort,
         sortDescending = descending,
         randomSeed = this[AlbumHomePreferences.KEY_RANDOM_SEED] ?: 0L,
+        navSlots = sanitizeNavSlots(
+            (this[AlbumHomePreferences.KEY_NAV_SLOTS] ?: "").split(','),
+        ),
     )
 }
 
@@ -113,4 +126,5 @@ fun MutablePreferences.applyAlbumHomePrefs(prefs: AlbumHomePrefs) {
     this[AlbumHomePreferences.KEY_SORT] = prefs.sort.name
     this[AlbumHomePreferences.KEY_SORT_DESCENDING] = prefs.sortDescending
     this[AlbumHomePreferences.KEY_RANDOM_SEED] = prefs.randomSeed
+    this[AlbumHomePreferences.KEY_NAV_SLOTS] = encodeNavSlots(prefs.navSlots)
 }

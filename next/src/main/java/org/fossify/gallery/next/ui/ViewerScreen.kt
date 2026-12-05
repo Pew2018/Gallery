@@ -7,8 +7,11 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.view.WindowManager
 import android.widget.ImageView
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -22,12 +25,28 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.RotateRight
+import androidx.compose.material.icons.filled.CenterFocusWeak
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Slideshow
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
@@ -47,6 +66,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -105,7 +129,6 @@ fun ViewerScreen(
     session: ViewerSession,
     itemsById: Map<String, MediaItem>,
     prefs: ViewerPrefs,
-    folderCount: Int,
     onEdit: (MediaItem) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -125,6 +148,43 @@ fun ViewerScreen(
     var pageZoomed by remember { mutableStateOf(false) }
     var slideshowDrivenPageChange by remember { mutableStateOf(false) }
     var oneToOneTick by remember { mutableIntStateOf(0) }
+    var chromeVisible by remember { mutableStateOf(true) }
+    var closing by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var pageSeen by remember { mutableIntStateOf(pagerState.currentPage) }
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    LaunchedEffect(pagerState.currentPage) {
+        if (pagerState.currentPage != pageSeen) {
+            chromeVisible = false
+            pageSeen = pagerState.currentPage
+        }
+    }
+    LaunchedEffect(slideshowActive) {
+        if (slideshowActive) chromeVisible = false
+    }
+    LaunchedEffect(closing) {
+        if (!closing) return@LaunchedEffect
+        delay(180)
+        onClose()
+    }
+    BackHandler(enabled = !closing) {
+        closing = true
+    }
+    val appear by animateFloatAsState(
+        targetValue = when {
+            closing -> 0f
+            entered -> 1f
+            else -> 0f
+        },
+        label = "viewerAppear",
+    )
+    fun requestClose() {
+        if (!closing) closing = true
+    }
+    fun toggleChrome() {
+        if (!closing) chromeVisible = !chromeVisible
+    }
 
     LaunchedEffect(pagerState.currentPage) {
         viewModel.setIndex(pagerState.currentPage)
@@ -203,9 +263,17 @@ fun ViewerScreen(
         }
     }
 
+    val currentItem = itemsById[session.ids.getOrNull(pagerState.currentPage)]
+    val whenMs = currentItem?.takenAt?.takeIf { it > 0L } ?: currentItem?.modifiedAt
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .graphicsLayer {
+                alpha = appear
+                val scale = 0.92f + 0.08f * appear
+                scaleX = scale
+                scaleY = scale
+            }
             .background(MaterialTheme.colorScheme.scrim),
     ) {
         HorizontalPager(
@@ -229,6 +297,7 @@ fun ViewerScreen(
                     prefs = prefs,
                     viewModel = viewModel,
                     isCurrent = isCurrent,
+                    onToggleChrome = ::toggleChrome,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
@@ -241,33 +310,82 @@ fun ViewerScreen(
                     onZoomedChanged = { zoomed ->
                         if (isCurrent) pageZoomed = zoomed
                     },
-                    onSwipeDownClose = onClose,
+                    onToggleChrome = ::toggleChrome,
+                    onSwipeDownClose = ::requestClose,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
         }
 
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
-                .padding(8.dp),
-        ) {
-            Text(
-                text = itemsById[session.ids[pagerState.currentPage]]?.displayName
-                    ?: session.ids[pagerState.currentPage],
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            )
+        if (chromeVisible) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f))
+                    .statusBarsPadding()
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = {
-                    val item = itemsById[session.ids[pagerState.currentPage]]
-                    if (item != null) {
+                IconButton(onClick = ::requestClose) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.viewer_close),
+                        tint = MaterialTheme.colorScheme.inverseOnSurface,
+                    )
+                }
+                Text(
+                    text = if (whenMs != null) formatEpochMillis(whenMs) else "",
+                    modifier = Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(
+                            imageVector = Icons.Filled.MoreVert,
+                            contentDescription = stringResource(R.string.action_more),
+                            tint = MaterialTheme.colorScheme.inverseOnSurface,
+                        )
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(text = stringResource(R.string.viewer_close)) },
+                            onClick = {
+                                menuOpen = false
+                                requestClose()
+                            },
+                        )
+                        if (currentItem?.kind == MediaKind.Video) {
+                            DropdownMenuItem(
+                                text = { Text(text = stringResource(R.string.viewer_play_system)) },
+                                onClick = {
+                                    menuOpen = false
+                                    openSystemVideo(context, currentItem, prefs)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.72f))
+                    .navigationBarsPadding()
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ViewerAction(
+                    icon = Icons.Filled.Info,
+                    label = stringResource(R.string.viewer_details),
+                    onClick = {
+                        val item = currentItem ?: return@ViewerAction
                         scope.launch {
                             details = withContext(Dispatchers.IO) {
                                 loadMediaDetails(context, item)
@@ -275,48 +393,44 @@ fun ViewerScreen(
                             detailsError = details?.readError == true
                             showDetails = true
                         }
-                    }
-                }) { Text(text = stringResource(R.string.viewer_details)) }
-                TextButton(onClick = {
-                    if (slideshowActive) viewModel.stopSlideshow()
-                    else viewModel.startSlideshow(prefs.slideshow)
-                }) {
-                    Text(
-                        text = stringResource(
-                            if (slideshowActive) R.string.viewer_stop_slideshow
-                            else R.string.viewer_slideshow,
-                        ),
+                    },
+                )
+                ViewerAction(
+                    icon = Icons.Filled.Slideshow,
+                    label = stringResource(
+                        if (slideshowActive) R.string.viewer_stop_slideshow else R.string.viewer_slideshow,
+                    ),
+                    onClick = {
+                        if (slideshowActive) viewModel.stopSlideshow()
+                        else viewModel.startSlideshow(prefs.slideshow)
+                    },
+                )
+                if (prefs.allowOneToOne) {
+                    ViewerAction(
+                        icon = Icons.Filled.CenterFocusWeak,
+                        label = stringResource(R.string.viewer_one_to_one),
+                        onClick = { oneToOneTick++ },
                     )
                 }
-                if (prefs.allowOneToOne) {
-                    TextButton(onClick = { oneToOneTick++ }) {
-                        Text(text = stringResource(R.string.viewer_one_to_one))
-                    }
-                }
-                TextButton(
-                    onClick = { if (prefs.allowRotate) viewModel.rotateCurrent(90) },
+                ViewerAction(
+                    icon = Icons.AutoMirrored.Filled.RotateRight,
+                    label = stringResource(R.string.viewer_rotate),
                     enabled = prefs.allowRotate,
-                ) { Text(text = stringResource(R.string.viewer_rotate)) }
-                TextButton(onClick = {
-                    val item = itemsById[session.ids[pagerState.currentPage]]
-                    if (item != null) onEdit(item)
-                }) { Text(text = stringResource(R.string.edit_title)) }
-                val current = itemsById[session.ids[pagerState.currentPage]]
-                if (current?.kind == MediaKind.Video) {
-                    TextButton(onClick = {
-                        openSystemVideo(context, current, prefs)
-                    }) { Text(text = stringResource(R.string.viewer_play)) }
+                    onClick = { if (prefs.allowRotate) viewModel.rotateCurrent(90) },
+                )
+                ViewerAction(
+                    icon = Icons.Filled.Edit,
+                    label = stringResource(R.string.edit_title),
+                    onClick = { if (currentItem != null) onEdit(currentItem) },
+                )
+                if (currentItem?.kind == MediaKind.Video) {
+                    ViewerAction(
+                        icon = Icons.Filled.PlayArrow,
+                        label = stringResource(R.string.viewer_play),
+                        onClick = { openSystemVideo(context, currentItem, prefs) },
+                    )
                 }
             }
-            TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) {
-                Text(text = stringResource(R.string.viewer_close))
-            }
-            // folderCount is asserted by tests; keep visible for debugging through-line.
-            Text(
-                text = stringResource(R.string.viewer_folder_count, folderCount),
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(horizontal = 8.dp),
-            )
         }
     }
 
@@ -409,11 +523,13 @@ private fun ImagePage(
     isCurrent: Boolean,
     oneToOneTick: Int,
     onZoomedChanged: (Boolean) -> Unit,
+    onToggleChrome: () -> Unit,
     onSwipeDownClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var scale by remember(item.id) { mutableFloatStateOf(1f) }
     var offset by remember(item.id) { mutableStateOf(Offset.Zero) }
+    var dragY by remember(item.id) { mutableFloatStateOf(0f) }
     var failed by remember(item.id) { mutableStateOf(false) }
     var viewSize by remember(item.id) { mutableStateOf(IntSize.Zero) }
     var imageSize by remember(item.id) { mutableStateOf(IntSize.Zero) }
@@ -483,6 +599,7 @@ private fun ImagePage(
             }
             .pointerInput(item.id, prefs.allowDoubleTap) {
                 detectTapGestures(
+                    onTap = { onToggleChrome() },
                     onDoubleTap = {
                         if (!prefs.allowDoubleTap) return@detectTapGestures
                         if (scale > 1.1f) {
@@ -496,9 +613,16 @@ private fun ImagePage(
             }
             .pointerInput(item.id, prefs.allowSwipeDownClose, scale) {
                 if (!prefs.allowSwipeDownClose || scale > 1.05f) return@pointerInput
-                detectVerticalDragGestures { _, dragAmount ->
-                    if (dragAmount > 80f) onSwipeDownClose()
-                }
+                detectVerticalDragGestures(
+                    onDragEnd = {
+                        if (dragY > SWIPE_DISMISS_PX) onSwipeDownClose()
+                        dragY = 0f
+                    },
+                    onDragCancel = { dragY = 0f },
+                    onVerticalDrag = { _, amount ->
+                        dragY = (dragY + amount).coerceAtLeast(0f)
+                    },
+                )
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -515,8 +639,9 @@ private fun ImagePage(
                     scaleX = scale
                     scaleY = scale
                     translationX = offset.x
-                    translationY = offset.y
+                    translationY = offset.y + dragY
                     rotationZ = rotation.toFloat()
+                    alpha = (1f - dragY / 900f).coerceIn(0.45f, 1f)
                 },
                 onFailed = { failed = true },
             )
@@ -619,6 +744,7 @@ private fun VideoPage(
     prefs: ViewerPrefs,
     viewModel: ViewerViewModel,
     isCurrent: Boolean,
+    onToggleChrome: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -719,9 +845,7 @@ private fun VideoPage(
                 .fillMaxSize()
                 .pointerInput(item.id) {
                     detectTapGestures(
-                        onTap = {
-                            if (player.isPlaying) player.pause() else player.play()
-                        },
+                        onTap = { onToggleChrome() },
                     )
                 }
                 .pointerInput(item.id) {
@@ -783,11 +907,52 @@ private fun VideoPage(
                         }
                     }
                 }
+                TextButton(onClick = {
+                    if (player.isPlaying) player.pause() else player.play()
+                }) {
+                    Text(
+                        text = stringResource(
+                            if (player.isPlaying) R.string.viewer_pause else R.string.viewer_play,
+                        ),
+                    )
+                }
                 TextButton(onClick = { openSystemVideo(context, item, prefs) }) {
                     Text(text = stringResource(R.string.viewer_play_system))
                 }
             }
         }
+    }
+}
+
+private const val SWIPE_DISMISS_PX = 160f
+
+@Composable
+private fun ViewerAction(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val tint = if (enabled) {
+        MaterialTheme.colorScheme.inverseOnSurface
+    } else {
+        MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.38f)
+    }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+    ) {
+        Icon(imageVector = icon, contentDescription = label, tint = tint)
+        Text(
+            text = label,
+            color = tint,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

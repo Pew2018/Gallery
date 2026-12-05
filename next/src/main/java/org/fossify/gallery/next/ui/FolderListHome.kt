@@ -20,6 +20,11 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -81,11 +86,8 @@ fun FolderListHome(
     },
     isFolderFavorite: (String) -> Boolean = { false },
     onToggleFavoriteFolder: (PresentedAlbum) -> Unit = {},
-    onOpenSearch: () -> Unit = {},
     onOpenSecurity: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
-    showCamera: Boolean = false,
-    onOpenCamera: () -> Unit = {},
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -109,13 +111,17 @@ fun FolderListHome(
             ) {
                 Text(
                     text = ShellInfo.NAME,
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 Box {
-                    TextButton(onClick = { sortMenuOpen = true }) {
-                        Text(text = stringResource(R.string.album_sort))
-                    }
+                    ToolIconButton(
+                        icon = Icons.AutoMirrored.Filled.Sort,
+                        description = stringResource(R.string.album_sort),
+                        onClick = { sortMenuOpen = true },
+                    )
                     DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
                         AlbumSortMode.entries.forEach { mode ->
                             DropdownMenuItem(
@@ -133,9 +139,11 @@ fun FolderListHome(
                     }
                 }
                 Box {
-                    TextButton(onClick = { viewMenuOpen = true }) {
-                        Text(text = stringResource(R.string.album_view))
-                    }
+                    ToolIconButton(
+                        icon = Icons.Filled.GridView,
+                        description = stringResource(R.string.album_view),
+                        onClick = { viewMenuOpen = true },
+                    )
                     DropdownMenu(expanded = viewMenuOpen, onDismissRequest = { viewMenuOpen = false }) {
                         DropdownMenuItem(
                             text = { Text(text = stringResource(R.string.album_layout_grid)) },
@@ -178,20 +186,16 @@ fun FolderListHome(
                         }
                     }
                 }
-                TextButton(onClick = onOpenSearch) {
-                    Text(text = stringResource(R.string.search_open))
-                }
-                TextButton(onClick = onOpenSecurity) {
-                    Text(text = stringResource(R.string.security_open))
-                }
-                TextButton(onClick = onOpenSettings) {
-                    Text(text = stringResource(R.string.settings_open))
-                }
-                if (showCamera) {
-                    TextButton(onClick = onOpenCamera) {
-                        Text(text = stringResource(R.string.system_open_camera))
-                    }
-                }
+                ToolIconButton(
+                    icon = Icons.Filled.Lock,
+                    description = stringResource(R.string.security_open),
+                    onClick = onOpenSecurity,
+                )
+                ToolIconButton(
+                    icon = Icons.Filled.Settings,
+                    description = stringResource(R.string.settings_open),
+                    onClick = onOpenSettings,
+                )
             }
             if (scanning) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())

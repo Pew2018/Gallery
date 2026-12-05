@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -23,6 +24,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.backup.RestorePreview
+import org.fossify.gallery.next.browse.HomeNavSlot
+import org.fossify.gallery.next.browse.moveNavSlot
+import org.fossify.gallery.next.browse.toggleNavSlot
 import org.fossify.gallery.next.userdata.AppLanguage
 import org.fossify.gallery.next.userdata.DateFormatStyle
 import org.fossify.gallery.next.userdata.ViewerPrefs
@@ -47,6 +51,8 @@ fun SettingsScreen(
     onExportDiagnostics: () -> Unit,
     onOpenSecurity: () -> Unit,
     onOpenSystemSettings: () -> Unit,
+    navSlots: List<HomeNavSlot>,
+    onNavSlots: (List<HomeNavSlot>) -> Unit,
     onClose: () -> Unit,
 ) {
     if (preview != null) {
@@ -349,6 +355,48 @@ fun SettingsScreen(
             SectionTitle(stringResource(R.string.settings_section_diagnostics))
             Button(onClick = onExportDiagnostics, modifier = Modifier.fillMaxWidth()) {
                 Text(text = stringResource(R.string.settings_export_diagnostics))
+            }
+            SectionTitle(stringResource(R.string.nav_bar_section))
+            Text(
+                text = stringResource(R.string.nav_bar_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            val navOrder = navSlots + HomeNavSlot.entries.filter { it !in navSlots }
+            navOrder.forEach { slot ->
+                val checked = slot in navSlots
+                val slotIndex = navSlots.indexOf(slot)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = checked,
+                        onCheckedChange = { enabled ->
+                            onNavSlots(toggleNavSlot(navSlots, slot, enabled))
+                        },
+                        enabled = if (checked) navSlots.size > 2 else navSlots.size < 4,
+                    )
+                    Text(
+                        text = navSlotLabel(slot),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    if (checked) {
+                        TextButton(
+                            onClick = { onNavSlots(moveNavSlot(navSlots, slotIndex, -1)) },
+                            enabled = slotIndex > 0,
+                        ) {
+                            Text(text = stringResource(R.string.nav_move_up))
+                        }
+                        TextButton(
+                            onClick = { onNavSlots(moveNavSlot(navSlots, slotIndex, 1)) },
+                            enabled = slotIndex < navSlots.lastIndex,
+                        ) {
+                            Text(text = stringResource(R.string.nav_move_down))
+                        }
+                    }
+                }
             }
             SectionTitle(stringResource(R.string.settings_section_other))
             Button(onClick = onOpenSecurity, modifier = Modifier.fillMaxWidth()) {

@@ -5,6 +5,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,9 +16,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,10 +28,16 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -34,26 +46,40 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
+import kotlinx.coroutines.launch
 import org.fossify.gallery.next.browse.AlbumLayout
 import org.fossify.gallery.next.browse.ContentBrowseResult
 import org.fossify.gallery.next.browse.ContentGroupMode
 import org.fossify.gallery.next.browse.ContentShortcutAction
+import org.fossify.gallery.next.browse.GroupSpan
+import org.fossify.gallery.next.browse.columnsForPinch
+import org.fossify.gallery.next.browse.dateKeyForFirstVisible
+import org.fossify.gallery.next.browse.groupIndexForScrub
+import org.fossify.gallery.next.browse.isDateGroupMode
+import org.fossify.gallery.next.browse.lazyIndexForGroup
+import org.fossify.gallery.next.browse.lazySlots
 import org.fossify.gallery.next.browse.ContentSortMode
 import org.fossify.gallery.next.browse.DEFAULT_CONTENT_SHORTCUTS
 import org.fossify.gallery.next.browse.DEFAULT_RECYCLE_SHORTCUTS
@@ -109,7 +135,6 @@ fun ContentGridScreen(
     onHide: (List<String>) -> Unit = {},
     favoriteIds: Set<String> = emptySet(),
     onToggleFavorite: (List<String>) -> Unit = {},
-    onOpenSearch: (() -> Unit)? = null,
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -130,6 +155,16 @@ fun ContentGridScreen(
     var shortcutsOpen by remember { mutableStateOf(false) }
     var shortcutDraft by remember { mutableStateOf(prefs.shortcuts) }
     var shortcutError by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val gridState = rememberLazyGridState()
+    var pinchScale by remember { mutableFloatStateOf(1f) }
+    var scrubbing by remember { mutableStateOf(false) }
+    var scrubKey by remember { mutableStateOf<String?>(null) }
+    val showDate = isDateGroupMode(prefs.groupMode)
+    val showHeaders = prefs.groupMode != ContentGroupMode.None
+    val spans = remember(browse.groups) {
+        browse.groups.map { GroupSpan(it.key, it.items.size) }
+    }
     val selecting = selectedIds.isNotEmpty()
     val selectedList = selectedIds.toList()
     val toolbarShortcuts = effectiveContentShortcuts(prefs.shortcuts, isRecycleBin)
@@ -150,16 +185,12 @@ fun ContentGridScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val openSearch = onOpenSearch
-                if (openSearch != null) {
-                    TextButton(onClick = openSearch) {
-                        Text(text = stringResource(R.string.search_open))
-                    }
-                }
                 Box {
-                    TextButton(onClick = { filterOpen = true }) {
-                        Text(text = stringResource(R.string.content_filter))
-                    }
+                    ToolIconButton(
+                        icon = Icons.Filled.FilterList,
+                        description = stringResource(R.string.content_filter),
+                        onClick = { filterOpen = true },
+                    )
                     DropdownMenu(expanded = filterOpen, onDismissRequest = { filterOpen = false }) {
                         MediaKind.entries.forEach { kind ->
                             DropdownMenuItem(
@@ -178,9 +209,11 @@ fun ContentGridScreen(
                     }
                 }
                 Box {
-                    TextButton(onClick = { sortOpen = true }) {
-                        Text(text = stringResource(R.string.album_sort))
-                    }
+                    ToolIconButton(
+                        icon = Icons.AutoMirrored.Filled.Sort,
+                        description = stringResource(R.string.album_sort),
+                        onClick = { sortOpen = true },
+                    )
                     DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
                         ContentSortMode.entries.forEach { mode ->
                             DropdownMenuItem(
@@ -198,9 +231,11 @@ fun ContentGridScreen(
                     }
                 }
                 Box {
-                    TextButton(onClick = { groupOpen = true }) {
-                        Text(text = stringResource(R.string.content_group))
-                    }
+                    ToolIconButton(
+                        icon = Icons.Filled.CalendarMonth,
+                        description = stringResource(R.string.content_group),
+                        onClick = { groupOpen = true },
+                    )
                     DropdownMenu(expanded = groupOpen, onDismissRequest = { groupOpen = false }) {
                         ContentGroupMode.entries.forEach { mode ->
                             DropdownMenuItem(
@@ -238,9 +273,11 @@ fun ContentGridScreen(
                     }
                 }
                 Box {
-                    TextButton(onClick = { viewOpen = true }) {
-                        Text(text = stringResource(R.string.album_view))
-                    }
+                    ToolIconButton(
+                        icon = Icons.Filled.GridView,
+                        description = stringResource(R.string.album_view),
+                        onClick = { viewOpen = true },
+                    )
                     DropdownMenu(expanded = viewOpen, onDismissRequest = { viewOpen = false }) {
                         DropdownMenuItem(
                             text = { Text(text = stringResource(R.string.album_layout_grid)) },
@@ -495,33 +532,115 @@ fun ContentGridScreen(
                         }
                     }
                 } else {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(columns),
-                        contentPadding = PaddingValues(8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    val slots = lazySlots(spans, showHeaders)
+                    val chipKey = if (showDate && (gridState.isScrollInProgress || scrubbing)) {
+                        if (scrubbing) scrubKey else dateKeyForFirstVisible(
+                            slots,
+                            gridState.firstVisibleItemIndex,
+                        )
+                    } else {
+                        null
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(columns, isLandscape) {
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false)
+                                    var zoom = 1f
+                                    var pinching = false
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val pressed = event.changes.count { it.pressed }
+                                        if (pressed >= 2) {
+                                            pinching = true
+                                            zoom *= event.calculateZoom()
+                                            pinchScale = zoom.coerceIn(0.55f, 1.8f)
+                                            event.changes.forEach { change ->
+                                                if (change.positionChanged()) change.consume()
+                                            }
+                                        }
+                                        if (pressed == 0) {
+                                            if (pinching) {
+                                                val next = columnsForPinch(columns, zoom)
+                                                pinchScale = 1f
+                                                if (next != columns) {
+                                                    if (isLandscape) {
+                                                        onSetColumnsLandscape(next)
+                                                    } else {
+                                                        onSetColumnsPortrait(next)
+                                                    }
+                                                }
+                                            }
+                                            break
+                                        }
+                                    }
+                                }
+                            },
                     ) {
-                        browse.groups.forEach { group ->
-                            if (prefs.groupMode != ContentGroupMode.None && group.key.isNotEmpty()) {
-                                item(
-                                    key = "h-${group.key}",
-                                    span = { GridItemSpan(columns) },
-                                ) {
-                                    GroupHeader(group.key, group.items.size, prefs.showCount)
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(columns),
+                            state = gridState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    scaleX = pinchScale
+                                    scaleY = pinchScale
+                                },
+                            contentPadding = PaddingValues(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            browse.groups.forEach { group ->
+                                if (showHeaders && group.key.isNotEmpty()) {
+                                    item(
+                                        key = "h-${group.key}",
+                                        span = { GridItemSpan(columns) },
+                                    ) {
+                                        GroupHeader(group.key, group.items.size, prefs.showCount)
+                                    }
+                                }
+                                items(group.items, key = { it.id }) { item ->
+                                    MediaGridCell(
+                                        item = item,
+                                        selected = item.id in selectedIds,
+                                        showFileName = prefs.showFileName,
+                                        selecting = selecting,
+                                        onClick = {
+                                            if (selecting) onToggleSelect(item.id) else onOpenItem(item)
+                                        },
+                                        onLongClick = { onEnterSelect(item.id) },
+                                    )
                                 }
                             }
-                            items(group.items, key = { it.id }) { item ->
-                                MediaGridCell(
-                                    item = item,
-                                    selected = item.id in selectedIds,
-                                    showFileName = prefs.showFileName,
-                                    selecting = selecting,
-                                    onClick = {
-                                        if (selecting) onToggleSelect(item.id) else onOpenItem(item)
-                                    },
-                                    onLongClick = { onEnterSelect(item.id) },
-                                )
-                            }
+                        }
+                        if (showDate && spans.size > 1) {
+                            DateScrubber(
+                                label = if (scrubbing) scrubKey else null,
+                                onScrub = { fraction ->
+                                    val index = groupIndexForScrub(fraction, spans.size)
+                                    scrubbing = true
+                                    scrubKey = spans.getOrNull(index)?.key
+                                    scope.launch {
+                                        gridState.scrollToItem(
+                                            lazyIndexForGroup(spans, index, showHeaders),
+                                        )
+                                    }
+                                },
+                                onScrubEnd = {
+                                    scrubbing = false
+                                    scrubKey = null
+                                },
+                                modifier = Modifier.align(Alignment.CenterEnd),
+                            )
+                        }
+                        if (chipKey != null) {
+                            DateChip(
+                                keyText = chipKey,
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = 8.dp),
+                            )
                         }
                     }
                 }
@@ -764,6 +883,74 @@ fun ContentGridScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun DateChip(keyText: String, modifier: Modifier = Modifier) {
+    val label = when (keyText) {
+        "" -> return
+        "unknown" -> stringResource(R.string.content_group_unknown)
+        else -> formatGroupLabel(keyText)
+    }
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+        shadowElevation = 4.dp,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+        )
+    }
+}
+
+@Composable
+private fun DateScrubber(
+    label: String?,
+    onScrub: (Float) -> Unit,
+    onScrubEnd: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .width(36.dp)
+            .padding(vertical = 24.dp)
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragStart = { offset ->
+                        onScrub((offset.y / size.height).coerceIn(0f, 1f))
+                    },
+                    onDragEnd = onScrubEnd,
+                    onDragCancel = onScrubEnd,
+                    onVerticalDrag = { change, _ ->
+                        onScrub((change.position.y / size.height).coerceIn(0f, 1f))
+                    },
+                )
+            },
+    ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 8.dp)
+                .width(4.dp)
+                .fillMaxHeight()
+                .background(
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f),
+                    RoundedCornerShape(2.dp),
+                ),
+        )
+        if (label != null) {
+            DateChip(
+                keyText = label,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(end = 16.dp),
+            )
+        }
     }
 }
 

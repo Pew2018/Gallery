@@ -560,34 +560,33 @@ class NextActivity : FragmentActivity() {
                     return@NextTheme
                 }
                 val session = viewerSession
-                if (session != null && surface != SystemSurface.AppSettings) {
-                    ViewerScreen(
-                        viewModel = viewerViewModel,
-                        session = session,
-                        itemsById = itemsById,
-                        prefs = viewerPrefs,
-                        folderCount = index.folders.size,
-                        onEdit = { item ->
-                            viewerViewModel.stopSlideshow()
-                            editorNonce += 1
-                            editorSession = EditorSession(
-                                path = item.id,
-                                mime = item.mime,
-                                crop = false,
-                                external = false,
-                                outputUri = null,
-                                nonce = editorNonce,
-                            )
-                        },
-                        onClose = {
-                            viewerViewModel.close()
-                            if (surface == SystemSurface.ViewFile) finish()
-                        },
-                    )
-                    return@NextTheme
-                }
                 if (surface == SystemSurface.ViewFile) {
-                    Box(modifier = Modifier.fillMaxSize())
+                    if (session != null) {
+                        ViewerScreen(
+                            viewModel = viewerViewModel,
+                            session = session,
+                            itemsById = itemsById,
+                            prefs = viewerPrefs,
+                            onEdit = { item ->
+                                viewerViewModel.stopSlideshow()
+                                editorNonce += 1
+                                editorSession = EditorSession(
+                                    path = item.id,
+                                    mime = item.mime,
+                                    crop = false,
+                                    external = false,
+                                    outputUri = null,
+                                    nonce = editorNonce,
+                                )
+                            },
+                            onClose = {
+                                viewerViewModel.close()
+                                finish()
+                            },
+                        )
+                    } else {
+                        Box(modifier = Modifier.fillMaxSize())
+                    }
                     return@NextTheme
                 }
                 val pendingGate = actionGate
@@ -681,6 +680,10 @@ class NextActivity : FragmentActivity() {
                         onOpenSystemSettings = {
                             appSettingsUnavailable = !openApplicationSettings()
                         },
+                        navSlots = albumPrefs.navSlots,
+                        onNavSlots = { slots ->
+                            lifecycleScope.launch { albumHomePreferences.setNavSlots(slots) }
+                        },
                         onClose = {
                             pendingImport = null
                             importPreview = null
@@ -705,6 +708,7 @@ class NextActivity : FragmentActivity() {
                     )
                     return@NextTheme
                 }
+                Box(modifier = Modifier.fillMaxSize()) {
                 AccessHome(
                     access = access,
                     destination = destination,
@@ -998,9 +1002,29 @@ class NextActivity : FragmentActivity() {
                         SystemSurface.WallpaperPick -> getString(R.string.system_wallpaper_hint)
                         else -> null
                     },
-                    showCamera = surface == SystemSurface.Home,
-                    onOpenCamera = ::openCamera,
                 )
+                if (session != null) {
+                    ViewerScreen(
+                        viewModel = viewerViewModel,
+                        session = session,
+                        itemsById = itemsById,
+                        prefs = viewerPrefs,
+                        onEdit = { item ->
+                            viewerViewModel.stopSlideshow()
+                            editorNonce += 1
+                            editorSession = EditorSession(
+                                path = item.id,
+                                mime = item.mime,
+                                crop = false,
+                                external = false,
+                                outputUri = null,
+                                nonce = editorNonce,
+                            )
+                        },
+                        onClose = { viewerViewModel.close() },
+                    )
+                }
+                }
             }
             }
         }

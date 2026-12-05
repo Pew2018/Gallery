@@ -11,8 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,6 +24,7 @@ import org.fossify.gallery.next.access.AccessLevel
 import org.fossify.gallery.next.access.AccessSnapshot
 import org.fossify.gallery.next.browse.AlbumLayout
 import org.fossify.gallery.next.browse.AlbumSortMode
+import org.fossify.gallery.next.browse.HomeNavSlot
 import org.fossify.gallery.next.browse.ContentBrowseResult
 import org.fossify.gallery.next.browse.ContentGroupMode
 import org.fossify.gallery.next.browse.ContentSortMode
@@ -140,8 +139,6 @@ fun AccessHome(
     onOpenSecurity: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     selectionHint: String? = null,
-    showCamera: Boolean = false,
-    onOpenCamera: () -> Unit = {},
 ) {
     when (access.level) {
         AccessLevel.None, AccessLevel.Partial -> AccessExplanation(
@@ -158,35 +155,20 @@ fun AccessHome(
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 bottomBar = {
-                    NavigationBar {
-                        NavigationBarItem(
-                            selected = destination is GalleryDestination.Albums ||
-                                destination is GalleryDestination.Folder,
-                            onClick = onNavigateAlbums,
-                            icon = { Text(text = "册") },
-                            label = { Text(text = stringResource(R.string.nav_albums)) },
-                        )
-                        NavigationBarItem(
-                            selected = destination is GalleryDestination.AllContent,
-                            onClick = onNavigateAll,
-                            icon = { Text(text = "全") },
-                            label = { Text(text = stringResource(R.string.nav_all)) },
-                        )
-                        NavigationBarItem(
-                            selected = destination is GalleryDestination.Favorites,
-                            onClick = onNavigateFavorites,
-                            icon = { Text(text = "藏") },
-                            label = { Text(text = stringResource(R.string.nav_favorites)) },
-                        )
-                        NavigationBarItem(
-                            selected = destination is GalleryDestination.Photos ||
-                                destination is GalleryDestination.PhotoConfigView ||
-                                destination is GalleryDestination.PhotoConfigEdit,
-                            onClick = onNavigatePhotos,
-                            icon = { Text(text = "照") },
-                            label = { Text(text = stringResource(R.string.nav_photos)) },
-                        )
-                    }
+                    GalleryBottomBar(
+                        slots = albumPrefs.navSlots,
+                        selected = destination.homeNavSlot()?.takeIf { it in albumPrefs.navSlots },
+                        searchSelected = destination is GalleryDestination.Search,
+                        onSelect = { slot ->
+                            when (slot) {
+                                HomeNavSlot.Albums -> onNavigateAlbums()
+                                HomeNavSlot.All -> onNavigateAll()
+                                HomeNavSlot.Favorites -> onNavigateFavorites()
+                                HomeNavSlot.Photos -> onNavigatePhotos()
+                            }
+                        },
+                        onSearch = onOpenSearch,
+                    )
                 },
             ) { innerPadding ->
                 Column(
@@ -234,11 +216,8 @@ fun AccessHome(
                             folderProperties = folderProperties,
                             isFolderFavorite = isFolderFavorite,
                             onToggleFavoriteFolder = onToggleFavoriteFolder,
-                            onOpenSearch = onOpenSearch,
                             onOpenSecurity = onOpenSecurity,
                             onOpenSettings = onOpenSettings,
-                            showCamera = showCamera,
-                            onOpenCamera = onOpenCamera,
                         )
                         GalleryDestination.Favorites -> FavoritesHome(
                             resolved = resolvedFavorites,
@@ -403,7 +382,6 @@ fun AccessHome(
                                 onHide = onHideItems,
                                 favoriteIds = favoriteFileIds,
                                 onToggleFavorite = onToggleFavoriteFiles,
-                                onOpenSearch = onOpenSearch,
                             )
                         }
                     }
