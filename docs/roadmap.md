@@ -7,7 +7,7 @@
 | 0 | 可安装空壳 + 只编译 `:next` 的 CI | `:next:assembleDebug`、`:next:testDebugUnitTest` 绿 | 完成 |
 | 1 | 权限声明与 `AccessLevel` 映射 | 单测覆盖 None/Partial/Media/AllFiles；拒绝权限不崩 | 完成 |
 | 2.1 | 索引模型与路径规则 | 单测覆盖 `.`/`..`、重复斜杠、`.nomedia` 祖先判断 | 完成 |
-| 2.2 | MediaStore 来源 | 同一路径只有一条记录；无权限发布空但完整的快照 | 待做 |
+| 2.2 | MediaStore 来源 | 同一路径只有一条记录；无权限发布空但完整的快照 | 完成 |
 | 2.3 | AllFiles 下直读文件系统 | 只有 AllFiles 才纳入 `.nomedia` 下的媒体；排除 `Android/data` | 待做 |
 | 2.4 | 快照发布与文件夹列表 | 过期扫描不覆盖上一份完整快照；界面只显示名称与数量 | 待做 |
 | 3 | 相册首页 | 置顶、自定义顺序、列数写入用户表，刷新不冲掉 | 待做 |
