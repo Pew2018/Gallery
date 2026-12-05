@@ -436,6 +436,7 @@ fun ViewerScreen(
                 .graphicsLayer { alpha = scrimAppear }
                 .background(MaterialTheme.colorScheme.scrim),
         )
+        val hideAdjacentPages = predictiveActive || closing || sharedOpen.animate
         HorizontalPager(
             state = pagerState,
             modifier = Modifier
@@ -444,15 +445,20 @@ fun ViewerScreen(
                     alpha = slideshowFadeAlpha
                     translationY = -sheetFraction * viewportH / 2f
                 },
-            userScrollEnabled = !pageZoomed && sheetFraction < 0.05f,
+            userScrollEnabled = !pageZoomed && sheetFraction < 0.05f && !hideAdjacentPages,
             key = { session.ids[it] },
-            beyondViewportPageCount = 1,
+            // Hide neighboring pages during shared open/close and predictive dismiss.
+            beyondViewportPageCount = if (hideAdjacentPages) 0 else 1,
         ) { page ->
             val id = session.ids[page]
             val item = itemsById[id]
             val isCurrent = page == pagerState.currentPage
             val pageModifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    // Keep non-current pages fully hidden while transitioning.
+                    alpha = if (!isCurrent && hideAdjacentPages) 0f else 1f
+                }
                 .mediaSharedBounds(id, visible = isCurrent && !closing)
             if (item == null) {
                 MissingPage(modifier = pageModifier)

@@ -104,9 +104,12 @@ import org.fossify.gallery.next.ui.MediaSharedOpenState
 import org.fossify.gallery.next.ui.PredictiveBackCommit
 import org.fossify.gallery.next.ui.PredictiveBackDestinationLayers
 import org.fossify.gallery.next.ui.SettingsScreen
+import org.fossify.gallery.next.ui.GalleryBottomBar
 import org.fossify.gallery.next.ui.canNavigateUp
 import org.fossify.gallery.next.ui.historyAfterNavigate
+import org.fossify.gallery.next.ui.homeNavSlot
 import org.fossify.gallery.next.ui.resolveNavigateUp
+import org.fossify.gallery.next.browse.HomeNavSlot
 import org.fossify.gallery.next.media.AndroidMediaStoreQuery
 import org.fossify.gallery.next.media.extensionOf
 import org.fossify.gallery.next.system.ACTION_OPEN_CAMERA
@@ -791,7 +794,30 @@ class NextActivity : FragmentActivity() {
                         !securityOpen &&
                         canNavigateUp(destination, destinationHistory),
                     onNavigateUp = { navigateUpFromDestination() },
-                ) { layerDestination ->
+                    bottomBar = { chromeDestination ->
+                        if (
+                            access.level == AccessLevel.Media ||
+                            access.level == AccessLevel.AllFiles
+                        ) {
+                            GalleryBottomBar(
+                                slots = albumPrefs.navSlots,
+                                selected = chromeDestination.homeNavSlot()
+                                    ?.takeIf { it in albumPrefs.navSlots },
+                                searchSelected = chromeDestination is GalleryDestination.Search,
+                                onSelect = { slot ->
+                                    when (slot) {
+                                        HomeNavSlot.Albums -> navigateTo(GalleryDestination.Albums)
+                                        HomeNavSlot.All -> navigateTo(GalleryDestination.AllContent)
+                                        HomeNavSlot.Favorites ->
+                                            navigateTo(GalleryDestination.Favorites)
+                                        HomeNavSlot.Photos -> navigateTo(GalleryDestination.Photos)
+                                    }
+                                },
+                                onSearch = { navigateTo(GalleryDestination.Search) },
+                            )
+                        }
+                    },
+                ) { layerDestination, _ ->
                 val layerBrowse =
                     if (layerDestination == destination) contentBrowse else parentContentBrowse
                 val layerPrefs =
@@ -799,6 +825,7 @@ class NextActivity : FragmentActivity() {
                 AccessHome(
                     access = access,
                     destination = layerDestination,
+                    showBottomBar = false,
                     albums = albums,
                     folderItems = folderItems,
                     albumPrefs = albumPrefs,

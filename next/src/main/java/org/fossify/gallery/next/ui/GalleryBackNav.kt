@@ -12,13 +12,15 @@ fun GalleryDestination.isPrimaryTab(): Boolean = when (this) {
 
 /**
  * Fallback parent when [history] is empty.
- * Null means the activity should finish (Albums / root).
+ * Null means the activity should finish (system predictive exit).
+ * Primary bottom-nav roots are siblings — back must not hop to Albums.
  */
 fun GalleryDestination.fallbackParent(): GalleryDestination? = when (this) {
-    GalleryDestination.Albums -> null
+    GalleryDestination.Albums,
     GalleryDestination.AllContent,
     GalleryDestination.Favorites,
     GalleryDestination.Photos,
+    -> null
     GalleryDestination.Search,
     is GalleryDestination.Folder,
     -> GalleryDestination.Albums

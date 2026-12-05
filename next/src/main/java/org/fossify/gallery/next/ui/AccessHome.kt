@@ -140,6 +140,8 @@ fun AccessHome(
     onOpenSecurity: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     selectionHint: String? = null,
+    /** When false, host owns the bottom bar (e.g. outside predictive-dismiss transform). */
+    showBottomBar: Boolean = true,
 ) {
     when (access.level) {
         AccessLevel.None, AccessLevel.Partial -> AccessExplanation(
@@ -153,30 +155,8 @@ fun AccessHome(
             onOpenAppSettings = onOpenAppSettings,
         )
         AccessLevel.Media, AccessLevel.AllFiles -> {
-            Scaffold(
-                modifier = Modifier.fillMaxSize(),
-                bottomBar = {
-                    GalleryBottomBar(
-                        slots = albumPrefs.navSlots,
-                        selected = destination.homeNavSlot()?.takeIf { it in albumPrefs.navSlots },
-                        searchSelected = destination is GalleryDestination.Search,
-                        onSelect = { slot ->
-                            when (slot) {
-                                HomeNavSlot.Albums -> onNavigateAlbums()
-                                HomeNavSlot.All -> onNavigateAll()
-                                HomeNavSlot.Favorites -> onNavigateFavorites()
-                                HomeNavSlot.Photos -> onNavigatePhotos()
-                            }
-                        },
-                        onSearch = onOpenSearch,
-                    )
-                },
-            ) { innerPadding ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                ) {
+            val homeContent: @Composable (Modifier) -> Unit = { contentModifier ->
+                Column(modifier = contentModifier) {
                     if (selectionHint != null) {
                         Text(
                             text = selectionHint,
@@ -340,6 +320,9 @@ fun AccessHome(
                             }
                             val key = destination.contentKey!!
                             val isRecycle = recycleRoot != null && key == recycleRoot
+                            // AllContent is a primary tab root — no up arrow (system back finishes).
+                            val showUp = destination is GalleryDestination.Folder ||
+                                destination is GalleryDestination.PhotoConfigView
                             ContentGridScreen(
                                 folderKey = key,
                                 title = title,
@@ -348,7 +331,7 @@ fun AccessHome(
                                 selectedIds = selectedIds,
                                 scanning = scanning,
                                 isRecycleBin = isRecycle,
-                                onNavigateUp = onNavigateUp,
+                                onNavigateUp = onNavigateUp.takeIf { showUp },
                                 onRefresh = onRefresh,
                                 onToggleSelect = onToggleSelect,
                                 onEnterSelect = onEnterSelect,
@@ -388,6 +371,35 @@ fun AccessHome(
                         }
                     }
                 }
+            }
+            if (showBottomBar) {
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    bottomBar = {
+                        GalleryBottomBar(
+                            slots = albumPrefs.navSlots,
+                            selected = destination.homeNavSlot()?.takeIf { it in albumPrefs.navSlots },
+                            searchSelected = destination is GalleryDestination.Search,
+                            onSelect = { slot ->
+                                when (slot) {
+                                    HomeNavSlot.Albums -> onNavigateAlbums()
+                                    HomeNavSlot.All -> onNavigateAll()
+                                    HomeNavSlot.Favorites -> onNavigateFavorites()
+                                    HomeNavSlot.Photos -> onNavigatePhotos()
+                                }
+                            },
+                            onSearch = onOpenSearch,
+                        )
+                    },
+                ) { innerPadding ->
+                    homeContent(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding),
+                    )
+                }
+            } else {
+                homeContent(Modifier.fillMaxSize())
             }
         }
     }

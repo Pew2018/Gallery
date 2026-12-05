@@ -1061,10 +1061,16 @@ private fun MediaGridCell(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    val sharedVisible = LocalMediaSharedOpen.current.id != item.id
+    val sharedOpen = LocalMediaSharedOpen.current
+    // During shared open/close, hide surrounding thumbs so only the shared item is visible.
+    val sharedVisible = when {
+        sharedOpen.animate -> false
+        else -> sharedOpen.id != item.id
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer { alpha = if (sharedOpen.animate && sharedOpen.id != item.id) 0.2f else 1f }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         Box(
@@ -1115,10 +1121,15 @@ private fun MediaListRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    val sharedVisible = LocalMediaSharedOpen.current.id != item.id
+    val sharedOpen = LocalMediaSharedOpen.current
+    val sharedVisible = when {
+        sharedOpen.animate -> false
+        else -> sharedOpen.id != item.id
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer { alpha = if (sharedOpen.animate && sharedOpen.id != item.id) 0.2f else 1f }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -21,9 +21,9 @@ class GalleryBackNavTest {
     @Test
     fun fallbackParentsMatchProductMap() {
         assertNull(GalleryDestination.Albums.fallbackParent())
-        assertEquals(GalleryDestination.Albums, GalleryDestination.AllContent.fallbackParent())
-        assertEquals(GalleryDestination.Albums, GalleryDestination.Favorites.fallbackParent())
-        assertEquals(GalleryDestination.Albums, GalleryDestination.Photos.fallbackParent())
+        assertNull(GalleryDestination.AllContent.fallbackParent())
+        assertNull(GalleryDestination.Favorites.fallbackParent())
+        assertNull(GalleryDestination.Photos.fallbackParent())
         assertEquals(GalleryDestination.Albums, GalleryDestination.Search.fallbackParent())
         assertEquals(
             GalleryDestination.Albums,
@@ -50,11 +50,14 @@ class GalleryBackNavTest {
     }
 
     @Test
-    fun emptyHistoryUsesFallbackAndAlbumsFinishes() {
+    fun emptyHistoryPrimaryTabsFinishAndNestedUseFallback() {
         assertNull(resolveNavigateUp(GalleryDestination.Albums, emptyList()))
+        assertNull(resolveNavigateUp(GalleryDestination.AllContent, emptyList()))
+        assertNull(resolveNavigateUp(GalleryDestination.Favorites, emptyList()))
+        assertNull(resolveNavigateUp(GalleryDestination.Photos, emptyList()))
         assertEquals(
             GalleryDestination.Albums to emptyList<GalleryDestination>(),
-            resolveNavigateUp(GalleryDestination.Favorites, emptyList()),
+            resolveNavigateUp(GalleryDestination.Search, emptyList()),
         )
         assertEquals(
             GalleryDestination.Photos to emptyList<GalleryDestination>(),
@@ -114,7 +117,10 @@ class GalleryBackNavTest {
     @Test
     fun canNavigateUpMatchesResolve() {
         assertFalse(canNavigateUp(GalleryDestination.Albums, emptyList()))
-        assertTrue(canNavigateUp(GalleryDestination.Favorites, emptyList()))
+        assertFalse(canNavigateUp(GalleryDestination.Favorites, emptyList()))
+        assertFalse(canNavigateUp(GalleryDestination.AllContent, emptyList()))
+        assertFalse(canNavigateUp(GalleryDestination.Photos, emptyList()))
+        assertTrue(canNavigateUp(GalleryDestination.Search, emptyList()))
         assertTrue(canNavigateUp(GalleryDestination.Folder("/a", "A"), emptyList()))
     }
 
@@ -125,9 +131,11 @@ class GalleryBackNavTest {
         assertEquals(1f, predictiveDismissAlpha(0f), 0.0001f)
         // Foreground stays nearly opaque so underlay chrome does not ghost through.
         assertEquals(0.98f, predictiveDismissAlpha(1f), 0.0001f)
+        // EDGE_LEFT → +X; EDGE_RIGHT → −X; max ≈ width/20.
         assertEquals(0f, predictiveDismissTranslationX(0f, 1000f, fromRightEdge = false), 0.0001f)
-        assertEquals(-120f, predictiveDismissTranslationX(1f, 1000f, fromRightEdge = false), 0.0001f)
-        assertEquals(120f, predictiveDismissTranslationX(1f, 1000f, fromRightEdge = true), 0.0001f)
+        assertEquals(50f, predictiveDismissTranslationX(1f, 1000f, fromRightEdge = false), 0.0001f)
+        assertEquals(-50f, predictiveDismissTranslationX(1f, 1000f, fromRightEdge = true), 0.0001f)
+        assertEquals(42f, predictiveDismissTranslationX(1f, 1000f, fromRightEdge = false, eightDpPx = 8f), 0.0001f)
         assertEquals(0.95f, predictiveDismissScale(0.5f), 0.0001f)
         assertEquals(0f, predictiveDismissCornerRadiusDp(0f), 0.0001f)
         assertEquals(28f, predictiveDismissCornerRadiusDp(1f), 0.0001f)
