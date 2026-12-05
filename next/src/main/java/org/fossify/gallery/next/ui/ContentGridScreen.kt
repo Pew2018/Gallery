@@ -320,6 +320,14 @@ fun ContentGridScreen(
                     }
                 }
                 if (isRecycleBin && !selecting) {
+                    TextButton(
+                        onClick = {
+                            onRestore(browse.flatItems.map { it.id })
+                        },
+                        enabled = browse.flatItems.isNotEmpty(),
+                    ) {
+                        Text(text = stringResource(R.string.action_restore_all))
+                    }
                     TextButton(onClick = { confirmEmpty = true }) {
                         Text(text = stringResource(R.string.action_empty_recycle))
                     }

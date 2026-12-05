@@ -879,6 +879,9 @@ class NextActivity : FragmentActivity() {
                     onDeleteAlbum = { album ->
                         requestChange(MediaChange.DeleteFoldersToRecycle(listOf(album.path)))
                     },
+                    onDeleteEmptyFolder = { album ->
+                        requestChange(MediaChange.DeleteEmptyFolders(listOf(album.path)))
+                    },
                     onShare = { paths -> shareMedia(this@NextActivity, paths) },
                     onOpenWith = { path -> openWithMedia(this@NextActivity, path) },
                     onSetAs = { path -> setAsMedia(this@NextActivity, path) },

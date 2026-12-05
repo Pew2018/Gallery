@@ -111,6 +111,10 @@
     <string name="action_rename">重命名</string>
     <string name="action_delete">删除</string>
     <string name="action_restore">恢复</string>
+    <string name="action_restore_all">恢复全部</string>
+    <string name="album_delete_confirm_title">删除文件夹？</string>
+    <string name="album_delete_confirm_message">将把「%1$s」移入回收站。</string>
+    <string name="album_delete_empty">删除空文件夹</string>
     <string name="action_empty_recycle">清空回收站</string>
     <string name="action_print">打印</string>
     <string name="action_print_failed">无法打印此文件</string>

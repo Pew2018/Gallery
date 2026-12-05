@@ -72,6 +72,7 @@ fun FolderListHome(
     onHideAlbum: (PresentedAlbum) -> Unit = {},
     onExcludeAlbum: (PresentedAlbum) -> Unit = {},
     onDeleteAlbum: (PresentedAlbum) -> Unit = {},
+    onDeleteEmptyFolder: (PresentedAlbum) -> Unit = {},
     isFolderFavorite: (String) -> Boolean = { false },
     onToggleFavoriteFolder: (PresentedAlbum) -> Unit = {},
     onOpenSearch: () -> Unit = {},
@@ -85,6 +86,7 @@ fun FolderListHome(
     val columns = if (isLandscape) prefs.columnsLandscape else prefs.columnsPortrait
     var menuAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
     var coverPicker by remember { mutableStateOf<PresentedAlbum?>(null) }
+    var pendingDeleteAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
     var sortMenuOpen by remember { mutableStateOf(false) }
     var viewMenuOpen by remember { mutableStateOf(false) }
 
@@ -327,11 +329,20 @@ fun FolderListHome(
                         TextButton(
                             onClick = {
                                 menuAlbum = null
-                                onDeleteAlbum(album)
+                                pendingDeleteAlbum = album
                             },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(text = stringResource(R.string.album_delete))
+                        }
+                        TextButton(
+                            onClick = {
+                                menuAlbum = null
+                                onDeleteEmptyFolder(album)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(text = stringResource(R.string.album_delete_empty))
                         }
                     }
                     Text(
@@ -343,6 +354,31 @@ fun FolderListHome(
             },
             confirmButton = {
                 TextButton(onClick = { menuAlbum = null }) {
+                    Text(text = stringResource(R.string.album_cancel))
+                }
+            },
+        )
+    }
+
+    pendingDeleteAlbum?.let { album ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteAlbum = null },
+            title = { Text(text = stringResource(R.string.album_delete_confirm_title)) },
+            text = {
+                Text(text = stringResource(R.string.album_delete_confirm_message, album.name))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingDeleteAlbum = null
+                        onDeleteAlbum(album)
+                    },
+                ) {
+                    Text(text = stringResource(R.string.action_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteAlbum = null }) {
                     Text(text = stringResource(R.string.album_cancel))
                 }
             },
