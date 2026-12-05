@@ -101,7 +101,11 @@ import org.fossify.gallery.next.ui.LocalDateFormatStyle
 import org.fossify.gallery.next.ui.LocalMediaSharedOpen
 import org.fossify.gallery.next.ui.LocalSharedTransitionScope
 import org.fossify.gallery.next.ui.MediaSharedOpenState
+import org.fossify.gallery.next.ui.PredictiveBackCommit
 import org.fossify.gallery.next.ui.SettingsScreen
+import org.fossify.gallery.next.ui.canNavigateUp
+import org.fossify.gallery.next.ui.historyAfterNavigate
+import org.fossify.gallery.next.ui.resolveNavigateUp
 import org.fossify.gallery.next.media.AndroidMediaStoreQuery
 import org.fossify.gallery.next.media.extensionOf
 import org.fossify.gallery.next.system.ACTION_OPEN_CAMERA
@@ -202,6 +206,7 @@ class NextActivity : FragmentActivity() {
     private var allFilesSettingsUnavailable by mutableStateOf(false)
     private var appSettingsUnavailable by mutableStateOf(false)
     private var destination by mutableStateOf<GalleryDestination>(GalleryDestination.Albums)
+    private var destinationHistory by mutableStateOf<List<GalleryDestination>>(emptyList())
     private var selectedIds by mutableStateOf<Set<String>>(emptySet())
     private var searchQuery by mutableStateOf("")
     private var surface by mutableStateOf(SystemSurface.Home)
@@ -715,8 +720,7 @@ class NextActivity : FragmentActivity() {
                         config = lockState.lockOf(pageGate),
                         allowCancel = true,
                         onCancel = {
-                            selectedIds = emptySet()
-                            destination = GalleryDestination.Albums
+                            resetToDestination(GalleryDestination.Albums)
                         },
                         onUnlocked = { grant(pageGate) },
                         onRequestBiometric = ::requestBiometric,
@@ -787,25 +791,21 @@ class NextActivity : FragmentActivity() {
                         lifecycleScope.launch { albumHomePreferences.setColumnsLandscape(n) }
                     },
                     onOpenFolder = { album ->
-                        selectedIds = emptySet()
-                        destination = GalleryDestination.Folder(album.path, album.name)
+                        navigateTo(GalleryDestination.Folder(album.path, album.name))
                     },
                     onNavigateAlbums = {
-                        selectedIds = emptySet()
-                        destination = GalleryDestination.Albums
+                        navigateTo(GalleryDestination.Albums)
                     },
                     onNavigateAll = {
-                        selectedIds = emptySet()
-                        destination = GalleryDestination.AllContent
+                        navigateTo(GalleryDestination.AllContent)
                     },
                     onNavigateFavorites = {
-                        selectedIds = emptySet()
-                        destination = GalleryDestination.Favorites
+                        navigateTo(GalleryDestination.Favorites)
                     },
                     onNavigatePhotos = {
-                        selectedIds = emptySet()
-                        destination = GalleryDestination.Photos
+                        navigateTo(GalleryDestination.Photos)
                     },
+                    onNavigateUp = { navigateUpFromDestination() },
                     onToggleSelect = { id ->
                         selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
                     },
@@ -973,37 +973,29 @@ class NextActivity : FragmentActivity() {
                     resolvedPhotoById = resolvedPhotoById,
                     folders = index.folders,
                     onOpenFavoriteFolder = { folder ->
-                        selectedIds = emptySet()
-                        destination = GalleryDestination.Folder(folder.path, folder.name)
+                        navigateTo(GalleryDestination.Folder(folder.path, folder.name))
                     },
                     onOpenPhotoConfig = { config ->
-                        selectedIds = emptySet()
-                        destination = GalleryDestination.PhotoConfigView(config.id, config.name)
+                        navigateTo(GalleryDestination.PhotoConfigView(config.id, config.name))
                     },
                     onEditPhotoConfig = { config ->
-                        destination = GalleryDestination.PhotoConfigEdit(config?.id)
+                        navigateTo(GalleryDestination.PhotoConfigEdit(config?.id), clearSelection = false)
                     },
                     onDeletePhotoConfig = { id ->
                         photoConfigStore.delete(id)
                         val current = destination
                         if (current is GalleryDestination.PhotoConfigView && current.id == id) {
-                            destination = GalleryDestination.Photos
+                            resetToDestination(GalleryDestination.Photos)
                         }
                     },
                     onSavePhotoConfig = { draft ->
                         val saved = photoConfigStore.save(draft) ?: return@AccessHome
-                        selectedIds = emptySet()
-                        destination = GalleryDestination.PhotoConfigView(saved.id, saved.name)
+                        resetToDestination(
+                            GalleryDestination.PhotoConfigView(saved.id, saved.name),
+                            history = listOf(GalleryDestination.Photos),
+                        )
                     },
-                    onCancelPhotoEdit = {
-                        val edit = destination as? GalleryDestination.PhotoConfigEdit
-                        val existing = edit?.id?.let { photoConfigStore.get(it) }
-                        destination = if (existing != null) {
-                            GalleryDestination.PhotoConfigView(existing.id, existing.name)
-                        } else {
-                            GalleryDestination.Photos
-                        }
-                    },
+                    onCancelPhotoEdit = { cancelPhotoEdit() },
                     searchQuery = searchQuery,
                     onSearchQueryChange = { next ->
                         if (next != searchQuery) {
@@ -1012,12 +1004,10 @@ class NextActivity : FragmentActivity() {
                         }
                     },
                     onOpenSearch = {
-                        selectedIds = emptySet()
-                        destination = GalleryDestination.Search
+                        navigateTo(GalleryDestination.Search)
                     },
                     onCloseSearch = {
-                        selectedIds = emptySet()
-                        destination = GalleryDestination.Albums
+                        resetToDestination(GalleryDestination.Albums)
                     },
                     onOpenSecurity = { securityOpen = true },
                     onOpenSettings = { settingsOpen = true },
@@ -1027,6 +1017,17 @@ class NextActivity : FragmentActivity() {
                         else -> null
                     },
                 )
+                // Selection clear + destination up — below AccessHome so it wins over
+                // nothing local; ViewerScreen composes after and takes priority when open.
+                PredictiveBackCommit(
+                    enabled = selectedIds.isNotEmpty() ||
+                        canNavigateUp(destination, destinationHistory),
+                ) {
+                    when {
+                        selectedIds.isNotEmpty() -> selectedIds = emptySet()
+                        else -> navigateUpFromDestination()
+                    }
+                }
                 if (session != null) {
                     ViewerScreen(
                         viewModel = viewerViewModel,
@@ -1166,8 +1167,7 @@ class NextActivity : FragmentActivity() {
                 viewerViewModel.close()
                 pickMime = intent.type
                 surface = SystemSurface.Pick
-                destination = GalleryDestination.Albums
-                selectedIds = emptySet()
+                resetToDestination(GalleryDestination.Albums)
                 setResult(RESULT_CANCELED)
             }
             SystemIntentKind.SetWallpaper -> {
@@ -1181,8 +1181,7 @@ class NextActivity : FragmentActivity() {
                 viewerViewModel.close()
                 pickMime = "image/*"
                 surface = SystemSurface.WallpaperPick
-                destination = GalleryDestination.Albums
-                selectedIds = emptySet()
+                resetToDestination(GalleryDestination.Albums)
                 setResult(RESULT_CANCELED)
             }
             SystemIntentKind.AppSettings -> {
@@ -1210,8 +1209,10 @@ class NextActivity : FragmentActivity() {
                 val raw = intent.getStringExtra(EXTRA_FOLDER_PATH)
                 if (!raw.isNullOrBlank() && raw.startsWith("/")) {
                     val path = normalizeAbsolutePath(raw)
-                    selectedIds = emptySet()
-                    destination = GalleryDestination.Folder(path, folderDisplayName(path))
+                    resetToDestination(
+                        GalleryDestination.Folder(path, folderDisplayName(path)),
+                        history = listOf(GalleryDestination.Albums),
+                    )
                 }
             }
             SystemIntentKind.OpenCamera -> {
@@ -1244,6 +1245,44 @@ class NextActivity : FragmentActivity() {
                 nonce = savedNonce,
             )
         }
+    }
+
+    private fun navigateTo(next: GalleryDestination, clearSelection: Boolean = true) {
+        destinationHistory = historyAfterNavigate(destination, next, destinationHistory)
+        destination = next
+        if (clearSelection) selectedIds = emptySet()
+    }
+
+    private fun resetToDestination(next: GalleryDestination, history: List<GalleryDestination> = emptyList()) {
+        destinationHistory = history
+        destination = next
+        selectedIds = emptySet()
+    }
+
+    private fun cancelPhotoEdit() {
+        val edit = destination as? GalleryDestination.PhotoConfigEdit
+        if (destinationHistory.isNotEmpty()) {
+            destinationHistory = destinationHistory.dropLast(1)
+        }
+        val existing = edit?.id?.let { photoConfigStore.get(it) }
+        destination = if (existing != null) {
+            GalleryDestination.PhotoConfigView(existing.id, existing.name)
+        } else {
+            GalleryDestination.Photos
+        }
+        selectedIds = emptySet()
+    }
+
+    private fun navigateUpFromDestination(): Boolean {
+        if (destination is GalleryDestination.PhotoConfigEdit) {
+            cancelPhotoEdit()
+            return true
+        }
+        val resolved = resolveNavigateUp(destination, destinationHistory) ?: return false
+        destination = resolved.first
+        destinationHistory = resolved.second
+        selectedIds = emptySet()
+        return true
     }
 
     private fun closeEditor(saved: Boolean, resultUri: Uri? = null) {

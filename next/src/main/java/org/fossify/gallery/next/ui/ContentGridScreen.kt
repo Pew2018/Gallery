@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ViewList
@@ -144,6 +145,7 @@ fun ContentGridScreen(
     selectedIds: Set<String>,
     scanning: Boolean,
     isRecycleBin: Boolean = false,
+    onNavigateUp: (() -> Unit)? = null,
     onRefresh: () -> Unit,
     onToggleSelect: (String) -> Unit,
     onEnterSelect: (String) -> Unit,
@@ -323,12 +325,19 @@ fun ContentGridScreen(
                         }
                     }
                 } else {
+                if (onNavigateUp != null) {
+                    ToolIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        description = stringResource(R.string.search_back),
+                        onClick = onNavigateUp,
+                    )
+                }
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = 8.dp),
+                        .padding(start = if (onNavigateUp != null) 4.dp else 8.dp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

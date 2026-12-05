@@ -55,6 +55,8 @@ fun SettingsScreen(
     onNavSlots: (List<HomeNavSlot>) -> Unit,
     onClose: () -> Unit,
 ) {
+    // Dialog handles its own dismiss-on-back; only close settings when no restore dialog.
+    PredictiveBackCommit(enabled = preview == null, onCommit = onClose)
     if (preview != null) {
         AlertDialog(
             onDismissRequest = onCancelRestore,

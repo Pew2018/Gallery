@@ -57,7 +57,9 @@ fun SearchScreen(
             ToolIconButton(
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
                 description = stringResource(R.string.search_back),
-                onClick = onClose,
+                onClick = {
+                    if (selectedIds.isNotEmpty()) onClearSelection() else onClose()
+                },
             )
             OutlinedTextField(
                 value = query,

@@ -7,7 +7,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.view.WindowManager
 import android.widget.ImageView
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -103,9 +103,11 @@ import com.github.penfeizhou.animation.apng.APNGDrawable
 import com.github.penfeizhou.animation.avif.AVIFDrawable
 import com.github.penfeizhou.animation.webp.WebPDrawable
 import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.fossify.gallery.next.R
@@ -175,6 +177,7 @@ fun ViewerScreen(
     var sheetFraction by remember { mutableFloatStateOf(0f) }
     var dismissDragY by remember { mutableFloatStateOf(0f) }
     var entered by remember { mutableStateOf(false) }
+    var predictiveProgress by remember { mutableFloatStateOf(0f) }
     val sharedOpen = LocalMediaSharedOpen.current
     val sharedScope = LocalSharedTransitionScope.current
     LaunchedEffect(Unit) { entered = true }
@@ -207,19 +210,33 @@ fun ViewerScreen(
         sharedOpen.id = null
         closing = true
     }
-    BackHandler(enabled = !closing) {
-        if (sheetFraction > 0.05f) {
-            scope.launch {
-                val start = sheetFraction
-                animate(start, 0f, animationSpec = spring()) { value, _ ->
+    PredictiveBackHandler(enabled = !closing) { progress ->
+        val sheetOpen = sheetFraction > 0.05f
+        val sheetStart = sheetFraction
+        try {
+            if (sheetOpen) {
+                progress.collect { event ->
+                    sheetFraction = sheetStart * (1f - event.progress)
+                }
+                sheetFraction = 0f
+            } else {
+                progress.collect { event ->
+                    predictiveProgress = event.progress
+                }
+                requestClose()
+            }
+        } catch (e: CancellationException) {
+            predictiveProgress = 0f
+            if (sheetOpen && sheetFraction < sheetStart) {
+                val restoreFrom = sheetFraction
+                animate(restoreFrom, sheetStart, animationSpec = spring()) { value, _ ->
                     sheetFraction = value
                 }
             }
-        } else {
-            requestClose()
+            throw e
         }
     }
-    val appear by animateFloatAsState(
+    val baseAppear by animateFloatAsState(
         targetValue = when {
             closing -> 0f
             entered -> 1f
@@ -227,6 +244,7 @@ fun ViewerScreen(
         },
         label = "viewerAppear",
     )
+    val appear = (baseAppear * (1f - predictiveProgress)).coerceIn(0f, 1f)
     fun toggleChrome() {
         if (!closing && sheetFraction < 0.05f) chromeVisible = !chromeVisible
     }

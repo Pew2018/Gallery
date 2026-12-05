@@ -1,6 +1,5 @@
 package org.fossify.gallery.next.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -75,7 +74,8 @@ fun LockPromptScreen(
     onRequestBiometric: BiometricRequest,
     onCancelBiometric: () -> Unit,
 ) {
-    BackHandler(onBack = onCancel)
+    // App lock still finishes via onCancel; other prompts cancel unlock.
+    PredictiveBackCommit(onCommit = onCancel)
     var error by remember { mutableStateOf<String?>(null) }
     var useBackup by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -218,10 +218,8 @@ fun SecurityRoute(
 ) {
     var editor by remember { mutableStateOf<LockKind?>(null) }
     var prompt by remember { mutableStateOf<PendingPrompt?>(null) }
-    if (prompt == null) {
-        BackHandler {
-            if (editor != null) editor = null else onBack()
-        }
+    PredictiveBackCommit(enabled = prompt == null) {
+        if (editor != null) editor = null else onBack()
     }
     val pending = prompt
     when {

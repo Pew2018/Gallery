@@ -2,7 +2,6 @@ package org.fossify.gallery.next.ui.editor
 
 import android.net.Uri
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -78,6 +77,7 @@ import org.fossify.gallery.next.editor.writeNewFile
 import org.fossify.gallery.next.editor.writeToDestination
 import org.fossify.gallery.next.files.uniqueDestination
 import org.fossify.gallery.next.media.extensionOf
+import org.fossify.gallery.next.ui.PredictiveBackCommit
 
 @Composable
 fun ImageEditorScreen(
@@ -115,7 +115,7 @@ fun ImageEditorScreen(
             model.release()
         }
     }
-    BackHandler(onBack = requestClose)
+    PredictiveBackCommit(enabled = !model.saving, onCommit = requestClose)
 
     val createDocument = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("image/jpeg"),
@@ -423,7 +423,7 @@ fun ImageEditorScreen(
 
 @Composable
 fun VideoEditRejectedScreen(onClose: () -> Unit) {
-    BackHandler(onBack = onClose)
+    PredictiveBackCommit(onCommit = onClose)
     Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
         Column(
             modifier = Modifier
