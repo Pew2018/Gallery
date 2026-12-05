@@ -135,6 +135,12 @@ class FileFolderUserStore(
         return hidden.any { key == it || key.startsWith("$it/") }
     }
 
+    fun reload() {
+        val loaded = load()
+        mutableState.value = loaded
+        recordsState.value = loaded.folders
+    }
+
     override fun remapPaths(remap: Map<String, String>) {
         if (remap.isEmpty()) return
         val normalized = remap.mapKeys { normalizeAbsolutePath(it.key) }

@@ -75,6 +75,10 @@ class FilePhotoConfigStore(
         persist(mutable.value.filterNot { it.id == id })
     }
 
+    fun reload() {
+        mutable.value = load()
+    }
+
     override fun remapPaths(remap: Map<String, String>) {
         if (remap.isEmpty()) return
         val normalized = remap.mapKeys { normalizeAbsolutePath(it.key) }

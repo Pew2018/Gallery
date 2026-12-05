@@ -4,6 +4,7 @@ import android.app.WallpaperManager
 import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
@@ -22,6 +23,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
@@ -38,8 +40,11 @@ import androidx.lifecycle.lifecycleScope
 import java.io.File
 import java.io.FileInputStream
 import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.fossify.gallery.next.access.AccessLevel
 import org.fossify.gallery.next.access.AccessSnapshot
 import org.fossify.gallery.next.access.canReadOrdinaryMedia
@@ -47,6 +52,22 @@ import org.fossify.gallery.next.access.openAllFilesSettings
 import org.fossify.gallery.next.access.openApplicationSettings
 import org.fossify.gallery.next.access.permissionsToRequest
 import org.fossify.gallery.next.access.readAccessSnapshot
+import org.fossify.gallery.next.backup.ENTRY_ALBUM_HOME
+import org.fossify.gallery.next.backup.ENTRY_CONTENT_VIEW
+import org.fossify.gallery.next.backup.ENTRY_VIEWER
+import org.fossify.gallery.next.backup.RestorePreview
+import org.fossify.gallery.next.backup.RestoreResult
+import org.fossify.gallery.next.backup.buildDiagnosticsZip
+import org.fossify.gallery.next.backup.buildUserBackupZip
+import org.fossify.gallery.next.backup.clearThumbnailCache
+import org.fossify.gallery.next.backup.exportPreferenceDump
+import org.fossify.gallery.next.backup.exportPreferenceJson
+import org.fossify.gallery.next.backup.importPreferenceDump
+import org.fossify.gallery.next.backup.loadPriorityFromStored
+import org.fossify.gallery.next.backup.previewBackup
+import org.fossify.gallery.next.backup.restoreBackup
+import org.fossify.gallery.next.backup.scanForLoadPriority
+import org.fossify.gallery.next.backup.wrapAppLanguage
 import org.fossify.gallery.next.browse.ALL_CONTENT_KEY
 import org.fossify.gallery.next.browse.AlbumSortMode
 import org.fossify.gallery.next.browse.ContentSortMode
@@ -73,7 +94,8 @@ import org.fossify.gallery.next.index.DefaultMediaRepository
 import org.fossify.gallery.next.index.FileSnapshotCache
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.index.normalizeAbsolutePath
-import org.fossify.gallery.next.index.scanIndex
+import org.fossify.gallery.next.ui.LocalDateFormatStyle
+import org.fossify.gallery.next.ui.SettingsScreen
 import org.fossify.gallery.next.media.AndroidMediaStoreQuery
 import org.fossify.gallery.next.media.extensionOf
 import org.fossify.gallery.next.system.ACTION_OPEN_CAMERA
@@ -99,7 +121,6 @@ import org.fossify.gallery.next.security.displayHiddenPaths
 import org.fossify.gallery.next.security.lockOf
 import org.fossify.gallery.next.security.shouldRevealHidden
 import org.fossify.gallery.next.ui.AccessHome
-import org.fossify.gallery.next.ui.AppSettingsEntryScreen
 import org.fossify.gallery.next.ui.EditNotAvailableScreen
 import org.fossify.gallery.next.ui.ExternalViewFailedScreen
 import org.fossify.gallery.next.ui.GalleryDestination
@@ -109,7 +130,11 @@ import org.fossify.gallery.next.ui.SecurityRoute
 import org.fossify.gallery.next.ui.ViewerScreen
 import org.fossify.gallery.next.ui.WidgetConfigureScreen
 import org.fossify.gallery.next.ui.protectingLock
+import org.fossify.gallery.next.userdata.FileAppSettingsStore
 import org.fossify.gallery.next.userdata.AlbumHomePreferences
+import org.fossify.gallery.next.userdata.peekAppSettings
+import org.fossify.gallery.next.userdata.resolvedDateFormat
+import org.fossify.gallery.next.userdata.resolvedLanguage
 import org.fossify.gallery.next.userdata.AlbumHomePrefs
 import org.fossify.gallery.next.userdata.ContentViewPreferences
 import org.fossify.gallery.next.userdata.ContentViewPrefs
@@ -195,8 +220,14 @@ class NextActivity : FragmentActivity() {
     private lateinit var lockStore: FileLockStore
     private lateinit var biometricAuthenticator: BiometricAuthenticator
     private var securityOpen by mutableStateOf(false)
+    private var settingsOpen by mutableStateOf(false)
+    private var importPreview by mutableStateOf<RestorePreview?>(null)
+    private var settingsMessage by mutableStateOf<String?>(null)
+    private var pendingImport: ByteArray? = null
     private var actionGate by mutableStateOf<LockKind?>(null)
     private var pendingChange by mutableStateOf<MediaChange?>(null)
+    private lateinit var userDir: File
+    private lateinit var appSettingsStore: FileAppSettingsStore
 
     private val mediaPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -204,6 +235,29 @@ class NextActivity : FragmentActivity() {
         access = readAccessSnapshot()
         showDenial = access.level == AccessLevel.None
         warmStartAndRefresh()
+    }
+
+    private val exportBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri ->
+        if (uri != null) writeBackupTo(uri)
+    }
+
+    private val importBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) readImport(uri)
+    }
+
+    private val exportDiagnosticsLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri ->
+        if (uri != null) writeDiagnostics(uri)
+    }
+
+    override fun attachBaseContext(newBase: Context) {
+        val settings = peekAppSettings(File(newBase.filesDir, "userdata"))
+        super.attachBaseContext(newBase.wrapAppLanguage(settings))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -216,7 +270,8 @@ class NextActivity : FragmentActivity() {
         recycleRootPath = recycleRoot(primaryStoragePath)
         val query = AndroidMediaStoreQuery(contentResolver)
         val cacheDir = File(filesDir, "index").also { it.mkdirs() }
-        val userDir = File(filesDir, "userdata").also { it.mkdirs() }
+        userDir = File(filesDir, "userdata").also { it.mkdirs() }
+        appSettingsStore = FileAppSettingsStore(userDir)
         folderUserStore = FileFolderUserStore(userDir)
         favoriteStore = FileFavoriteStore(userDir)
         photoConfigStore = FilePhotoConfigStore(userDir)
@@ -233,7 +288,8 @@ class NextActivity : FragmentActivity() {
         repository = DefaultMediaRepository(
             accessReader = { readAccessSnapshot() },
             scanner = { snapshot, generation ->
-                scanIndex(
+                scanForLoadPriority(
+                    priority = loadPriorityFromStored(appSettingsStore.state.value.loadPriority),
                     access = snapshot,
                     generation = generation,
                     mediaStoreQuery = query,
@@ -252,6 +308,7 @@ class NextActivity : FragmentActivity() {
         if (isFinishing) return
         publishCameraShortcut()
         setContent {
+            val appSettings by appSettingsStore.state.collectAsState()
             val index by repository.snapshot.collectAsState()
             val selecting = surface == SystemSurface.Pick || surface == SystemSurface.WallpaperPick
             val library = if (selecting) {
@@ -407,6 +464,9 @@ class NextActivity : FragmentActivity() {
                 if (externalMedia != null) map[externalMedia.id] = externalMedia
                 map
             }
+            CompositionLocalProvider(
+                LocalDateFormatStyle provides appSettings.resolvedDateFormat(),
+            ) {
             NextTheme {
                 LaunchedEffect(viewRequest) {
                     val path = externalPath
@@ -527,14 +587,51 @@ class NextActivity : FragmentActivity() {
                     )
                     return@NextTheme
                 }
-                if (surface == SystemSurface.AppSettings) {
-                    AppSettingsEntryScreen(
+                if (settingsOpen || surface == SystemSurface.AppSettings) {
+                    SettingsScreen(
+                        language = appSettings.resolvedLanguage(),
+                        dateFormat = appSettings.resolvedDateFormat(),
+                        preview = importPreview,
+                        message = settingsMessage,
                         settingsUnavailable = appSettingsUnavailable,
+                        onExport = { exportBackupLauncher.launch("gallery-backup.zip") },
+                        onImport = {
+                            importBackupLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
+                        },
+                        onConfirmRestore = ::confirmImport,
+                        onCancelRestore = {
+                            pendingImport = null
+                            importPreview = null
+                        },
+                        onLanguage = { language ->
+                            val current = appSettingsStore.state.value.resolvedLanguage()
+                            if (language != current) {
+                                appSettingsStore.setLanguage(language)
+                                recreate()
+                            }
+                        },
+                        onDateFormat = { style -> appSettingsStore.setDateFormat(style) },
+                        onClearThumbs = {
+                            val cleared = clearThumbnailCache(filesDir)
+                            settingsMessage = if (cleared.removedFiles == 0) {
+                                getString(R.string.settings_thumbs_empty)
+                            } else {
+                                getString(R.string.settings_thumbs_cleared, cleared.removedFiles)
+                            }
+                        },
+                        onExportDiagnostics = {
+                            exportDiagnosticsLauncher.launch("gallery-diagnostics.zip")
+                        },
                         onOpenSecurity = { securityOpen = true },
                         onOpenSystemSettings = {
                             appSettingsUnavailable = !openApplicationSettings()
                         },
-                        onClose = { finish() },
+                        onClose = {
+                            pendingImport = null
+                            importPreview = null
+                            settingsMessage = null
+                            if (surface == SystemSurface.AppSettings) finish() else settingsOpen = false
+                        },
                     )
                     return@NextTheme
                 }
@@ -804,6 +901,7 @@ class NextActivity : FragmentActivity() {
                         destination = GalleryDestination.Albums
                     },
                     onOpenSecurity = { securityOpen = true },
+                    onOpenSettings = { settingsOpen = true },
                     selectionHint = when (surface) {
                         SystemSurface.Pick -> getString(R.string.system_pick_hint)
                         SystemSurface.WallpaperPick -> getString(R.string.system_wallpaper_hint)
@@ -812,6 +910,7 @@ class NextActivity : FragmentActivity() {
                     showCamera = surface == SystemSurface.Home,
                     onOpenCamera = ::openCamera,
                 )
+            }
             }
         }
         warmStartAndRefresh()
@@ -1119,6 +1218,131 @@ class NextActivity : FragmentActivity() {
                 .thenBy { it },
         )
         folderUserStore.setCustomOrders(ordered)
+    }
+
+    private fun writeBackupTo(uri: android.net.Uri) {
+        lifecycleScope.launch {
+            try {
+                val bytes = withContext(Dispatchers.IO) {
+                    buildUserBackupZip(
+                        userDir = userDir,
+                        albumHomeJson = albumHomeDataStore.exportPreferenceJson(),
+                        contentViewJson = contentViewDataStore.exportPreferenceJson(),
+                        viewerJson = viewerDataStore.exportPreferenceJson(),
+                    )
+                }
+                withContext(Dispatchers.IO) {
+                    contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        ?: error("no stream")
+                }
+                settingsMessage = getString(R.string.settings_export_done)
+            } catch (_: Exception) {
+                settingsMessage = getString(R.string.settings_export_failed)
+            }
+        }
+    }
+
+    private fun readImport(uri: android.net.Uri) {
+        lifecycleScope.launch {
+            try {
+                val bytes = withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("no stream")
+                }
+                val preview = withContext(Dispatchers.IO) { previewBackup(bytes) }
+                pendingImport = bytes
+                importPreview = preview
+                settingsMessage = null
+            } catch (_: Exception) {
+                pendingImport = null
+                importPreview = null
+                settingsMessage = getString(R.string.settings_import_unreadable)
+            }
+        }
+    }
+
+    private fun confirmImport() {
+        val bytes = pendingImport ?: return
+        pendingImport = null
+        importPreview = null
+        val languageBefore = appSettingsStore.state.value.resolvedLanguage()
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val previousAlbum = albumHomeDataStore.exportPreferenceDump()
+                val previousContent = contentViewDataStore.exportPreferenceDump()
+                val previousViewer = viewerDataStore.exportPreferenceDump()
+                restoreBackup(userDir, bytes) { dumps ->
+                    runBlocking {
+                        try {
+                            dumps[ENTRY_ALBUM_HOME]?.let { albumHomeDataStore.importPreferenceDump(it) }
+                            dumps[ENTRY_CONTENT_VIEW]?.let { contentViewDataStore.importPreferenceDump(it) }
+                            dumps[ENTRY_VIEWER]?.let { viewerDataStore.importPreferenceDump(it) }
+                        } catch (e: Exception) {
+                            albumHomeDataStore.importPreferenceDump(previousAlbum)
+                            contentViewDataStore.importPreferenceDump(previousContent)
+                            viewerDataStore.importPreferenceDump(previousViewer)
+                            throw e
+                        }
+                    }
+                }
+            }
+            reloadUserStores()
+            settingsMessage = if (result is RestoreResult.Success) {
+                getString(R.string.settings_restore_done)
+            } else {
+                getString(R.string.settings_restore_failed)
+            }
+            if (
+                result is RestoreResult.Success &&
+                appSettingsStore.state.value.resolvedLanguage() != languageBefore
+            ) {
+                recreate()
+            }
+        }
+    }
+
+    private fun writeDiagnostics(uri: android.net.Uri) {
+        lifecycleScope.launch {
+            try {
+                val bytes = withContext(Dispatchers.IO) {
+                    buildDiagnosticsZip(
+                        versions = diagnosticVersions(),
+                        logDirectory = File(filesDir, "logs"),
+                    )
+                }
+                withContext(Dispatchers.IO) {
+                    contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        ?: error("no stream")
+                }
+                settingsMessage = getString(R.string.settings_diagnostics_done)
+            } catch (_: Exception) {
+                settingsMessage = getString(R.string.settings_diagnostics_failed)
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun diagnosticVersions(): Map<String, String> {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        val code = if (Build.VERSION.SDK_INT >= 28) {
+            info.longVersionCode
+        } else {
+            info.versionCode.toLong()
+        }
+        return mapOf(
+            "package" to packageName,
+            "versionName" to (info.versionName ?: ""),
+            "versionCode" to code.toString(),
+            "sdk" to Build.VERSION.SDK_INT.toString(),
+        )
+    }
+
+    private fun reloadUserStores() {
+        folderUserStore.reload()
+        favoriteStore.reload()
+        photoConfigStore.reload()
+        lockStore.reload()
+        appSettingsStore.reload()
     }
 
     private fun warmStartAndRefresh() {

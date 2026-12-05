@@ -62,6 +62,10 @@ class FileFavoriteStore(
     override fun isFolderFavorite(path: String): Boolean =
         normalizeAbsolutePath(path) in mutable.value.folders
 
+    fun reload() {
+        mutable.value = load()
+    }
+
     override fun remapPaths(remap: Map<String, String>) {
         if (remap.isEmpty()) return
         val normalized = remap.mapKeys { normalizeAbsolutePath(it.key) }

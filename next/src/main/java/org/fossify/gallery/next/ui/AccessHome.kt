@@ -128,6 +128,7 @@ fun AccessHome(
     onOpenSearch: () -> Unit = {},
     onCloseSearch: () -> Unit = {},
     onOpenSecurity: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     selectionHint: String? = null,
     showCamera: Boolean = false,
     onOpenCamera: () -> Unit = {},
@@ -221,6 +222,7 @@ fun AccessHome(
                             onToggleFavoriteFolder = onToggleFavoriteFolder,
                             onOpenSearch = onOpenSearch,
                             onOpenSecurity = onOpenSecurity,
+                            onOpenSettings = onOpenSettings,
                             showCamera = showCamera,
                             onOpenCamera = onOpenCamera,
                         )

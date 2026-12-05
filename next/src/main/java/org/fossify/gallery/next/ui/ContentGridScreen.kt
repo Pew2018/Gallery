@@ -650,7 +650,7 @@ private fun GroupHeader(key: String, count: Int, showCount: Boolean) {
     val label = when (key) {
         "" -> ""
         "unknown" -> stringResource(R.string.content_group_unknown)
-        else -> key
+        else -> formatGroupLabel(key)
     }
     Text(
         text = if (showCount && label.isNotEmpty()) "$label ($count)" else label,

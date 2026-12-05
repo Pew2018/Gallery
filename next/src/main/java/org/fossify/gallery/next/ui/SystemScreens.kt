@@ -77,49 +77,6 @@ fun ExternalViewFailedScreen(onClose: () -> Unit) {
     }
 }
 
-/** System Settings → app preferences. Does not read the media snapshot. */
-@Composable
-fun AppSettingsEntryScreen(
-    settingsUnavailable: Boolean,
-    onOpenSecurity: () -> Unit,
-    onOpenSystemSettings: () -> Unit,
-    onClose: () -> Unit,
-) {
-    Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.settings_entry_title),
-                style = MaterialTheme.typography.headlineMedium,
-            )
-            Text(
-                text = stringResource(R.string.settings_entry_body),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Button(onClick = onOpenSecurity) {
-                Text(text = stringResource(R.string.settings_entry_security))
-            }
-            Button(onClick = onOpenSystemSettings) {
-                Text(text = stringResource(R.string.settings_entry_permissions))
-            }
-            if (settingsUnavailable) {
-                Text(
-                    text = stringResource(R.string.access_app_settings_unavailable),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            TextButton(onClick = onClose) {
-                Text(text = stringResource(R.string.system_close))
-            }
-        }
-    }
-}
-
 @Composable
 fun WidgetConfigureScreen(
     albums: List<PresentedAlbum>,

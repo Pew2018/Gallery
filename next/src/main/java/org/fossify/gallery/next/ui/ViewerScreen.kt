@@ -289,8 +289,11 @@ fun ViewerScreen(
                         stringResource(R.string.viewer_detail_resolution),
                         if (d.width != null && d.height != null) "${d.width}×${d.height}" else "—",
                     )
-                    DetailLine(stringResource(R.string.viewer_detail_modified), d.modifiedAt.toString())
-                    DetailLine(stringResource(R.string.viewer_detail_taken), d.takenAt?.toString() ?: "—")
+                    DetailLine(stringResource(R.string.viewer_detail_modified), formatEpochMillis(d.modifiedAt))
+                    DetailLine(
+                        stringResource(R.string.viewer_detail_taken),
+                        d.takenAt?.let { formatEpochMillis(it) } ?: "—",
+                    )
                     DetailLine(stringResource(R.string.viewer_detail_camera), d.camera ?: "—")
                     DetailLine(stringResource(R.string.viewer_detail_exposure), d.exposure ?: "—")
                     DetailLine(stringResource(R.string.viewer_detail_aperture), d.aperture ?: "—")

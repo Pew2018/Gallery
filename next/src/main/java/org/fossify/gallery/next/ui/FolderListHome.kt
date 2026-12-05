@@ -76,6 +76,7 @@ fun FolderListHome(
     onToggleFavoriteFolder: (PresentedAlbum) -> Unit = {},
     onOpenSearch: () -> Unit = {},
     onOpenSecurity: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     showCamera: Boolean = false,
     onOpenCamera: () -> Unit = {},
 ) {
@@ -170,6 +171,9 @@ fun FolderListHome(
                 }
                 TextButton(onClick = onOpenSecurity) {
                     Text(text = stringResource(R.string.security_open))
+                }
+                TextButton(onClick = onOpenSettings) {
+                    Text(text = stringResource(R.string.settings_open))
                 }
                 if (showCamera) {
                     TextButton(onClick = onOpenCamera) {

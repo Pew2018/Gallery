@@ -29,6 +29,10 @@ class FileLockStore(
 
     override fun config(kind: LockKind): LockConfig = mutable.value.lockOf(kind)
 
+    fun reload() {
+        mutable.value = load()
+    }
+
     override fun set(kind: LockKind, config: LockConfig): Boolean {
         val canonical = config.canonical() ?: return false
         val next = mutable.value.toMutableMap()

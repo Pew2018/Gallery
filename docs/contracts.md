@@ -120,6 +120,12 @@ data class IndexSnapshot(
 | 锁配置 | `filesDir/userdata/locks.json`（schemaVersion=1） | 阶段 9 |
 | 外部查看键 | `__external__` | 阶段 10 |
 | 文件夹小部件 | SharedPreferences `folder_widgets`（`widget.{id}.folder`、`widget.{id}.show_name`） | 阶段 10 |
+| 应用设置 | `filesDir/userdata/app_settings.json`（schemaVersion=1） | 阶段 11 |
+| 语言 | `language`：`system` 或 `zh` | 阶段 11 |
+| 日期格式 | `dateFormat`：`system`、`ymd`、`dmy`、`mdy` | 阶段 11 |
+| 加载优先级 | `loadPriority`：只有 `phase2` | 阶段 11 |
+| 备份条目 | `album_home.json`、`content_view.json`、`viewer.json`、`folders.json`、`favorites.json`、`photo_configs.json`、`locks.json`、`app_settings.json` | 阶段 11 |
+| 缩略图缓存 | `filesDir/thumbs` | 阶段 11 |
 
 ## 相册首页偏好（阶段 3）
 
@@ -185,10 +191,21 @@ data class IndexSnapshot(
 - `PICK` / `GET_CONTENT` 进入选择模式。点按一项后 `setResult` 的 data 是 FileProvider Uri（authority `${applicationId}.fileprovider`），并授予调用方读权限。
 - `SET_WALLPAPER` / `ATTACH_DATA`：意图里已经带了文件就直接设为壁纸，否则进入只选图片的选择模式。
 - `EDIT` / `CROP` 只打开「编辑尚未提供」页，不修改文件。阶段 12 替换这一页。
-- `APPLICATION_PREFERENCES` 打开应用设置入口（安全锁、系统权限页）。这里没有备份。
+- `APPLICATION_PREFERENCES` 打开应用设置。这一页可以导出和导入备份，也可以打开安全锁和系统权限页。
 - 打开相机先发 `android.media.action.STILL_IMAGE_CAMERA`，没有相机再试 `IMAGE_CAPTURE`。
 - 桌面小部件绑定一个文件夹。封面优先用户封面覆盖，否则用当前快照的自动封面。目录不存在时显示空状态。点击打开该文件夹。
 - 启动图标只有一个自适应图标。API 33 及以上提供 monochrome 层，由系统按动态颜色着色。不提供彩色启动图标别名。
+
+## 备份与设置（阶段 11）
+
+- 备份 zip 只包含契约表里的八个条目。相册首页、内容网格、查看器是已知键的 JSON（DataStore 转储），不是 protobuf 文件。
+- 不读取、不写入、不打包旧应用的 `gallery.db`。条目名等于 `gallery.db`（不区分大小写，取最后一段）时，整包拒绝恢复。
+- 恢复前先给出计数：文件夹记录、文件收藏、文件夹收藏、照片配置，以及三份偏好的键数量。安全锁和应用设置只标记是否包含。
+- 恢复先把将要写入的文件放到临时目录并重新校验。全部成功才替换 `filesDir/userdata` 里对应的文件。偏好写回 DataStore 若失败，用户表从替换前的副本拷回。损坏的 zip 不改文件夹记录数量。
+- `app_settings.json` 的 `loadPriority` 读出来永远是 `phase2`，扫描入口仍是 `scanIndex`。另外两档会改变阶段 2 的结果，因此不提供（D013）。
+- 语言 `zh` 使用简体中文；`system` 跟随系统。日期格式只影响界面上的时间文字，不改分组键和快照字段。
+- 清除缩略图缓存只删除 `filesDir/thumbs` 这个目录。它不存在，或该路径不是目录时，什么都不做。
+- 诊断 zip 含 `versions.txt` 和 `logs/` 下的日志。日志目录里的 `gallery.db` 不打包。
 
 ## 文件系统来源的扩展名白名单
 
