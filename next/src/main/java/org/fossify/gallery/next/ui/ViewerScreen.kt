@@ -9,6 +9,10 @@ import android.view.WindowManager
 import android.widget.ImageView
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroidSize
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -43,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -59,6 +64,7 @@ import com.github.penfeizhou.animation.apng.APNGDrawable
 import com.github.penfeizhou.animation.avif.AVIFDrawable
 import com.github.penfeizhou.animation.webp.WebPDrawable
 import java.io.File
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -99,10 +105,18 @@ fun ViewerScreen(
     var details by remember { mutableStateOf<MediaDetails?>(null) }
     var detailsError by remember { mutableStateOf(false) }
     var mapUnavailable by remember { mutableStateOf(false) }
+    var pageZoomed by remember { mutableStateOf(false) }
+    var slideshowDrivenPageChange by remember { mutableStateOf(false) }
 
     LaunchedEffect(pagerState.currentPage) {
         viewModel.setIndex(pagerState.currentPage)
-        viewModel.stopSlideshow()
+        pageZoomed = false
+        if (slideshowDrivenPageChange) {
+            slideshowDrivenPageChange = false
+        } else if (slideshowActive) {
+            // User swiped to another page — stop the slideshow.
+            viewModel.stopSlideshow()
+        }
     }
 
     LaunchedEffect(slideshowActive, prefs.slideshow) {
@@ -112,6 +126,7 @@ fun ViewerScreen(
             val advanced = viewModel.advanceSlideshow(itemsById, prefs.slideshow)
             if (!advanced) break
             val next = viewModel.session.value?.index ?: break
+            slideshowDrivenPageChange = true
             pagerState.scrollToPage(next)
         }
     }
@@ -154,10 +169,14 @@ fun ViewerScreen(
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxSize(),
+            // Zoomed images keep pan; otherwise left/right swipe always changes media.
+            userScrollEnabled = !pageZoomed,
             key = { session.ids[it] },
+            beyondViewportPageCount = 1,
         ) { page ->
             val id = session.ids[page]
             val item = itemsById[id]
+            val isCurrent = page == pagerState.currentPage
             if (item == null) {
                 MissingPage(modifier = Modifier.fillMaxSize())
             } else if (item.kind == MediaKind.Video) {
@@ -165,7 +184,7 @@ fun ViewerScreen(
                     item = item,
                     prefs = prefs,
                     viewModel = viewModel,
-                    isCurrent = page == pagerState.currentPage,
+                    isCurrent = isCurrent,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
@@ -173,7 +192,10 @@ fun ViewerScreen(
                     item = item,
                     rotation = rotations[id] ?: 0,
                     prefs = prefs,
-                    isCurrent = page == pagerState.currentPage,
+                    isCurrent = isCurrent,
+                    onZoomedChanged = { zoomed ->
+                        if (isCurrent) pageZoomed = zoomed
+                    },
                     onSwipeDownClose = onClose,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -331,39 +353,70 @@ private fun ImagePage(
     rotation: Int,
     prefs: ViewerPrefs,
     isCurrent: Boolean,
+    onZoomedChanged: (Boolean) -> Unit,
     onSwipeDownClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var scale by remember(item.id) { mutableFloatStateOf(1f) }
     var offset by remember(item.id) { mutableStateOf(Offset.Zero) }
     var failed by remember(item.id) { mutableStateOf(false) }
-    var oneToOne by remember(item.id) { mutableStateOf(false) }
+
+    LaunchedEffect(scale, isCurrent) {
+        if (isCurrent) onZoomedChanged(scale > 1.05f)
+    }
 
     Box(
         modifier = modifier
-            .pointerInput(prefs.allowZoom, prefs.allowDoubleTap, prefs.allowSwipeDownClose) {
-                detectTransformGestures { _, pan, zoom, _ ->
-                    if (prefs.allowZoom) {
-                        scale = (scale * zoom).coerceIn(0.5f, 8f)
-                        offset += pan
+            // At 1x: only pinch may start a zoom. Single-finger horizontal swipe
+            // must reach HorizontalPager so media can change.
+            .pointerInput(item.id, prefs.allowZoom, scale) {
+                if (!prefs.allowZoom) return@pointerInput
+                if (scale > 1.05f) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        val next = (scale * zoom).coerceIn(1f, 8f)
+                        scale = next
+                        if (next <= 1.05f) {
+                            scale = 1f
+                            offset = Offset.Zero
+                        } else {
+                            offset += pan
+                        }
+                    }
+                } else {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        var zoom = 1f
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.count { it.pressed }
+                            if (pressed >= 2) {
+                                zoom *= event.calculateZoom()
+                                if (abs(1f - zoom) > 0.02f) {
+                                    event.changes.forEach {
+                                        if (it.positionChanged()) it.consume()
+                                    }
+                                    scale = zoom.coerceIn(1f, 8f)
+                                }
+                            }
+                            if (pressed == 0) break
+                        }
                     }
                 }
             }
-            .pointerInput(prefs.allowDoubleTap) {
+            .pointerInput(item.id, prefs.allowDoubleTap) {
                 detectTapGestures(
                     onDoubleTap = {
                         if (!prefs.allowDoubleTap) return@detectTapGestures
                         if (scale > 1.1f) {
                             scale = 1f
                             offset = Offset.Zero
-                            oneToOne = false
                         } else {
                             scale = 2f
                         }
                     },
                 )
             }
-            .pointerInput(prefs.allowSwipeDownClose, scale) {
+            .pointerInput(item.id, prefs.allowSwipeDownClose, scale) {
                 if (!prefs.allowSwipeDownClose || scale > 1.05f) return@pointerInput
                 detectVerticalDragGestures { _, dragAmount ->
                     if (dragAmount > 80f) onSwipeDownClose()
@@ -381,8 +434,8 @@ private fun ImagePage(
                 item = item,
                 isCurrent = isCurrent,
                 modifier = Modifier.graphicsLayer {
-                    scaleX = if (oneToOne) 1f else scale
-                    scaleY = if (oneToOne) 1f else scale
+                    scaleX = scale
+                    scaleY = scale
                     translationX = offset.x
                     translationY = offset.y
                     rotationZ = rotation.toFloat()
@@ -390,12 +443,6 @@ private fun ImagePage(
                 onFailed = { failed = true },
             )
         }
-    }
-
-    // Bottom-bar 1:1 toggles via shared preference of allowOneToOne + local; expose via LaunchedEffect on rotation no-op.
-    LaunchedEffect(prefs.allowOneToOne) {
-        // no-op placeholder so oneToOne state can be toggled from parent in a later pass
-        if (!prefs.allowOneToOne) oneToOne = false
     }
 }
 
@@ -542,25 +589,57 @@ private fun VideoPage(
         player.playWhenReady = prefs.videoAutostart && isCurrent
         if (!isCurrent) player.pause()
     }
-    var speed by remember { mutableFloatStateOf(1f) }
-    AndroidView(
-        factory = { ctx ->
-            PlayerView(ctx).apply {
-                this.player = player
-                useController = true
-                setOnLongClickListener {
-                    player.setPlaybackSpeed(2f)
-                    true
-                }
-                setOnClickListener {
-                    if (player.playbackParameters.speed > 1.5f) {
-                        player.setPlaybackSpeed(speed)
+    var normalSpeed by remember { mutableFloatStateOf(1f) }
+    Box(modifier = modifier) {
+        // TextureView + no controller so this view does not own the gesture stream.
+        AndroidView(
+            factory = { ctx ->
+                android.view.LayoutInflater.from(ctx)
+                    .inflate(R.layout.viewer_player_view, null, false)
+                    .let { it as PlayerView }
+                    .apply {
+                        this.player = player
+                        useController = false
+                        isClickable = false
+                        isFocusable = false
                     }
-                }
-            }
-        },
-        modifier = modifier.fillMaxSize(),
-    )
+            },
+            update = { view ->
+                if (view.player !== player) view.player = player
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+        // Overlay above the player: taps toggle play; horizontal drags stay with HorizontalPager.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(item.id) {
+                    detectTapGestures(
+                        onTap = {
+                            if (player.playbackParameters.speed > 1.5f) {
+                                player.setPlaybackSpeed(normalSpeed)
+                            } else if (player.isPlaying) {
+                                player.pause()
+                            } else {
+                                player.play()
+                            }
+                        },
+                        onLongPress = {
+                            normalSpeed = player.playbackParameters.speed.coerceAtLeast(0.25f)
+                            player.setPlaybackSpeed(2f)
+                        },
+                    )
+                },
+        )
+        TextButton(
+            onClick = { openSystemVideo(context, item, prefs) },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(12.dp),
+        ) {
+            Text(text = stringResource(R.string.viewer_play_system))
+        }
+    }
 }
 
 private fun openSystemVideo(
