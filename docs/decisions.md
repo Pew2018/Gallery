@@ -1,0 +1,96 @@
+# 决策记录
+
+编号只增不改。每条写清：为什么、决定了什么、代价是什么。与最初任务书冲突的地方，以这里为准。
+
+---
+
+## D001 compileSdk 37.1 与 AGP 9.3.1
+
+**背景**：任务书要求 `material3:1.5.0` + Compose BOM `2026.11.01`，同时 `compileSdk = 36`、AGP `9.2.1`。实测三者不能共存：
+
+- BOM `2026.11.01` pin 的 Compose 1.13 构件（`ui`、`foundation`、`animation`）与 `material3:1.5.0` 在 AAR metadata 里声明 `minCompileSdk=37` 且 `minCompileMinorSdk=1`，即 **37.1**。
+- API 37.1 的最低 AGP 是 **9.3.1**，仓库当时是 9.2.1。
+- 降级路线也被排除：`material3:1.4.0` 里 `MaterialExpressiveTheme`、`expressiveLightColorScheme` 都是 `internal`（已从官方 sources 确认），只有 1.5.0 起才公开；而 1.5.0 的前置版本又会把 BOM 拉回需要 37.1 的线上。
+
+**决定**：升 AGP 到 9.3.1（`buildSrc/build.gradle.kts` 与 catalog 的 `gradlePlugins-agp` 各一处），`:next` 用 `compileSdk { version = release(37) { minorApiLevel = 1 } }`，`targetSdk` 保持从 catalog 读 36，`minSdk` 保持 26。
+
+**代价**：
+- 任务书第 6 条的「compileSdk 36 / AGP 9.2.1」不再字面成立，这是本仓库唯一改动的已有版本号。
+- 本地构建需要 `platforms;android-37.1`；只有 35/36 的机器跑不了，以 CI 为准。
+- 每次 AGP 升级都要重新核对 AAR metadata，不能再假设「compileSdk = targetSdk」。
+
+**回滚**：把 AGP 退回 9.2.1 时必须同时把 Compose 降到 BOM `2026.09.00` + `material3:1.4.0`，并放弃 `MaterialExpressiveTheme`（改为普通 `MaterialTheme`），因为 1.4.0 的 Expressive API 不公开。
+
+---
+
+## D002 从分支删除 `app/`
+
+**背景**：任务书要求 `app/` 留在 git 树里作对照，且阶段 0 的 `git diff` 为空。它在构建上本来就是零成本（`settings.gradle.kts` 只 include `:next`），但 1056 个文件紧挨着 9 个文件的新模块，让「这条分支是什么」看不出来。
+
+**决定**：用户确认后，用单独的纯删除提交移除 `app/`。
+
+**代价**：
+- 阶段 0 的「`app/` 保留 + diff 为空」验收条件作废。
+- 阶段 13 的「不删除 `app/`」在本分支没有执行对象；合并 `main` 时需要重新确认写法（见 D007）。
+- 对照旧行为要切到 `main` 读，不能在同一条工作树里直接打开旧文件。
+
+**回滚**：`git checkout main -- app` 即可取回，`main` 上的历史与文件完整未动。
+
+---
+
+## D003 删除只服务旧应用的文档、工具链与 workflow
+
+**背景**：旧应用移走后，`docs/`、`fastlane/`、`graphics/`、`scripts/`、`Gemfile`、`detekt.yml`、`lint.xml`、`.github/ISSUE_TEMPLATE`、`dependabot.yml`、`buildSrc/src` 的 Java 辅助类，以及 12 个调用 `:app:*` 或上游可复用 workflow 的 CI 文件，全部只对旧应用有意义。
+
+**决定**：一次性删除（提交 `chore: strip the branch down to what the rewrite actually builds`），保留 `LICENSE`、`buildSrc/build.gradle.kts`（AGP 上 classpath 需要）、`.github/workflows/rewrite.yml`。
+
+**代价**：
+- 阶段 13 的「修改仍然指向 `:app` 的旧 workflow」没有对象了，届时要么从 `main` 取回，要么直接为新包名写新的 release 流程。
+- 发布、翻译、商店素材的流水线在本分支不可用，需要时从 `main` 取。
+- 删除不会减小 `.git`（旧历史仍在 `main` 上），只减小工作区与阅读噪音。
+
+**回滚**：`git checkout main -- <path>`。
+
+---
+
+## D004 深色配色用 `darkColorScheme()`
+
+**背景**：任务书写「API 31 及以上用动态取色，否则用 `expressiveLightColorScheme` 与对应的 `darkColorScheme`」。material3 里并没有 `expressiveDarkColorScheme`，`MaterialExpressiveTheme` 的默认深色方案就是 `darkColorScheme()`。
+
+**决定**：按任务书的字面实现——API 31+ 走 `dynamicLight/DarkColorScheme`，31 以下浅色用 `expressiveLightColorScheme()`、深色用 `darkColorScheme()`。`NextActivity.kt` 里的 `when` 就是这个顺序。
+
+**代价**：31 以下的深色不如浅色「expressive」，这是库的现状，不是实现遗漏。
+
+---
+
+## D005 保留的构建骨架
+
+**背景**：`buildSrc` 只剩 AGP 依赖，根 `build.gradle.kts` 仍对 `ksp`、`detekt` 做 `apply(false)`，但已没有对应配置；`settings.gradle.kts` 仍有 jitpack 与 mavenLocal 仓库；`gradle.properties` 里的 `APP_ID` / `VERSION_NAME` 是旧应用的版本。
+
+**决定**：阶段 0 不动这些。它们不参与 `:next` 的编译，改它们会把「纯删除」的提交变成混合改动。清理单独做一次提交。
+
+**代价**：新读者会看到若干没有作用的声明；`gradle.properties` 的版本号在阶段 13 之前与 `:next` 无关，容易误读。
+
+**何时处理**：阶段 11（设置/备份）或阶段 13（正式包名）动手时一起收。
+
+---
+
+## D006 历史压成一条提交
+
+**背景**：阶段 0 的 6 个提交是逐步试出来的（插件按 id、Compose 版本回退再前进、AGP 上调、删 `app/`、删旧工具链），读起来像调试日志。
+
+**决定**：保留与 `main` 的共同祖先，把 6 个提交压成一条「重写起点」，用 `--force-with-lease` 推送到 `rewrite/material3`。不做孤儿根提交，因为那会让阶段 13 与 `main` 合并变成 unrelated histories，并且会顺手删掉 `main` 上的 `app/`。
+
+**代价**：分支上不再有每一步的过程记录；过程说明改由本文承接。
+
+**回滚**：压缩前的 tip 是 `8cd09fab9`（其父链含 `27cc2a3d3`、`b343c8f93`、`ece5e6135`、`0cc5b611f`、`60f622daf`）。只要这些对象还在 `origin` 的 reflog 或本地仓库里，`git reset --hard 8cd09fab9` 即可恢复。
+
+---
+
+## D007 待确认事项
+
+这些不影响当前阶段，但在对应阶段开始前必须由用户拍板：
+
+1. **阶段 13 如何合并 `main`**：本分支没有 `app/`，直接合并会删除 `main` 上的 `app/`，与任务书「不删除 `app/`」冲突。可选做法：合并前从 `main` 恢复 `app/` 到本分支、或改为「把 `next/` 的内容以新包名发版、`app/` 保留在 `main` 的历史里」。
+2. **旧 workflow 的替代**：`main` 上的 `pr.yml`、`release.yml`、`arm64-foss-release.yml` 已不在本分支，阶段 13 需要新的发布流程还是从 `main` 取回再改。
+3. **`gradle.properties` 的版本字段**：`APP_ID` / `VERSION_NAME` / `VERSION_CODE` 仍是旧应用的值，阶段 13 改包名时一并处理。

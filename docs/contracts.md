@@ -1,0 +1,114 @@
+# 契约
+
+这里的类型名、字段名、键名和语义是后续所有阶段的共同语言。**不得改名、不得改字段含义、不得换主键。** 实现做不到就停下来报告，不要改测试、不要另开数据路径。
+
+字段都用 Kotlin 表述；`?` 表示可空。
+
+## AccessLevel
+
+```kotlin
+enum class AccessLevel { None, Partial, Media, AllFiles }
+```
+
+- 由系统授权结果映射而来。**只有 access 层解析权限字符串**，其他层只读 `AccessSnapshot`。
+- `AllFiles` = 可以读取带 `.nomedia` 的目录，**同时视为可看普通媒体**。
+- `Media` / `AllFiles` 才算「能看到媒体」；`None` / `Partial` 时发布一份 `complete` 的空快照，并保留该 `accessLevel`。
+
+## AccessSnapshot
+
+```kotlin
+data class AccessSnapshot(
+    val level: AccessLevel,
+    val canReadMediaLocation: Boolean,
+)
+```
+
+阶段 1 起，扫描与界面只读这个快照。
+
+## MediaItem
+
+```kotlin
+data class MediaItem(
+    val id: String,              // 规范化绝对路径，唯一主键
+    val displayName: String,
+    val folderPath: String,
+    val mime: String,
+    val kind: MediaKind,
+    val sizeBytes: Long,
+    val modifiedAt: Long,
+    val takenAt: Long?,          // 可空：文件系统来源常常没有
+    val durationMs: Long?,
+    val mediaStoreId: Long?,     // 有 MediaStore 记录时写入
+    val underNomedia: Boolean,
+)
+```
+
+## MediaKind
+
+```kotlin
+enum class MediaKind { Image, Video, Gif, Raw, Svg, Portrait }
+```
+
+## Folder
+
+```kotlin
+data class Folder(
+    val path: String,
+    val name: String,
+    val count: Int,
+    val coverPath: String?,
+    val modifiedAt: Long,
+)
+```
+
+`count`、自动封面、`modifiedAt` 由扫描写入；封面覆盖、置顶、自定义顺序属于用户数据，**不写进扫描结果**（阶段 3）。
+
+## IndexSnapshot
+
+```kotlin
+data class IndexSnapshot(
+    val generation: Long,
+    val folders: List<Folder>,
+    val items: List<MediaItem>,
+    val accessLevel: AccessLevel,
+    val complete: Boolean,
+    val scannedAt: Long,
+)
+```
+
+- 不可变。同一份快照里，同一规范化路径只出现一次。
+- `complete = true` 表示这份快照是完整的全量结果；`false` 只用于扫描进行中的临时态。
+- 过期的扫描结果不得替换上一份 `complete` 快照。
+
+## MediaRepository
+
+- 暴露当前快照（可观察）、`refresh()`、`cancel()`。
+- 同时只跑一个扫描。
+- 每次 `refresh()` 递增 `generation`；完成时若 `generation` 仍是当前值才替换快照，否则丢弃。
+- MediaStore 变化后防抖 **1 秒**再 `refresh()`，防抖由监听方负责，不写进 repository 内部计时。
+- 所有写操作（阶段 6 起）走同一个变更入口，改完只刷新受影响的文件夹。
+
+## 路径规则
+
+- `id` 永远是**规范化绝对路径**：折叠 `.` 与 `..`、合并重复斜杠、去掉尾部斜杠（根目录除外）。
+- 同一路径在一份快照里只出现一次；MediaStore 与文件系统结果按这个键合并。
+- **`.nomedia`**：某文件的任一祖先目录含 `.nomedia`，则 `underNomedia = true`。这类文件只在 `AllFiles` 时纳入快照；拿到 `AllFiles` 后它们默认可见。
+- 跳过 `Android/data` 与 `Android/obb`。
+- 排除前缀在合并之后去掉；「手动加入文件夹」的额外列表先留空（阶段 2.3）。
+
+## 固定的键与常量
+
+| 名称 | 值 | 引入 |
+| --- | --- | --- |
+| 全部内容 | `__all__` | 阶段 4 |
+| 回收站根目录 | `Android/media/org.fossify.gallery.next/recycle` | 阶段 6 |
+| 扫描防抖 | `1000` ms | 阶段 2.4 |
+| 隐藏项临时显示 | 5 分钟 | 阶段 9 |
+
+回收站保留原相对路径以便恢复；默认删除进回收站；回收站里的文件不出现在普通文件夹。
+
+## 文件系统来源的扩展名白名单
+
+`jpg` `jpeg` `png` `webp` `gif` `heic` `heif` `avif` `jxl` `svg` `bmp` `dng` `nef` `cr2` `arw` `orf` `rw2` `raf` `pef` `srw` `mp4` `mkv` `webm` `mov` `3gp`
+
+不在表里的文件即使有 `AllFiles` 也不进快照。

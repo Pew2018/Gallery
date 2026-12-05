@@ -1,43 +1,37 @@
-# Fossify Gallery
+# Gallery（重写）
 
-<img alt="Logo" src="graphics/icon.webp" width="120" />
+Fossify Gallery 的完全重写：Compose、Material 3 Expressive、GPL-3.0。
 
-<a href='https://play.google.com/store/apps/details?id=org.fossify.gallery'><img alt='Get it on Google Play' src='https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png' height=80/></a> <a href="https://f-droid.org/en/packages/org.fossify.gallery/"><img src="https://fdroid.gitlab.io/artwork/badge/get-it-on-en.svg" alt="Get it on F-Droid" height=80/></a> <a href="https://apt.izzysoft.de/fdroid/index/apk/org.fossify.gallery"><img src="https://gitlab.com/IzzyOnDroid/repo/-/raw/master/assets/IzzyOnDroid.png" alt="Get it on IzzyOnDroid" height=80/></a>
+| 分支 | 内容 |
+| --- | --- |
+| `main` | 旧应用。只作行为对照（功能、图片编辑器），不再开发。 |
+| `rewrite/material3` | 新应用。唯一在开发的分支。 |
 
-Unleash memories, not personal data. Fossify Gallery is the ultimate photo and video app that's as powerful as it is private. No ads, no unnecessary permissions – just a seamless experience tailored for you.
+- 新代码全部在 `next/`，包名 `org.fossify.gallery.next`。
+- debug 变体是 `org.fossify.gallery.next.debug`，可与旧应用并排安装。
+- 当前状态：**阶段 0**，可安装的空壳。没有权限、没有索引、没有相册网格、没有查看器、没有编辑器。
 
-**🖼️ PHOTO EDITING AT YOUR FINGERTIPS:**  
-Enhance your photos with our basic yet powerful photo editor. Crop, resize, rotate, flip, draw, and apply stunning filters, all without compromising your privacy. Take control of your memories like never before.
+## 构建
 
-**🌐 PRIVACY FIRST, ALWAYS:**  
-Your privacy matters. Ditch the data-hungry giants. Fossify Gallery puts you in control. Strip away EXIF metadata like GPS coordinates and camera details, keeping your memories yours, and yours alone.
+需要 JDK 17，以及含 `platforms;android-37.1` 的 Android SDK（Compose 1.13 的 AAR 要求，原因见 `docs/decisions.md` D001）。
 
-**🔒 SUPERIOR SECURITY:**  
-Lock down your memories with pin, pattern, or fingerprint protection. Secure specific photos, videos, or the entire app – you decide who gets access. Peace of mind, guaranteed.
+```bash
+./gradlew :next:assembleDebug
+./gradlew :next:testDebugUnitTest
+```
 
-**🔄 RECOVER WITH EASE:**  
-Breathe easy, accidents happen! Fossify Gallery's built-in recycle bin lets you recover deleted photos and videos in seconds. No more lost treasures, just pure relief.
+CI 是 `.github/workflows/rewrite.yml`，在 push 到 `rewrite/material3` 或以该分支为 base 的 PR 时运行上面两条任务。
 
-**🎨 YOUR GALLERY, YOUR STYLE:**  
-Customize the look, feel, and functionality to match your style. From UI themes to function buttons, Fossify Gallery gives you the creative freedom you crave.
+## 文档
 
-**📷 UNIVERSAL FORMAT FREEDOM:**  
-JPEG, JPEG XL, PNG, MP4, MKV, RAW, SVG, GIF, AVIF, videos, and more – we've got your memories covered, in any format you choose. No restrictions, just limitless possibilities.
+| 文件 | 内容 |
+| --- | --- |
+| `AGENT.md` | 在本仓库工作的规则、命令、报告格式。先读这个。 |
+| `docs/roadmap.md` | 阶段表、通过线、当前状态。 |
+| `docs/contracts.md` | 冻结的类型、字段、键与路径规则。 |
+| `docs/architecture.md` | 分层、数据流、存储位置。 |
+| `docs/decisions.md` | 与最初任务书不同的决定及其代价。 |
 
-**✨ MATERIAL DESIGN WITH DYNAMIC THEMES:**  
-Experience the beauty of intuitive material design with dynamic themes. Want more? Dive into custom themes and make your gallery truly unique.
+## 许可
 
-➡️ Explore more Fossify apps: https://www.fossify.org<br>
-➡️ Open-Source Code: https://www.github.com/FossifyOrg<br>
-➡️ Join the community on Reddit: https://www.reddit.com/r/Fossify<br>
-➡️ Connect on Telegram: https://t.me/Fossify
-
-## Media pipeline engineering notes
-
-The current scan, sorting, display, and Room query-plan work is tracked in [`docs/media-engine-v2/18-current-media-pipeline-roadmap.md`](docs/media-engine-v2/18-current-media-pipeline-roadmap.md). Phase 2B evidence and validation are recorded in [31](docs/media-engine-v2/31-phase2b-sort-concurrency-and-ui-audit.md), [32](docs/media-engine-v2/32-phase2b-database-query-plan.md), and [33](docs/media-engine-v2/33-phase2b-implementation-and-validation.md).
-
-<div align="center">
-<img alt="App image" src="fastlane/metadata/android/en-US/images/phoneScreenshots/1_en-US.png" width="30%">
-<img alt="App image" src="fastlane/metadata/android/en-US/images/phoneScreenshots/2_en-US.png" width="30%">
-<img alt="App image" src="fastlane/metadata/android/en-US/images/phoneScreenshots/3_en-US.png" width="30%">
-</div>
+GPL-3.0，见 `LICENSE`。

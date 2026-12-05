@@ -1,0 +1,76 @@
+# 架构
+
+## 模块
+
+现在只有一个模块 `:next`，`settings.gradle.kts` 也只 include 它。不拆多模块，直到拆的理由是编译时间或依赖边界，而不是「看起来整齐」。
+
+```
+next/
+  build.gradle.kts
+  src/main/AndroidManifest.xml
+  src/main/java/org/fossify/gallery/next/   包根，按职责分包
+  src/main/res/                             主题、图标、文案
+  src/test/java/org/fossify/gallery/next/   JVM 单测
+```
+
+包结构随阶段增长，预期形状：
+
+| 包 | 职责 | 引入 |
+| --- | --- | --- |
+| `access` | 权限映射、`AccessSnapshot` | 阶段 1 |
+| `index` | `MediaItem`/`Folder`/`IndexSnapshot`、路径规范化、`.nomedia` 判断 | 阶段 2.1 |
+| `media` | MediaStore 查询、mime → kind、人像判定 | 阶段 2.2 |
+| `files` | 文件系统直读、变更入口、回收站 | 阶段 2.3 / 6 |
+| `userdata` | 用户表（置顶、顺序、封面、隐藏、排除、收藏、照片配置）、DataStore | 阶段 3 / 7 |
+| `ui` | Compose 界面、主题 | 阶段 0 起 |
+
+## 分层
+
+```
+ui (Compose)
+   ↓ 只订阅快照、只调用 refresh / 变更入口
+MediaRepository
+   ↓
+sources: MediaStore · 文件系统      userdata: 用户表 · DataStore
+        ↑
+     access: 权限 → AccessSnapshot
+```
+
+- UI 不直接查 MediaStore，不遍历磁盘，不解析权限字符串。
+- 扫描只在后台进行，UI 永远拿一个不可变快照渲染。
+- 读取顺序是固定的：先拿 `AccessSnapshot`，再合并来源得到快照，最后才应用锁与过滤（阶段 9）。锁不把项目从索引里删掉，只在显示前过滤。
+
+## 数据流
+
+1. **权限**：系统授权结果 → `AccessSnapshot(level, canReadMediaLocation)`。
+2. **来源**：
+   - `None` / `Partial`：发布空但 `complete` 的快照。
+   - `Media`：只查 MediaStore 的图片与视频。
+   - `AllFiles`：MediaStore + 文件系统遍历，按规范化路径合并；两边都有时保留 MediaStore 的 id、mime 和拍摄时间，并标记 `underNomedia`。
+3. **发布**：一次只跑一个扫描，`generation` 递增，完成时 `generation` 未过期才替换；取消或过期丢弃；上一份 `complete` 快照在新快照完成前继续显示。
+4. **界面**：只读当前快照。排序、分组、列数、列表/网格是用户偏好，另存，不写进扫描结果。
+
+## 存储
+
+| 数据 | 位置 | 引入 |
+| --- | --- | --- |
+| 扫描结果 | 内存快照，不落库 | 2.x |
+| 排序、分组、列数、列表/网格、显示文件名 | DataStore（按文件夹键，全部内容用 `__all__`） | 3 / 4 |
+| 置顶、自定义顺序、封面覆盖、隐藏、排除、收藏、照片配置 | 用户表，独立于扫描 | 3 起 |
+| 回收站 | `Android/media/org.fossify.gallery.next/recycle` | 6 |
+
+**扫描实现不读用户表；用户表不参与扫描结果。** 这条是两个阶段共同的验收点，破坏它会导致刷新把用户选择冲掉。
+
+## 线程与生命周期
+
+- 扫描、MediaStore 查询、文件遍历都在后台调度器；UI 用协程收集状态。
+- 查看器的顺序列表在进程内保存，按传入的 id 顺序滑动，不重新查询全库，代码路径里没有 `refresh()`。
+- 解锁状态只活在当前进程内（阶段 9）。
+
+## 回收站
+
+固定根目录 `Android/media/org.fossify.gallery.next/recycle`，保留原相对路径。默认删除进回收站，可恢复单张、选中项和全部，可清空。回收站里的文件不出现在普通文件夹。
+
+## 与旧应用的关系
+
+`main` 上的旧应用是行为参照，不是依赖：不引用它的类，不编译它，不读它的 `gallery.db`。只在任务写明「允许阅读」时去读它，并把结论写成新测试，而不是把旧文件拷进 `next/`。
