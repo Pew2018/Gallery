@@ -211,6 +211,26 @@ fun SettingsScreen(
                 checked = viewerPrefs.keepScreenOn,
                 onCheckedChange = { onViewerPrefs(viewerPrefs.copy(keepScreenOn = it)) },
             )
+            SwitchRow(
+                label = stringResource(R.string.settings_viewer_system_video),
+                checked = viewerPrefs.useSystemVideoPlayer,
+                onCheckedChange = { onViewerPrefs(viewerPrefs.copy(useSystemVideoPlayer = it)) },
+            )
+            SwitchRow(
+                label = stringResource(R.string.settings_viewer_video_autostart),
+                checked = viewerPrefs.videoAutostart,
+                onCheckedChange = { onViewerPrefs(viewerPrefs.copy(videoAutostart = it)) },
+            )
+            SwitchRow(
+                label = stringResource(R.string.settings_viewer_video_loop),
+                checked = viewerPrefs.videoLoop,
+                onCheckedChange = { onViewerPrefs(viewerPrefs.copy(videoLoop = it)) },
+            )
+            SwitchRow(
+                label = stringResource(R.string.settings_viewer_video_muted),
+                checked = viewerPrefs.videoMuted,
+                onCheckedChange = { onViewerPrefs(viewerPrefs.copy(videoMuted = it)) },
+            )
             SectionTitle(stringResource(R.string.settings_section_slideshow))
             Text(
                 text = stringResource(R.string.settings_slideshow_interval),

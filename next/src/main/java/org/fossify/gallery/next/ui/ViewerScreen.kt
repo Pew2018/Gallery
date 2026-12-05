@@ -11,11 +11,11 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,6 +58,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem as ExoMediaItem
@@ -82,9 +85,14 @@ import org.fossify.gallery.next.viewer.MediaDetails
 import org.fossify.gallery.next.viewer.ViewerSession
 import org.fossify.gallery.next.viewer.ViewerViewModel
 import org.fossify.gallery.next.viewer.SlideshowAnimation
+import org.fossify.gallery.next.viewer.VIDEO_SPEED_CHOICES
+import org.fossify.gallery.next.viewer.beginHold2x
 import org.fossify.gallery.next.viewer.computeOneToOneScale
 import org.fossify.gallery.next.viewer.decodeKindFor
+import org.fossify.gallery.next.viewer.endHold2x
+import org.fossify.gallery.next.viewer.holdPlaybackSpeed
 import org.fossify.gallery.next.viewer.loadMediaDetails
+import org.fossify.gallery.next.viewer.volumeAfterVerticalDrag
 import pl.droidsonroids.gif.GifDrawable
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
@@ -646,9 +654,36 @@ private fun VideoPage(
         player.playWhenReady = prefs.videoAutostart && isCurrent
         if (!isCurrent) player.pause()
     }
-    var normalSpeed by remember { mutableFloatStateOf(1f) }
+    var selectedSpeed by remember(item.id) { mutableFloatStateOf(1f) }
+    var holdState by remember(item.id) { mutableStateOf(beginHold2x(1f).let { endHold2x(it) }) }
+    var positionMs by remember(item.id) { mutableLongStateOf(0L) }
+    var durationMs by remember(item.id) { mutableLongStateOf(0L) }
+    var volume by remember(item.id) {
+        mutableFloatStateOf(if (prefs.videoMuted) 0f else 1f)
+    }
+
+    LaunchedEffect(item, prefs.videoMuted) {
+        if (prefs.videoMuted) {
+            player.volume = 0f
+            volume = 0f
+        } else {
+            player.volume = volume
+        }
+    }
+
+    LaunchedEffect(player, isCurrent) {
+        while (isCurrent) {
+            positionMs = player.currentPosition.coerceAtLeast(0L)
+            durationMs = player.duration.coerceAtLeast(0L)
+            delay(250)
+        }
+    }
+
+    LaunchedEffect(selectedSpeed, holdState) {
+        player.setPlaybackSpeed(holdPlaybackSpeed(holdState.copy(baseSpeed = selectedSpeed)))
+    }
+
     Box(modifier = modifier) {
-        // TextureView + no controller so this view does not own the gesture stream.
         AndroidView(
             factory = { ctx ->
                 android.view.LayoutInflater.from(ctx)
@@ -666,35 +701,79 @@ private fun VideoPage(
             },
             modifier = Modifier.fillMaxSize(),
         )
-        // Overlay above the player: taps toggle play; horizontal drags stay with HorizontalPager.
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(item.id) {
                     detectTapGestures(
                         onTap = {
-                            if (player.playbackParameters.speed > 1.5f) {
-                                player.setPlaybackSpeed(normalSpeed)
-                            } else if (player.isPlaying) {
-                                player.pause()
-                            } else {
-                                player.play()
-                            }
-                        },
-                        onLongPress = {
-                            normalSpeed = player.playbackParameters.speed.coerceAtLeast(0.25f)
-                            player.setPlaybackSpeed(2f)
+                            if (player.isPlaying) player.pause() else player.play()
                         },
                     )
+                }
+                .pointerInput(item.id) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        val timedOut = withTimeoutOrNull(500) {
+                            waitForUpOrCancellation()
+                        }
+                        if (timedOut == null) {
+                            holdState = beginHold2x(selectedSpeed)
+                            player.setPlaybackSpeed(holdPlaybackSpeed(holdState))
+                            waitForUpOrCancellation()
+                            holdState = endHold2x(holdState)
+                            player.setPlaybackSpeed(holdPlaybackSpeed(holdState))
+                        }
+                    }
+                }
+                .pointerInput(item.id, prefs.videoMuted) {
+                    if (prefs.videoMuted) return@pointerInput
+                    detectVerticalDragGestures { _, dragAmount ->
+                        volume = volumeAfterVerticalDrag(volume, dragAmount)
+                        player.volume = volume
+                    }
                 },
         )
-        TextButton(
-            onClick = { openSystemVideo(context, item, prefs) },
+        Column(
             modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(12.dp),
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
-            Text(text = stringResource(R.string.viewer_play_system))
+            if (durationMs > 0L) {
+                Slider(
+                    value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat()),
+                    onValueChange = { value ->
+                        positionMs = value.toLong()
+                        player.seekTo(positionMs)
+                    },
+                    valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    VIDEO_SPEED_CHOICES.forEach { speed ->
+                        TextButton(
+                            onClick = {
+                                selectedSpeed = speed
+                                if (!holdState.holding) {
+                                    holdState = endHold2x(beginHold2x(speed))
+                                }
+                            },
+                        ) {
+                            Text(text = stringResource(R.string.viewer_video_speed, speed))
+                        }
+                    }
+                }
+                TextButton(onClick = { openSystemVideo(context, item, prefs) }) {
+                    Text(text = stringResource(R.string.viewer_play_system))
+                }
+            }
         }
     }
 }
