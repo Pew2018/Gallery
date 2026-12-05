@@ -2,7 +2,7 @@
 
 在本仓库工作的 agent 的操作手册。人也可以读，规则同样适用。
 
-适用分支：`rewrite/material3`。最后核对：2026-12-05，阶段 2 已含冷启动索引缓存（D010）。
+适用分支：`rewrite/material3`。最后核对：2026-12-05，阶段 6 已含统一变更入口与固定回收站（D012）。
 
 ## 1. 目标
 
@@ -28,7 +28,7 @@
 | 模块 | 只有 `:next`，`settings.gradle.kts` 只 `include(":next")` |
 | `app/` | **不在本分支**，旧代码在 `main` 上完整保留 |
 | 旧 workflow | 已删除，只剩 `.github/workflows/rewrite.yml` |
-| 当前界面 | 标题 `Gallery`。底栏：相册 / 全部。内容网格可打开查看器（网格 id 顺序、手势/幻灯片/详情/Media3 视频/多格式解码）；查看器不调用 `refresh()`。下拉刷新只调 `MediaRepository.refresh`。权限字符串只在 `access` 包解析 |
+| 当前界面 | 标题 `Gallery`。底栏：相册 / 全部。内容网格可打开查看器；多选支持分享/删除进回收站/复制移动等；相册末尾有回收站。写操作走 `MediaRepository.applyChange`。查看器不调用 `refresh()`。下拉刷新只调 `refresh`。权限字符串只在 `access` 包解析 |
 
 `buildSrc` 现在只有 AGP 依赖、没有源码；根 `build.gradle.kts` 仍对 ksp / detekt 做 `apply(false)`，没有对应配置，属无害的空声明。这两处要清理时单独提交，不要顺手改。
 

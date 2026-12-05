@@ -50,10 +50,27 @@ data class ContentBrowseResult(
 fun itemsForDestination(
     allItems: List<MediaItem>,
     folderKey: String,
+    recycleRoot: String? = null,
+    hiddenPaths: Set<String> = emptySet(),
 ): List<MediaItem> {
-    if (folderKey == ALL_CONTENT_KEY) return allItems
+    val recycle = recycleRoot?.let { normalizeAbsolutePath(it) }
+    fun notHidden(item: MediaItem): Boolean {
+        return !isPathHidden(item.id, hiddenPaths) && !isPathHidden(item.folderPath, hiddenPaths)
+    }
+    if (folderKey == ALL_CONTENT_KEY) {
+        return allItems.filter { item ->
+            val underRecycle = recycle != null &&
+                org.fossify.gallery.next.files.isUnderRecycle(item.id, recycle)
+            !underRecycle && notHidden(item)
+        }
+    }
     val path = normalizeAbsolutePath(folderKey)
-    return allItems.filter { it.folderPath == path }
+    if (recycle != null && path == recycle) {
+        return allItems.filter {
+            org.fossify.gallery.next.files.isUnderRecycle(it.id, recycle)
+        }
+    }
+    return allItems.filter { it.folderPath == path && notHidden(it) }
 }
 
 fun filterByKinds(
@@ -238,8 +255,10 @@ fun browseContent(
     reverseGroups: Boolean,
     showCount: Boolean,
     zoneId: ZoneId,
+    recycleRoot: String? = null,
+    hiddenPaths: Set<String> = emptySet(),
 ): ContentBrowseResult {
-    val scoped = itemsForDestination(allItems, folderKey)
+    val scoped = itemsForDestination(allItems, folderKey, recycleRoot, hiddenPaths)
     val filtered = filterByKinds(scoped, kinds)
     val sorted = sortMediaItems(filtered, sort, descending, randomSeed)
     val groups = groupMediaItems(sorted, groupMode, folderKey, zoneId, showCount, reverseGroups)

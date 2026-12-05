@@ -49,6 +49,7 @@ fun AccessHome(
     showDenial: Boolean,
     allFilesSettingsUnavailable: Boolean,
     appSettingsUnavailable: Boolean,
+    recycleRoot: String? = null,
     onRequestMedia: () -> Unit,
     onOpenAllFilesSettings: () -> Unit,
     onOpenAppSettings: () -> Unit,
@@ -76,6 +77,25 @@ fun AccessHome(
     onSetContentColumnsPortrait: (Int) -> Unit,
     onSetContentColumnsLandscape: (Int) -> Unit,
     onOpenItem: (MediaItem) -> Unit,
+    onHideAlbum: (PresentedAlbum) -> Unit = {},
+    onExcludeAlbum: (PresentedAlbum) -> Unit = {},
+    onDeleteAlbum: (PresentedAlbum) -> Unit = {},
+    onShare: (List<String>) -> Unit = {},
+    onOpenWith: (String) -> Unit = {},
+    onSetAs: (String) -> Unit = {},
+    onCopyClipboard: (String) -> Unit = {},
+    onPrint: (String) -> Unit = {},
+    onShortcut: () -> Unit = {},
+    onDelete: (List<String>) -> Unit = {},
+    onRestore: (List<String>) -> Unit = {},
+    onEmptyRecycle: () -> Unit = {},
+    onCopyTo: (List<String>, String) -> Unit = { _, _ -> },
+    onMoveTo: (List<String>, String) -> Unit = { _, _ -> },
+    onRename: (String, String) -> Unit = { _, _ -> },
+    onRotate: (List<String>) -> Unit = {},
+    onResize: (List<String>, Int) -> Unit = { _, _ -> },
+    onFixTakenAt: (List<String>) -> Unit = {},
+    onHideItems: (List<String>) -> Unit = {},
 ) {
     when (access.level) {
         AccessLevel.None, AccessLevel.Partial -> AccessExplanation(
@@ -133,6 +153,10 @@ fun AccessHome(
                             onSetColumnsPortrait = onSetColumnsPortrait,
                             onSetColumnsLandscape = onSetColumnsLandscape,
                             onOpenFolder = onOpenFolder,
+                            recycleRoot = recycleRoot,
+                            onHideAlbum = onHideAlbum,
+                            onExcludeAlbum = onExcludeAlbum,
+                            onDeleteAlbum = onDeleteAlbum,
                         )
                         is GalleryDestination.Folder, GalleryDestination.AllContent -> {
                             val title = when (destination) {
@@ -140,6 +164,7 @@ fun AccessHome(
                                 else -> stringResource(R.string.nav_all)
                             }
                             val key = destination.contentKey!!
+                            val isRecycle = recycleRoot != null && key == recycleRoot
                             ContentGridScreen(
                                 folderKey = key,
                                 title = title,
@@ -147,6 +172,7 @@ fun AccessHome(
                                 prefs = contentPrefs,
                                 selectedIds = selectedIds,
                                 scanning = scanning,
+                                isRecycleBin = isRecycle,
                                 onRefresh = onRefresh,
                                 onToggleSelect = onToggleSelect,
                                 onEnterSelect = onEnterSelect,
@@ -160,6 +186,22 @@ fun AccessHome(
                                 onSetColumnsPortrait = onSetContentColumnsPortrait,
                                 onSetColumnsLandscape = onSetContentColumnsLandscape,
                                 onOpenItem = onOpenItem,
+                                onShare = onShare,
+                                onOpenWith = onOpenWith,
+                                onSetAs = onSetAs,
+                                onCopyClipboard = onCopyClipboard,
+                                onPrint = onPrint,
+                                onShortcut = onShortcut,
+                                onDelete = onDelete,
+                                onRestore = onRestore,
+                                onEmptyRecycle = onEmptyRecycle,
+                                onCopyTo = onCopyTo,
+                                onMoveTo = onMoveTo,
+                                onRename = onRename,
+                                onRotate = onRotate,
+                                onResize = onResize,
+                                onFixTakenAt = onFixTakenAt,
+                                onHide = onHideItems,
                             )
                         }
                     }

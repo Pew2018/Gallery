@@ -73,9 +73,11 @@ sources: MediaStore · 文件系统      userdata: 用户表 · DataStore
 - 查看器的顺序列表在进程内保存，按传入的 id 顺序滑动，不重新查询全库，代码路径里没有 `refresh()`。
 - 解锁状态只活在当前进程内（阶段 9）。
 
-## 回收站
+## 回收站与变更入口
 
-固定根目录 `Android/media/org.fossify.gallery.next/recycle`，保留原相对路径。默认删除进回收站，可恢复单张、选中项和全部，可清空。回收站里的文件不出现在普通文件夹。
+固定根目录 `{primaryExternal}/Android/media/org.fossify.gallery.next/recycle`（契约字面包名，不跟 debug `.debug` 后缀），保留原相对路径。默认删除进回收站，可恢复单张、选中项和全部，可清空。回收站项留在 `IndexSnapshot` 内，展示层从普通文件夹/全部中滤掉，并在相册列表末尾合成「回收站」。
+
+写操作统一经 `MediaRepository.applyChange` → `FileMediaChangeExecutor`（磁盘）→ `patchSnapshot`（内存）→ 写 `SnapshotCache`；同时 `FolderUserStore.remapPaths`。隐藏只滤展示；排除写入用户表并在下次全量扫描时传入 `excludedPrefixes`。
 
 ## 与旧应用的关系
 

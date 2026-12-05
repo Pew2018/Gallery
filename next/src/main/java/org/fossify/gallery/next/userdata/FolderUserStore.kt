@@ -21,15 +21,28 @@ data class FolderUserRecord(
 internal data class FolderUserEnvelope(
     val schemaVersion: Int = FOLDER_USER_SCHEMA_VERSION,
     val folders: Map<String, FolderUserRecord> = emptyMap(),
+    val hiddenPaths: List<String> = emptyList(),
+    val excludedPrefixes: List<String> = emptyList(),
+)
+
+data class FolderUserState(
+    val folders: Map<String, FolderUserRecord> = emptyMap(),
+    val hiddenPaths: Set<String> = emptySet(),
+    val excludedPrefixes: List<String> = emptyList(),
 )
 
 interface FolderUserStore {
+    val state: StateFlow<FolderUserState>
     val records: StateFlow<Map<String, FolderUserRecord>>
     fun record(path: String): FolderUserRecord
     fun setPinned(path: String, pinned: Boolean)
     fun setCoverOverride(path: String, coverPath: String?)
     fun setCustomOrders(orderedPaths: List<String>)
     fun moveCustom(path: String, delta: Int)
+    fun setHidden(paths: Collection<String>, hidden: Boolean)
+    fun setExcluded(prefixes: Collection<String>, excluded: Boolean)
+    fun isHidden(path: String): Boolean
+    fun remapPaths(remap: Map<String, String>)
 }
 
 class FileFolderUserStore(
@@ -37,43 +50,45 @@ class FileFolderUserStore(
     private val json: Json = FolderUserJson,
 ) : FolderUserStore {
     private val file: File get() = File(directory, FILE_NAME)
-    private val state = MutableStateFlow(load())
+    private val mutableState = MutableStateFlow(load())
+    private val recordsState = MutableStateFlow(mutableState.value.folders)
 
-    override val records: StateFlow<Map<String, FolderUserRecord>> = state.asStateFlow()
+    override val state: StateFlow<FolderUserState> = mutableState.asStateFlow()
+    override val records: StateFlow<Map<String, FolderUserRecord>> = recordsState.asStateFlow()
 
     override fun record(path: String): FolderUserRecord {
         val key = normalizeAbsolutePath(path)
-        return state.value[key] ?: FolderUserRecord()
+        return mutableState.value.folders[key] ?: FolderUserRecord()
     }
 
     override fun setPinned(path: String, pinned: Boolean) {
-        update(normalizeAbsolutePath(path)) { it.copy(pinned = pinned) }
+        updateFolder(normalizeAbsolutePath(path)) { it.copy(pinned = pinned) }
     }
 
     override fun setCoverOverride(path: String, coverPath: String?) {
         val normalizedCover = coverPath?.let { normalizeAbsolutePath(it) }
-        update(normalizeAbsolutePath(path)) { it.copy(coverOverride = normalizedCover) }
+        updateFolder(normalizeAbsolutePath(path)) { it.copy(coverOverride = normalizedCover) }
     }
 
     override fun setCustomOrders(orderedPaths: List<String>) {
-        val current = state.value.toMutableMap()
+        val current = mutableState.value
+        val folders = current.folders.toMutableMap()
         orderedPaths.forEachIndexed { index, raw ->
             val key = normalizeAbsolutePath(raw)
-            val existing = current[key] ?: FolderUserRecord()
-            current[key] = existing.copy(customOrder = index)
+            val existing = folders[key] ?: FolderUserRecord()
+            folders[key] = existing.copy(customOrder = index)
         }
-        // Paths not in the ordered list keep their records but lose customOrder.
-        for ((key, value) in current.toMap()) {
+        for ((key, value) in folders.toMap()) {
             if (orderedPaths.none { normalizeAbsolutePath(it) == key } && value.customOrder != null) {
-                current[key] = value.copy(customOrder = null)
+                folders[key] = value.copy(customOrder = null)
             }
         }
-        persist(current)
+        persist(current.copy(folders = pruneFolders(folders)))
     }
 
     override fun moveCustom(path: String, delta: Int) {
         val key = normalizeAbsolutePath(path)
-        val ordered = state.value.entries
+        val ordered = mutableState.value.folders.entries
             .filter { it.value.customOrder != null }
             .sortedBy { it.value.customOrder }
             .map { it.key }
@@ -89,24 +104,107 @@ class FileFolderUserStore(
         setCustomOrders(ordered)
     }
 
-    private fun update(path: String, transform: (FolderUserRecord) -> FolderUserRecord) {
-        val current = state.value.toMutableMap()
-        val existing = current[path] ?: FolderUserRecord()
-        val next = transform(existing)
-        if (next == FolderUserRecord()) {
-            current.remove(path)
-        } else {
-            current[path] = next
+    override fun setHidden(paths: Collection<String>, hidden: Boolean) {
+        val current = mutableState.value
+        val next = current.hiddenPaths.toMutableSet()
+        for (raw in paths) {
+            val key = normalizeAbsolutePath(raw)
+            if (hidden) next.add(key) else next.remove(key)
         }
-        persist(current)
+        persist(current.copy(hiddenPaths = next))
     }
 
-    private fun persist(map: Map<String, FolderUserRecord>) {
-        state.value = map
+    override fun setExcluded(prefixes: Collection<String>, excluded: Boolean) {
+        val current = mutableState.value
+        val next = current.excludedPrefixes.toMutableList()
+        for (raw in prefixes) {
+            val key = normalizeAbsolutePath(raw)
+            if (excluded) {
+                if (key !in next) next.add(key)
+            } else {
+                next.removeAll { it == key }
+            }
+        }
+        persist(current.copy(excludedPrefixes = next))
+    }
+
+    override fun isHidden(path: String): Boolean {
+        val key = normalizeAbsolutePath(path)
+        val hidden = mutableState.value.hiddenPaths
+        if (key in hidden) return true
+        return hidden.any { key == it || key.startsWith("$it/") }
+    }
+
+    override fun remapPaths(remap: Map<String, String>) {
+        if (remap.isEmpty()) return
+        val normalized = remap.mapKeys { normalizeAbsolutePath(it.key) }
+            .mapValues { normalizeAbsolutePath(it.value) }
+        val current = mutableState.value
+        val folders = LinkedHashMap<String, FolderUserRecord>()
+        for ((path, record) in current.folders) {
+            val newPath = rewritePath(path, normalized)
+            val newCover = record.coverOverride?.let { rewritePath(it, normalized) }
+            val merged = folders[newPath]
+            folders[newPath] = if (merged == null) {
+                record.copy(coverOverride = newCover)
+            } else {
+                merged.copy(
+                    pinned = merged.pinned || record.pinned,
+                    customOrder = merged.customOrder ?: record.customOrder,
+                    coverOverride = merged.coverOverride ?: newCover,
+                )
+            }
+        }
+        val hidden = current.hiddenPaths.mapTo(LinkedHashSet()) { rewritePath(it, normalized) }
+        val excluded = current.excludedPrefixes.map { rewritePath(it, normalized) }.distinct()
+        persist(
+            FolderUserState(
+                folders = pruneFolders(folders),
+                hiddenPaths = hidden,
+                excludedPrefixes = excluded,
+            ),
+        )
+    }
+
+    private fun rewritePath(path: String, remap: Map<String, String>): String {
+        remap[path]?.let { return it }
+        for ((old, new) in remap) {
+            if (path.startsWith("$old/")) {
+                return normalizeAbsolutePath(new + path.removePrefix(old))
+            }
+        }
+        return path
+    }
+
+    private fun updateFolder(path: String, transform: (FolderUserRecord) -> FolderUserRecord) {
+        val current = mutableState.value
+        val folders = current.folders.toMutableMap()
+        val existing = folders[path] ?: FolderUserRecord()
+        val next = transform(existing)
+        if (next == FolderUserRecord()) {
+            folders.remove(path)
+        } else {
+            folders[path] = next
+        }
+        persist(current.copy(folders = folders))
+    }
+
+    private fun pruneFolders(map: Map<String, FolderUserRecord>): Map<String, FolderUserRecord> {
+        return map.filterValues { it != FolderUserRecord() }
+    }
+
+    private fun persist(state: FolderUserState) {
+        mutableState.value = state
+        recordsState.value = state.folders
         directory.mkdirs()
         val payload = json.encodeToString(
             FolderUserEnvelope.serializer(),
-            FolderUserEnvelope(schemaVersion = FOLDER_USER_SCHEMA_VERSION, folders = map),
+            FolderUserEnvelope(
+                schemaVersion = FOLDER_USER_SCHEMA_VERSION,
+                folders = state.folders,
+                hiddenPaths = state.hiddenPaths.toList().sorted(),
+                excludedPrefixes = state.excludedPrefixes,
+            ),
         )
         val target = file
         val tmp = File(directory, "$FILE_NAME.tmp")
@@ -117,15 +215,22 @@ class FileFolderUserStore(
         }
     }
 
-    private fun load(): Map<String, FolderUserRecord> {
+    private fun load(): FolderUserState {
         val target = file
-        if (!target.isFile) return emptyMap()
+        if (!target.isFile) return FolderUserState()
         return try {
             val envelope = json.decodeFromString(FolderUserEnvelope.serializer(), target.readText())
-            if (envelope.schemaVersion != FOLDER_USER_SCHEMA_VERSION) emptyMap()
-            else envelope.folders.mapKeys { normalizeAbsolutePath(it.key) }
+            if (envelope.schemaVersion != FOLDER_USER_SCHEMA_VERSION) {
+                FolderUserState()
+            } else {
+                FolderUserState(
+                    folders = envelope.folders.mapKeys { normalizeAbsolutePath(it.key) },
+                    hiddenPaths = envelope.hiddenPaths.mapTo(LinkedHashSet()) { normalizeAbsolutePath(it) },
+                    excludedPrefixes = envelope.excludedPrefixes.map { normalizeAbsolutePath(it) },
+                )
+            }
         } catch (_: Exception) {
-            emptyMap()
+            FolderUserState()
         }
     }
 
@@ -137,43 +242,52 @@ class FileFolderUserStore(
 /** In-memory store for JVM tests. */
 class MemoryFolderUserStore(
     initial: Map<String, FolderUserRecord> = emptyMap(),
+    hiddenPaths: Set<String> = emptySet(),
+    excludedPrefixes: List<String> = emptyList(),
 ) : FolderUserStore {
-    private val state = MutableStateFlow(
-        initial.mapKeys { normalizeAbsolutePath(it.key) },
+    private val mutableState = MutableStateFlow(
+        FolderUserState(
+            folders = initial.mapKeys { normalizeAbsolutePath(it.key) },
+            hiddenPaths = hiddenPaths.mapTo(LinkedHashSet()) { normalizeAbsolutePath(it) },
+            excludedPrefixes = excludedPrefixes.map { normalizeAbsolutePath(it) },
+        ),
     )
+    private val recordsState = MutableStateFlow(mutableState.value.folders)
 
-    override val records: StateFlow<Map<String, FolderUserRecord>> = state.asStateFlow()
+    override val state: StateFlow<FolderUserState> = mutableState.asStateFlow()
+    override val records: StateFlow<Map<String, FolderUserRecord>> = recordsState.asStateFlow()
 
     override fun record(path: String): FolderUserRecord {
-        return state.value[normalizeAbsolutePath(path)] ?: FolderUserRecord()
+        return mutableState.value.folders[normalizeAbsolutePath(path)] ?: FolderUserRecord()
     }
 
     override fun setPinned(path: String, pinned: Boolean) {
-        update(normalizeAbsolutePath(path)) { it.copy(pinned = pinned) }
+        updateFolder(normalizeAbsolutePath(path)) { it.copy(pinned = pinned) }
     }
 
     override fun setCoverOverride(path: String, coverPath: String?) {
         val normalizedCover = coverPath?.let { normalizeAbsolutePath(it) }
-        update(normalizeAbsolutePath(path)) { it.copy(coverOverride = normalizedCover) }
+        updateFolder(normalizeAbsolutePath(path)) { it.copy(coverOverride = normalizedCover) }
     }
 
     override fun setCustomOrders(orderedPaths: List<String>) {
-        val current = state.value.toMutableMap()
+        val current = mutableState.value
+        val folders = current.folders.toMutableMap()
         orderedPaths.forEachIndexed { index, raw ->
             val key = normalizeAbsolutePath(raw)
-            current[key] = (current[key] ?: FolderUserRecord()).copy(customOrder = index)
+            folders[key] = (folders[key] ?: FolderUserRecord()).copy(customOrder = index)
         }
-        for ((key, value) in current.toMap()) {
+        for ((key, value) in folders.toMap()) {
             if (orderedPaths.none { normalizeAbsolutePath(it) == key } && value.customOrder != null) {
-                current[key] = value.copy(customOrder = null)
+                folders[key] = value.copy(customOrder = null)
             }
         }
-        state.value = current
+        publish(current.copy(folders = folders.filterValues { it != FolderUserRecord() }))
     }
 
     override fun moveCustom(path: String, delta: Int) {
         val key = normalizeAbsolutePath(path)
-        val ordered = state.value.entries
+        val ordered = mutableState.value.folders.entries
             .filter { it.value.customOrder != null }
             .sortedBy { it.value.customOrder }
             .map { it.key }
@@ -187,12 +301,79 @@ class MemoryFolderUserStore(
         setCustomOrders(ordered)
     }
 
-    private fun update(path: String, transform: (FolderUserRecord) -> FolderUserRecord) {
-        val current = state.value.toMutableMap()
-        val existing = current[path] ?: FolderUserRecord()
+    override fun setHidden(paths: Collection<String>, hidden: Boolean) {
+        val current = mutableState.value
+        val next = current.hiddenPaths.toMutableSet()
+        for (raw in paths) {
+            val key = normalizeAbsolutePath(raw)
+            if (hidden) next.add(key) else next.remove(key)
+        }
+        publish(current.copy(hiddenPaths = next))
+    }
+
+    override fun setExcluded(prefixes: Collection<String>, excluded: Boolean) {
+        val current = mutableState.value
+        val next = current.excludedPrefixes.toMutableList()
+        for (raw in prefixes) {
+            val key = normalizeAbsolutePath(raw)
+            if (excluded) {
+                if (key !in next) next.add(key)
+            } else {
+                next.removeAll { it == key }
+            }
+        }
+        publish(current.copy(excludedPrefixes = next))
+    }
+
+    override fun isHidden(path: String): Boolean {
+        val key = normalizeAbsolutePath(path)
+        val hidden = mutableState.value.hiddenPaths
+        if (key in hidden) return true
+        return hidden.any { key == it || key.startsWith("$it/") }
+    }
+
+    override fun remapPaths(remap: Map<String, String>) {
+        if (remap.isEmpty()) return
+        val normalized = remap.mapKeys { normalizeAbsolutePath(it.key) }
+            .mapValues { normalizeAbsolutePath(it.value) }
+        val current = mutableState.value
+        val folders = LinkedHashMap<String, FolderUserRecord>()
+        for ((path, record) in current.folders) {
+            val newPath = rewritePath(path, normalized)
+            val newCover = record.coverOverride?.let { rewritePath(it, normalized) }
+            folders[newPath] = record.copy(coverOverride = newCover)
+        }
+        publish(
+            FolderUserState(
+                folders = folders.filterValues { it != FolderUserRecord() },
+                hiddenPaths = current.hiddenPaths.mapTo(LinkedHashSet()) { rewritePath(it, normalized) },
+                excludedPrefixes = current.excludedPrefixes.map { rewritePath(it, normalized) }.distinct(),
+            ),
+        )
+    }
+
+    private fun rewritePath(path: String, remap: Map<String, String>): String {
+        remap[path]?.let { return it }
+        for ((old, new) in remap) {
+            if (path.startsWith("$old/")) {
+                return normalizeAbsolutePath(new + path.removePrefix(old))
+            }
+        }
+        return path
+    }
+
+    private fun updateFolder(path: String, transform: (FolderUserRecord) -> FolderUserRecord) {
+        val current = mutableState.value
+        val folders = current.folders.toMutableMap()
+        val existing = folders[path] ?: FolderUserRecord()
         val next = transform(existing)
-        if (next == FolderUserRecord()) current.remove(path) else current[path] = next
-        state.value = current
+        if (next == FolderUserRecord()) folders.remove(path) else folders[path] = next
+        publish(current.copy(folders = folders))
+    }
+
+    private fun publish(state: FolderUserState) {
+        mutableState.value = state
+        recordsState.value = state.folders
     }
 }
 

@@ -1,5 +1,6 @@
 package org.fossify.gallery.next.index
 
+import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -11,10 +12,18 @@ import org.fossify.gallery.next.access.AccessSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DefaultMediaRepositoryTest {
+
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
+    private fun temporaryPrimary(): File = temporaryFolder.newFolder("primary")
+
 
     @Test
     fun expiredScanResultIsDiscarded() = runTest {
@@ -130,6 +139,70 @@ class DefaultMediaRepositoryTest {
         assertEquals("new", repository.snapshot.value.folders.single().name)
         assertEquals(8L, repository.snapshot.value.generation)
         assertEquals("new", cache.read()!!.folders.single().name)
+    }
+
+    @Test
+    fun applyChangePublishesPatchedSnapshotAndBumpsGeneration() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(dispatcher)
+        val access = AccessSnapshot(AccessLevel.AllFiles, canReadMediaLocation = false)
+        val primary = temporaryPrimary()
+        val dcim = java.io.File(primary, "DCIM").also { it.mkdirs() }
+        val file = java.io.File(dcim, "a.jpg").also { it.writeText("img") }
+        val item = MediaItem(
+            id = org.fossify.gallery.next.index.normalizeAbsolutePath(file.absolutePath),
+            displayName = "a.jpg",
+            folderPath = org.fossify.gallery.next.index.normalizeAbsolutePath(dcim.absolutePath),
+            mime = "image/jpeg",
+            kind = MediaKind.Image,
+            sizeBytes = file.length(),
+            modifiedAt = 1L,
+            takenAt = null,
+            durationMs = null,
+            mediaStoreId = null,
+            underNomedia = false,
+        )
+        val initial = IndexSnapshot(
+            generation = 1L,
+            folders = aggregateFolders(listOf(item)),
+            items = listOf(item),
+            accessLevel = AccessLevel.AllFiles,
+            complete = true,
+            scannedAt = 1L,
+        )
+        val cache = MemorySnapshotCache()
+        cache.write(initial)
+        val executor = org.fossify.gallery.next.files.FileMediaChangeExecutor(
+            primaryStorage = org.fossify.gallery.next.index.normalizeAbsolutePath(primary.absolutePath),
+        )
+        val repository = DefaultMediaRepository(
+            accessReader = { access },
+            scanner = { _, generation -> initial.copy(generation = generation) },
+            scope = scope,
+            dispatcher = dispatcher,
+            cache = cache,
+            changeExecutor = executor,
+        )
+        repository.hydrate(access)
+        assertEquals(1, repository.snapshot.value.items.size)
+
+        val result = repository.applyChange(
+            org.fossify.gallery.next.files.MediaChange.DeleteToRecycle(listOf(item.id)),
+        )
+        assertTrue(result.ok)
+        assertFalse(file.exists())
+        assertEquals(2L, repository.snapshot.value.generation)
+        assertTrue(
+            repository.snapshot.value.items.all {
+                org.fossify.gallery.next.files.isUnderRecycle(
+                    it.id,
+                    org.fossify.gallery.next.files.recycleRoot(
+                        org.fossify.gallery.next.index.normalizeAbsolutePath(primary.absolutePath),
+                    ),
+                )
+            },
+        )
+        assertEquals(2L, cache.read()!!.generation)
     }
 
     @Test

@@ -12,6 +12,7 @@ suspend fun scanIndex(
     mediaStoreQuery: MediaStoreQuery,
     roots: List<File>,
     scannedAt: Long = System.currentTimeMillis(),
+    excludedPrefixes: List<String> = emptyList(),
 ): IndexSnapshot {
     val filesystemItems = collectFilesystemMedia(access.level, roots)
     return buildIndexSnapshot(
@@ -20,5 +21,6 @@ suspend fun scanIndex(
         filesystemItems = filesystemItems,
         generation = generation,
         scannedAt = scannedAt,
+        excludedPrefixes = excludedPrefixes,
     )
 }

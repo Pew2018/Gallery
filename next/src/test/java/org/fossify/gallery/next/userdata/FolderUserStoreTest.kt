@@ -79,6 +79,31 @@ class FolderUserStoreTest {
     }
 
     @Test
+    fun hiddenAndExcludedPersistAndRemapWithPaths() {
+        val dir = temp.newFolder("userdata2")
+        val store = FileFolderUserStore(dir)
+        store.setPinned("/sdcard/Old", true)
+        store.setCoverOverride("/sdcard/Old", "/sdcard/Old/1.jpg")
+        store.setHidden(listOf("/sdcard/Old/secret.jpg"), hidden = true)
+        store.setExcluded(listOf("/sdcard/Skip"), excluded = true)
+
+        store.remapPaths(
+            mapOf(
+                "/sdcard/Old" to "/sdcard/New",
+                "/sdcard/Old/secret.jpg" to "/sdcard/New/secret.jpg",
+                "/sdcard/Old/1.jpg" to "/sdcard/New/1.jpg",
+            ),
+        )
+
+        val reloaded = FileFolderUserStore(dir)
+        assertTrue(reloaded.record("/sdcard/New").pinned)
+        assertEquals("/sdcard/New/1.jpg", reloaded.record("/sdcard/New").coverOverride)
+        assertTrue(reloaded.isHidden("/sdcard/New/secret.jpg"))
+        assertEquals(listOf("/sdcard/Skip"), reloaded.state.value.excludedPrefixes)
+        assertFalse(reloaded.record("/sdcard/Old").pinned)
+    }
+
+    @Test
     fun clearingAllFieldsRemovesRecord() {
         val store = MemoryFolderUserStore()
         store.setPinned("/a", true)

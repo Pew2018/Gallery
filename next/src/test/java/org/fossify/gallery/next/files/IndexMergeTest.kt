@@ -137,4 +137,43 @@ class IndexMergeTest {
         assertEquals(1, snapshot.items.size)
         assertEquals("/sdcard/DCIM/a.jpg", snapshot.items.single().id)
     }
+
+    @Test
+    fun excludedPrefixesDropMatchingItemsAfterMerge() {
+        val ms = listOf(
+            MediaItem(
+                id = "/sdcard/DCIM/a.jpg",
+                displayName = "a.jpg",
+                folderPath = "/sdcard/DCIM",
+                mime = "image/jpeg",
+                kind = MediaKind.Image,
+                sizeBytes = 1L,
+                modifiedAt = 1L,
+                takenAt = null,
+                durationMs = null,
+                mediaStoreId = 1L,
+                underNomedia = false,
+            ),
+            MediaItem(
+                id = "/sdcard/Private/b.jpg",
+                displayName = "b.jpg",
+                folderPath = "/sdcard/Private",
+                mime = "image/jpeg",
+                kind = MediaKind.Image,
+                sizeBytes = 2L,
+                modifiedAt = 2L,
+                takenAt = null,
+                durationMs = null,
+                mediaStoreId = 2L,
+                underNomedia = false,
+            ),
+        )
+        val merged = mergeMediaSources(
+            mediaStoreItems = ms,
+            filesystemItems = emptyList(),
+            excludedPrefixes = listOf("/sdcard/Private"),
+        )
+        assertEquals(1, merged.size)
+        assertEquals("/sdcard/DCIM/a.jpg", merged.single().id)
+    }
 }

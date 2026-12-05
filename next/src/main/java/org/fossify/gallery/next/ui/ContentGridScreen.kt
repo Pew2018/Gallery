@@ -24,12 +24,16 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -46,7 +50,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
-import org.fossify.gallery.next.browse.ALL_CONTENT_KEY
 import org.fossify.gallery.next.browse.AlbumLayout
 import org.fossify.gallery.next.browse.ContentBrowseResult
 import org.fossify.gallery.next.browse.ContentGroupMode
@@ -55,7 +58,7 @@ import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.userdata.ContentViewPrefs
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun ContentGridScreen(
     folderKey: String,
@@ -64,6 +67,7 @@ fun ContentGridScreen(
     prefs: ContentViewPrefs,
     selectedIds: Set<String>,
     scanning: Boolean,
+    isRecycleBin: Boolean = false,
     onRefresh: () -> Unit,
     onToggleSelect: (String) -> Unit,
     onEnterSelect: (String) -> Unit,
@@ -77,6 +81,22 @@ fun ContentGridScreen(
     onSetColumnsPortrait: (Int) -> Unit,
     onSetColumnsLandscape: (Int) -> Unit,
     onOpenItem: (MediaItem) -> Unit,
+    onShare: (List<String>) -> Unit = {},
+    onOpenWith: (String) -> Unit = {},
+    onSetAs: (String) -> Unit = {},
+    onCopyClipboard: (String) -> Unit = {},
+    onPrint: (String) -> Unit = {},
+    onShortcut: () -> Unit = {},
+    onDelete: (List<String>) -> Unit = {},
+    onRestore: (List<String>) -> Unit = {},
+    onEmptyRecycle: () -> Unit = {},
+    onCopyTo: (List<String>, String) -> Unit = { _, _ -> },
+    onMoveTo: (List<String>, String) -> Unit = { _, _ -> },
+    onRename: (String, String) -> Unit = { _, _ -> },
+    onRotate: (List<String>) -> Unit = {},
+    onResize: (List<String>, Int) -> Unit = { _, _ -> },
+    onFixTakenAt: (List<String>) -> Unit = {},
+    onHide: (List<String>) -> Unit = {},
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -85,7 +105,17 @@ fun ContentGridScreen(
     var groupOpen by remember { mutableStateOf(false) }
     var filterOpen by remember { mutableStateOf(false) }
     var viewOpen by remember { mutableStateOf(false) }
+    var moreOpen by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var confirmEmpty by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<String?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var destAction by remember { mutableStateOf<String?>(null) } // copy | move
+    var destPath by remember { mutableStateOf("") }
+    var resizeOpen by remember { mutableStateOf(false) }
+    var resizeText by remember { mutableStateOf("1920") }
     val selecting = selectedIds.isNotEmpty()
+    val selectedList = selectedIds.toList()
 
     Column(modifier = Modifier.fillMaxSize()) {
             Row(
@@ -230,6 +260,133 @@ fun ContentGridScreen(
                         Text(text = stringResource(R.string.content_clear_selection, selectedIds.size))
                     }
                 }
+                if (isRecycleBin && !selecting) {
+                    TextButton(onClick = { confirmEmpty = true }) {
+                        Text(text = stringResource(R.string.action_empty_recycle))
+                    }
+                }
+            }
+            if (selecting) {
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (isRecycleBin) {
+                        TextButton(onClick = { onRestore(selectedList); onClearSelection() }) {
+                            Text(text = stringResource(R.string.action_restore))
+                        }
+                        TextButton(onClick = { confirmDelete = true }) {
+                            Text(text = stringResource(R.string.action_delete))
+                        }
+                    } else {
+                        TextButton(onClick = { onShare(selectedList) }) {
+                            Text(text = stringResource(R.string.action_share))
+                        }
+                        TextButton(onClick = { confirmDelete = true }) {
+                            Text(text = stringResource(R.string.action_delete))
+                        }
+                        Box {
+                            TextButton(onClick = { moreOpen = true }) {
+                                Text(text = stringResource(R.string.action_more))
+                            }
+                            DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(R.string.action_open_with)) },
+                                    onClick = {
+                                        moreOpen = false
+                                        selectedList.firstOrNull()?.let(onOpenWith)
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(R.string.action_set_as)) },
+                                    onClick = {
+                                        moreOpen = false
+                                        selectedList.firstOrNull()?.let(onSetAs)
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(R.string.action_copy_clipboard)) },
+                                    onClick = {
+                                        moreOpen = false
+                                        selectedList.firstOrNull()?.let(onCopyClipboard)
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(R.string.action_copy)) },
+                                    onClick = {
+                                        moreOpen = false
+                                        destAction = "copy"
+                                        destPath = ""
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(R.string.action_move)) },
+                                    onClick = {
+                                        moreOpen = false
+                                        destAction = "move"
+                                        destPath = ""
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(R.string.action_rename)) },
+                                    onClick = {
+                                        moreOpen = false
+                                        val first = selectedList.singleOrNull() ?: return@DropdownMenuItem
+                                        renameTarget = first
+                                        renameText = first.substringAfterLast('/')
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(R.string.action_print)) },
+                                    onClick = {
+                                        moreOpen = false
+                                        selectedList.firstOrNull()?.let(onPrint)
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(R.string.action_shortcut)) },
+                                    onClick = {
+                                        moreOpen = false
+                                        onShortcut()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(R.string.action_rotate)) },
+                                    onClick = {
+                                        moreOpen = false
+                                        onRotate(selectedList)
+                                        onClearSelection()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(R.string.action_resize)) },
+                                    onClick = {
+                                        moreOpen = false
+                                        resizeOpen = true
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(R.string.action_fix_taken)) },
+                                    onClick = {
+                                        moreOpen = false
+                                        onFixTakenAt(selectedList)
+                                        onClearSelection()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(R.string.action_hide)) },
+                                    onClick = {
+                                        moreOpen = false
+                                        onHide(selectedList)
+                                        onClearSelection()
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
             }
             if (scanning) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -302,6 +459,163 @@ fun ContentGridScreen(
                     }
                 }
             }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(text = stringResource(R.string.action_delete_confirm_title)) },
+            text = {
+                Text(
+                    text = stringResource(
+                        if (isRecycleBin) {
+                            R.string.action_delete_permanent_message
+                        } else {
+                            R.string.action_delete_confirm_message
+                        },
+                        selectedIds.size,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmDelete = false
+                        onDelete(selectedList)
+                        onClearSelection()
+                    },
+                ) {
+                    Text(text = stringResource(R.string.action_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) {
+                    Text(text = stringResource(R.string.album_cancel))
+                }
+            },
+        )
+    }
+    if (confirmEmpty) {
+        AlertDialog(
+            onDismissRequest = { confirmEmpty = false },
+            title = { Text(text = stringResource(R.string.action_empty_recycle)) },
+            text = { Text(text = stringResource(R.string.action_empty_recycle_confirm)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmEmpty = false
+                        onEmptyRecycle()
+                    },
+                ) {
+                    Text(text = stringResource(R.string.action_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmEmpty = false }) {
+                    Text(text = stringResource(R.string.album_cancel))
+                }
+            },
+        )
+    }
+    renameTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text(text = stringResource(R.string.action_rename)) },
+            text = {
+                OutlinedTextField(
+                    value = renameText,
+                    onValueChange = { renameText = it },
+                    label = { Text(text = stringResource(R.string.action_rename_label)) },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        renameTarget = null
+                        onRename(target, renameText)
+                        onClearSelection()
+                    },
+                ) {
+                    Text(text = stringResource(R.string.action_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTarget = null }) {
+                    Text(text = stringResource(R.string.album_cancel))
+                }
+            },
+        )
+    }
+    destAction?.let { action ->
+        AlertDialog(
+            onDismissRequest = { destAction = null },
+            title = {
+                Text(
+                    text = stringResource(
+                        if (action == "copy") R.string.action_copy else R.string.action_move,
+                    ),
+                )
+            },
+            text = {
+                OutlinedTextField(
+                    value = destPath,
+                    onValueChange = { destPath = it },
+                    label = { Text(text = stringResource(R.string.action_dest_folder_label)) },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val path = destPath.trim()
+                        destAction = null
+                        if (path.isNotEmpty()) {
+                            if (action == "copy") onCopyTo(selectedList, path) else onMoveTo(selectedList, path)
+                            onClearSelection()
+                        }
+                    },
+                ) {
+                    Text(text = stringResource(R.string.action_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { destAction = null }) {
+                    Text(text = stringResource(R.string.album_cancel))
+                }
+            },
+        )
+    }
+    if (resizeOpen) {
+        AlertDialog(
+            onDismissRequest = { resizeOpen = false },
+            title = { Text(text = stringResource(R.string.action_resize)) },
+            text = {
+                OutlinedTextField(
+                    value = resizeText,
+                    onValueChange = { resizeText = it },
+                    label = { Text(text = stringResource(R.string.action_resize_label)) },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        resizeOpen = false
+                        val size = resizeText.toIntOrNull() ?: return@TextButton
+                        onResize(selectedList, size)
+                        onClearSelection()
+                    },
+                ) {
+                    Text(text = stringResource(R.string.action_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { resizeOpen = false }) {
+                    Text(text = stringResource(R.string.album_cancel))
+                }
+            },
+        )
     }
 }
 

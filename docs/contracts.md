@@ -87,7 +87,9 @@ data class IndexSnapshot(
 - 每次 `refresh()` 递增 `generation`；完成时若 `generation` 仍是当前值才替换快照，否则丢弃。
 - `hydrate` 可从磁盘恢复**上一份** `complete` 的 `IndexSnapshot`（同一套字段，不是第二索引）。仅当缓存的 `accessLevel` 不高于当前授权时采用；恢复后仍应 `refresh()`。成功扫描后覆盖写入缓存。
 - MediaStore 变化后防抖 **1 秒**再 `refresh()`，防抖由监听方负责，不写进 repository 内部计时。
-- 所有写操作（阶段 6 起）走同一个变更入口，改完只刷新受影响的文件夹。
+- 所有写操作（阶段 6 起）走同一个变更入口 `MediaRepository.applyChange(MediaChange)`，改完用纯函数 `patchSnapshot` 修补当前 complete 快照并递增 `generation`，只重建受影响文件夹聚合；**不为单次删除再跑全量扫描**。下拉刷新 / MediaStore 防抖仍走 `refresh()`。
+- `MediaChange` 覆盖：删除进回收站、恢复、清空、复制/移动/重命名、旋转/改尺寸/修正拍摄时间、空文件夹删除、文件夹复制/移动/删除、隐藏/取消隐藏、排除/取消排除。
+- `MediaChangeResult` 含 `ok`、`message`、`affectedFolderPaths`、可选 `pathRemap`；隐藏/排除为 `userOnly`，不改快照。
 
 ## 路径规则
 
@@ -132,7 +134,9 @@ data class IndexSnapshot(
 - 返回网格后文件夹数量仍来自同一份 `IndexSnapshot`。
 - 解码失败只影响当前页；左右滑动不中断。
 
-回收站保留原相对路径以便恢复；默认删除进回收站；回收站里的文件不出现在普通文件夹。
+回收站保留原相对路径以便恢复；默认删除进回收站；回收站里的文件不出现在普通文件夹与「全部」。
+相对路径规则：`{primary}/DCIM/a.jpg` → `{recycleRoot}/DCIM/a.jpg`；冲突时文件名追加 ` (n)`。相册列表末尾追加合成「回收站」项。
+隐藏路径与排除前缀存在 `filesDir/userdata/folders.json`（同 schemaVersion=1 的 `hiddenPaths` / `excludedPrefixes`）；排除在下一次 `scanIndex` 经 `excludedPrefixes` 生效。路径变更后 `remapPaths` 更新置顶/封面/隐藏/排除键。
 
 ## 文件系统来源的扩展名白名单
 

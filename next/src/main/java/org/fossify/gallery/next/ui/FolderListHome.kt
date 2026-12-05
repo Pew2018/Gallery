@@ -68,6 +68,10 @@ fun FolderListHome(
     onSetColumnsPortrait: (Int) -> Unit,
     onSetColumnsLandscape: (Int) -> Unit,
     onOpenFolder: (PresentedAlbum) -> Unit,
+    recycleRoot: String? = null,
+    onHideAlbum: (PresentedAlbum) -> Unit = {},
+    onExcludeAlbum: (PresentedAlbum) -> Unit = {},
+    onDeleteAlbum: (PresentedAlbum) -> Unit = {},
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -265,6 +269,41 @@ fun FolderListHome(
                             Text(text = stringResource(R.string.album_move_down))
                         }
                     }
+                    val isRecycle = recycleRoot != null && album.path == recycleRoot
+                    if (!isRecycle) {
+                        TextButton(
+                            onClick = {
+                                menuAlbum = null
+                                onHideAlbum(album)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(text = stringResource(R.string.album_hide))
+                        }
+                        TextButton(
+                            onClick = {
+                                menuAlbum = null
+                                onExcludeAlbum(album)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(text = stringResource(R.string.album_exclude))
+                        }
+                        TextButton(
+                            onClick = {
+                                menuAlbum = null
+                                onDeleteAlbum(album)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(text = stringResource(R.string.album_delete))
+                        }
+                    }
+                    Text(
+                        text = album.path,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
                 }
             },
             confirmButton = {

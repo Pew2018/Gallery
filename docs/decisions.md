@@ -138,6 +138,18 @@
 
 ---
 
+## D012 回收站使用契约字面包名路径
+
+**背景**：debug 的 applicationId 是 `org.fossify.gallery.next.debug`，而契约回收站根是 `Android/media/org.fossify.gallery.next/recycle`。若按运行时 `packageName` 会偏离契约，且 release/debug 回收站分裂。
+
+**决定**：始终使用契约字面路径。写入依赖 `AllFiles` 或对该目录可写；不可写时 `applyChange` 返回中文失败，不静默改路径。
+
+**代价**：debug 包在未授予所有文件访问时可能无法写入回收站。
+
+**回滚**：若改为 `getExternalMediaDirs()`，需同步改契约并迁移已有回收站文件。
+
+---
+
 ## D007 待确认事项
 
 这些不影响当前阶段，但在对应阶段开始前必须由用户拍板：

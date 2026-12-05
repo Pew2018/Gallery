@@ -4,9 +4,11 @@ import android.database.ContentObserver
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -35,10 +37,21 @@ import org.fossify.gallery.next.browse.AlbumSortMode
 import org.fossify.gallery.next.browse.ContentSortMode
 import org.fossify.gallery.next.browse.browseContent
 import org.fossify.gallery.next.browse.presentAlbums
+import org.fossify.gallery.next.files.AndroidImageFileEditor
+import org.fossify.gallery.next.files.FileMediaChangeExecutor
+import org.fossify.gallery.next.files.MediaChange
+import org.fossify.gallery.next.files.copyPathToClipboard
+import org.fossify.gallery.next.files.createShortcutHint
+import org.fossify.gallery.next.files.openWithMedia
+import org.fossify.gallery.next.files.printImage
+import org.fossify.gallery.next.files.recycleRoot
+import org.fossify.gallery.next.files.setAsMedia
+import org.fossify.gallery.next.files.shareMedia
 import org.fossify.gallery.next.files.storageRoots
 import org.fossify.gallery.next.index.DefaultMediaRepository
 import org.fossify.gallery.next.index.FileSnapshotCache
 import org.fossify.gallery.next.index.MediaKind
+import org.fossify.gallery.next.index.normalizeAbsolutePath
 import org.fossify.gallery.next.index.scanIndex
 import org.fossify.gallery.next.media.AndroidMediaStoreQuery
 import org.fossify.gallery.next.ui.AccessHome
@@ -100,6 +113,8 @@ class NextActivity : ComponentActivity() {
     private lateinit var albumHomePreferences: AlbumHomePreferences
     private lateinit var contentViewPreferences: ContentViewPreferences
     private lateinit var viewerPreferences: ViewerPreferences
+    private lateinit var primaryStoragePath: String
+    private lateinit var recycleRootPath: String
     private val viewerViewModel: ViewerViewModel by viewModels()
 
     private val mediaPermissionLauncher = registerForActivityResult(
@@ -114,6 +129,10 @@ class NextActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         access = readAccessSnapshot()
+        primaryStoragePath = normalizeAbsolutePath(
+            Environment.getExternalStorageDirectory().absolutePath,
+        )
+        recycleRootPath = recycleRoot(primaryStoragePath)
         val query = AndroidMediaStoreQuery(contentResolver)
         val cacheDir = File(filesDir, "index").also { it.mkdirs() }
         val userDir = File(filesDir, "userdata").also { it.mkdirs() }
@@ -121,6 +140,11 @@ class NextActivity : ComponentActivity() {
         albumHomePreferences = AlbumHomePreferences(albumHomeDataStore)
         contentViewPreferences = ContentViewPreferences(contentViewDataStore)
         viewerPreferences = ViewerPreferences(viewerDataStore)
+        val changeExecutor = FileMediaChangeExecutor(
+            primaryStorage = primaryStoragePath,
+            recycleRootPath = recycleRootPath,
+            imageEditor = AndroidImageFileEditor(),
+        )
         repository = DefaultMediaRepository(
             accessReader = { readAccessSnapshot() },
             scanner = { snapshot, generation ->
@@ -129,34 +153,40 @@ class NextActivity : ComponentActivity() {
                     generation = generation,
                     mediaStoreQuery = query,
                     roots = storageRoots(this@NextActivity),
+                    excludedPrefixes = folderUserStore.state.value.excludedPrefixes,
                 )
             },
             scope = lifecycleScope,
             cache = FileSnapshotCache(cacheDir),
             initialAccessLevel = access.level,
+            changeExecutor = changeExecutor,
+            folderUserStore = folderUserStore,
         )
         registerMediaObserver()
         setContent {
             val index by repository.snapshot.collectAsState()
             val scanning by repository.isScanning.collectAsState()
-            val records by folderUserStore.records.collectAsState()
+            val userState by folderUserStore.state.collectAsState()
             val albumPrefs by albumHomePreferences.prefs.collectAsState(initial = AlbumHomePrefs())
             val contentKey = destination.contentKey ?: ALL_CONTENT_KEY
             val contentPrefs by contentViewPreferences.prefsFor(contentKey)
                 .collectAsState(initial = ContentViewPrefs())
-            val albums = remember(index, records, albumPrefs) {
+            val albums = remember(index, userState, albumPrefs, recycleRootPath) {
                 presentAlbums(
                     snapshot = index,
-                    records = records,
+                    records = userState.folders,
                     sort = albumPrefs.sort,
                     descending = albumPrefs.sortDescending,
                     randomSeed = albumPrefs.randomSeed,
+                    hiddenPaths = userState.hiddenPaths,
+                    recycleRoot = recycleRootPath,
+                    recycleLabel = getString(R.string.recycle_bin),
                 )
             }
             val folderItems = remember(index) {
                 index.items.groupBy { it.folderPath }
             }
-            val contentBrowse = remember(index, contentKey, contentPrefs) {
+            val contentBrowse = remember(index, contentKey, contentPrefs, userState, recycleRootPath) {
                 browseContent(
                     allItems = index.items,
                     folderKey = contentKey,
@@ -168,6 +198,8 @@ class NextActivity : ComponentActivity() {
                     reverseGroups = contentPrefs.reverseGroups,
                     showCount = contentPrefs.showCount,
                     zoneId = ZoneId.systemDefault(),
+                    recycleRoot = recycleRootPath,
+                    hiddenPaths = userState.hiddenPaths,
                 )
             }
             val viewerSession by viewerViewModel.session.collectAsStateWithLifecycle()
@@ -200,6 +232,7 @@ class NextActivity : ComponentActivity() {
                     showDenial = showDenial,
                     allFilesSettingsUnavailable = allFilesSettingsUnavailable,
                     appSettingsUnavailable = appSettingsUnavailable,
+                    recycleRoot = recycleRootPath,
                     onRequestMedia = {
                         mediaPermissionLauncher.launch(permissionsToRequest(Build.VERSION.SDK_INT))
                     },
@@ -320,6 +353,33 @@ class NextActivity : ComponentActivity() {
                             currentId = item.id,
                         )
                     },
+                    onHideAlbum = { album -> applyUserChange(MediaChange.Hide(listOf(album.path))) },
+                    onExcludeAlbum = { album ->
+                        applyUserChange(MediaChange.Exclude(listOf(album.path)))
+                    },
+                    onDeleteAlbum = { album ->
+                        applyChange(MediaChange.DeleteFoldersToRecycle(listOf(album.path)))
+                    },
+                    onShare = { paths -> shareMedia(this@NextActivity, paths) },
+                    onOpenWith = { path -> openWithMedia(this@NextActivity, path) },
+                    onSetAs = { path -> setAsMedia(this@NextActivity, path) },
+                    onCopyClipboard = { path -> copyPathToClipboard(this@NextActivity, path) },
+                    onPrint = { path -> printImage(this@NextActivity, path) },
+                    onShortcut = { createShortcutHint(this@NextActivity) },
+                    onDelete = { paths -> applyChange(MediaChange.DeleteToRecycle(paths)) },
+                    onRestore = { paths -> applyChange(MediaChange.RestoreFromRecycle(paths)) },
+                    onEmptyRecycle = { applyChange(MediaChange.EmptyRecycle) },
+                    onCopyTo = { paths, dest -> applyChange(MediaChange.Copy(paths, dest)) },
+                    onMoveTo = { paths, dest -> applyChange(MediaChange.Move(paths, dest)) },
+                    onRename = { path, name -> applyChange(MediaChange.Rename(path, name)) },
+                    onRotate = { paths -> applyChange(MediaChange.Rotate(paths, 90)) },
+                    onResize = { paths, size ->
+                        applyChange(MediaChange.Resize(paths, size, size))
+                    },
+                    onFixTakenAt = { paths ->
+                        applyChange(MediaChange.FixTakenAt(paths, System.currentTimeMillis()))
+                    },
+                    onHideItems = { paths -> applyUserChange(MediaChange.Hide(paths)) },
                 )
             }
         }
@@ -343,6 +403,30 @@ class NextActivity : ComponentActivity() {
         contentResolver.unregisterContentObserver(mediaObserver)
         repository.cancel()
         super.onDestroy()
+    }
+
+    private fun applyChange(change: MediaChange) {
+        lifecycleScope.launch {
+            val result = repository.applyChange(change)
+            if (!result.ok) {
+                Toast.makeText(
+                    this@NextActivity,
+                    result.message ?: getString(R.string.action_failed),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } else if (result.message != null) {
+                Toast.makeText(this@NextActivity, result.message, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun applyUserChange(change: MediaChange) {
+        lifecycleScope.launch {
+            repository.applyChange(change)
+            if (change is MediaChange.Exclude || change is MediaChange.Unexclude) {
+                repository.refresh()
+            }
+        }
     }
 
     private fun ensureCustomOrders(visiblePaths: List<String>) {

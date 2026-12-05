@@ -40,10 +40,20 @@ fun presentAlbums(
     sort: AlbumSortMode,
     descending: Boolean,
     randomSeed: Long,
+    hiddenPaths: Set<String> = emptySet(),
+    recycleRoot: String? = null,
+    recycleLabel: String = "回收站",
 ): List<PresentedAlbum> {
+    val recycle = recycleRoot?.let { org.fossify.gallery.next.index.normalizeAbsolutePath(it) }
+    val visibleItems = snapshot.items.filter { item ->
+        val underRecycle = recycle != null &&
+            org.fossify.gallery.next.files.isUnderRecycle(item.id, recycle)
+        if (underRecycle) return@filter false
+        !isPathHidden(item.id, hiddenPaths) && !isPathHidden(item.folderPath, hiddenPaths)
+    }
     val sizeByFolder = HashMap<String, Long>()
     val takenByFolder = HashMap<String, Long?>()
-    for (item in snapshot.items) {
+    for (item in visibleItems) {
         sizeByFolder[item.folderPath] = (sizeByFolder[item.folderPath] ?: 0L) + item.sizeBytes
         val existing = takenByFolder[item.folderPath]
         val taken = item.takenAt
@@ -54,9 +64,14 @@ fun presentAlbums(
         }
     }
 
-    val presented = snapshot.folders.map { folder ->
+    val visibleFolders = org.fossify.gallery.next.index.aggregateFolders(visibleItems)
+    val presented = visibleFolders.mapNotNull { folder ->
+        if (recycle != null && org.fossify.gallery.next.files.isUnderRecycle(folder.path, recycle)) {
+            return@mapNotNull null
+        }
+        if (isPathHidden(folder.path, hiddenPaths)) return@mapNotNull null
         val record = records[folder.path] ?: FolderUserRecord()
-        val cover = resolveCover(folder, record, snapshot.items)
+        val cover = resolveCover(folder, record, visibleItems)
         PresentedAlbum(
             path = folder.path,
             name = folder.name,
@@ -70,7 +85,31 @@ fun presentAlbums(
         )
     }
 
-    return sortAlbums(presented, sort, descending, randomSeed)
+    val sorted = sortAlbums(presented, sort, descending, randomSeed)
+    if (recycle == null) return sorted
+    val binItems = snapshot.items.filter {
+        org.fossify.gallery.next.files.isUnderRecycle(it.id, recycle)
+    }
+    val binCover = binItems.maxByOrNull { it.modifiedAt }?.id
+    val binAlbum = PresentedAlbum(
+        path = recycle,
+        name = recycleLabel,
+        count = binItems.size,
+        coverPath = binCover,
+        modifiedAt = binItems.maxOfOrNull { it.modifiedAt } ?: 0L,
+        sizeBytes = binItems.sumOf { it.sizeBytes },
+        takenAt = binItems.mapNotNull { it.takenAt }.maxOrNull(),
+        pinned = false,
+        customOrder = null,
+    )
+    return sorted + binAlbum
+}
+
+fun isPathHidden(path: String, hiddenPaths: Set<String>): Boolean {
+    if (hiddenPaths.isEmpty()) return false
+    val normalized = org.fossify.gallery.next.index.normalizeAbsolutePath(path)
+    if (normalized in hiddenPaths) return true
+    return hiddenPaths.any { normalized == it || normalized.startsWith("$it/") }
 }
 
 fun resolveCover(

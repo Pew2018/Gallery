@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.fossify.gallery.next.access.AccessLevel
 import org.fossify.gallery.next.access.AccessSnapshot
+import org.fossify.gallery.next.files.MediaChange
+import org.fossify.gallery.next.files.MediaChangeResult
 
 interface MediaRepository {
     val snapshot: StateFlow<IndexSnapshot>
@@ -12,6 +14,8 @@ interface MediaRepository {
     suspend fun hydrate(currentAccess: AccessSnapshot)
     fun refresh()
     fun cancel()
+    /** Single write entry for file ops. Patches the current complete snapshot; does not full-scan. */
+    suspend fun applyChange(change: MediaChange): MediaChangeResult
 }
 
 /** Placeholder used until a real scanner lands in later 2.x steps. */
@@ -39,4 +43,8 @@ class EmptyMediaRepository(
     override fun refresh() = Unit
 
     override fun cancel() = Unit
+
+    override suspend fun applyChange(change: MediaChange): MediaChangeResult {
+        return MediaChangeResult(ok = false, message = "未就绪")
+    }
 }
