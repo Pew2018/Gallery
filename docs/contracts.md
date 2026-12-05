@@ -82,9 +82,10 @@ data class IndexSnapshot(
 
 ## MediaRepository
 
-- 暴露当前快照（可观察）、`refresh()`、`cancel()`。
+- 暴露当前快照（可观察）、`hydrate(currentAccess)`、`refresh()`、`cancel()`。
 - 同时只跑一个扫描。
 - 每次 `refresh()` 递增 `generation`；完成时若 `generation` 仍是当前值才替换快照，否则丢弃。
+- `hydrate` 可从磁盘恢复**上一份** `complete` 的 `IndexSnapshot`（同一套字段，不是第二索引）。仅当缓存的 `accessLevel` 不高于当前授权时采用；恢复后仍应 `refresh()`。成功扫描后覆盖写入缓存。
 - MediaStore 变化后防抖 **1 秒**再 `refresh()`，防抖由监听方负责，不写进 repository 内部计时。
 - 所有写操作（阶段 6 起）走同一个变更入口，改完只刷新受影响的文件夹。
 

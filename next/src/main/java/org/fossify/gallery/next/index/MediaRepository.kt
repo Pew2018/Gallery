@@ -4,10 +4,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.fossify.gallery.next.access.AccessLevel
+import org.fossify.gallery.next.access.AccessSnapshot
 
 interface MediaRepository {
     val snapshot: StateFlow<IndexSnapshot>
     val isScanning: StateFlow<Boolean>
+    suspend fun hydrate(currentAccess: AccessSnapshot)
     fun refresh()
     fun cancel()
 }
@@ -31,6 +33,8 @@ class EmptyMediaRepository(
 
     override val snapshot: StateFlow<IndexSnapshot> = state.asStateFlow()
     override val isScanning: StateFlow<Boolean> = scanning.asStateFlow()
+
+    override suspend fun hydrate(currentAccess: AccessSnapshot) = Unit
 
     override fun refresh() = Unit
 

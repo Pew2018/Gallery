@@ -87,6 +87,18 @@
 
 ---
 
+## D010 冷启动保留上一份索引缓存
+
+**背景**：进程内 `refresh` 已不会清空上一份 complete 快照，但扫描结果原先只在内存，冷启动必然空列表 + 全量重扫，AllFiles 下很慢。
+
+**决定**：将上一份 `complete` 的 `IndexSnapshot` 落到 `filesDir/index/last_snapshot.json`（schema `cacheVersion=1`）。启动时 `hydrate` 后立刻展示，再 `refresh`；扫完替换内存并覆盖缓存。缓存 `accessLevel` 高于当前授权时弃用（避免 Media 下闪出 `.nomedia`）。不做增量扫描、不引入 Room。
+
+**代价**：短暂展示陈旧结果；大库 JSON 读写有 IO 成本。需要增量或更快格式时另开阶段。
+
+**回滚**：去掉 `SnapshotCache` 接线，Repository 回到纯内存。
+
+---
+
 ## D009 CI 改为 arm64 release 产物，不再打 debug APK
 
 **背景**：任务书最初把 `rewrite.yml` 固定为 `:next:assembleDebug :next:testDebugUnitTest`。重写分支需要可下载的 arm64 release 安装包，debug APK 对验证与分发没有价值。

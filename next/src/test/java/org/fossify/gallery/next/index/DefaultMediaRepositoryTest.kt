@@ -95,6 +95,63 @@ class DefaultMediaRepositoryTest {
         assertFalse(repository.isScanning.value)
     }
 
+    @Test
+    fun hydrateShowsCacheThenRefreshKeepsItUntilNewScanCompletes() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(dispatcher)
+        val access = AccessSnapshot(AccessLevel.Media, canReadMediaLocation = false)
+        val cache = MemorySnapshotCache()
+        cache.write(snapshot(generation = 7L, folderName = "cached", access = AccessLevel.Media))
+        val gate = Channel<Unit>(capacity = 1)
+
+        val repository = DefaultMediaRepository(
+            accessReader = { access },
+            scanner = { _, generation ->
+                gate.receive()
+                snapshot(generation, folderName = "new", access = access.level)
+            },
+            scope = scope,
+            dispatcher = dispatcher,
+            cache = cache,
+        )
+
+        repository.hydrate(access)
+        assertEquals("cached", repository.snapshot.value.folders.single().name)
+        assertEquals(7L, repository.snapshot.value.generation)
+        assertFalse(repository.isScanning.value)
+
+        repository.refresh()
+        scope.advanceUntilIdle()
+        assertTrue(repository.isScanning.value)
+        assertEquals("cached", repository.snapshot.value.folders.single().name)
+
+        gate.trySend(Unit)
+        scope.advanceUntilIdle()
+        assertEquals("new", repository.snapshot.value.folders.single().name)
+        assertEquals(8L, repository.snapshot.value.generation)
+        assertEquals("new", cache.read()!!.folders.single().name)
+    }
+
+    @Test
+    fun hydrateRejectsRicherCachedAccess() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(dispatcher)
+        val access = AccessSnapshot(AccessLevel.Media, canReadMediaLocation = false)
+        val cache = MemorySnapshotCache()
+        cache.write(snapshot(generation = 3L, folderName = "secret", access = AccessLevel.AllFiles))
+
+        val repository = DefaultMediaRepository(
+            accessReader = { access },
+            scanner = { _, generation -> snapshot(generation, folderName = "media", access = access.level) },
+            scope = scope,
+            dispatcher = dispatcher,
+            cache = cache,
+        )
+
+        repository.hydrate(access)
+        assertTrue(repository.snapshot.value.folders.isEmpty())
+    }
+
     private fun snapshot(generation: Long, folderName: String, access: AccessLevel): IndexSnapshot {
         val folderPath = "/sdcard/$folderName"
         val item = MediaItem(

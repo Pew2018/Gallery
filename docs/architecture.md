@@ -47,14 +47,14 @@ sources: MediaStore · 文件系统      userdata: 用户表 · DataStore
    - `None` / `Partial`：发布空但 `complete` 的快照。
    - `Media`：只查 MediaStore 的图片与视频。
    - `AllFiles`：MediaStore + 文件系统遍历，按规范化路径合并；两边都有时保留 MediaStore 的 id、mime 和拍摄时间，并标记 `underNomedia`。
-3. **发布**：一次只跑一个扫描，`generation` 递增，完成时 `generation` 未过期才替换；取消或过期丢弃；上一份 `complete` 快照在新快照完成前继续显示。
+3. **发布**：一次只跑一个扫描，`generation` 递增，完成时 `generation` 未过期才替换；取消或过期丢弃；上一份 `complete` 快照在新快照完成前继续显示。冷启动先 `hydrate` 磁盘上的上一份 complete，再后台全量扫描。
 4. **界面**：只读当前快照。排序、分组、列数、列表/网格是用户偏好，另存，不写进扫描结果。
 
 ## 存储
 
 | 数据 | 位置 | 引入 |
 | --- | --- | --- |
-| 扫描结果 | 内存快照，不落库 | 2.x |
+| 扫描结果 | 内存快照；上一份 `complete` 另存 `filesDir/index/last_snapshot.json` 供冷启动先展示再重扫（D010） | 2.x |
 | 排序、分组、列数、列表/网格、显示文件名 | DataStore（按文件夹键，全部内容用 `__all__`） | 3 / 4 |
 | 置顶、自定义顺序、封面覆盖、隐藏、排除、收藏、照片配置 | 用户表，独立于扫描 | 3 起 |
 | 回收站 | `Android/media/org.fossify.gallery.next/recycle` | 6 |

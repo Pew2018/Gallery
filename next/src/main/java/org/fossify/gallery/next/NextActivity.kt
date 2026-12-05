@@ -16,6 +16,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
+import java.io.File
+import kotlinx.coroutines.launch
 import org.fossify.gallery.next.access.AccessLevel
 import org.fossify.gallery.next.access.AccessSnapshot
 import org.fossify.gallery.next.access.canReadOrdinaryMedia
@@ -25,6 +27,7 @@ import org.fossify.gallery.next.access.permissionsToRequest
 import org.fossify.gallery.next.access.readAccessSnapshot
 import org.fossify.gallery.next.files.storageRoots
 import org.fossify.gallery.next.index.DefaultMediaRepository
+import org.fossify.gallery.next.index.FileSnapshotCache
 import org.fossify.gallery.next.index.scanIndex
 import org.fossify.gallery.next.media.AndroidMediaStoreQuery
 import org.fossify.gallery.next.ui.AccessHome
@@ -63,7 +66,7 @@ class NextActivity : ComponentActivity() {
     ) {
         access = readAccessSnapshot()
         showDenial = access.level == AccessLevel.None
-        maybeRefreshForAccess()
+        warmStartAndRefresh()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,6 +74,7 @@ class NextActivity : ComponentActivity() {
         enableEdgeToEdge()
         access = readAccessSnapshot()
         val query = AndroidMediaStoreQuery(contentResolver)
+        val cacheDir = File(filesDir, "index").also { it.mkdirs() }
         repository = DefaultMediaRepository(
             accessReader = { readAccessSnapshot() },
             scanner = { snapshot, generation ->
@@ -82,10 +86,10 @@ class NextActivity : ComponentActivity() {
                 )
             },
             scope = lifecycleScope,
+            cache = FileSnapshotCache(cacheDir),
             initialAccessLevel = access.level,
         )
         registerMediaObserver()
-        maybeRefreshForAccess()
         setContent {
             val index by repository.snapshot.collectAsState()
             val scanning by repository.isScanning.collectAsState()
@@ -111,6 +115,7 @@ class NextActivity : ComponentActivity() {
                 )
             }
         }
+        warmStartAndRefresh()
     }
 
     override fun onResume() {
@@ -121,7 +126,7 @@ class NextActivity : ComponentActivity() {
             showDenial = false
         }
         if (previous.level != access.level || previous.canReadMediaLocation != access.canReadMediaLocation) {
-            maybeRefreshForAccess()
+            warmStartAndRefresh()
         }
     }
 
@@ -132,8 +137,11 @@ class NextActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun maybeRefreshForAccess() {
-        repository.refresh()
+    private fun warmStartAndRefresh() {
+        lifecycleScope.launch {
+            repository.hydrate(access)
+            repository.refresh()
+        }
     }
 
     private fun registerMediaObserver() {
