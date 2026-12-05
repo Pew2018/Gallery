@@ -1,0 +1,505 @@
+package org.fossify.gallery.next.ui
+
+import android.content.res.Configuration
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import org.fossify.gallery.next.R
+import org.fossify.gallery.next.browse.ALL_CONTENT_KEY
+import org.fossify.gallery.next.browse.AlbumLayout
+import org.fossify.gallery.next.browse.ContentBrowseResult
+import org.fossify.gallery.next.browse.ContentGroupMode
+import org.fossify.gallery.next.browse.ContentSortMode
+import org.fossify.gallery.next.index.MediaItem
+import org.fossify.gallery.next.index.MediaKind
+import org.fossify.gallery.next.userdata.ContentViewPrefs
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+fun ContentGridScreen(
+    folderKey: String,
+    title: String,
+    browse: ContentBrowseResult,
+    prefs: ContentViewPrefs,
+    selectedIds: Set<String>,
+    scanning: Boolean,
+    onRefresh: () -> Unit,
+    onToggleSelect: (String) -> Unit,
+    onEnterSelect: (String) -> Unit,
+    onClearSelection: () -> Unit,
+    onSetSort: (ContentSortMode) -> Unit,
+    onReshuffleRandom: () -> Unit,
+    onSetGroup: (ContentGroupMode) -> Unit,
+    onToggleShowFileName: () -> Unit,
+    onSetLayout: (AlbumLayout) -> Unit,
+    onToggleFilter: (MediaKind) -> Unit,
+    onSetColumnsPortrait: (Int) -> Unit,
+    onSetColumnsLandscape: (Int) -> Unit,
+) {
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val columns = if (isLandscape) prefs.columnsLandscape else prefs.columnsPortrait
+    var sortOpen by remember { mutableStateOf(false) }
+    var groupOpen by remember { mutableStateOf(false) }
+    var filterOpen by remember { mutableStateOf(false) }
+    var viewOpen by remember { mutableStateOf(false) }
+    val selecting = selectedIds.isNotEmpty()
+
+    Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 8.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                // Toolbar: at most 5 actions already implemented.
+                Box {
+                    TextButton(onClick = { filterOpen = true }) {
+                        Text(text = stringResource(R.string.content_filter))
+                    }
+                    DropdownMenu(expanded = filterOpen, onDismissRequest = { filterOpen = false }) {
+                        MediaKind.entries.forEach { kind ->
+                            DropdownMenuItem(
+                                text = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Checkbox(
+                                            checked = prefs.filterKinds.isEmpty() || kind in prefs.filterKinds,
+                                            onCheckedChange = null,
+                                        )
+                                        Text(text = kindLabel(kind))
+                                    }
+                                },
+                                onClick = { onToggleFilter(kind) },
+                            )
+                        }
+                    }
+                }
+                Box {
+                    TextButton(onClick = { sortOpen = true }) {
+                        Text(text = stringResource(R.string.album_sort))
+                    }
+                    DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
+                        ContentSortMode.entries.forEach { mode ->
+                            DropdownMenuItem(
+                                text = { Text(text = contentSortLabel(mode)) },
+                                onClick = {
+                                    sortOpen = false
+                                    if (mode == ContentSortMode.Random && prefs.sort == ContentSortMode.Random) {
+                                        onReshuffleRandom()
+                                    } else {
+                                        onSetSort(mode)
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+                Box {
+                    TextButton(onClick = { groupOpen = true }) {
+                        Text(text = stringResource(R.string.content_group))
+                    }
+                    DropdownMenu(expanded = groupOpen, onDismissRequest = { groupOpen = false }) {
+                        ContentGroupMode.entries.forEach { mode ->
+                            DropdownMenuItem(
+                                text = { Text(text = groupLabel(mode)) },
+                                onClick = {
+                                    groupOpen = false
+                                    onSetGroup(mode)
+                                },
+                            )
+                        }
+                    }
+                }
+                Box {
+                    TextButton(onClick = { viewOpen = true }) {
+                        Text(text = stringResource(R.string.album_view))
+                    }
+                    DropdownMenu(expanded = viewOpen, onDismissRequest = { viewOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(text = stringResource(R.string.album_layout_grid)) },
+                            onClick = {
+                                viewOpen = false
+                                onSetLayout(AlbumLayout.Grid)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(text = stringResource(R.string.album_layout_list)) },
+                            onClick = {
+                                viewOpen = false
+                                onSetLayout(AlbumLayout.List)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(
+                                        if (prefs.showFileName) {
+                                            R.string.content_hide_filename
+                                        } else {
+                                            R.string.content_show_filename
+                                        },
+                                    ),
+                                )
+                            },
+                            onClick = {
+                                viewOpen = false
+                                onToggleShowFileName()
+                            },
+                        )
+                        val colRange = 2..6
+                        if (isLandscape) {
+                            colRange.forEach { n ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(text = stringResource(R.string.album_columns_landscape, n))
+                                    },
+                                    onClick = {
+                                        viewOpen = false
+                                        onSetColumnsLandscape(n)
+                                    },
+                                )
+                            }
+                        } else {
+                            colRange.forEach { n ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(text = stringResource(R.string.album_columns_portrait, n))
+                                    },
+                                    onClick = {
+                                        viewOpen = false
+                                        onSetColumnsPortrait(n)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                if (selecting) {
+                    TextButton(onClick = onClearSelection) {
+                        Text(text = stringResource(R.string.content_clear_selection, selectedIds.size))
+                    }
+                }
+            }
+            if (scanning) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            PullToRefreshBox(
+                isRefreshing = scanning,
+                onRefresh = onRefresh,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                if (browse.flatItems.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.content_empty),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(24.dp),
+                    )
+                } else if (prefs.layout == AlbumLayout.List) {
+                    LazyColumn(
+                        contentPadding = PaddingValues(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        browse.groups.forEach { group ->
+                            if (prefs.groupMode != ContentGroupMode.None && group.key.isNotEmpty()) {
+                                item(key = "h-${group.key}") {
+                                    GroupHeader(group.key, group.items.size, prefs.showCount)
+                                }
+                            }
+                            items(group.items, key = { it.id }) { item ->
+                                MediaListRow(
+                                    item = item,
+                                    selected = item.id in selectedIds,
+                                    showFileName = prefs.showFileName,
+                                    selecting = selecting,
+                                    onClick = {
+                                        if (selecting) onToggleSelect(item.id) else Unit
+                                    },
+                                    onLongClick = { onEnterSelect(item.id) },
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(columns),
+                        contentPadding = PaddingValues(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        browse.groups.forEach { group ->
+                            if (prefs.groupMode != ContentGroupMode.None && group.key.isNotEmpty()) {
+                                item(
+                                    key = "h-${group.key}",
+                                    span = { GridItemSpan(columns) },
+                                ) {
+                                    GroupHeader(group.key, group.items.size, prefs.showCount)
+                                }
+                            }
+                            items(group.items, key = { it.id }) { item ->
+                                MediaGridCell(
+                                    item = item,
+                                    selected = item.id in selectedIds,
+                                    showFileName = prefs.showFileName,
+                                    selecting = selecting,
+                                    onClick = {
+                                        if (selecting) onToggleSelect(item.id) else Unit
+                                    },
+                                    onLongClick = { onEnterSelect(item.id) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+    }
+}
+
+@Composable
+private fun GroupHeader(key: String, count: Int, showCount: Boolean) {
+    val label = when (key) {
+        "" -> ""
+        "unknown" -> stringResource(R.string.content_group_unknown)
+        else -> key
+    }
+    Text(
+        text = if (showCount && label.isNotEmpty()) "$label ($count)" else label,
+        style = MaterialTheme.typography.titleSmall,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MediaGridCell(
+    item: MediaItem,
+    selected: Boolean,
+    showFileName: Boolean,
+    selecting: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(8.dp))
+                .then(
+                    if (selected) {
+                        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
+            CoverThumbnail(
+                path = item.id,
+                modifier = Modifier.fillMaxSize(),
+            )
+            MediaBadges(item = item, modifier = Modifier.align(Alignment.BottomStart))
+            if (selecting) {
+                Checkbox(
+                    checked = selected,
+                    onCheckedChange = null,
+                    modifier = Modifier.align(Alignment.TopEnd),
+                )
+            }
+        }
+        if (showFileName) {
+            Text(
+                text = item.displayName,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MediaListRow(
+    item: MediaItem,
+    selected: Boolean,
+    showFileName: Boolean,
+    selecting: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(RoundedCornerShape(8.dp)),
+        ) {
+            CoverThumbnail(path = item.id, modifier = Modifier.fillMaxSize())
+            MediaBadges(item = item, modifier = Modifier.align(Alignment.BottomStart))
+        }
+        Spacer(modifier = Modifier.size(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            if (showFileName) {
+                Text(
+                    text = item.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = item.folderPath,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (selecting) {
+            Checkbox(checked = selected, onCheckedChange = null)
+        }
+    }
+}
+
+@Composable
+private fun MediaBadges(item: MediaItem, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        val type = when (item.kind) {
+            MediaKind.Gif -> "GIF"
+            MediaKind.Raw -> "RAW"
+            MediaKind.Svg -> "SVG"
+            MediaKind.Portrait -> "P"
+            MediaKind.Video -> "VID"
+            MediaKind.Image -> null
+        }
+        if (type != null) {
+            BadgeChip(type)
+        }
+        val duration = item.durationMs
+        if (item.kind == MediaKind.Video && duration != null && duration > 0) {
+            BadgeChip(formatDuration(duration))
+        }
+    }
+}
+
+@Composable
+private fun BadgeChip(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onPrimary,
+        modifier = Modifier
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+    )
+}
+
+private fun formatDuration(ms: Long): String {
+    val totalSec = ms / 1000
+    val m = totalSec / 60
+    val s = totalSec % 60
+    return "%d:%02d".format(m, s)
+}
+
+@Composable
+private fun kindLabel(kind: MediaKind): String = stringResource(
+    when (kind) {
+        MediaKind.Image -> R.string.kind_image
+        MediaKind.Video -> R.string.kind_video
+        MediaKind.Gif -> R.string.kind_gif
+        MediaKind.Raw -> R.string.kind_raw
+        MediaKind.Svg -> R.string.kind_svg
+        MediaKind.Portrait -> R.string.kind_portrait
+    },
+)
+
+@Composable
+private fun contentSortLabel(mode: ContentSortMode): String = stringResource(
+    when (mode) {
+        ContentSortMode.Name -> R.string.album_sort_name
+        ContentSortMode.NameNumeric -> R.string.album_sort_name_numeric
+        ContentSortMode.Path -> R.string.album_sort_path
+        ContentSortMode.PathNumeric -> R.string.album_sort_path_numeric
+        ContentSortMode.Size -> R.string.album_sort_size
+        ContentSortMode.DateModified -> R.string.album_sort_modified
+        ContentSortMode.DateTaken -> R.string.album_sort_taken
+        ContentSortMode.Random -> R.string.album_sort_random
+    },
+)
+
+@Composable
+private fun groupLabel(mode: ContentGroupMode): String = stringResource(
+    when (mode) {
+        ContentGroupMode.None -> R.string.content_group_none
+        ContentGroupMode.ModifiedDay -> R.string.content_group_modified_day
+        ContentGroupMode.ModifiedMonth -> R.string.content_group_modified_month
+        ContentGroupMode.TakenDay -> R.string.content_group_taken_day
+        ContentGroupMode.TakenMonth -> R.string.content_group_taken_month
+        ContentGroupMode.Type -> R.string.content_group_type
+        ContentGroupMode.Extension -> R.string.content_group_extension
+        ContentGroupMode.Folder -> R.string.content_group_folder
+        ContentGroupMode.DirectSubfolder -> R.string.content_group_direct_subfolder
+    },
+)

@@ -104,6 +104,7 @@ data class IndexSnapshot(
 | 全部内容 | `__all__` | 阶段 4 |
 | 用户文件夹表 | `filesDir/userdata/folders.json` | 阶段 3 |
 | 相册首页 DataStore | `album_home` | 阶段 3 |
+| 内容网格 DataStore | `content_view`（键为 URL 编码的文件夹路径或 `__all__`） | 阶段 4 |
 | 回收站根目录 | `Android/media/org.fossify.gallery.next/recycle` | 阶段 6 |
 | 扫描防抖 | `1000` ms | 阶段 2.4 |
 | 隐藏项临时显示 | 5 分钟 | 阶段 9 |
@@ -115,6 +116,12 @@ data class IndexSnapshot(
 - 排序模式：`Name`、`NameNumeric`、`Path`、`PathNumeric`、`Size`、`DateModified`、`DateTaken`、`Count`、`Random`、`Custom`。
 - 置顶组永远在前；`DateTaken` / `Custom` 的空值永远在组内最后（倒序也不提前）。
 - 自动封面：该文件夹 `modifiedAt` 最新的媒体；有仍指向该夹内媒体的 `coverOverride` 时用覆盖值。
+
+## 内容网格（阶段 4）
+
+- 目的地：相册首页、单个文件夹、全部内容（`__all__`）。打开文件夹时只取 `item.folderPath == path` 的直接文件。
+- 过滤 / 排序 / 分组是纯函数；多选 `Set<id>` 只活在内存，不写 DataStore / 用户表 / 快照。
+- 每个文件夹键单独记住排序、分组、布局、列数、显示文件名、过滤种类。
 
 回收站保留原相对路径以便恢复；默认删除进回收站；回收站里的文件不出现在普通文件夹。
 

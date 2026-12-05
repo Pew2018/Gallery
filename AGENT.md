@@ -28,7 +28,7 @@
 | 模块 | 只有 `:next`，`settings.gradle.kts` 只 `include(":next")` |
 | `app/` | **不在本分支**，旧代码在 `main` 上完整保留 |
 | 旧 workflow | 已删除，只剩 `.github/workflows/rewrite.yml` |
-| 当前界面 | 标题 `Gallery`。`None` / `Partial` 为权限说明页；`Media` / `AllFiles` 为相册首页（网格/列表、排序、置顶、封面覆盖；下拉刷新只调 `MediaRepository.refresh`）。用户表在 `userdata/`，与索引缓存分离。权限字符串只在 `access` 包解析 |
+| 当前界面 | 标题 `Gallery`。底栏：相册 / 全部。相册首页可进文件夹内容网格（过滤、分组、每夹偏好、内存多选）。下拉刷新只调 `MediaRepository.refresh`。用户表与索引缓存分离。权限字符串只在 `access` 包解析 |
 
 `buildSrc` 现在只有 AGP 依赖、没有源码；根 `build.gradle.kts` 仍对 ksp / detekt 做 `apply(false)`，没有对应配置，属无害的空声明。这两处要清理时单独提交，不要顺手改。
 

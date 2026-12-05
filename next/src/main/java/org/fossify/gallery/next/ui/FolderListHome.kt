@@ -26,7 +26,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -68,6 +67,7 @@ fun FolderListHome(
     onReshuffleRandom: () -> Unit,
     onSetColumnsPortrait: (Int) -> Unit,
     onSetColumnsLandscape: (Int) -> Unit,
+    onOpenFolder: (PresentedAlbum) -> Unit,
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -77,12 +77,7 @@ fun FolderListHome(
     var sortMenuOpen by remember { mutableStateOf(false) }
     var viewMenuOpen by remember { mutableStateOf(false) }
 
-    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
+    Column(modifier = Modifier.fillMaxSize()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -186,6 +181,7 @@ fun FolderListHome(
                             items(albums, key = { it.path }) { album ->
                                 AlbumListRow(
                                     album = album,
+                                    onClick = { onOpenFolder(album) },
                                     onLongClick = { menuAlbum = album },
                                 )
                             }
@@ -202,6 +198,7 @@ fun FolderListHome(
                             items(albums, key = { it.path }) { album ->
                                 AlbumGridCell(
                                     album = album,
+                                    onClick = { onOpenFolder(album) },
                                     onLongClick = { menuAlbum = album },
                                 )
                             }
@@ -209,7 +206,6 @@ fun FolderListHome(
                     }
                 }
             }
-        }
     }
 
     menuAlbum?.let { album ->
@@ -316,12 +312,13 @@ fun FolderListHome(
 @Composable
 private fun AlbumListRow(
     album: PresentedAlbum,
+    onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = {}, onLongClick = onLongClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -351,12 +348,13 @@ private fun AlbumListRow(
 @Composable
 private fun AlbumGridCell(
     album: PresentedAlbum,
+    onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = {}, onLongClick = onLongClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         CoverThumbnail(
             path = album.coverPath,

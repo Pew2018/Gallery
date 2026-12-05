@@ -10,6 +10,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -23,16 +25,25 @@ import org.fossify.gallery.next.access.AccessLevel
 import org.fossify.gallery.next.access.AccessSnapshot
 import org.fossify.gallery.next.browse.AlbumLayout
 import org.fossify.gallery.next.browse.AlbumSortMode
+import org.fossify.gallery.next.browse.ContentBrowseResult
+import org.fossify.gallery.next.browse.ContentGroupMode
+import org.fossify.gallery.next.browse.ContentSortMode
 import org.fossify.gallery.next.browse.PresentedAlbum
 import org.fossify.gallery.next.index.MediaItem
+import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.userdata.AlbumHomePrefs
+import org.fossify.gallery.next.userdata.ContentViewPrefs
 
 @Composable
 fun AccessHome(
     access: AccessSnapshot,
+    destination: GalleryDestination,
     albums: List<PresentedAlbum>,
     folderItems: Map<String, List<MediaItem>>,
-    prefs: AlbumHomePrefs,
+    albumPrefs: AlbumHomePrefs,
+    contentPrefs: ContentViewPrefs,
+    contentBrowse: ContentBrowseResult,
+    selectedIds: Set<String>,
     scanning: Boolean,
     sdkInt: Int,
     showDenial: Boolean,
@@ -45,11 +56,25 @@ fun AccessHome(
     onTogglePin: (PresentedAlbum) -> Unit,
     onSetCover: (PresentedAlbum, String?) -> Unit,
     onMoveCustom: (PresentedAlbum, Int) -> Unit,
-    onSetLayout: (AlbumLayout) -> Unit,
-    onSetSort: (AlbumSortMode) -> Unit,
-    onReshuffleRandom: () -> Unit,
+    onSetAlbumLayout: (AlbumLayout) -> Unit,
+    onSetAlbumSort: (AlbumSortMode) -> Unit,
+    onReshuffleAlbumRandom: () -> Unit,
     onSetColumnsPortrait: (Int) -> Unit,
     onSetColumnsLandscape: (Int) -> Unit,
+    onOpenFolder: (PresentedAlbum) -> Unit,
+    onNavigateAlbums: () -> Unit,
+    onNavigateAll: () -> Unit,
+    onToggleSelect: (String) -> Unit,
+    onEnterSelect: (String) -> Unit,
+    onClearSelection: () -> Unit,
+    onSetContentSort: (ContentSortMode) -> Unit,
+    onReshuffleContentRandom: () -> Unit,
+    onSetContentGroup: (ContentGroupMode) -> Unit,
+    onToggleShowFileName: () -> Unit,
+    onSetContentLayout: (AlbumLayout) -> Unit,
+    onToggleFilter: (MediaKind) -> Unit,
+    onSetContentColumnsPortrait: (Int) -> Unit,
+    onSetContentColumnsLandscape: (Int) -> Unit,
 ) {
     when (access.level) {
         AccessLevel.None, AccessLevel.Partial -> AccessExplanation(
@@ -62,24 +87,83 @@ fun AccessHome(
             onOpenAllFilesSettings = onOpenAllFilesSettings,
             onOpenAppSettings = onOpenAppSettings,
         )
-        AccessLevel.Media, AccessLevel.AllFiles -> FolderListHome(
-            albums = albums,
-            folderItems = folderItems,
-            prefs = prefs,
-            scanning = scanning,
-            offerAllFiles = access.level == AccessLevel.Media && sdkInt >= 30,
-            allFilesSettingsUnavailable = allFilesSettingsUnavailable,
-            onRefresh = onRefresh,
-            onOpenAllFilesSettings = onOpenAllFilesSettings,
-            onTogglePin = onTogglePin,
-            onSetCover = onSetCover,
-            onMoveCustom = onMoveCustom,
-            onSetLayout = onSetLayout,
-            onSetSort = onSetSort,
-            onReshuffleRandom = onReshuffleRandom,
-            onSetColumnsPortrait = onSetColumnsPortrait,
-            onSetColumnsLandscape = onSetColumnsLandscape,
-        )
+        AccessLevel.Media, AccessLevel.AllFiles -> {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                bottomBar = {
+                    NavigationBar {
+                        NavigationBarItem(
+                            selected = destination is GalleryDestination.Albums ||
+                                destination is GalleryDestination.Folder,
+                            onClick = onNavigateAlbums,
+                            icon = { Text(text = "册") },
+                            label = { Text(text = stringResource(R.string.nav_albums)) },
+                        )
+                        NavigationBarItem(
+                            selected = destination is GalleryDestination.AllContent,
+                            onClick = onNavigateAll,
+                            icon = { Text(text = "全") },
+                            label = { Text(text = stringResource(R.string.nav_all)) },
+                        )
+                    }
+                },
+            ) { innerPadding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                ) {
+                    when (destination) {
+                        GalleryDestination.Albums -> FolderListHome(
+                            albums = albums,
+                            folderItems = folderItems,
+                            prefs = albumPrefs,
+                            scanning = scanning,
+                            offerAllFiles = access.level == AccessLevel.Media && sdkInt >= 30,
+                            allFilesSettingsUnavailable = allFilesSettingsUnavailable,
+                            onRefresh = onRefresh,
+                            onOpenAllFilesSettings = onOpenAllFilesSettings,
+                            onTogglePin = onTogglePin,
+                            onSetCover = onSetCover,
+                            onMoveCustom = onMoveCustom,
+                            onSetLayout = onSetAlbumLayout,
+                            onSetSort = onSetAlbumSort,
+                            onReshuffleRandom = onReshuffleAlbumRandom,
+                            onSetColumnsPortrait = onSetColumnsPortrait,
+                            onSetColumnsLandscape = onSetColumnsLandscape,
+                            onOpenFolder = onOpenFolder,
+                        )
+                        is GalleryDestination.Folder, GalleryDestination.AllContent -> {
+                            val title = when (destination) {
+                                is GalleryDestination.Folder -> destination.name
+                                else -> stringResource(R.string.nav_all)
+                            }
+                            val key = destination.contentKey!!
+                            ContentGridScreen(
+                                folderKey = key,
+                                title = title,
+                                browse = contentBrowse,
+                                prefs = contentPrefs,
+                                selectedIds = selectedIds,
+                                scanning = scanning,
+                                onRefresh = onRefresh,
+                                onToggleSelect = onToggleSelect,
+                                onEnterSelect = onEnterSelect,
+                                onClearSelection = onClearSelection,
+                                onSetSort = onSetContentSort,
+                                onReshuffleRandom = onReshuffleContentRandom,
+                                onSetGroup = onSetContentGroup,
+                                onToggleShowFileName = onToggleShowFileName,
+                                onSetLayout = onSetContentLayout,
+                                onToggleFilter = onToggleFilter,
+                                onSetColumnsPortrait = onSetContentColumnsPortrait,
+                                onSetColumnsLandscape = onSetContentColumnsLandscape,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

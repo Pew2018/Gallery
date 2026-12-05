@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.lifecycleScope
 import java.io.File
+import java.time.ZoneId
 import kotlinx.coroutines.launch
 import org.fossify.gallery.next.access.AccessLevel
 import org.fossify.gallery.next.access.AccessSnapshot
@@ -27,22 +28,33 @@ import org.fossify.gallery.next.access.openAllFilesSettings
 import org.fossify.gallery.next.access.openApplicationSettings
 import org.fossify.gallery.next.access.permissionsToRequest
 import org.fossify.gallery.next.access.readAccessSnapshot
+import org.fossify.gallery.next.browse.ALL_CONTENT_KEY
 import org.fossify.gallery.next.browse.AlbumSortMode
+import org.fossify.gallery.next.browse.ContentSortMode
+import org.fossify.gallery.next.browse.browseContent
 import org.fossify.gallery.next.browse.presentAlbums
 import org.fossify.gallery.next.files.storageRoots
 import org.fossify.gallery.next.index.DefaultMediaRepository
 import org.fossify.gallery.next.index.FileSnapshotCache
+import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.index.scanIndex
 import org.fossify.gallery.next.media.AndroidMediaStoreQuery
 import org.fossify.gallery.next.ui.AccessHome
+import org.fossify.gallery.next.ui.GalleryDestination
 import org.fossify.gallery.next.ui.NextTheme
 import org.fossify.gallery.next.userdata.AlbumHomePreferences
 import org.fossify.gallery.next.userdata.AlbumHomePrefs
+import org.fossify.gallery.next.userdata.ContentViewPreferences
+import org.fossify.gallery.next.userdata.ContentViewPrefs
 import org.fossify.gallery.next.userdata.FileFolderUserStore
 import org.fossify.gallery.next.userdata.defaultDescending
 
 private val ComponentActivity.albumHomeDataStore by preferencesDataStore(
     name = AlbumHomePreferences.DATASTORE_NAME,
+)
+
+private val ComponentActivity.contentViewDataStore by preferencesDataStore(
+    name = ContentViewPreferences.DATASTORE_NAME,
 )
 
 class NextActivity : ComponentActivity() {
@@ -52,6 +64,8 @@ class NextActivity : ComponentActivity() {
     private var showDenial by mutableStateOf(false)
     private var allFilesSettingsUnavailable by mutableStateOf(false)
     private var appSettingsUnavailable by mutableStateOf(false)
+    private var destination by mutableStateOf<GalleryDestination>(GalleryDestination.Albums)
+    private var selectedIds by mutableStateOf<Set<String>>(emptySet())
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val debouncedRefresh = Runnable {
@@ -74,6 +88,7 @@ class NextActivity : ComponentActivity() {
     private lateinit var repository: DefaultMediaRepository
     private lateinit var folderUserStore: FileFolderUserStore
     private lateinit var albumHomePreferences: AlbumHomePreferences
+    private lateinit var contentViewPreferences: ContentViewPreferences
 
     private val mediaPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -92,6 +107,7 @@ class NextActivity : ComponentActivity() {
         val userDir = File(filesDir, "userdata").also { it.mkdirs() }
         folderUserStore = FileFolderUserStore(userDir)
         albumHomePreferences = AlbumHomePreferences(albumHomeDataStore)
+        contentViewPreferences = ContentViewPreferences(contentViewDataStore)
         repository = DefaultMediaRepository(
             accessReader = { readAccessSnapshot() },
             scanner = { snapshot, generation ->
@@ -111,25 +127,46 @@ class NextActivity : ComponentActivity() {
             val index by repository.snapshot.collectAsState()
             val scanning by repository.isScanning.collectAsState()
             val records by folderUserStore.records.collectAsState()
-            val prefs by albumHomePreferences.prefs.collectAsState(initial = AlbumHomePrefs())
-            val albums = remember(index, records, prefs) {
+            val albumPrefs by albumHomePreferences.prefs.collectAsState(initial = AlbumHomePrefs())
+            val contentKey = destination.contentKey ?: ALL_CONTENT_KEY
+            val contentPrefs by contentViewPreferences.prefsFor(contentKey)
+                .collectAsState(initial = ContentViewPrefs())
+            val albums = remember(index, records, albumPrefs) {
                 presentAlbums(
                     snapshot = index,
                     records = records,
-                    sort = prefs.sort,
-                    descending = prefs.sortDescending,
-                    randomSeed = prefs.randomSeed,
+                    sort = albumPrefs.sort,
+                    descending = albumPrefs.sortDescending,
+                    randomSeed = albumPrefs.randomSeed,
                 )
             }
             val folderItems = remember(index) {
                 index.items.groupBy { it.folderPath }
             }
+            val contentBrowse = remember(index, contentKey, contentPrefs) {
+                browseContent(
+                    allItems = index.items,
+                    folderKey = contentKey,
+                    kinds = contentPrefs.filterKinds,
+                    sort = contentPrefs.sort,
+                    descending = contentPrefs.sortDescending,
+                    randomSeed = contentPrefs.randomSeed,
+                    groupMode = contentPrefs.groupMode,
+                    reverseGroups = contentPrefs.reverseGroups,
+                    showCount = contentPrefs.showCount,
+                    zoneId = ZoneId.systemDefault(),
+                )
+            }
             NextTheme {
                 AccessHome(
                     access = access,
+                    destination = destination,
                     albums = albums,
                     folderItems = folderItems,
-                    prefs = prefs,
+                    albumPrefs = albumPrefs,
+                    contentPrefs = contentPrefs,
+                    contentBrowse = contentBrowse,
+                    selectedIds = selectedIds,
                     scanning = scanning,
                     sdkInt = Build.VERSION.SDK_INT,
                     showDenial = showDenial,
@@ -155,10 +192,10 @@ class NextActivity : ComponentActivity() {
                         ensureCustomOrders(albums.map { it.path })
                         folderUserStore.moveCustom(album.path, delta)
                     },
-                    onSetLayout = { layout ->
+                    onSetAlbumLayout = { layout ->
                         lifecycleScope.launch { albumHomePreferences.setLayout(layout) }
                     },
-                    onSetSort = { mode ->
+                    onSetAlbumSort = { mode ->
                         lifecycleScope.launch {
                             if (mode == AlbumSortMode.Custom) {
                                 ensureCustomOrders(albums.map { it.path })
@@ -166,7 +203,7 @@ class NextActivity : ComponentActivity() {
                             albumHomePreferences.setSort(mode, defaultDescending(mode))
                         }
                     },
-                    onReshuffleRandom = {
+                    onReshuffleAlbumRandom = {
                         lifecycleScope.launch { albumHomePreferences.reshuffleRandom() }
                     },
                     onSetColumnsPortrait = { n ->
@@ -174,6 +211,78 @@ class NextActivity : ComponentActivity() {
                     },
                     onSetColumnsLandscape = { n ->
                         lifecycleScope.launch { albumHomePreferences.setColumnsLandscape(n) }
+                    },
+                    onOpenFolder = { album ->
+                        selectedIds = emptySet()
+                        destination = GalleryDestination.Folder(album.path, album.name)
+                    },
+                    onNavigateAlbums = {
+                        selectedIds = emptySet()
+                        destination = GalleryDestination.Albums
+                    },
+                    onNavigateAll = {
+                        selectedIds = emptySet()
+                        destination = GalleryDestination.AllContent
+                    },
+                    onToggleSelect = { id ->
+                        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+                    },
+                    onEnterSelect = { id ->
+                        selectedIds = selectedIds + id
+                    },
+                    onClearSelection = { selectedIds = emptySet() },
+                    onSetContentSort = { mode ->
+                        val key = destination.contentKey ?: return@AccessHome
+                        lifecycleScope.launch {
+                            val desc = when (mode) {
+                                ContentSortMode.Size,
+                                ContentSortMode.DateModified,
+                                ContentSortMode.DateTaken,
+                                -> true
+                                else -> false
+                            }
+                            contentViewPreferences.setSort(key, mode, desc)
+                        }
+                    },
+                    onReshuffleContentRandom = {
+                        val key = destination.contentKey ?: return@AccessHome
+                        lifecycleScope.launch { contentViewPreferences.reshuffleRandom(key) }
+                    },
+                    onSetContentGroup = { mode ->
+                        val key = destination.contentKey ?: return@AccessHome
+                        lifecycleScope.launch { contentViewPreferences.setGroupMode(key, mode) }
+                    },
+                    onToggleShowFileName = {
+                        val key = destination.contentKey ?: return@AccessHome
+                        lifecycleScope.launch {
+                            contentViewPreferences.setShowFileName(key, !contentPrefs.showFileName)
+                        }
+                    },
+                    onSetContentLayout = { layout ->
+                        val key = destination.contentKey ?: return@AccessHome
+                        lifecycleScope.launch { contentViewPreferences.setLayout(key, layout) }
+                    },
+                    onToggleFilter = { kind ->
+                        val key = destination.contentKey ?: return@AccessHome
+                        lifecycleScope.launch {
+                            val current = contentPrefs.filterKinds
+                            val next = when {
+                                current.isEmpty() -> MediaKind.entries.toSet() - kind
+                                kind in current -> current - kind
+                                else -> current + kind
+                            }
+                            val stored =
+                                if (next.size == MediaKind.entries.size) emptySet() else next
+                            contentViewPreferences.setFilterKinds(key, stored)
+                        }
+                    },
+                    onSetContentColumnsPortrait = { n ->
+                        val key = destination.contentKey ?: return@AccessHome
+                        lifecycleScope.launch { contentViewPreferences.setColumnsPortrait(key, n) }
+                    },
+                    onSetContentColumnsLandscape = { n ->
+                        val key = destination.contentKey ?: return@AccessHome
+                        lifecycleScope.launch { contentViewPreferences.setColumnsLandscape(key, n) }
                     },
                 )
             }
