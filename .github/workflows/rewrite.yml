@@ -15,6 +15,7 @@ jobs:
   next:
     name: Build and test :next
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     env:
       # The root gradle.properties asks for -Xmx8192m. This job hands the Gradle
@@ -39,5 +40,116 @@ jobs:
       - name: Accept Android SDK licences
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
 
-      - name: Build and test :next
-        run: ./gradlew :next:assembleDebug :next:testDebugUnitTest --stacktrace
+      - name: Configure Release signing
+        shell: bash
+        env:
+          RELEASE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          RELEASE_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          set +x
+          STORE="$RUNNER_TEMP/gallery-next-signing-keystore.p12"
+          if [[ -n "$RELEASE_B64" && -n "$RELEASE_ALIAS" && -n "$RELEASE_KEY_PASSWORD" && -n "$RELEASE_STORE_PASSWORD" ]]; then
+            printf '%s' "$RELEASE_B64" | base64 --decode > "$STORE"
+            ALIAS="$RELEASE_ALIAS"
+            KEY_PASSWORD="$RELEASE_KEY_PASSWORD"
+            STORE_PASSWORD="$RELEASE_STORE_PASSWORD"
+            echo "SIGNING_MODE=repository-release-key" >> "$GITHUB_ENV"
+          else
+            ALIAS="gallery-next-arm64-ci"
+            KEY_PASSWORD="$(openssl rand -hex 20)"
+            STORE_PASSWORD="$KEY_PASSWORD"
+            keytool -genkeypair -noprompt -keystore "$STORE" -storetype PKCS12 \
+              -alias "$ALIAS" -keyalg RSA -keysize 3072 -validity 365 \
+              -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" \
+              -dname "CN=Gallery Next Temporary CI Test Signature, O=Local Testing"
+            echo "SIGNING_MODE=temporary-CI-not-upgrade-compatible" >> "$GITHUB_ENV"
+          fi
+          chmod 600 "$STORE"
+          {
+            echo "SIGNING_STORE_FILE=$STORE"
+            echo "SIGNING_KEY_ALIAS=$ALIAS"
+            echo "SIGNING_KEY_PASSWORD=$KEY_PASSWORD"
+            echo "SIGNING_STORE_PASSWORD=$STORE_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "::add-mask::$KEY_PASSWORD"
+          echo "::add-mask::$STORE_PASSWORD"
+
+      - name: Unit tests and arm64 release APK
+        run: >
+          ./gradlew
+          :next:testDebugUnitTest
+          :next:assembleRelease
+          -PABI_SPLITS=true
+          -PABI_TARGET=arm64-v8a
+          --stacktrace
+
+      - name: Validate APK, package name, signature and ABI
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t APKS < <(find next/build/outputs/apk/release -maxdepth 1 -name '*.apk' -type f)
+          if [[ "${#APKS[@]}" != 1 ]]; then
+            echo "::error::Expected exactly one release APK; found ${#APKS[@]}"
+            printf '%s\n' "${APKS[@]:-}"
+            exit 1
+          fi
+          APK="${APKS[0]}"
+          if [[ "$APK" != *arm64-v8a-release.apk ]]; then
+            echo "::error::Unexpected ABI output filename: $APK"
+            exit 1
+          fi
+          TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          "$TOOLS/aapt" dump badging "$APK" | grep -E "^package: name='org.fossify.gallery.next'"
+          mapfile -t ABIS < <(unzip -Z -1 "$APK" | awk -F/ '/^lib\/[^/]+\// {print $2}' | sort -u)
+          if (( ${#ABIS[@]} == 0 )); then
+            echo "No native libraries packaged; ABI split is still strictly arm64-only."
+          elif (( ${#ABIS[@]} != 1 )) || [[ "${ABIS[0]}" != "arm64-v8a" ]]; then
+            echo "::error::APK includes unwanted ABI libraries: ${ABIS[*]}"
+            exit 1
+          else
+            echo "Native libraries: arm64-v8a only"
+          fi
+          mkdir -p ci-apk
+          cp "$APK" ci-apk/gallery-next-arm64-v8a-release.apk
+          echo "Verified source commit: $GITHUB_SHA"
+          echo "APK SHA-256: $(sha256sum "$APK" | awk '{print $1}')"
+          echo "Signing mode: $SIGNING_MODE"
+
+      - name: Upload arm64 release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: gallery-next-arm64-v8a-release
+          path: ci-apk/gallery-next-arm64-v8a-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Collect R8 mapping
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ci-mapping
+          MAPPING="$(find next/build/outputs/mapping -type f -name mapping.txt | head -n 1)"
+          if [[ -z "$MAPPING" ]]; then
+            echo "::error::Release mapping.txt was not produced"
+            exit 1
+          fi
+          cp "$MAPPING" ci-mapping/mapping.txt
+          printf '%s\n' "$GITHUB_SHA" > ci-mapping/source-sha.txt
+          printf '%s\n' "$(sha256sum "$MAPPING" | awk '{print $1}')" > ci-mapping/mapping-sha256.txt
+
+      - name: Upload R8 mapping
+        uses: actions/upload-artifact@v4
+        with:
+          name: gallery-next-arm64-v8a-release-mapping
+          path: ci-mapping/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Delete transient CI keystore
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/gallery-next-signing-keystore.p12"

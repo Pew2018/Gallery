@@ -87,6 +87,18 @@
 
 ---
 
+## D009 CI 改为 arm64 release 产物，不再打 debug APK
+
+**背景**：任务书最初把 `rewrite.yml` 固定为 `:next:assembleDebug :next:testDebugUnitTest`。重写分支需要可下载的 arm64 release 安装包，debug APK 对验证与分发没有价值。
+
+**决定**：`rewrite.yml` 改为跑 `:next:testDebugUnitTest` + `:next:assembleRelease -PABI_SPLITS=true -PABI_TARGET=arm64-v8a`，校验包名为 `org.fossify.gallery.next` 且原生库仅为 `arm64-v8a`，并上传 APK 与 R8 mapping artifact。不新建第二个 workflow。签名优先用仓库 secrets，否则临时 CI keystore。
+
+**代价**：CI 比只编 debug 更慢；临时签名包不能覆盖正式证书安装的版本。任务书第 9 条的字面 CI 命令作废，以本决定与 `AGENT.md` 为准。
+
+**回滚**：把 workflow 命令改回 `assembleDebug` 并去掉 artifact 步骤。
+
+---
+
 ## D008 Release minify 强制 compose-group-mapping 2.3.10
 
 **背景**：`:next:assembleRelease` 在 AGP 9.3.1 下会跑 `produceReleaseComposeMapping`，它请求 `org.jetbrains.kotlin:compose-group-mapping:2.2.10`。该坐标从未发布；仓库 Kotlin 是 2.3.10，Maven 上有对应的 `2.3.10`。

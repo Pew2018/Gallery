@@ -35,7 +35,7 @@
 ## 3. 硬规则
 
 1. **一次只做一个阶段，做完就停。** 不要把后面阶段的代码、入口、占位界面提前写进来。
-2. **每个阶段结束时 CI 必须绿**：`:next:assembleDebug` 与 `:next:testDebugUnitTest` 真实执行并通过。不许跳过测试、不许加 `-x`、不许把失败改成忽略。
+2. **每个阶段结束时 CI 必须绿**：`:next:testDebugUnitTest` 与 arm64 `:next:assembleRelease` 真实执行并通过，并上传 release artifact。不许跳过测试、不许加 `-x`、不许把失败改成忽略。
 3. **契约冻结。** `docs/contracts.md` 里的类型名、字段名、键名、语义，后续阶段不得改动。契约做不到就停下来报告，不要改测试来迁就实现，也不要另开一条数据路径。
 4. **依赖只追加。** 往 `gradle/libs.versions.toml` 加条目，不改已有版本号。唯一已生效的例外是 AGP 9.3.1（D001）。
 5. **不依赖 `org.fossify:commons`**，不引入 Oxygen Classic 的自绘对话框、菜单、滚动条、选中态、色板、页面动画。
@@ -49,8 +49,10 @@
 
 本地需要 JDK 17，Android SDK 需含 `platforms;android-37.1`。只有 36 或 35 时，不要为了某个阶段去装 SDK，报告「本地 SDK 不足，以 Actions 为准」即可。
 
+本地快速验证（不产出 release APK）：
+
 ```bash
-./gradlew :next:assembleDebug :next:testDebugUnitTest --stacktrace
+./gradlew :next:testDebugUnitTest --stacktrace
 ```
 
 arm64 release（需签名环境变量或根目录 `keystore.properties`）：
@@ -61,7 +63,7 @@ arm64 release（需签名环境变量或根目录 `keystore.properties`）：
 
 产物在 `next/build/outputs/apk/release/gallery-next-*-arm64-v8a-release.apk`。applicationId 为 `org.fossify.gallery.next`（无 `.debug` 后缀）。签名变量：`SIGNING_STORE_FILE`、`SIGNING_KEY_ALIAS`、`SIGNING_KEY_PASSWORD`、`SIGNING_STORE_PASSWORD`。
 
-CI 是 `.github/workflows/rewrite.yml`：push 到 `rewrite/material3`，以及 base 为该分支的 PR。Runner 上用 `GRADLE_OPTS` 把堆降到 4096m 以适配托管机器；根 `gradle.properties` 仍是 `-Xmx8192m`，**不要改它**。阶段 13 之前不新建单独的 release workflow；日常 CI 仍只跑 debug 与单测。
+CI 是 `.github/workflows/rewrite.yml`：push / PR 到 `rewrite/material3`。命令为 `:next:testDebugUnitTest` + `:next:assembleRelease -PABI_SPLITS=true -PABI_TARGET=arm64-v8a`，**不**打 debug APK；artifact 名为 `gallery-next-arm64-v8a-release`。无仓库签名密钥时用临时 CI keystore（不可用于升级覆盖正式签名包）。Runner 上用 `GRADLE_OPTS` 把堆降到 4096m；根 `gradle.properties` 仍是 `-Xmx8192m`，**不要改它**。
 
 单元测试默认放 JVM、不碰 Android 框架。需要 Robolectric 或 instrumentation 时先说明理由再引入。
 
