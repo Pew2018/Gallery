@@ -13,6 +13,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,11 +25,13 @@ import org.fossify.gallery.next.R
 import org.fossify.gallery.next.backup.RestorePreview
 import org.fossify.gallery.next.userdata.AppLanguage
 import org.fossify.gallery.next.userdata.DateFormatStyle
+import org.fossify.gallery.next.userdata.ViewerPrefs
 
 @Composable
 fun SettingsScreen(
     language: AppLanguage,
     dateFormat: DateFormatStyle,
+    viewerPrefs: ViewerPrefs,
     preview: RestorePreview?,
     message: String?,
     settingsUnavailable: Boolean,
@@ -38,6 +41,7 @@ fun SettingsScreen(
     onCancelRestore: () -> Unit,
     onLanguage: (AppLanguage) -> Unit,
     onDateFormat: (DateFormatStyle) -> Unit,
+    onViewerPrefs: (ViewerPrefs) -> Unit,
     onClearThumbs: () -> Unit,
     onExportDiagnostics: () -> Unit,
     onOpenSecurity: () -> Unit,
@@ -170,6 +174,42 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 4.dp),
             )
+            SectionTitle(stringResource(R.string.settings_section_viewer))
+            SwitchRow(
+                label = stringResource(R.string.settings_viewer_zoom),
+                checked = viewerPrefs.allowZoom,
+                onCheckedChange = { onViewerPrefs(viewerPrefs.copy(allowZoom = it)) },
+            )
+            SwitchRow(
+                label = stringResource(R.string.settings_viewer_double_tap),
+                checked = viewerPrefs.allowDoubleTap,
+                onCheckedChange = { onViewerPrefs(viewerPrefs.copy(allowDoubleTap = it)) },
+            )
+            SwitchRow(
+                label = stringResource(R.string.settings_viewer_one_to_one),
+                checked = viewerPrefs.allowOneToOne,
+                onCheckedChange = { onViewerPrefs(viewerPrefs.copy(allowOneToOne = it)) },
+            )
+            SwitchRow(
+                label = stringResource(R.string.settings_viewer_rotate),
+                checked = viewerPrefs.allowRotate,
+                onCheckedChange = { onViewerPrefs(viewerPrefs.copy(allowRotate = it)) },
+            )
+            SwitchRow(
+                label = stringResource(R.string.settings_viewer_swipe_down),
+                checked = viewerPrefs.allowSwipeDownClose,
+                onCheckedChange = { onViewerPrefs(viewerPrefs.copy(allowSwipeDownClose = it)) },
+            )
+            SwitchRow(
+                label = stringResource(R.string.settings_viewer_max_brightness),
+                checked = viewerPrefs.maxBrightness,
+                onCheckedChange = { onViewerPrefs(viewerPrefs.copy(maxBrightness = it)) },
+            )
+            SwitchRow(
+                label = stringResource(R.string.settings_viewer_keep_screen_on),
+                checked = viewerPrefs.keepScreenOn,
+                onCheckedChange = { onViewerPrefs(viewerPrefs.copy(keepScreenOn = it)) },
+            )
             SectionTitle(stringResource(R.string.settings_section_cache))
             Button(onClick = onClearThumbs, modifier = Modifier.fillMaxWidth()) {
                 Text(text = stringResource(R.string.settings_clear_thumbs))
@@ -223,5 +263,22 @@ private fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
     ) {
         RadioButton(selected = selected, onClick = onClick)
         Text(text = label, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

@@ -635,6 +635,7 @@ class NextActivity : FragmentActivity() {
                     SettingsScreen(
                         language = appSettings.resolvedLanguage(),
                         dateFormat = appSettings.resolvedDateFormat(),
+                        viewerPrefs = viewerPrefs,
                         preview = importPreview,
                         message = settingsMessage,
                         settingsUnavailable = appSettingsUnavailable,
@@ -655,6 +656,9 @@ class NextActivity : FragmentActivity() {
                             }
                         },
                         onDateFormat = { style -> appSettingsStore.setDateFormat(style) },
+                        onViewerPrefs = { next ->
+                            lifecycleScope.launch { viewerPreferences.update { next } }
+                        },
                         onClearThumbs = {
                             val cleared = clearThumbnailCache(filesDir)
                             settingsMessage = if (cleared.removedFiles == 0) {

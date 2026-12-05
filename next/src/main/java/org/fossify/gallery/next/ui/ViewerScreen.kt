@@ -38,6 +38,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,8 +50,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
@@ -78,6 +81,7 @@ import org.fossify.gallery.next.viewer.DecodeKind
 import org.fossify.gallery.next.viewer.MediaDetails
 import org.fossify.gallery.next.viewer.ViewerSession
 import org.fossify.gallery.next.viewer.ViewerViewModel
+import org.fossify.gallery.next.viewer.computeOneToOneScale
 import org.fossify.gallery.next.viewer.decodeKindFor
 import org.fossify.gallery.next.viewer.loadMediaDetails
 import pl.droidsonroids.gif.GifDrawable
@@ -108,6 +112,7 @@ fun ViewerScreen(
     var mapUnavailable by remember { mutableStateOf(false) }
     var pageZoomed by remember { mutableStateOf(false) }
     var slideshowDrivenPageChange by remember { mutableStateOf(false) }
+    var oneToOneTick by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(pagerState.currentPage) {
         viewModel.setIndex(pagerState.currentPage)
@@ -194,6 +199,7 @@ fun ViewerScreen(
                     rotation = rotations[id] ?: 0,
                     prefs = prefs,
                     isCurrent = isCurrent,
+                    oneToOneTick = oneToOneTick,
                     onZoomedChanged = { zoomed ->
                         if (isCurrent) pageZoomed = zoomed
                     },
@@ -244,8 +250,10 @@ fun ViewerScreen(
                         ),
                     )
                 }
-                TextButton(onClick = { /* 1:1 handled inside page via prefs; signal via rotate reset */ }) {
-                    Text(text = stringResource(R.string.viewer_one_to_one))
+                if (prefs.allowOneToOne) {
+                    TextButton(onClick = { oneToOneTick++ }) {
+                        Text(text = stringResource(R.string.viewer_one_to_one))
+                    }
                 }
                 TextButton(
                     onClick = { if (prefs.allowRotate) viewModel.rotateCurrent(90) },
@@ -361,6 +369,7 @@ private fun ImagePage(
     rotation: Int,
     prefs: ViewerPrefs,
     isCurrent: Boolean,
+    oneToOneTick: Int,
     onZoomedChanged: (Boolean) -> Unit,
     onSwipeDownClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -368,6 +377,28 @@ private fun ImagePage(
     var scale by remember(item.id) { mutableFloatStateOf(1f) }
     var offset by remember(item.id) { mutableStateOf(Offset.Zero) }
     var failed by remember(item.id) { mutableStateOf(false) }
+    var viewSize by remember(item.id) { mutableStateOf(IntSize.Zero) }
+    var imageSize by remember(item.id) { mutableStateOf(IntSize.Zero) }
+
+    LaunchedEffect(item.id) {
+        imageSize = withContext(Dispatchers.IO) {
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(item.id, options)
+            IntSize(options.outWidth.coerceAtLeast(0), options.outHeight.coerceAtLeast(0))
+        }
+    }
+
+    LaunchedEffect(oneToOneTick, isCurrent) {
+        if (!isCurrent || oneToOneTick == 0 || !prefs.allowOneToOne) return@LaunchedEffect
+        if (viewSize.width <= 0 || viewSize.height <= 0) return@LaunchedEffect
+        scale = computeOneToOneScale(
+            imageWidthPx = imageSize.width,
+            imageHeightPx = imageSize.height,
+            viewWidthPx = viewSize.width.toFloat(),
+            viewHeightPx = viewSize.height.toFloat(),
+        )
+        offset = Offset.Zero
+    }
 
     LaunchedEffect(scale, isCurrent) {
         if (isCurrent) onZoomedChanged(scale > 1.05f)
@@ -375,6 +406,7 @@ private fun ImagePage(
 
     Box(
         modifier = modifier
+            .onSizeChanged { viewSize = it }
             // At 1x: only pinch may start a zoom. Single-finger horizontal swipe
             // must reach HorizontalPager so media can change.
             .pointerInput(item.id, prefs.allowZoom, scale) {

@@ -317,6 +317,14 @@
     <string name="settings_section_load">加载优先级</string>
     <string name="settings_load_phase2">阶段 2 扫描</string>
     <string name="settings_load_phase2_note">扫描方式与当前索引相同。</string>
+    <string name="settings_section_viewer">查看器</string>
+    <string name="settings_viewer_zoom">允许双指缩放</string>
+    <string name="settings_viewer_double_tap">允许双击缩放</string>
+    <string name="settings_viewer_one_to_one">显示 1:1 按钮</string>
+    <string name="settings_viewer_rotate">允许旋转</string>
+    <string name="settings_viewer_swipe_down">允许下滑关闭</string>
+    <string name="settings_viewer_max_brightness">查看时最高亮度</string>
+    <string name="settings_viewer_keep_screen_on">查看时保持亮屏</string>
     <string name="settings_section_cache">缓存</string>
     <string name="settings_clear_thumbs">清除缩略图缓存</string>
     <string name="settings_thumbs_empty">没有缩略图缓存</string>
