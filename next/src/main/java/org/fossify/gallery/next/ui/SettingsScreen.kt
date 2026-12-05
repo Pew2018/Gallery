@@ -212,6 +212,23 @@ fun SettingsScreen(
                 onCheckedChange = { onViewerPrefs(viewerPrefs.copy(keepScreenOn = it)) },
             )
             SwitchRow(
+                label = stringResource(R.string.settings_viewer_cutout),
+                checked = viewerPrefs.showInCutout,
+                onCheckedChange = { onViewerPrefs(viewerPrefs.copy(showInCutout = it)) },
+            )
+            Text(
+                text = stringResource(R.string.settings_viewer_orientation),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+            )
+            org.fossify.gallery.next.userdata.ViewerOrientationMode.entries.forEach { mode ->
+                ChoiceRow(
+                    label = orientationLabel(mode),
+                    selected = viewerPrefs.orientation == mode,
+                    onClick = { onViewerPrefs(viewerPrefs.copy(orientation = mode)) },
+                )
+            }
+            SwitchRow(
                 label = stringResource(R.string.settings_viewer_system_video),
                 checked = viewerPrefs.useSystemVideoPlayer,
                 onCheckedChange = { onViewerPrefs(viewerPrefs.copy(useSystemVideoPlayer = it)) },
@@ -380,6 +397,25 @@ private fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
         Text(text = label, style = MaterialTheme.typography.bodyLarge)
     }
 }
+
+@Composable
+private fun orientationLabel(mode: org.fossify.gallery.next.userdata.ViewerOrientationMode): String =
+    stringResource(
+        when (mode) {
+            org.fossify.gallery.next.userdata.ViewerOrientationMode.FollowSystem ->
+                R.string.settings_viewer_orient_system
+            org.fossify.gallery.next.userdata.ViewerOrientationMode.FollowDevice ->
+                R.string.settings_viewer_orient_device
+            org.fossify.gallery.next.userdata.ViewerOrientationMode.AspectRatio ->
+                R.string.settings_viewer_orient_aspect
+            org.fossify.gallery.next.userdata.ViewerOrientationMode.Portrait ->
+                R.string.settings_viewer_orient_portrait
+            org.fossify.gallery.next.userdata.ViewerOrientationMode.Landscape ->
+                R.string.settings_viewer_orient_landscape
+            org.fossify.gallery.next.userdata.ViewerOrientationMode.ReverseLandscape ->
+                R.string.settings_viewer_orient_reverse_landscape
+        },
+    )
 
 @Composable
 private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {

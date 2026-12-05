@@ -86,12 +86,15 @@ import org.fossify.gallery.next.viewer.ViewerSession
 import org.fossify.gallery.next.viewer.ViewerViewModel
 import org.fossify.gallery.next.viewer.SlideshowAnimation
 import org.fossify.gallery.next.viewer.VIDEO_SPEED_CHOICES
+import org.fossify.gallery.next.viewer.applyCutoutPreference
 import org.fossify.gallery.next.viewer.beginHold2x
 import org.fossify.gallery.next.viewer.computeOneToOneScale
 import org.fossify.gallery.next.viewer.decodeKindFor
 import org.fossify.gallery.next.viewer.endHold2x
 import org.fossify.gallery.next.viewer.holdPlaybackSpeed
 import org.fossify.gallery.next.viewer.loadMediaDetails
+import org.fossify.gallery.next.viewer.orientationFlag
+import org.fossify.gallery.next.viewer.restoreCutoutMode
 import org.fossify.gallery.next.viewer.volumeAfterVerticalDrag
 import pl.droidsonroids.gif.GifDrawable
 
@@ -160,10 +163,18 @@ fun ViewerScreen(
         }
     }
 
-    DisposableEffect(prefs.orientation, pagerState.currentPage) {
+    DisposableEffect(prefs.orientation, pagerState.currentPage, session.ids) {
         val previous = activity?.requestedOrientation
         val item = itemsById[session.ids.getOrNull(pagerState.currentPage)]
-        activity?.requestedOrientation = orientationFlag(prefs.orientation, item)
+        var width = 0
+        var height = 0
+        if (item != null && prefs.orientation == ViewerOrientationMode.AspectRatio) {
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(item.id, options)
+            width = options.outWidth
+            height = options.outHeight
+        }
+        activity?.requestedOrientation = orientationFlag(prefs.orientation, width, height)
         onDispose {
             if (previous != null) activity?.requestedOrientation = previous
             else activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -174,6 +185,7 @@ fun ViewerScreen(
         val window = activity?.window
         val layout = window?.attributes
         val oldBrightness = layout?.screenBrightness
+        val previousCutout = window?.let { applyCutoutPreference(it, prefs.showInCutout) }
         if (prefs.maxBrightness && layout != null && window != null) {
             layout.screenBrightness = 1f
             window.attributes = layout
@@ -187,6 +199,7 @@ fun ViewerScreen(
                 window.attributes = layout
             }
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (window != null) restoreCutoutMode(window, previousCutout)
         }
     }
 
@@ -811,11 +824,3 @@ private fun openSystemVideo(
     val ignored = prefs
 }
 
-private fun orientationFlag(mode: ViewerOrientationMode, item: MediaItem?): Int = when (mode) {
-    ViewerOrientationMode.FollowSystem -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-    ViewerOrientationMode.FollowDevice -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
-    ViewerOrientationMode.Portrait -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-    ViewerOrientationMode.Landscape -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-    ViewerOrientationMode.ReverseLandscape -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
-    ViewerOrientationMode.AspectRatio -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-}

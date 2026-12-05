@@ -325,6 +325,14 @@
     <string name="settings_viewer_swipe_down">允许下滑关闭</string>
     <string name="settings_viewer_max_brightness">查看时最高亮度</string>
     <string name="settings_viewer_keep_screen_on">查看时保持亮屏</string>
+    <string name="settings_viewer_cutout">显示到刘海区域</string>
+    <string name="settings_viewer_orientation">屏幕方向</string>
+    <string name="settings_viewer_orient_system">跟随系统</string>
+    <string name="settings_viewer_orient_device">跟随设备</string>
+    <string name="settings_viewer_orient_aspect">按宽高比</string>
+    <string name="settings_viewer_orient_portrait">强制竖屏</string>
+    <string name="settings_viewer_orient_landscape">强制横屏</string>
+    <string name="settings_viewer_orient_reverse_landscape">反向横屏</string>
     <string name="settings_viewer_system_video">默认用系统播放器打开视频</string>
     <string name="settings_viewer_video_autostart">视频自动播放</string>
     <string name="settings_viewer_video_loop">视频循环</string>
