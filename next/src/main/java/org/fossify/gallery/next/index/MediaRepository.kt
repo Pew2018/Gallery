@@ -7,6 +7,7 @@ import org.fossify.gallery.next.access.AccessLevel
 
 interface MediaRepository {
     val snapshot: StateFlow<IndexSnapshot>
+    val isScanning: StateFlow<Boolean>
     fun refresh()
     fun cancel()
 }
@@ -26,8 +27,10 @@ class EmptyMediaRepository(
             scannedAt = scannedAt,
         ),
     )
+    private val scanning = MutableStateFlow(false)
 
     override val snapshot: StateFlow<IndexSnapshot> = state.asStateFlow()
+    override val isScanning: StateFlow<Boolean> = scanning.asStateFlow()
 
     override fun refresh() = Unit
 

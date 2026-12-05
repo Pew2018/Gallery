@@ -15,4 +15,7 @@
     <string name="access_all_files_unavailable">无法打开系统的所有文件设置</string>
     <string name="access_app_settings_unavailable">无法打开应用设置</string>
     <string name="access_index_not_started">索引尚未开始</string>
+    <string name="folders_count">%1$d 项</string>
+    <string name="folders_empty">还没有可显示的文件夹。下拉可重新扫描。</string>
+    <string name="folders_empty_need_all_files">若照片位于带 .nomedia 的目录，请授予所有文件访问。</string>
 </resources>

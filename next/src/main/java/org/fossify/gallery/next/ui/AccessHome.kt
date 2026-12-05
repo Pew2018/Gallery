@@ -21,10 +21,47 @@ import org.fossify.gallery.next.R
 import org.fossify.gallery.next.ShellInfo
 import org.fossify.gallery.next.access.AccessLevel
 import org.fossify.gallery.next.access.AccessSnapshot
+import org.fossify.gallery.next.index.IndexSnapshot
 
 @Composable
 fun AccessHome(
-    snapshot: AccessSnapshot,
+    access: AccessSnapshot,
+    index: IndexSnapshot,
+    scanning: Boolean,
+    sdkInt: Int,
+    showDenial: Boolean,
+    allFilesSettingsUnavailable: Boolean,
+    appSettingsUnavailable: Boolean,
+    onRequestMedia: () -> Unit,
+    onOpenAllFilesSettings: () -> Unit,
+    onOpenAppSettings: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    when (access.level) {
+        AccessLevel.None, AccessLevel.Partial -> AccessExplanation(
+            level = access.level,
+            sdkInt = sdkInt,
+            showDenial = showDenial,
+            allFilesSettingsUnavailable = allFilesSettingsUnavailable,
+            appSettingsUnavailable = appSettingsUnavailable,
+            onRequestMedia = onRequestMedia,
+            onOpenAllFilesSettings = onOpenAllFilesSettings,
+            onOpenAppSettings = onOpenAppSettings,
+        )
+        AccessLevel.Media, AccessLevel.AllFiles -> FolderListHome(
+            index = index,
+            scanning = scanning,
+            offerAllFiles = access.level == AccessLevel.Media && sdkInt >= 30,
+            allFilesSettingsUnavailable = allFilesSettingsUnavailable,
+            onRefresh = onRefresh,
+            onOpenAllFilesSettings = onOpenAllFilesSettings,
+        )
+    }
+}
+
+@Composable
+private fun AccessExplanation(
+    level: AccessLevel,
     sdkInt: Int,
     showDenial: Boolean,
     allFilesSettingsUnavailable: Boolean,
@@ -46,153 +83,91 @@ fun AccessHome(
                 style = MaterialTheme.typography.headlineMedium,
             )
             Spacer(modifier = Modifier.height(8.dp))
-            when (snapshot.level) {
-                AccessLevel.None, AccessLevel.Partial -> Explanation(
-                    level = snapshot.level,
-                    sdkInt = sdkInt,
-                    showDenial = showDenial,
-                    allFilesSettingsUnavailable = allFilesSettingsUnavailable,
-                    appSettingsUnavailable = appSettingsUnavailable,
-                    onRequestMedia = onRequestMedia,
-                    onOpenAllFilesSettings = onOpenAllFilesSettings,
-                    onOpenAppSettings = onOpenAppSettings,
-                )
-                AccessLevel.Media -> IndexNotStarted(
-                    offerAllFiles = sdkInt >= 30,
-                    allFilesSettingsUnavailable = allFilesSettingsUnavailable,
-                    onOpenAllFilesSettings = onOpenAllFilesSettings,
-                )
-                AccessLevel.AllFiles -> IndexNotStarted(
-                    offerAllFiles = false,
-                    allFilesSettingsUnavailable = false,
-                    onOpenAllFilesSettings = onOpenAllFilesSettings,
+            Text(
+                text = stringResource(R.string.access_need_title),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.access_media_explainer),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.access_all_files_explainer),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            if (level == AccessLevel.Partial) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.access_partial),
+                    style = MaterialTheme.typography.bodyLarge,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun Explanation(
-    level: AccessLevel,
-    sdkInt: Int,
-    showDenial: Boolean,
-    allFilesSettingsUnavailable: Boolean,
-    appSettingsUnavailable: Boolean,
-    onRequestMedia: () -> Unit,
-    onOpenAllFilesSettings: () -> Unit,
-    onOpenAppSettings: () -> Unit,
-) {
-    Text(
-        text = stringResource(R.string.access_need_title),
-        style = MaterialTheme.typography.titleLarge,
-    )
-    Spacer(modifier = Modifier.height(8.dp))
-    Text(
-        text = stringResource(R.string.access_media_explainer),
-        style = MaterialTheme.typography.bodyLarge,
-    )
-    Spacer(modifier = Modifier.height(8.dp))
-    Text(
-        text = stringResource(R.string.access_all_files_explainer),
-        style = MaterialTheme.typography.bodyLarge,
-    )
-    if (level == AccessLevel.Partial) {
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.access_partial),
-            style = MaterialTheme.typography.bodyLarge,
-        )
-    }
-    if (sdkInt <= 28) {
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.access_legacy_storage),
-            style = MaterialTheme.typography.bodyLarge,
-        )
-    }
-    if (sdkInt == 29) {
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.access_api29_limit),
-            style = MaterialTheme.typography.bodyLarge,
-        )
-    }
-    Spacer(modifier = Modifier.height(16.dp))
-    Button(
-        onClick = onRequestMedia,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(
-            text = stringResource(
-                if (level == AccessLevel.Partial) {
-                    R.string.access_request_full
-                } else {
-                    R.string.access_request_media
-                },
-            ),
-        )
-    }
-    if (sdkInt >= 30) {
-        Spacer(modifier = Modifier.height(8.dp))
-        TextButton(
-            onClick = onOpenAllFilesSettings,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(text = stringResource(R.string.access_open_all_files))
-        }
-        if (allFilesSettingsUnavailable) {
-            Text(
-                text = stringResource(R.string.access_all_files_unavailable),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-    }
-    if (showDenial) {
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = stringResource(R.string.access_denied),
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        TextButton(
-            onClick = onOpenAppSettings,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(text = stringResource(R.string.access_open_app_settings))
-        }
-        if (appSettingsUnavailable) {
-            Text(
-                text = stringResource(R.string.access_app_settings_unavailable),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-    }
-}
-
-@Composable
-private fun IndexNotStarted(
-    offerAllFiles: Boolean,
-    allFilesSettingsUnavailable: Boolean,
-    onOpenAllFilesSettings: () -> Unit,
-) {
-    Text(
-        text = stringResource(R.string.access_index_not_started),
-        style = MaterialTheme.typography.bodyLarge,
-    )
-    if (offerAllFiles) {
-        Spacer(modifier = Modifier.height(8.dp))
-        TextButton(
-            onClick = onOpenAllFilesSettings,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(text = stringResource(R.string.access_open_all_files))
-        }
-        if (allFilesSettingsUnavailable) {
-            Text(
-                text = stringResource(R.string.access_all_files_unavailable),
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            if (sdkInt <= 28) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.access_legacy_storage),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+            if (sdkInt == 29) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.access_api29_limit),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Button(
+                onClick = onRequestMedia,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(
+                        if (level == AccessLevel.Partial) {
+                            R.string.access_request_full
+                        } else {
+                            R.string.access_request_media
+                        },
+                    ),
+                )
+            }
+            if (sdkInt >= 30) {
+                Spacer(modifier = Modifier.height(8.dp))
+                TextButton(
+                    onClick = onOpenAllFilesSettings,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(text = stringResource(R.string.access_open_all_files))
+                }
+                if (allFilesSettingsUnavailable) {
+                    Text(
+                        text = stringResource(R.string.access_all_files_unavailable),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+            if (showDenial) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = stringResource(R.string.access_denied),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                TextButton(
+                    onClick = onOpenAppSettings,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(text = stringResource(R.string.access_open_app_settings))
+                }
+                if (appSettingsUnavailable) {
+                    Text(
+                        text = stringResource(R.string.access_app_settings_unavailable),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
         }
     }
 }
