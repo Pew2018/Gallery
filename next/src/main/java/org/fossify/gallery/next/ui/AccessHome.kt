@@ -126,6 +126,7 @@ fun AccessHome(
     onSearchQueryChange: (String) -> Unit = {},
     onOpenSearch: () -> Unit = {},
     onCloseSearch: () -> Unit = {},
+    onOpenSecurity: () -> Unit = {},
 ) {
     when (access.level) {
         AccessLevel.None, AccessLevel.Partial -> AccessExplanation(
@@ -204,6 +205,7 @@ fun AccessHome(
                             isFolderFavorite = isFolderFavorite,
                             onToggleFavoriteFolder = onToggleFavoriteFolder,
                             onOpenSearch = onOpenSearch,
+                            onOpenSecurity = onOpenSecurity,
                         )
                         GalleryDestination.Favorites -> FavoritesHome(
                             resolved = resolvedFavorites,

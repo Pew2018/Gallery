@@ -21,6 +21,13 @@
 -keepclassmembers class org.fossify.gallery.next.userdata.** {
     *** Companion;
 }
+-keep,includedescriptorclasses class org.fossify.gallery.next.security.**$$serializer { *; }
+-keepclassmembers class org.fossify.gallery.next.security.** {
+    *** Companion;
+}
+-keepclasseswithmembers class org.fossify.gallery.next.security.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
 
 # Decoders / players introduced in stage 5.
 -keep class pl.droidsonroids.gif.** { *; }

@@ -24,6 +24,7 @@ next/
 | `userdata` | 用户表（置顶、顺序、封面、隐藏、排除、收藏、照片配置）、DataStore | 阶段 3 / 7 |
 | `browse` | 相册/内容展示纯函数（排序、过滤、分组、搜索） | 阶段 3 / 4 / 8 |
 | `viewer` | 查看器会话、幻灯片步进、解码路由、详情读取 | 阶段 5 |
+| `security` | 六把锁、进程内解锁、显示前过滤 | 阶段 9 |
 | `ui` | Compose 界面、主题 | 阶段 0 起 |
 
 ## 分层
@@ -40,7 +41,7 @@ sources: MediaStore · 文件系统      userdata: 用户表 · DataStore
 
 - UI 不直接查 MediaStore，不遍历磁盘，不解析权限字符串。
 - 扫描只在后台进行，UI 永远拿一个不可变快照渲染。
-- 读取顺序是固定的：先拿 `AccessSnapshot`，再合并来源得到快照，最后才应用锁与过滤（阶段 9）。锁不把项目从索引里删掉，只在显示前过滤。
+- 读取顺序是固定的：先拿 `AccessSnapshot`，再合并来源得到快照，最后才应用锁与过滤（阶段 9，`security` 包）。锁不把项目从索引里删掉，也不调用扫描器，只在显示前过滤。
 
 ## 数据流
 
@@ -52,6 +53,7 @@ sources: MediaStore · 文件系统      userdata: 用户表 · DataStore
 3. **发布**：一次只跑一个扫描，`generation` 递增，完成时 `generation` 未过期才替换；取消或过期丢弃；上一份 `complete` 快照在新快照完成前继续显示。冷启动先 `hydrate` 磁盘上的上一份 complete，再后台全量扫描。
 4. **界面**：只读当前快照。排序、分组、列数、列表/网格是用户偏好，另存，不写进扫描结果。
 5. **搜索**：对当前快照里与「全部」相同可见性的媒体，按显示名做不区分大小写的包含匹配。不写搜索库。删除仍走 `applyChange`，结果用修补后的快照重算。
+6. **锁**：读完快照之后、显示之前过滤。隐藏锁未解锁时隐藏项仍不显示；解锁后 5 分钟内显示层把隐藏路径当空集，快照里的条目还在。排除锁不把已排除路径扫回快照，只拦住查看和修改排除列表。应用锁挡住整个首页，删除锁拦住 `Delete*` 变更，收藏锁和照片锁挡住对应目的地。六把锁都关闭时，这些过滤是恒等的。
 
 ## 存储
 
@@ -64,6 +66,7 @@ sources: MediaStore · 文件系统      userdata: 用户表 · DataStore
 | 隐藏、排除 | `filesDir/userdata/folders.json` 的 `hiddenPaths` / `excludedPrefixes` | 6 |
 | 收藏 | `filesDir/userdata/favorites.json`（schemaVersion=1，文件与文件夹路径） | 7 |
 | 照片配置 | `filesDir/userdata/photo_configs.json`（schemaVersion=1，只存来源，展示时用当前快照过滤） | 7 |
+| 六把锁 | `filesDir/userdata/locks.json`（schemaVersion=1，PIN / 图案 / 生物识别及备用方式） | 9 |
 | 查看器手势 / 幻灯片 / 播放设置 | DataStore `viewer` | 5 |
 | 查看器会话顺序与视频进度 | 进程内 ViewModel（旋转保留，不进索引缓存） | 5 |
 | 回收站 | `Android/media/org.fossify.gallery.next/recycle` | 6 |
@@ -74,7 +77,7 @@ sources: MediaStore · 文件系统      userdata: 用户表 · DataStore
 
 - 扫描、MediaStore 查询、文件遍历都在后台调度器；UI 用协程收集状态。
 - 查看器的顺序列表在进程内保存，按传入的 id 顺序滑动，不重新查询全库，代码路径里没有 `refresh()`。
-- 解锁状态只活在当前进程内（阶段 9）。
+- 解锁状态只活在当前进程内（阶段 9，`SecurityViewModel` / `UnlockSession`）。隐藏项临时显示 5 分钟，其余锁保持到进程结束。旋转不写盘，进程结束后全部重新上锁。
 
 ## 回收站与变更入口
 

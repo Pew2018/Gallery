@@ -75,6 +75,7 @@ fun FolderListHome(
     isFolderFavorite: (String) -> Boolean = { false },
     onToggleFavoriteFolder: (PresentedAlbum) -> Unit = {},
     onOpenSearch: () -> Unit = {},
+    onOpenSecurity: () -> Unit = {},
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -164,6 +165,9 @@ fun FolderListHome(
                 }
                 TextButton(onClick = onOpenSearch) {
                     Text(text = stringResource(R.string.search_open))
+                }
+                TextButton(onClick = onOpenSecurity) {
+                    Text(text = stringResource(R.string.security_open))
                 }
             }
             if (scanning) {

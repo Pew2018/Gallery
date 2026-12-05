@@ -12,6 +12,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.collectAsState
@@ -24,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import java.io.File
 import java.time.ZoneId
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.fossify.gallery.next.access.AccessLevel
 import org.fossify.gallery.next.access.AccessSnapshot
@@ -58,10 +61,22 @@ import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.index.normalizeAbsolutePath
 import org.fossify.gallery.next.index.scanIndex
 import org.fossify.gallery.next.media.AndroidMediaStoreQuery
+import org.fossify.gallery.next.security.BiometricAuthenticator
+import org.fossify.gallery.next.security.FileLockStore
+import org.fossify.gallery.next.security.LockKind
+import org.fossify.gallery.next.security.SecurityViewModel
+import org.fossify.gallery.next.security.accessBlocked
+import org.fossify.gallery.next.security.changeBlocked
+import org.fossify.gallery.next.security.displayHiddenPaths
+import org.fossify.gallery.next.security.lockOf
+import org.fossify.gallery.next.security.shouldRevealHidden
 import org.fossify.gallery.next.ui.AccessHome
 import org.fossify.gallery.next.ui.GalleryDestination
+import org.fossify.gallery.next.ui.LockPromptScreen
 import org.fossify.gallery.next.ui.NextTheme
+import org.fossify.gallery.next.ui.SecurityRoute
 import org.fossify.gallery.next.ui.ViewerScreen
+import org.fossify.gallery.next.ui.protectingLock
 import org.fossify.gallery.next.userdata.AlbumHomePreferences
 import org.fossify.gallery.next.userdata.AlbumHomePrefs
 import org.fossify.gallery.next.userdata.ContentViewPreferences
@@ -86,7 +101,7 @@ private val ComponentActivity.viewerDataStore by preferencesDataStore(
     name = ViewerPreferences.DATASTORE_NAME,
 )
 
-class NextActivity : ComponentActivity() {
+class NextActivity : FragmentActivity() {
     private var access by mutableStateOf(
         AccessSnapshot(level = AccessLevel.None, canReadMediaLocation = false),
     )
@@ -125,6 +140,12 @@ class NextActivity : ComponentActivity() {
     private lateinit var primaryStoragePath: String
     private lateinit var recycleRootPath: String
     private val viewerViewModel: ViewerViewModel by viewModels()
+    private val securityViewModel: SecurityViewModel by viewModels()
+    private lateinit var lockStore: FileLockStore
+    private lateinit var biometricAuthenticator: BiometricAuthenticator
+    private var securityOpen by mutableStateOf(false)
+    private var actionGate by mutableStateOf<LockKind?>(null)
+    private var pendingChange by mutableStateOf<MediaChange?>(null)
 
     private val mediaPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -148,6 +169,8 @@ class NextActivity : ComponentActivity() {
         folderUserStore = FileFolderUserStore(userDir)
         favoriteStore = FileFavoriteStore(userDir)
         photoConfigStore = FilePhotoConfigStore(userDir)
+        lockStore = FileLockStore(userDir)
+        biometricAuthenticator = BiometricAuthenticator(this)
         albumHomePreferences = AlbumHomePreferences(albumHomeDataStore)
         contentViewPreferences = ContentViewPreferences(contentViewDataStore)
         viewerPreferences = ViewerPreferences(viewerDataStore)
@@ -178,20 +201,58 @@ class NextActivity : ComponentActivity() {
             val index by repository.snapshot.collectAsState()
             val scanning by repository.isScanning.collectAsState()
             val userState by folderUserStore.state.collectAsState()
+            val lockState by lockStore.locks.collectAsState()
+            val unlockGen by securityViewModel.generation.collectAsState()
+            var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+            val hiddenDeadline = if (unlockGen >= 0) {
+                securityViewModel.unlockUntil(LockKind.Hidden)
+            } else {
+                null
+            }
+            LaunchedEffect(hiddenDeadline) {
+                val until = hiddenDeadline ?: return@LaunchedEffect
+                if (until == Long.MAX_VALUE) return@LaunchedEffect
+                val wait = until - System.currentTimeMillis()
+                if (wait > 0) delay(wait)
+                nowMs = System.currentTimeMillis()
+            }
+            val revealHidden = shouldRevealHidden(
+                lockState.lockOf(LockKind.Hidden),
+                unlockGen >= 0 && securityViewModel.isUnlocked(LockKind.Hidden, nowMs),
+            )
+            val hiddenForDisplay = displayHiddenPaths(userState.hiddenPaths, revealHidden)
+            val unlockedKinds = LockKind.entries.mapNotNull { kind ->
+                if (unlockGen >= 0 && securityViewModel.isUnlocked(kind, nowMs)) kind else null
+            }.toSet()
+            fun grant(kind: LockKind) {
+                val now = System.currentTimeMillis()
+                securityViewModel.grant(kind, now)
+                nowMs = now
+            }
+            val appBlocked = accessBlocked(
+                lockState.lockOf(LockKind.App),
+                securityViewModel.isUnlocked(LockKind.App, nowMs),
+            )
+            val pageGate = destination.protectingLock()?.takeIf { kind ->
+                accessBlocked(
+                    lockState.lockOf(kind),
+                    securityViewModel.isUnlocked(kind, nowMs),
+                )
+            }
             val favoriteState by favoriteStore.state.collectAsState()
             val photoConfigs by photoConfigStore.configs.collectAsState()
             val albumPrefs by albumHomePreferences.prefs.collectAsState(initial = AlbumHomePrefs())
             val contentKey = destination.contentKey ?: ALL_CONTENT_KEY
             val contentPrefs by contentViewPreferences.prefsFor(contentKey)
                 .collectAsState(initial = ContentViewPrefs())
-            val albums = remember(index, userState, albumPrefs, recycleRootPath) {
+            val albums = remember(index, userState, albumPrefs, recycleRootPath, hiddenForDisplay) {
                 presentAlbums(
                     snapshot = index,
                     records = userState.folders,
                     sort = albumPrefs.sort,
                     descending = albumPrefs.sortDescending,
                     randomSeed = albumPrefs.randomSeed,
-                    hiddenPaths = userState.hiddenPaths,
+                    hiddenPaths = hiddenForDisplay,
                     recycleRoot = recycleRootPath,
                     recycleLabel = getString(R.string.recycle_bin),
                 )
@@ -202,13 +263,13 @@ class NextActivity : ComponentActivity() {
             val resolvedFavorites = remember(
                 index,
                 favoriteState,
-                userState.hiddenPaths,
+                hiddenForDisplay,
                 recycleRootPath,
             ) {
                 resolveFavorites(
                     snapshot = index,
                     favorites = favoriteState,
-                    hiddenPaths = userState.hiddenPaths,
+                    hiddenPaths = hiddenForDisplay,
                     recycleRoot = recycleRootPath,
                 )
             }
@@ -216,7 +277,7 @@ class NextActivity : ComponentActivity() {
                 index,
                 photoConfigs,
                 favoriteState.files,
-                userState.hiddenPaths,
+                hiddenForDisplay,
                 recycleRootPath,
             ) {
                 photoConfigs.associate { config ->
@@ -224,7 +285,7 @@ class NextActivity : ComponentActivity() {
                         config = config,
                         snapshot = index,
                         favoriteFilePaths = favoriteState.files,
-                        hiddenPaths = userState.hiddenPaths,
+                        hiddenPaths = hiddenForDisplay,
                         recycleRoot = recycleRootPath,
                     )
                 }
@@ -238,7 +299,7 @@ class NextActivity : ComponentActivity() {
                         allItems = index.items,
                         folderKey = ALL_CONTENT_KEY,
                         recycleRoot = recycleRootPath,
-                        hiddenPaths = userState.hiddenPaths,
+                        hiddenPaths = hiddenForDisplay,
                     ),
                     searchQuery,
                 )
@@ -251,6 +312,7 @@ class NextActivity : ComponentActivity() {
                 userState,
                 recycleRootPath,
                 scopedOverride,
+                hiddenForDisplay,
             ) {
                 browseContent(
                     allItems = index.items,
@@ -264,7 +326,7 @@ class NextActivity : ComponentActivity() {
                     showCount = contentPrefs.showCount,
                     zoneId = ZoneId.systemDefault(),
                     recycleRoot = recycleRootPath,
-                    hiddenPaths = userState.hiddenPaths,
+                    hiddenPaths = hiddenForDisplay,
                     scopedOverride = scopedOverride,
                 )
             }
@@ -272,6 +334,18 @@ class NextActivity : ComponentActivity() {
             val viewerPrefs by viewerPreferences.prefs.collectAsState(initial = ViewerPrefs())
             val itemsById = remember(index) { index.items.associateBy { it.id } }
             NextTheme {
+                if (appBlocked) {
+                    LockPromptScreen(
+                        kind = LockKind.App,
+                        config = lockState.lockOf(LockKind.App),
+                        allowCancel = false,
+                        onCancel = { finish() },
+                        onUnlocked = { grant(LockKind.App) },
+                        onRequestBiometric = ::requestBiometric,
+                        onCancelBiometric = ::cancelBiometric,
+                    )
+                    return@NextTheme
+                }
                 val session = viewerSession
                 if (session != null) {
                     ViewerScreen(
@@ -281,6 +355,69 @@ class NextActivity : ComponentActivity() {
                         prefs = viewerPrefs,
                         folderCount = index.folders.size,
                         onClose = { viewerViewModel.close() },
+                    )
+                    return@NextTheme
+                }
+                val pendingGate = actionGate
+                if (pendingGate != null) {
+                    LockPromptScreen(
+                        kind = pendingGate,
+                        config = lockState.lockOf(pendingGate),
+                        allowCancel = true,
+                        onCancel = {
+                            actionGate = null
+                            pendingChange = null
+                        },
+                        onUnlocked = {
+                            grant(pendingGate)
+                            val pending = pendingChange
+                            actionGate = null
+                            pendingChange = null
+                            if (pending != null) dispatch(pending)
+                        },
+                        onRequestBiometric = ::requestBiometric,
+                        onCancelBiometric = ::cancelBiometric,
+                    )
+                    return@NextTheme
+                }
+                if (securityOpen) {
+                    SecurityRoute(
+                        locks = lockState,
+                        excludedPrefixes = userState.excludedPrefixes,
+                        unlockedKinds = unlockedKinds,
+                        onBack = { securityOpen = false },
+                        onSave = { kind, config ->
+                            val saved = lockStore.set(kind, config)
+                            if (!saved) {
+                                Toast.makeText(
+                                    this@NextActivity,
+                                    getString(R.string.security_save_failed),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                            saved
+                        },
+                        onGrant = { kind -> grant(kind) },
+                        onUnexclude = { prefix ->
+                            requestChange(MediaChange.Unexclude(listOf(prefix)))
+                        },
+                        onRequestBiometric = ::requestBiometric,
+                        onCancelBiometric = ::cancelBiometric,
+                    )
+                    return@NextTheme
+                }
+                if (pageGate != null) {
+                    LockPromptScreen(
+                        kind = pageGate,
+                        config = lockState.lockOf(pageGate),
+                        allowCancel = true,
+                        onCancel = {
+                            selectedIds = emptySet()
+                            destination = GalleryDestination.Albums
+                        },
+                        onUnlocked = { grant(pageGate) },
+                        onRequestBiometric = ::requestBiometric,
+                        onCancelBiometric = ::cancelBiometric,
                     )
                     return@NextTheme
                 }
@@ -429,10 +566,10 @@ class NextActivity : ComponentActivity() {
                     },
                     onHideAlbum = { album -> applyUserChange(MediaChange.Hide(listOf(album.path))) },
                     onExcludeAlbum = { album ->
-                        applyUserChange(MediaChange.Exclude(listOf(album.path)))
+                        requestChange(MediaChange.Exclude(listOf(album.path)))
                     },
                     onDeleteAlbum = { album ->
-                        applyChange(MediaChange.DeleteFoldersToRecycle(listOf(album.path)))
+                        requestChange(MediaChange.DeleteFoldersToRecycle(listOf(album.path)))
                     },
                     onShare = { paths -> shareMedia(this@NextActivity, paths) },
                     onOpenWith = { path -> openWithMedia(this@NextActivity, path) },
@@ -440,7 +577,7 @@ class NextActivity : ComponentActivity() {
                     onCopyClipboard = { path -> copyPathToClipboard(this@NextActivity, path) },
                     onPrint = { path -> printImage(this@NextActivity, path) },
                     onShortcut = { createShortcutHint(this@NextActivity) },
-                    onDelete = { paths -> applyChange(MediaChange.DeleteToRecycle(paths)) },
+                    onDelete = { paths -> requestChange(MediaChange.DeleteToRecycle(paths)) },
                     onRestore = { paths -> applyChange(MediaChange.RestoreFromRecycle(paths)) },
                     onEmptyRecycle = { applyChange(MediaChange.EmptyRecycle) },
                     onCopyTo = { paths, dest -> applyChange(MediaChange.Copy(paths, dest)) },
@@ -523,6 +660,7 @@ class NextActivity : ComponentActivity() {
                         selectedIds = emptySet()
                         destination = GalleryDestination.Albums
                     },
+                    onOpenSecurity = { securityOpen = true },
                 )
             }
         }
@@ -546,6 +684,55 @@ class NextActivity : ComponentActivity() {
         contentResolver.unregisterContentObserver(mediaObserver)
         repository.cancel()
         super.onDestroy()
+    }
+
+    private fun requestChange(change: MediaChange) {
+        val now = System.currentTimeMillis()
+        val blocked = changeBlocked(change, lockStore.locks.value) { kind ->
+            securityViewModel.isUnlocked(kind, now)
+        }
+        if (blocked != null) {
+            pendingChange = change
+            actionGate = blocked
+            return
+        }
+        dispatch(change)
+    }
+
+    private fun dispatch(change: MediaChange) {
+        when (change) {
+            is MediaChange.Hide,
+            is MediaChange.Unhide,
+            is MediaChange.Exclude,
+            is MediaChange.Unexclude,
+            -> applyUserChange(change)
+            else -> applyChange(change)
+        }
+    }
+
+    private fun requestBiometric(
+        onSuccess: () -> Unit,
+        onNegative: () -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        if (!biometricAuthenticator.canAuthenticate()) {
+            onError(getString(R.string.security_biometric_unavailable))
+            return
+        }
+        biometricAuthenticator.authenticate(
+            title = getString(R.string.security_biometric_prompt_title),
+            subtitle = getString(R.string.security_biometric_prompt_subtitle),
+            negativeButton = getString(R.string.security_biometric_negative),
+            onSuccess = onSuccess,
+            onNegative = onNegative,
+            onError = onError,
+        )
+    }
+
+    private fun cancelBiometric() {
+        if (::biometricAuthenticator.isInitialized) {
+            biometricAuthenticator.cancel()
+        }
     }
 
     private fun applyChange(change: MediaChange) {

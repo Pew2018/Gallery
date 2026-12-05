@@ -116,7 +116,8 @@ data class IndexSnapshot(
 | 照片配置表 | `filesDir/userdata/photo_configs.json` | 阶段 7 |
 | 搜索内容键 | `__search__` | 阶段 8 |
 | 扫描防抖 | `1000` ms | 阶段 2.4 |
-| 隐藏项临时显示 | 5 分钟 | 阶段 9 |
+| 隐藏项临时显示 | `300000` ms（5 分钟）。`isUnlockValid` 在 `unlockedAt + duration` 这一刻失效 | 阶段 9 |
+| 锁配置 | `filesDir/userdata/locks.json`（schemaVersion=1） | 阶段 9 |
 
 ## 相册首页偏好（阶段 3）
 
@@ -156,6 +157,24 @@ data class IndexSnapshot(
 - `searchMedia(items, query)` 对 `displayName` 做不区分大小写的包含匹配。空白查询没有结果。不建搜索库、不写磁盘。调用方传入当前 `IndexSnapshot` 里与「全部」相同可见性的媒体（不含回收站与隐藏项）。
 - 结果交给阶段 4 的 `browseContent`（`scopedOverride`）。网格可打开查看器。显示文件名开关记在 `content_view` 的 `__search__` 键上。
 - 删除仍走 `MediaRepository.applyChange`。快照修补后用新的 `items` 再过滤，结果与新快照一致。
+
+## 六处锁（阶段 9）
+
+六把锁分开存放，互不影响。`LockKind`：`App`、`Hidden`、`ExcludedVisible`、`Delete`、`Favorites`、`PhotoConfigs`。每把锁的 `LockMethod` 是 `Off`、`Pin`、`Pattern` 或 `Biometric`。`Biometric` 必须同时保存备用 `Pin` 或 `Pattern`（`biometricBackup`）；没有备用方式的配置不能写入。
+
+`locks.json` 只存这六把锁。读不到或 schemaVersion 不是 1 时当作全部 `Off`。不认识的字段忽略，**不迁移**旧收藏锁数据，也不读 `gallery.db`。
+
+解锁状态只在当前进程（`UnlockSession`）。`Hidden` 从解锁时刻起 `HIDDEN_REVEAL_DURATION_MS`（5 分钟）内有效，到期时刻本身不再有效。其余五把锁保持到进程结束。
+
+判定在读取 `IndexSnapshot` 之后、显示之前：
+
+- 六把锁都是 `Off` 时，相册、全部、收藏、照片的过滤与没有安全层相同（隐藏路径原样传入）。
+- `Hidden` 已设锁且会话仍在 5 分钟内：显示层把隐藏路径当作空集，隐藏项暂时出现。快照里的条目不删除。
+- `Hidden` 未解锁，或这把锁是 `Off`：隐藏项保持隐藏。
+- `ExcludedVisible` 不把已排除路径扫回快照。它只拦住查看和修改排除列表；排除仍在下一次 `scanIndex` 时由 `excludedPrefixes` 生效。锁是 `Off` 或本进程已解锁时，才能改排除列表。
+- `App` 在打开时挡住整个首页，直到本进程解锁。
+- `Delete` 在 `applyChange` 执行 `DeleteToRecycle`、`DeleteEmptyFolders`、`DeleteFoldersToRecycle` 之前要求解锁。`EmptyRecycle` 不是这三类，不走这把锁。
+- `Favorites` 挡住收藏目的地。`PhotoConfigs` 挡住照片列表、照片配置查看和编辑。
 
 ## 文件系统来源的扩展名白名单
 

@@ -4,6 +4,7 @@ import org.fossify.gallery.next.browse.ALL_CONTENT_KEY
 import org.fossify.gallery.next.browse.FAVORITES_CONTENT_KEY
 import org.fossify.gallery.next.browse.SEARCH_CONTENT_KEY
 import org.fossify.gallery.next.browse.photoConfigContentKey
+import org.fossify.gallery.next.security.LockKind
 
 sealed class GalleryDestination {
     data object Albums : GalleryDestination()
@@ -24,4 +25,18 @@ sealed class GalleryDestination {
             Search -> SEARCH_CONTENT_KEY
             is PhotoConfigView -> photoConfigContentKey(id)
         }
+}
+
+/** Lock that gates this destination. Albums, folders, all, and search stay open. */
+fun GalleryDestination.protectingLock(): LockKind? = when (this) {
+    GalleryDestination.Favorites -> LockKind.Favorites
+    GalleryDestination.Photos,
+    is GalleryDestination.PhotoConfigView,
+    is GalleryDestination.PhotoConfigEdit,
+    -> LockKind.PhotoConfigs
+    GalleryDestination.Albums,
+    is GalleryDestination.Folder,
+    GalleryDestination.AllContent,
+    GalleryDestination.Search,
+    -> null
 }
