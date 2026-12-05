@@ -22,6 +22,7 @@ next/
 | `media` | MediaStore 查询、mime → kind、人像判定 | 阶段 2.2 |
 | `files` | 文件系统直读、变更入口、回收站 | 阶段 2.3 / 6 |
 | `userdata` | 用户表（置顶、顺序、封面、隐藏、排除、收藏、照片配置）、DataStore | 阶段 3 / 7 |
+| `browse` | 相册/内容展示纯函数（排序、过滤、分组） | 阶段 3 / 4 |
 | `ui` | Compose 界面、主题 | 阶段 0 起 |
 
 ## 分层
@@ -55,8 +56,10 @@ sources: MediaStore · 文件系统      userdata: 用户表 · DataStore
 | 数据 | 位置 | 引入 |
 | --- | --- | --- |
 | 扫描结果 | 内存快照；上一份 `complete` 另存 `filesDir/index/last_snapshot.json` 供冷启动先展示再重扫（D010） | 2.x |
-| 排序、分组、列数、列表/网格、显示文件名 | DataStore（按文件夹键，全部内容用 `__all__`） | 3 / 4 |
-| 置顶、自定义顺序、封面覆盖、隐藏、排除、收藏、照片配置 | 用户表，独立于扫描 | 3 起 |
+| 相册首页视图偏好 | DataStore `album_home`（布局、竖/横列数、排序、方向、随机种子） | 3 |
+| 内容网格视图偏好 | DataStore `content_view`（按文件夹键，全部内容用 `__all__`） | 4 |
+| 置顶、自定义顺序、封面覆盖 | `filesDir/userdata/folders.json`（schemaVersion=1），扫描不读 | 3 |
+| 隐藏、排除、收藏、照片配置 | 用户表，独立于扫描 | 6 / 7 |
 | 回收站 | `Android/media/org.fossify.gallery.next/recycle` | 6 |
 
 **扫描实现不读用户表；用户表不参与扫描结果。** 这条是两个阶段共同的验收点，破坏它会导致刷新把用户选择冲掉。

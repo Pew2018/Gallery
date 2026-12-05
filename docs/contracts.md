@@ -102,9 +102,19 @@ data class IndexSnapshot(
 | 名称 | 值 | 引入 |
 | --- | --- | --- |
 | 全部内容 | `__all__` | 阶段 4 |
+| 用户文件夹表 | `filesDir/userdata/folders.json` | 阶段 3 |
+| 相册首页 DataStore | `album_home` | 阶段 3 |
 | 回收站根目录 | `Android/media/org.fossify.gallery.next/recycle` | 阶段 6 |
 | 扫描防抖 | `1000` ms | 阶段 2.4 |
 | 隐藏项临时显示 | 5 分钟 | 阶段 9 |
+
+## 相册首页偏好（阶段 3）
+
+- 用户表字段：`pinned`、`customOrder`、`coverOverride`。主键为规范化文件夹路径。
+- 扫描只更新 `Folder` 的 `count` / 自动 `coverPath` / `modifiedAt`；展示时在内存合并用户表，**不写回** `IndexSnapshot`。
+- 排序模式：`Name`、`NameNumeric`、`Path`、`PathNumeric`、`Size`、`DateModified`、`DateTaken`、`Count`、`Random`、`Custom`。
+- 置顶组永远在前；`DateTaken` / `Custom` 的空值永远在组内最后（倒序也不提前）。
+- 自动封面：该文件夹 `modifiedAt` 最新的媒体；有仍指向该夹内媒体的 `coverOverride` 时用覆盖值。
 
 回收站保留原相对路径以便恢复；默认删除进回收站；回收站里的文件不出现在普通文件夹。
 

@@ -1,17 +1,28 @@
 package org.fossify.gallery.next.ui
 
+import android.content.res.Configuration
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -20,36 +31,136 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.ShellInfo
-import org.fossify.gallery.next.index.Folder
-import org.fossify.gallery.next.index.IndexSnapshot
+import org.fossify.gallery.next.browse.AlbumLayout
+import org.fossify.gallery.next.browse.AlbumSortMode
+import org.fossify.gallery.next.browse.PresentedAlbum
+import org.fossify.gallery.next.index.MediaItem
+import org.fossify.gallery.next.userdata.AlbumHomePrefs
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun FolderListHome(
-    index: IndexSnapshot,
+    albums: List<PresentedAlbum>,
+    folderItems: Map<String, List<MediaItem>>,
+    prefs: AlbumHomePrefs,
     scanning: Boolean,
     offerAllFiles: Boolean,
     allFilesSettingsUnavailable: Boolean,
     onRefresh: () -> Unit,
     onOpenAllFilesSettings: () -> Unit,
+    onTogglePin: (PresentedAlbum) -> Unit,
+    onSetCover: (PresentedAlbum, String?) -> Unit,
+    onMoveCustom: (PresentedAlbum, Int) -> Unit,
+    onSetLayout: (AlbumLayout) -> Unit,
+    onSetSort: (AlbumSortMode) -> Unit,
+    onReshuffleRandom: () -> Unit,
+    onSetColumnsPortrait: (Int) -> Unit,
+    onSetColumnsLandscape: (Int) -> Unit,
 ) {
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val columns = if (isLandscape) prefs.columnsLandscape else prefs.columnsPortrait
+    var menuAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
+    var coverPicker by remember { mutableStateOf<PresentedAlbum?>(null) }
+    var sortMenuOpen by remember { mutableStateOf(false) }
+    var viewMenuOpen by remember { mutableStateOf(false) }
+
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            Text(
-                text = ShellInfo.NAME,
-                style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = ShellInfo.NAME,
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                Box {
+                    TextButton(onClick = { sortMenuOpen = true }) {
+                        Text(text = stringResource(R.string.album_sort))
+                    }
+                    DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                        AlbumSortMode.entries.forEach { mode ->
+                            DropdownMenuItem(
+                                text = { Text(text = sortLabel(mode)) },
+                                onClick = {
+                                    sortMenuOpen = false
+                                    if (mode == AlbumSortMode.Random && prefs.sort == AlbumSortMode.Random) {
+                                        onReshuffleRandom()
+                                    } else {
+                                        onSetSort(mode)
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+                Box {
+                    TextButton(onClick = { viewMenuOpen = true }) {
+                        Text(text = stringResource(R.string.album_view))
+                    }
+                    DropdownMenu(expanded = viewMenuOpen, onDismissRequest = { viewMenuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(text = stringResource(R.string.album_layout_grid)) },
+                            onClick = {
+                                viewMenuOpen = false
+                                onSetLayout(AlbumLayout.Grid)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(text = stringResource(R.string.album_layout_list)) },
+                            onClick = {
+                                viewMenuOpen = false
+                                onSetLayout(AlbumLayout.List)
+                            },
+                        )
+                        if (isLandscape) {
+                            (2..6).forEach { n ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(text = stringResource(R.string.album_columns_landscape, n))
+                                    },
+                                    onClick = {
+                                        viewMenuOpen = false
+                                        onSetColumnsLandscape(n)
+                                    },
+                                )
+                            }
+                        } else {
+                            (2..6).forEach { n ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(text = stringResource(R.string.album_columns_portrait, n))
+                                    },
+                                    onClick = {
+                                        viewMenuOpen = false
+                                        onSetColumnsPortrait(n)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             if (scanning) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
@@ -59,21 +170,40 @@ fun FolderListHome(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 when {
-                    index.folders.isEmpty() && !scanning -> {
+                    albums.isEmpty() && !scanning -> {
                         EmptyFolders(
                             offerAllFiles = offerAllFiles,
                             allFilesSettingsUnavailable = allFilesSettingsUnavailable,
                             onOpenAllFilesSettings = onOpenAllFilesSettings,
                         )
                     }
-                    else -> {
+                    prefs.layout == AlbumLayout.List -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            items(index.folders, key = { it.path }) { folder ->
-                                FolderRow(folder)
+                            items(albums, key = { it.path }) { album ->
+                                AlbumListRow(
+                                    album = album,
+                                    onLongClick = { menuAlbum = album },
+                                )
+                            }
+                        }
+                    }
+                    else -> {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(columns),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(albums, key = { it.path }) { album ->
+                                AlbumGridCell(
+                                    album = album,
+                                    onLongClick = { menuAlbum = album },
+                                )
                             }
                         }
                     }
@@ -81,24 +211,169 @@ fun FolderListHome(
             }
         }
     }
+
+    menuAlbum?.let { album ->
+        AlertDialog(
+            onDismissRequest = { menuAlbum = null },
+            title = { Text(text = album.name) },
+            text = {
+                Column {
+                    TextButton(
+                        onClick = {
+                            menuAlbum = null
+                            onTogglePin(album)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (album.pinned) R.string.album_unpin else R.string.album_pin,
+                            ),
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            menuAlbum = null
+                            coverPicker = album
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(text = stringResource(R.string.album_choose_cover))
+                    }
+                    TextButton(
+                        onClick = {
+                            menuAlbum = null
+                            onSetCover(album, null)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(text = stringResource(R.string.album_reset_cover))
+                    }
+                    if (prefs.sort == AlbumSortMode.Custom) {
+                        TextButton(
+                            onClick = {
+                                menuAlbum = null
+                                onMoveCustom(album, -1)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(text = stringResource(R.string.album_move_up))
+                        }
+                        TextButton(
+                            onClick = {
+                                menuAlbum = null
+                                onMoveCustom(album, 1)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(text = stringResource(R.string.album_move_down))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { menuAlbum = null }) {
+                    Text(text = stringResource(R.string.album_cancel))
+                }
+            },
+        )
+    }
+
+    coverPicker?.let { album ->
+        val candidates = folderItems[album.path].orEmpty()
+        AlertDialog(
+            onDismissRequest = { coverPicker = null },
+            title = { Text(text = stringResource(R.string.album_choose_cover)) },
+            text = {
+                LazyColumn {
+                    items(candidates, key = { it.id }) { item ->
+                        TextButton(
+                            onClick = {
+                                coverPicker = null
+                                onSetCover(album, item.id)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = item.displayName,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { coverPicker = null }) {
+                    Text(text = stringResource(R.string.album_cancel))
+                }
+            },
+        )
+    }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FolderRow(folder: Folder) {
+private fun AlbumListRow(
+    album: PresentedAlbum,
+    onLongClick: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 12.dp),
+            .combinedClickable(onClick = {}, onLongClick = onLongClick)
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        CoverThumbnail(
+            path = album.coverPath,
+            modifier = Modifier
+                .width(56.dp)
+                .height(56.dp),
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = album.name + if (album.pinned) " ★" else "",
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(R.string.folders_count, album.count),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AlbumGridCell(
+    album: PresentedAlbum,
+    onLongClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = {}, onLongClick = onLongClick),
+    ) {
+        CoverThumbnail(
+            path = album.coverPath,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f),
+        )
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = folder.name,
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f),
+            text = album.name + if (album.pinned) " ★" else "",
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = stringResource(R.string.folders_count, folder.count),
-            style = MaterialTheme.typography.bodyMedium,
+            text = stringResource(R.string.folders_count, album.count),
+            style = MaterialTheme.typography.bodySmall,
         )
     }
 }
@@ -139,3 +414,19 @@ private fun EmptyFolders(
         }
     }
 }
+
+@Composable
+private fun sortLabel(mode: AlbumSortMode): String = stringResource(
+    when (mode) {
+        AlbumSortMode.Name -> R.string.album_sort_name
+        AlbumSortMode.NameNumeric -> R.string.album_sort_name_numeric
+        AlbumSortMode.Path -> R.string.album_sort_path
+        AlbumSortMode.PathNumeric -> R.string.album_sort_path_numeric
+        AlbumSortMode.Size -> R.string.album_sort_size
+        AlbumSortMode.DateModified -> R.string.album_sort_modified
+        AlbumSortMode.DateTaken -> R.string.album_sort_taken
+        AlbumSortMode.Count -> R.string.album_sort_count
+        AlbumSortMode.Random -> R.string.album_sort_random
+        AlbumSortMode.Custom -> R.string.album_sort_custom
+    },
+)

@@ -21,12 +21,18 @@ import org.fossify.gallery.next.R
 import org.fossify.gallery.next.ShellInfo
 import org.fossify.gallery.next.access.AccessLevel
 import org.fossify.gallery.next.access.AccessSnapshot
-import org.fossify.gallery.next.index.IndexSnapshot
+import org.fossify.gallery.next.browse.AlbumLayout
+import org.fossify.gallery.next.browse.AlbumSortMode
+import org.fossify.gallery.next.browse.PresentedAlbum
+import org.fossify.gallery.next.index.MediaItem
+import org.fossify.gallery.next.userdata.AlbumHomePrefs
 
 @Composable
 fun AccessHome(
     access: AccessSnapshot,
-    index: IndexSnapshot,
+    albums: List<PresentedAlbum>,
+    folderItems: Map<String, List<MediaItem>>,
+    prefs: AlbumHomePrefs,
     scanning: Boolean,
     sdkInt: Int,
     showDenial: Boolean,
@@ -36,6 +42,14 @@ fun AccessHome(
     onOpenAllFilesSettings: () -> Unit,
     onOpenAppSettings: () -> Unit,
     onRefresh: () -> Unit,
+    onTogglePin: (PresentedAlbum) -> Unit,
+    onSetCover: (PresentedAlbum, String?) -> Unit,
+    onMoveCustom: (PresentedAlbum, Int) -> Unit,
+    onSetLayout: (AlbumLayout) -> Unit,
+    onSetSort: (AlbumSortMode) -> Unit,
+    onReshuffleRandom: () -> Unit,
+    onSetColumnsPortrait: (Int) -> Unit,
+    onSetColumnsLandscape: (Int) -> Unit,
 ) {
     when (access.level) {
         AccessLevel.None, AccessLevel.Partial -> AccessExplanation(
@@ -49,12 +63,22 @@ fun AccessHome(
             onOpenAppSettings = onOpenAppSettings,
         )
         AccessLevel.Media, AccessLevel.AllFiles -> FolderListHome(
-            index = index,
+            albums = albums,
+            folderItems = folderItems,
+            prefs = prefs,
             scanning = scanning,
             offerAllFiles = access.level == AccessLevel.Media && sdkInt >= 30,
             allFilesSettingsUnavailable = allFilesSettingsUnavailable,
             onRefresh = onRefresh,
             onOpenAllFilesSettings = onOpenAllFilesSettings,
+            onTogglePin = onTogglePin,
+            onSetCover = onSetCover,
+            onMoveCustom = onMoveCustom,
+            onSetLayout = onSetLayout,
+            onSetSort = onSetSort,
+            onReshuffleRandom = onReshuffleRandom,
+            onSetColumnsPortrait = onSetColumnsPortrait,
+            onSetColumnsLandscape = onSetColumnsLandscape,
         )
     }
 }

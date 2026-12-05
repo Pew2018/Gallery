@@ -18,4 +18,27 @@
     <string name="folders_count">%1$d 项</string>
     <string name="folders_empty">还没有可显示的文件夹。下拉可重新扫描。</string>
     <string name="folders_empty_need_all_files">若照片位于带 .nomedia 的目录，请授予所有文件访问。</string>
+    <string name="album_sort">排序</string>
+    <string name="album_view">视图</string>
+    <string name="album_layout_grid">网格</string>
+    <string name="album_layout_list">列表</string>
+    <string name="album_columns_portrait">竖屏列数：%1$d</string>
+    <string name="album_columns_landscape">横屏列数：%1$d</string>
+    <string name="album_sort_name">名称</string>
+    <string name="album_sort_name_numeric">名称（数字序）</string>
+    <string name="album_sort_path">路径</string>
+    <string name="album_sort_path_numeric">路径（数字序）</string>
+    <string name="album_sort_size">大小</string>
+    <string name="album_sort_modified">修改时间</string>
+    <string name="album_sort_taken">拍摄时间</string>
+    <string name="album_sort_count">数量</string>
+    <string name="album_sort_random">随机</string>
+    <string name="album_sort_custom">自定义</string>
+    <string name="album_pin">置顶</string>
+    <string name="album_unpin">取消置顶</string>
+    <string name="album_choose_cover">选择封面</string>
+    <string name="album_reset_cover">恢复自动封面</string>
+    <string name="album_move_up">上移</string>
+    <string name="album_move_down">下移</string>
+    <string name="album_cancel">取消</string>
 </resources>

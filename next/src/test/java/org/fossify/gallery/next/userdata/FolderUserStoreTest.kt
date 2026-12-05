@@ -1,0 +1,88 @@
+package org.fossify.gallery.next.userdata
+
+import java.io.File
+import org.fossify.gallery.next.access.AccessLevel
+import org.fossify.gallery.next.index.FileSnapshotCache
+import org.fossify.gallery.next.index.Folder
+import org.fossify.gallery.next.index.IndexSnapshot
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class FolderUserStoreTest {
+
+    @get:Rule
+    val temp = TemporaryFolder()
+
+    @Test
+    fun pinAndCoverSurviveReload() {
+        val dir = temp.newFolder("userdata")
+        val store = FileFolderUserStore(dir)
+        store.setPinned("/sdcard/A", true)
+        store.setCoverOverride("/sdcard/A", "/sdcard/A/1.jpg")
+        store.setCustomOrders(listOf("/sdcard/B", "/sdcard/A"))
+
+        val reloaded = FileFolderUserStore(dir)
+        val a = reloaded.record("/sdcard/A")
+        assertTrue(a.pinned)
+        assertEquals("/sdcard/A/1.jpg", a.coverOverride)
+        assertEquals(1, a.customOrder)
+        assertEquals(0, reloaded.record("/sdcard/B").customOrder)
+    }
+
+    @Test
+    fun corruptFileYieldsEmpty() {
+        val dir = temp.newFolder("userdata")
+        File(dir, FileFolderUserStore.FILE_NAME).writeText("{not json")
+        val store = FileFolderUserStore(dir)
+        assertTrue(store.records.value.isEmpty())
+    }
+
+    @Test
+    fun userFileIsNotIndexCacheFile() {
+        val root = temp.newFolder("files")
+        val userDir = File(root, "userdata").also { it.mkdirs() }
+        val indexDir = File(root, "index").also { it.mkdirs() }
+        FileFolderUserStore(userDir).setPinned("/sdcard/A", true)
+        FileSnapshotCache(indexDir).write(
+            IndexSnapshot(
+                generation = 1,
+                folders = listOf(Folder("/sdcard/A", "A", 1, null, 0)),
+                items = emptyList(),
+                accessLevel = AccessLevel.Media,
+                complete = true,
+                scannedAt = 1,
+            ),
+        )
+        assertTrue(File(userDir, FileFolderUserStore.FILE_NAME).isFile)
+        assertTrue(File(indexDir, "last_snapshot.json").isFile)
+        assertNotEquals(
+            File(userDir, FileFolderUserStore.FILE_NAME).canonicalPath,
+            File(indexDir, "last_snapshot.json").canonicalPath,
+        )
+        // Refreshing index cache must not clear user data.
+        assertTrue(FileFolderUserStore(userDir).record("/sdcard/A").pinned)
+    }
+
+    @Test
+    fun moveCustomReorders() {
+        val store = MemoryFolderUserStore()
+        store.setCustomOrders(listOf("/a", "/b", "/c"))
+        store.moveCustom("/c", -2)
+        assertEquals(0, store.record("/c").customOrder)
+        assertEquals(1, store.record("/a").customOrder)
+        assertEquals(2, store.record("/b").customOrder)
+    }
+
+    @Test
+    fun clearingAllFieldsRemovesRecord() {
+        val store = MemoryFolderUserStore()
+        store.setPinned("/a", true)
+        store.setPinned("/a", false)
+        assertFalse(store.records.value.containsKey("/a"))
+    }
+}

@@ -14,7 +14,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.lifecycleScope
 import java.io.File
 import kotlinx.coroutines.launch
@@ -25,6 +27,8 @@ import org.fossify.gallery.next.access.openAllFilesSettings
 import org.fossify.gallery.next.access.openApplicationSettings
 import org.fossify.gallery.next.access.permissionsToRequest
 import org.fossify.gallery.next.access.readAccessSnapshot
+import org.fossify.gallery.next.browse.AlbumSortMode
+import org.fossify.gallery.next.browse.presentAlbums
 import org.fossify.gallery.next.files.storageRoots
 import org.fossify.gallery.next.index.DefaultMediaRepository
 import org.fossify.gallery.next.index.FileSnapshotCache
@@ -32,6 +36,14 @@ import org.fossify.gallery.next.index.scanIndex
 import org.fossify.gallery.next.media.AndroidMediaStoreQuery
 import org.fossify.gallery.next.ui.AccessHome
 import org.fossify.gallery.next.ui.NextTheme
+import org.fossify.gallery.next.userdata.AlbumHomePreferences
+import org.fossify.gallery.next.userdata.AlbumHomePrefs
+import org.fossify.gallery.next.userdata.FileFolderUserStore
+import org.fossify.gallery.next.userdata.defaultDescending
+
+private val ComponentActivity.albumHomeDataStore by preferencesDataStore(
+    name = AlbumHomePreferences.DATASTORE_NAME,
+)
 
 class NextActivity : ComponentActivity() {
     private var access by mutableStateOf(
@@ -60,6 +72,8 @@ class NextActivity : ComponentActivity() {
     }
 
     private lateinit var repository: DefaultMediaRepository
+    private lateinit var folderUserStore: FileFolderUserStore
+    private lateinit var albumHomePreferences: AlbumHomePreferences
 
     private val mediaPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -75,6 +89,9 @@ class NextActivity : ComponentActivity() {
         access = readAccessSnapshot()
         val query = AndroidMediaStoreQuery(contentResolver)
         val cacheDir = File(filesDir, "index").also { it.mkdirs() }
+        val userDir = File(filesDir, "userdata").also { it.mkdirs() }
+        folderUserStore = FileFolderUserStore(userDir)
+        albumHomePreferences = AlbumHomePreferences(albumHomeDataStore)
         repository = DefaultMediaRepository(
             accessReader = { readAccessSnapshot() },
             scanner = { snapshot, generation ->
@@ -93,10 +110,26 @@ class NextActivity : ComponentActivity() {
         setContent {
             val index by repository.snapshot.collectAsState()
             val scanning by repository.isScanning.collectAsState()
+            val records by folderUserStore.records.collectAsState()
+            val prefs by albumHomePreferences.prefs.collectAsState(initial = AlbumHomePrefs())
+            val albums = remember(index, records, prefs) {
+                presentAlbums(
+                    snapshot = index,
+                    records = records,
+                    sort = prefs.sort,
+                    descending = prefs.sortDescending,
+                    randomSeed = prefs.randomSeed,
+                )
+            }
+            val folderItems = remember(index) {
+                index.items.groupBy { it.folderPath }
+            }
             NextTheme {
                 AccessHome(
                     access = access,
-                    index = index,
+                    albums = albums,
+                    folderItems = folderItems,
+                    prefs = prefs,
                     scanning = scanning,
                     sdkInt = Build.VERSION.SDK_INT,
                     showDenial = showDenial,
@@ -112,6 +145,36 @@ class NextActivity : ComponentActivity() {
                         appSettingsUnavailable = !openApplicationSettings()
                     },
                     onRefresh = { repository.refresh() },
+                    onTogglePin = { album ->
+                        folderUserStore.setPinned(album.path, !album.pinned)
+                    },
+                    onSetCover = { album, cover ->
+                        folderUserStore.setCoverOverride(album.path, cover)
+                    },
+                    onMoveCustom = { album, delta ->
+                        ensureCustomOrders(albums.map { it.path })
+                        folderUserStore.moveCustom(album.path, delta)
+                    },
+                    onSetLayout = { layout ->
+                        lifecycleScope.launch { albumHomePreferences.setLayout(layout) }
+                    },
+                    onSetSort = { mode ->
+                        lifecycleScope.launch {
+                            if (mode == AlbumSortMode.Custom) {
+                                ensureCustomOrders(albums.map { it.path })
+                            }
+                            albumHomePreferences.setSort(mode, defaultDescending(mode))
+                        }
+                    },
+                    onReshuffleRandom = {
+                        lifecycleScope.launch { albumHomePreferences.reshuffleRandom() }
+                    },
+                    onSetColumnsPortrait = { n ->
+                        lifecycleScope.launch { albumHomePreferences.setColumnsPortrait(n) }
+                    },
+                    onSetColumnsLandscape = { n ->
+                        lifecycleScope.launch { albumHomePreferences.setColumnsLandscape(n) }
+                    },
                 )
             }
         }
@@ -135,6 +198,15 @@ class NextActivity : ComponentActivity() {
         contentResolver.unregisterContentObserver(mediaObserver)
         repository.cancel()
         super.onDestroy()
+    }
+
+    private fun ensureCustomOrders(visiblePaths: List<String>) {
+        val existing = folderUserStore.records.value
+        val ordered = visiblePaths.sortedWith(
+            compareBy<String> { existing[it]?.customOrder ?: Int.MAX_VALUE }
+                .thenBy { it },
+        )
+        folderUserStore.setCustomOrders(ordered)
     }
 
     private fun warmStartAndRefresh() {

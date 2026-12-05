@@ -46,6 +46,7 @@ app-build-kotlinJVMTarget = "17"
 composeBom = "2026.11.01"
 composeMaterial3 = "1.5.0"
 androidx-activityCompose = "1.13.0"
+androidx-datastore = "1.1.7"
 junit = "4.13.2"
 coroutines = "1.10.2"
 serialization = "1.9.0"
@@ -90,6 +91,7 @@ jxl-integration = { group = "io.github.awxkee", name = "jxl-coder-glide", versio
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 androidx-compose-material3 = { module = "androidx.compose.material3:material3", version.ref = "composeMaterial3" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activityCompose" }
+androidx-datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "androidx-datastore" }
 junit = { module = "junit:junit", version.ref = "junit" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
