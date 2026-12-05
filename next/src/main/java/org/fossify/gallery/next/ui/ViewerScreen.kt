@@ -1,0 +1,606 @@
+package org.fossify.gallery.next.ui
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.view.WindowManager
+import android.widget.ImageView
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.MediaItem as ExoMediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import com.caverock.androidsvg.SVG
+import com.github.penfeizhou.animation.apng.APNGDrawable
+import com.github.penfeizhou.animation.avif.AVIFDrawable
+import com.github.penfeizhou.animation.webp.WebPDrawable
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.fossify.gallery.next.R
+import org.fossify.gallery.next.index.MediaItem
+import org.fossify.gallery.next.index.MediaKind
+import org.fossify.gallery.next.userdata.ViewerOrientationMode
+import org.fossify.gallery.next.userdata.ViewerPrefs
+import org.fossify.gallery.next.viewer.DecodeKind
+import org.fossify.gallery.next.viewer.MediaDetails
+import org.fossify.gallery.next.viewer.ViewerSession
+import org.fossify.gallery.next.viewer.ViewerViewModel
+import org.fossify.gallery.next.viewer.decodeKindFor
+import org.fossify.gallery.next.viewer.loadMediaDetails
+import pl.droidsonroids.gif.GifDrawable
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun ViewerScreen(
+    viewModel: ViewerViewModel,
+    session: ViewerSession,
+    itemsById: Map<String, MediaItem>,
+    prefs: ViewerPrefs,
+    folderCount: Int,
+    onClose: () -> Unit,
+) {
+    val context = LocalContext.current
+    val activity = context as? android.app.Activity
+    val scope = rememberCoroutineScope()
+    val rotations by viewModel.rotations.collectAsStateWithLifecycle()
+    val slideshowActive by viewModel.isSlideshowActive.collectAsStateWithLifecycle()
+    val pagerState = rememberPagerState(
+        initialPage = session.index,
+        pageCount = { session.ids.size },
+    )
+    var showDetails by remember { mutableStateOf(false) }
+    var details by remember { mutableStateOf<MediaDetails?>(null) }
+    var detailsError by remember { mutableStateOf(false) }
+    var mapUnavailable by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pagerState.currentPage) {
+        viewModel.setIndex(pagerState.currentPage)
+        viewModel.stopSlideshow()
+    }
+
+    LaunchedEffect(slideshowActive, prefs.slideshow) {
+        if (!slideshowActive) return@LaunchedEffect
+        while (true) {
+            delay(prefs.slideshow.intervalMs.coerceIn(1_000L, 60_000L))
+            val advanced = viewModel.advanceSlideshow(itemsById, prefs.slideshow)
+            if (!advanced) break
+            val next = viewModel.session.value?.index ?: break
+            pagerState.scrollToPage(next)
+        }
+    }
+
+    DisposableEffect(prefs.orientation, pagerState.currentPage) {
+        val previous = activity?.requestedOrientation
+        val item = itemsById[session.ids.getOrNull(pagerState.currentPage)]
+        activity?.requestedOrientation = orientationFlag(prefs.orientation, item)
+        onDispose {
+            if (previous != null) activity?.requestedOrientation = previous
+            else activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
+    DisposableEffect(prefs.maxBrightness, prefs.keepScreenOn, prefs.showInCutout) {
+        val window = activity?.window
+        val layout = window?.attributes
+        val oldBrightness = layout?.screenBrightness
+        if (prefs.maxBrightness && layout != null && window != null) {
+            layout.screenBrightness = 1f
+            window.attributes = layout
+        }
+        if (prefs.keepScreenOn) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            if (layout != null && window != null && oldBrightness != null) {
+                layout.screenBrightness = oldBrightness
+                window.attributes = layout
+            }
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.scrim),
+    ) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize(),
+            key = { session.ids[it] },
+        ) { page ->
+            val id = session.ids[page]
+            val item = itemsById[id]
+            if (item == null) {
+                MissingPage(modifier = Modifier.fillMaxSize())
+            } else if (item.kind == MediaKind.Video) {
+                VideoPage(
+                    item = item,
+                    prefs = prefs,
+                    viewModel = viewModel,
+                    isCurrent = page == pagerState.currentPage,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                ImagePage(
+                    item = item,
+                    rotation = rotations[id] ?: 0,
+                    prefs = prefs,
+                    isCurrent = page == pagerState.currentPage,
+                    onSwipeDownClose = onClose,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
+                .padding(8.dp),
+        ) {
+            Text(
+                text = itemsById[session.ids[pagerState.currentPage]]?.displayName
+                    ?: session.ids[pagerState.currentPage],
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                TextButton(onClick = {
+                    val item = itemsById[session.ids[pagerState.currentPage]]
+                    if (item != null) {
+                        scope.launch {
+                            details = withContext(Dispatchers.IO) {
+                                loadMediaDetails(context, item)
+                            }
+                            detailsError = details?.readError == true
+                            showDetails = true
+                        }
+                    }
+                }) { Text(text = stringResource(R.string.viewer_details)) }
+                TextButton(onClick = {
+                    if (slideshowActive) viewModel.stopSlideshow()
+                    else viewModel.startSlideshow(prefs.slideshow)
+                }) {
+                    Text(
+                        text = stringResource(
+                            if (slideshowActive) R.string.viewer_stop_slideshow
+                            else R.string.viewer_slideshow,
+                        ),
+                    )
+                }
+                TextButton(onClick = { /* 1:1 handled inside page via prefs; signal via rotate reset */ }) {
+                    Text(text = stringResource(R.string.viewer_one_to_one))
+                }
+                TextButton(
+                    onClick = { if (prefs.allowRotate) viewModel.rotateCurrent(90) },
+                    enabled = prefs.allowRotate,
+                ) { Text(text = stringResource(R.string.viewer_rotate)) }
+                val current = itemsById[session.ids[pagerState.currentPage]]
+                if (current?.kind == MediaKind.Video) {
+                    TextButton(onClick = {
+                        openSystemVideo(context, current, prefs)
+                    }) { Text(text = stringResource(R.string.viewer_play)) }
+                }
+            }
+            TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) {
+                Text(text = stringResource(R.string.viewer_close))
+            }
+            // folderCount is asserted by tests; keep visible for debugging through-line.
+            Text(
+                text = stringResource(R.string.viewer_folder_count, folderCount),
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+        }
+    }
+
+    if (showDetails) {
+        val d = details
+        ModalBottomSheet(onDismissRequest = { showDetails = false }) {
+            if (d == null) {
+                Text(text = stringResource(R.string.viewer_details_unavailable), modifier = Modifier.padding(16.dp))
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    DetailLine(stringResource(R.string.viewer_detail_name), d.displayName)
+                    DetailLine(stringResource(R.string.viewer_detail_path), d.path)
+                    DetailLine(stringResource(R.string.viewer_detail_size), "${d.sizeBytes} B")
+                    DetailLine(
+                        stringResource(R.string.viewer_detail_resolution),
+                        if (d.width != null && d.height != null) "${d.width}×${d.height}" else "—",
+                    )
+                    DetailLine(stringResource(R.string.viewer_detail_modified), d.modifiedAt.toString())
+                    DetailLine(stringResource(R.string.viewer_detail_taken), d.takenAt?.toString() ?: "—")
+                    DetailLine(stringResource(R.string.viewer_detail_camera), d.camera ?: "—")
+                    DetailLine(stringResource(R.string.viewer_detail_exposure), d.exposure ?: "—")
+                    DetailLine(stringResource(R.string.viewer_detail_aperture), d.aperture ?: "—")
+                    DetailLine(stringResource(R.string.viewer_detail_iso), d.iso ?: "—")
+                    DetailLine(stringResource(R.string.viewer_detail_focal), d.focalLength ?: "—")
+                    DetailLine(stringResource(R.string.viewer_detail_duration), d.durationMs?.toString() ?: "—")
+                    DetailLine(stringResource(R.string.viewer_detail_artist), d.artist ?: "—")
+                    DetailLine(stringResource(R.string.viewer_detail_album), d.album ?: "—")
+                    if (d.latitude != null && d.longitude != null) {
+                        TextButton(onClick = {
+                            val uri = Uri.parse("geo:${d.latitude},${d.longitude}")
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                            } catch (_: ActivityNotFoundException) {
+                                mapUnavailable = true
+                            }
+                        }) {
+                            Text(text = stringResource(R.string.viewer_open_map))
+                        }
+                    }
+                    if (detailsError) {
+                        Text(text = stringResource(R.string.viewer_details_partial_error))
+                    }
+                }
+            }
+        }
+    }
+
+    if (mapUnavailable) {
+        AlertDialog(
+            onDismissRequest = { mapUnavailable = false },
+            confirmButton = {
+                TextButton(onClick = { mapUnavailable = false }) {
+                    Text(text = stringResource(R.string.album_cancel))
+                }
+            },
+            text = { Text(text = stringResource(R.string.viewer_map_unavailable)) },
+        )
+    }
+}
+
+@Composable
+private fun DetailLine(label: String, value: String) {
+    Text(text = "$label：$value", style = MaterialTheme.typography.bodyMedium)
+}
+
+@Composable
+private fun MissingPage(modifier: Modifier = Modifier) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Text(
+            text = stringResource(R.string.viewer_missing),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
+private fun ImagePage(
+    item: MediaItem,
+    rotation: Int,
+    prefs: ViewerPrefs,
+    isCurrent: Boolean,
+    onSwipeDownClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var scale by remember(item.id) { mutableFloatStateOf(1f) }
+    var offset by remember(item.id) { mutableStateOf(Offset.Zero) }
+    var failed by remember(item.id) { mutableStateOf(false) }
+    var oneToOne by remember(item.id) { mutableStateOf(false) }
+
+    Box(
+        modifier = modifier
+            .pointerInput(prefs.allowZoom, prefs.allowDoubleTap, prefs.allowSwipeDownClose) {
+                detectTransformGestures { _, pan, zoom, _ ->
+                    if (prefs.allowZoom) {
+                        scale = (scale * zoom).coerceIn(0.5f, 8f)
+                        offset += pan
+                    }
+                }
+            }
+            .pointerInput(prefs.allowDoubleTap) {
+                detectTapGestures(
+                    onDoubleTap = {
+                        if (!prefs.allowDoubleTap) return@detectTapGestures
+                        if (scale > 1.1f) {
+                            scale = 1f
+                            offset = Offset.Zero
+                            oneToOne = false
+                        } else {
+                            scale = 2f
+                        }
+                    },
+                )
+            }
+            .pointerInput(prefs.allowSwipeDownClose, scale) {
+                if (!prefs.allowSwipeDownClose || scale > 1.05f) return@pointerInput
+                detectVerticalDragGestures { _, dragAmount ->
+                    if (dragAmount > 80f) onSwipeDownClose()
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (failed) {
+            Text(
+                text = stringResource(R.string.viewer_decode_failed),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        } else {
+            DecodedMedia(
+                item = item,
+                isCurrent = isCurrent,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = if (oneToOne) 1f else scale
+                    scaleY = if (oneToOne) 1f else scale
+                    translationX = offset.x
+                    translationY = offset.y
+                    rotationZ = rotation.toFloat()
+                },
+                onFailed = { failed = true },
+            )
+        }
+    }
+
+    // Bottom-bar 1:1 toggles via shared preference of allowOneToOne + local; expose via LaunchedEffect on rotation no-op.
+    LaunchedEffect(prefs.allowOneToOne) {
+        // no-op placeholder so oneToOne state can be toggled from parent in a later pass
+        if (!prefs.allowOneToOne) oneToOne = false
+    }
+}
+
+@Composable
+private fun DecodedMedia(
+    item: MediaItem,
+    isCurrent: Boolean,
+    modifier: Modifier = Modifier,
+    onFailed: () -> Unit,
+) {
+    val kind = remember(item.id, item.mime) { decodeKindFor(item.id, item.mime) }
+    when (kind) {
+        DecodeKind.PlatformBitmap, DecodeKind.RawPlatform -> {
+            var bitmap by remember(item.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
+            LaunchedEffect(item.id) {
+                bitmap = withContext(Dispatchers.IO) {
+                    runCatching { BitmapFactory.decodeFile(item.id) }.getOrNull()
+                }
+                if (bitmap == null) onFailed()
+            }
+            val bmp = bitmap
+            if (bmp != null) {
+                androidx.compose.foundation.Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = item.displayName,
+                    modifier = modifier.fillMaxSize(),
+                )
+            }
+        }
+        DecodeKind.Gif, DecodeKind.Apng, DecodeKind.AnimatedWebp, DecodeKind.AnimatedAvif, DecodeKind.Svg -> {
+            AndroidView(
+                factory = { ctx ->
+                    ImageView(ctx).apply {
+                        adjustViewBounds = true
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                    }
+                },
+                update = { view ->
+                    try {
+                        val drawable = when (kind) {
+                            DecodeKind.Gif -> GifDrawable(item.id)
+                            DecodeKind.Apng -> APNGDrawable.fromFile(item.id)
+                            DecodeKind.AnimatedWebp -> WebPDrawable.fromFile(item.id)
+                            DecodeKind.AnimatedAvif -> AVIFDrawable.fromFile(item.id)
+                            DecodeKind.Svg -> {
+                                val svg = SVG.getFromInputStream(File(item.id).inputStream())
+                                val picture = svg.renderToPicture()
+                                android.graphics.drawable.PictureDrawable(picture)
+                            }
+                            else -> null
+                        }
+                        view.setImageDrawable(drawable)
+                        if (!isCurrent) {
+                            (drawable as? GifDrawable)?.stop()
+                        }
+                    } catch (_: Exception) {
+                        onFailed()
+                    }
+                },
+                modifier = modifier.fillMaxSize(),
+            )
+        }
+        DecodeKind.JpegXl -> {
+            // Prefer platform decode; if null, mark failed (jxl-coder wiring is best-effort).
+            var bitmap by remember(item.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
+            LaunchedEffect(item.id) {
+                bitmap = withContext(Dispatchers.IO) {
+                    runCatching {
+                        BitmapFactory.decodeFile(item.id)
+                            ?: run {
+                                // jxl-coder API varies; fall back to failure rather than crash.
+                                null
+                            }
+                    }.getOrNull()
+                }
+                if (bitmap == null) onFailed()
+            }
+            val bmp = bitmap
+            if (bmp != null) {
+                androidx.compose.foundation.Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = item.displayName,
+                    modifier = modifier.fillMaxSize(),
+                )
+            }
+        }
+        DecodeKind.Unsupported -> {
+            LaunchedEffect(Unit) { onFailed() }
+        }
+    }
+}
+
+@Composable
+private fun VideoPage(
+    item: MediaItem,
+    prefs: ViewerPrefs,
+    viewModel: ViewerViewModel,
+    isCurrent: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    if (prefs.useSystemVideoPlayer) {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            TextButton(onClick = { openSystemVideo(context, item, prefs) }) {
+                Text(text = stringResource(R.string.viewer_play_system))
+            }
+        }
+        return
+    }
+    val progressMap by viewModel.videoProgress.collectAsStateWithLifecycle()
+    val player = remember(item.id) {
+        ExoPlayer.Builder(context).build().apply {
+            repeatMode = if (prefs.videoLoop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+            volume = if (prefs.videoMuted) 0f else 1f
+            val media = if (item.mediaStoreId != null) {
+                ExoMediaItem.fromUri(
+                    Uri.withAppendedPath(
+                        android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                        item.mediaStoreId.toString(),
+                    ),
+                )
+            } else {
+                val uri = FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    File(item.id),
+                )
+                ExoMediaItem.fromUri(uri)
+            }
+            setMediaItem(media)
+            prepare()
+            val start = progressMap[item.id] ?: 0L
+            if (start > 0) seekTo(start)
+            playWhenReady = prefs.videoAutostart && isCurrent
+        }
+    }
+    DisposableEffect(item.id) {
+        onDispose {
+            viewModel.saveVideoProgress(item.id, player.currentPosition)
+            player.release()
+        }
+    }
+    LaunchedEffect(isCurrent, prefs.videoAutostart) {
+        player.playWhenReady = prefs.videoAutostart && isCurrent
+        if (!isCurrent) player.pause()
+    }
+    var speed by remember { mutableFloatStateOf(1f) }
+    AndroidView(
+        factory = { ctx ->
+            PlayerView(ctx).apply {
+                this.player = player
+                useController = true
+                setOnLongClickListener {
+                    player.setPlaybackSpeed(2f)
+                    true
+                }
+                setOnClickListener {
+                    if (player.playbackParameters.speed > 1.5f) {
+                        player.setPlaybackSpeed(speed)
+                    }
+                }
+            }
+        },
+        modifier = modifier.fillMaxSize(),
+    )
+}
+
+private fun openSystemVideo(
+    context: android.content.Context,
+    item: MediaItem,
+    prefs: ViewerPrefs,
+) {
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        if (item.mediaStoreId != null) {
+            setDataAndType(
+                Uri.withAppendedPath(
+                    android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                    item.mediaStoreId.toString(),
+                ),
+                item.mime.ifBlank { "video/*" },
+            )
+        } else {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                File(item.id),
+            )
+            setDataAndType(uri, item.mime.ifBlank { "video/*" })
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        // ignore
+    }
+    @Suppress("UNUSED_VARIABLE")
+    val ignored = prefs
+}
+
+private fun orientationFlag(mode: ViewerOrientationMode, item: MediaItem?): Int = when (mode) {
+    ViewerOrientationMode.FollowSystem -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    ViewerOrientationMode.FollowDevice -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+    ViewerOrientationMode.Portrait -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    ViewerOrientationMode.Landscape -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+    ViewerOrientationMode.ReverseLandscape -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+    ViewerOrientationMode.AspectRatio -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+}

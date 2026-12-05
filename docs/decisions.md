@@ -123,6 +123,21 @@
 
 ---
 
+## D011 阶段 5 解码范围
+
+**背景**：任务书要求 GIF/APNG/动态 WebP/AVIF/JPEG XL/SVG/RAW/HEIC/Ultra HDR/宽色域。本阶段引入 catalog 已有坐标的解码库，并追加 `exifinterface`、`media3-ui`、`vectordrawable-animated`、`jxl-coder`。
+
+**决定**：
+- RAW 先走平台 `BitmapFactory`；解不出则该页失败，不另引专用 RAW SDK。
+- JPEG XL 优先平台解码，失败则该页失败（避免强依赖不稳定的 native API 形状）。
+- Ultra HDR / 宽色域跟随位图自带色彩空间；无 gainmap 时显示基础图不算失败。
+
+**代价**：部分 RAW/JXL 文件在部分设备上只能看到失败页；左右滑动不受影响。
+
+**回滚**：去掉对应依赖与 `DecodeKind` 分支即可。
+
+---
+
 ## D007 待确认事项
 
 这些不影响当前阶段，但在对应阶段开始前必须由用户拍板：

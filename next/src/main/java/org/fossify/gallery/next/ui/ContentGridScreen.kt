@@ -76,6 +76,7 @@ fun ContentGridScreen(
     onToggleFilter: (MediaKind) -> Unit,
     onSetColumnsPortrait: (Int) -> Unit,
     onSetColumnsLandscape: (Int) -> Unit,
+    onOpenItem: (MediaItem) -> Unit,
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -262,7 +263,7 @@ fun ContentGridScreen(
                                     showFileName = prefs.showFileName,
                                     selecting = selecting,
                                     onClick = {
-                                        if (selecting) onToggleSelect(item.id) else Unit
+                                        if (selecting) onToggleSelect(item.id) else onOpenItem(item)
                                     },
                                     onLongClick = { onEnterSelect(item.id) },
                                 )
@@ -292,7 +293,7 @@ fun ContentGridScreen(
                                     showFileName = prefs.showFileName,
                                     selecting = selecting,
                                     onClick = {
-                                        if (selecting) onToggleSelect(item.id) else Unit
+                                        if (selecting) onToggleSelect(item.id) else onOpenItem(item)
                                     },
                                     onLongClick = { onEnterSelect(item.id) },
                                 )

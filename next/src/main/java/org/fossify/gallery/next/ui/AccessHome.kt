@@ -75,6 +75,7 @@ fun AccessHome(
     onToggleFilter: (MediaKind) -> Unit,
     onSetContentColumnsPortrait: (Int) -> Unit,
     onSetContentColumnsLandscape: (Int) -> Unit,
+    onOpenItem: (MediaItem) -> Unit,
 ) {
     when (access.level) {
         AccessLevel.None, AccessLevel.Partial -> AccessExplanation(
@@ -158,6 +159,7 @@ fun AccessHome(
                                 onToggleFilter = onToggleFilter,
                                 onSetColumnsPortrait = onSetContentColumnsPortrait,
                                 onSetColumnsLandscape = onSetContentColumnsLandscape,
+                                onOpenItem = onOpenItem,
                             )
                         }
                     }

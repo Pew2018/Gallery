@@ -11,12 +11,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.datastore.preferences.preferencesDataStore
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import java.io.File
 import java.time.ZoneId
@@ -42,12 +44,16 @@ import org.fossify.gallery.next.media.AndroidMediaStoreQuery
 import org.fossify.gallery.next.ui.AccessHome
 import org.fossify.gallery.next.ui.GalleryDestination
 import org.fossify.gallery.next.ui.NextTheme
+import org.fossify.gallery.next.ui.ViewerScreen
 import org.fossify.gallery.next.userdata.AlbumHomePreferences
 import org.fossify.gallery.next.userdata.AlbumHomePrefs
 import org.fossify.gallery.next.userdata.ContentViewPreferences
 import org.fossify.gallery.next.userdata.ContentViewPrefs
 import org.fossify.gallery.next.userdata.FileFolderUserStore
+import org.fossify.gallery.next.userdata.ViewerPreferences
+import org.fossify.gallery.next.userdata.ViewerPrefs
 import org.fossify.gallery.next.userdata.defaultDescending
+import org.fossify.gallery.next.viewer.ViewerViewModel
 
 private val ComponentActivity.albumHomeDataStore by preferencesDataStore(
     name = AlbumHomePreferences.DATASTORE_NAME,
@@ -55,6 +61,10 @@ private val ComponentActivity.albumHomeDataStore by preferencesDataStore(
 
 private val ComponentActivity.contentViewDataStore by preferencesDataStore(
     name = ContentViewPreferences.DATASTORE_NAME,
+)
+
+private val ComponentActivity.viewerDataStore by preferencesDataStore(
+    name = ViewerPreferences.DATASTORE_NAME,
 )
 
 class NextActivity : ComponentActivity() {
@@ -89,6 +99,8 @@ class NextActivity : ComponentActivity() {
     private lateinit var folderUserStore: FileFolderUserStore
     private lateinit var albumHomePreferences: AlbumHomePreferences
     private lateinit var contentViewPreferences: ContentViewPreferences
+    private lateinit var viewerPreferences: ViewerPreferences
+    private val viewerViewModel: ViewerViewModel by viewModels()
 
     private val mediaPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -108,6 +120,7 @@ class NextActivity : ComponentActivity() {
         folderUserStore = FileFolderUserStore(userDir)
         albumHomePreferences = AlbumHomePreferences(albumHomeDataStore)
         contentViewPreferences = ContentViewPreferences(contentViewDataStore)
+        viewerPreferences = ViewerPreferences(viewerDataStore)
         repository = DefaultMediaRepository(
             accessReader = { readAccessSnapshot() },
             scanner = { snapshot, generation ->
@@ -157,7 +170,22 @@ class NextActivity : ComponentActivity() {
                     zoneId = ZoneId.systemDefault(),
                 )
             }
+            val viewerSession by viewerViewModel.session.collectAsStateWithLifecycle()
+            val viewerPrefs by viewerPreferences.prefs.collectAsState(initial = ViewerPrefs())
+            val itemsById = remember(index) { index.items.associateBy { it.id } }
             NextTheme {
+                val session = viewerSession
+                if (session != null) {
+                    ViewerScreen(
+                        viewModel = viewerViewModel,
+                        session = session,
+                        itemsById = itemsById,
+                        prefs = viewerPrefs,
+                        folderCount = index.folders.size,
+                        onClose = { viewerViewModel.close() },
+                    )
+                    return@NextTheme
+                }
                 AccessHome(
                     access = access,
                     destination = destination,
@@ -283,6 +311,14 @@ class NextActivity : ComponentActivity() {
                     onSetContentColumnsLandscape = { n ->
                         val key = destination.contentKey ?: return@AccessHome
                         lifecycleScope.launch { contentViewPreferences.setColumnsLandscape(key, n) }
+                    },
+                    onOpenItem = { item ->
+                        val key = destination.contentKey ?: return@AccessHome
+                        viewerViewModel.open(
+                            folderKey = key,
+                            ids = contentBrowse.flatItems.map { it.id },
+                            currentId = item.id,
+                        )
                     },
                 )
             }

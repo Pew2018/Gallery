@@ -105,6 +105,8 @@ data class IndexSnapshot(
 | 用户文件夹表 | `filesDir/userdata/folders.json` | 阶段 3 |
 | 相册首页 DataStore | `album_home` | 阶段 3 |
 | 内容网格 DataStore | `content_view`（键为 URL 编码的文件夹路径或 `__all__`） | 阶段 4 |
+| 查看器 DataStore | `viewer` | 阶段 5 |
+| FileProvider authority | `${applicationId}.fileprovider` | 阶段 5 |
 | 回收站根目录 | `Android/media/org.fossify.gallery.next/recycle` | 阶段 6 |
 | 扫描防抖 | `1000` ms | 阶段 2.4 |
 | 隐藏项临时显示 | 5 分钟 | 阶段 9 |
@@ -122,6 +124,13 @@ data class IndexSnapshot(
 - 目的地：相册首页、单个文件夹、全部内容（`__all__`）。打开文件夹时只取 `item.folderPath == path` 的直接文件。
 - 过滤 / 排序 / 分组是纯函数；多选 `Set<id>` 只活在内存，不写 DataStore / 用户表 / 快照。
 - 每个文件夹键单独记住排序、分组、布局、列数、显示文件名、过滤种类。
+
+## 查看器（阶段 5）
+
+- 从网格打开时传入 `folderKey`、当前 id、当时扁平 id 顺序；翻页只用该顺序，**代码路径不调用 `refresh()`**。
+- 会话活在 Activity 级 `ViewerViewModel`；旋转保留，不进 `SavedState` / 索引缓存 / 用户表。
+- 返回网格后文件夹数量仍来自同一份 `IndexSnapshot`。
+- 解码失败只影响当前页；左右滑动不中断。
 
 回收站保留原相对路径以便恢复；默认删除进回收站；回收站里的文件不出现在普通文件夹。
 

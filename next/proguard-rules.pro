@@ -17,3 +17,16 @@
 -keepclasseswithmembers class org.fossify.gallery.next.index.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+-keep,includedescriptorclasses class org.fossify.gallery.next.userdata.**$$serializer { *; }
+-keepclassmembers class org.fossify.gallery.next.userdata.** {
+    *** Companion;
+}
+
+# Decoders / players introduced in stage 5.
+-keep class pl.droidsonroids.gif.** { *; }
+-keep class com.github.penfeizhou.animation.** { *; }
+-keep class com.caverock.androidsvg.** { *; }
+-keep class com.awxkee.jxlcoder.** { *; }
+-dontwarn com.awxkee.jxlcoder.**
+-keep class androidx.media3.** { *; }
+-dontwarn androidx.media3.**
