@@ -61,6 +61,10 @@
     <string name="content_group_unknown">未知拍摄时间</string>
     <string name="content_group_reverse">分组倒序</string>
     <string name="content_group_show_count">显示分组数量</string>
+    <string name="content_shortcuts_config">配置快捷动作</string>
+    <string name="content_shortcuts_limit">最多选择 %1$d 个动作，多选时显示在工具栏。</string>
+    <string name="content_shortcuts_too_many">不能超过 5 个快捷动作。</string>
+    <string name="content_shortcuts_reset">恢复默认</string>
     <string name="kind_image">图片</string>
     <string name="kind_video">视频</string>
     <string name="kind_gif">GIF</string>

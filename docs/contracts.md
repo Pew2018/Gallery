@@ -141,7 +141,8 @@ data class IndexSnapshot(
 
 - 目的地：相册首页、单个文件夹、全部内容（`__all__`）。打开文件夹时只取 `item.folderPath == path` 的直接文件。
 - 过滤 / 排序 / 分组是纯函数；多选 `Set<id>` 只活在内存，不写 DataStore / 用户表 / 快照。
-- 每个文件夹键单独记住排序、分组、布局、列数、显示文件名、过滤种类。
+- 每个文件夹键单独记住排序、分组、布局、列数、显示文件名、过滤种类、快捷动作。
+- 快捷动作 DataStore 后缀为 `shortcuts`（完整键 `${encodeFolderKey}_shortcuts`），值为逗号分隔的 `ContentShortcutAction` 名，最多 **5** 个；未知名丢弃；超过 5 个不得保存。默认：`Share,Delete,Copy,Move,Favorite`。回收站键未配置时展示 `Restore,Delete`。
 
 ## 查看器（阶段 5）
 

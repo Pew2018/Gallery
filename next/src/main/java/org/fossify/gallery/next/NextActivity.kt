@@ -842,6 +842,14 @@ class NextActivity : FragmentActivity() {
                         val key = destination.contentKey ?: return@AccessHome
                         lifecycleScope.launch { contentViewPreferences.setColumnsLandscape(key, n) }
                     },
+                    onSetContentShortcuts = { actions ->
+                        val key = destination.contentKey ?: return@AccessHome
+                        lifecycleScope.launch { contentViewPreferences.setShortcuts(key, actions) }
+                    },
+                    onResetContentShortcuts = {
+                        val key = destination.contentKey ?: return@AccessHome
+                        lifecycleScope.launch { contentViewPreferences.resetShortcuts(key) }
+                    },
                     onOpenItem = { item ->
                         when (surface) {
                             SystemSurface.Pick -> returnPickedPath(item.id)

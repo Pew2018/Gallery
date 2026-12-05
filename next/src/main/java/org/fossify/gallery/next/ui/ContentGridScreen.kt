@@ -53,7 +53,13 @@ import org.fossify.gallery.next.R
 import org.fossify.gallery.next.browse.AlbumLayout
 import org.fossify.gallery.next.browse.ContentBrowseResult
 import org.fossify.gallery.next.browse.ContentGroupMode
+import org.fossify.gallery.next.browse.ContentShortcutAction
 import org.fossify.gallery.next.browse.ContentSortMode
+import org.fossify.gallery.next.browse.DEFAULT_CONTENT_SHORTCUTS
+import org.fossify.gallery.next.browse.DEFAULT_RECYCLE_SHORTCUTS
+import org.fossify.gallery.next.browse.MAX_CONTENT_SHORTCUTS
+import org.fossify.gallery.next.browse.effectiveContentShortcuts
+import org.fossify.gallery.next.browse.sanitizeContentShortcutsForSave
 import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.userdata.ContentViewPrefs
@@ -82,6 +88,8 @@ fun ContentGridScreen(
     onToggleFilter: (MediaKind) -> Unit,
     onSetColumnsPortrait: (Int) -> Unit,
     onSetColumnsLandscape: (Int) -> Unit,
+    onSetShortcuts: (List<ContentShortcutAction>) -> Unit = {},
+    onResetShortcuts: () -> Unit = {},
     onOpenItem: (MediaItem) -> Unit,
     onShare: (List<String>) -> Unit = {},
     onOpenWith: (String) -> Unit = {},
@@ -119,8 +127,12 @@ fun ContentGridScreen(
     var destPath by remember { mutableStateOf("") }
     var resizeOpen by remember { mutableStateOf(false) }
     var resizeText by remember { mutableStateOf("1920") }
+    var shortcutsOpen by remember { mutableStateOf(false) }
+    var shortcutDraft by remember { mutableStateOf(prefs.shortcuts) }
+    var shortcutError by remember { mutableStateOf(false) }
     val selecting = selectedIds.isNotEmpty()
     val selectedList = selectedIds.toList()
+    val toolbarShortcuts = effectiveContentShortcuts(prefs.shortcuts, isRecycleBin)
 
     Column(modifier = Modifier.fillMaxSize()) {
             Row(
@@ -261,6 +273,19 @@ fun ContentGridScreen(
                                 onToggleShowFileName()
                             },
                         )
+                        DropdownMenuItem(
+                            text = { Text(text = stringResource(R.string.content_shortcuts_config)) },
+                            onClick = {
+                                viewOpen = false
+                                shortcutDraft = if (isRecycleBin && prefs.shortcuts == DEFAULT_CONTENT_SHORTCUTS) {
+                                    DEFAULT_RECYCLE_SHORTCUTS
+                                } else {
+                                    prefs.shortcuts
+                                }
+                                shortcutError = false
+                                shortcutsOpen = true
+                            },
+                        )
                         val colRange = 2..6
                         if (isLandscape) {
                             colRange.forEach { n ->
@@ -307,126 +332,108 @@ fun ContentGridScreen(
                         .padding(horizontal = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    if (isRecycleBin) {
-                        TextButton(onClick = { onRestore(selectedList); onClearSelection() }) {
-                            Text(text = stringResource(R.string.action_restore))
+                    toolbarShortcuts.forEach { action ->
+                        TextButton(
+                            onClick = {
+                                runShortcutAction(
+                                    action = action,
+                                    selectedList = selectedList,
+                                    favoriteIds = favoriteIds,
+                                    onShare = onShare,
+                                    onDelete = { confirmDelete = true },
+                                    onRestore = {
+                                        onRestore(selectedList)
+                                        onClearSelection()
+                                    },
+                                    onOpenWith = onOpenWith,
+                                    onSetAs = onSetAs,
+                                    onCopyClipboard = onCopyClipboard,
+                                    onCopy = {
+                                        destAction = "copy"
+                                        destPath = ""
+                                    },
+                                    onMove = {
+                                        destAction = "move"
+                                        destPath = ""
+                                    },
+                                    onRename = {
+                                        val first = selectedList.singleOrNull() ?: return@runShortcutAction
+                                        renameTarget = first
+                                        renameText = first.substringAfterLast('/')
+                                    },
+                                    onPrint = onPrint,
+                                    onShortcut = onShortcut,
+                                    onRotate = {
+                                        onRotate(selectedList)
+                                        onClearSelection()
+                                    },
+                                    onResize = { resizeOpen = true },
+                                    onFixTakenAt = {
+                                        onFixTakenAt(selectedList)
+                                        onClearSelection()
+                                    },
+                                    onToggleFavorite = { onToggleFavorite(selectedList) },
+                                )
+                            },
+                        ) {
+                            Text(text = shortcutActionLabel(action, selectedList, favoriteIds))
                         }
-                        TextButton(onClick = { confirmDelete = true }) {
-                            Text(text = stringResource(R.string.action_delete))
-                        }
-                    } else {
-                        TextButton(onClick = { onShare(selectedList) }) {
-                            Text(text = stringResource(R.string.action_share))
-                        }
-                        TextButton(onClick = { confirmDelete = true }) {
-                            Text(text = stringResource(R.string.action_delete))
-                        }
+                    }
+                    if (!isRecycleBin) {
                         Box {
                             TextButton(onClick = { moreOpen = true }) {
                                 Text(text = stringResource(R.string.action_more))
                             }
                             DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
-                                DropdownMenuItem(
-                                    text = { Text(text = stringResource(R.string.action_open_with)) },
-                                    onClick = {
-                                        moreOpen = false
-                                        selectedList.firstOrNull()?.let(onOpenWith)
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(text = stringResource(R.string.action_set_as)) },
-                                    onClick = {
-                                        moreOpen = false
-                                        selectedList.firstOrNull()?.let(onSetAs)
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(text = stringResource(R.string.action_copy_clipboard)) },
-                                    onClick = {
-                                        moreOpen = false
-                                        selectedList.firstOrNull()?.let(onCopyClipboard)
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(text = stringResource(R.string.action_copy)) },
-                                    onClick = {
-                                        moreOpen = false
-                                        destAction = "copy"
-                                        destPath = ""
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(text = stringResource(R.string.action_move)) },
-                                    onClick = {
-                                        moreOpen = false
-                                        destAction = "move"
-                                        destPath = ""
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(text = stringResource(R.string.action_rename)) },
-                                    onClick = {
-                                        moreOpen = false
-                                        val first = selectedList.singleOrNull() ?: return@DropdownMenuItem
-                                        renameTarget = first
-                                        renameText = first.substringAfterLast('/')
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(text = stringResource(R.string.action_print)) },
-                                    onClick = {
-                                        moreOpen = false
-                                        selectedList.firstOrNull()?.let(onPrint)
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(text = stringResource(R.string.action_shortcut)) },
-                                    onClick = {
-                                        moreOpen = false
-                                        onShortcut()
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(text = stringResource(R.string.action_rotate)) },
-                                    onClick = {
-                                        moreOpen = false
-                                        onRotate(selectedList)
-                                        onClearSelection()
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(text = stringResource(R.string.action_resize)) },
-                                    onClick = {
-                                        moreOpen = false
-                                        resizeOpen = true
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(text = stringResource(R.string.action_fix_taken)) },
-                                    onClick = {
-                                        moreOpen = false
-                                        onFixTakenAt(selectedList)
-                                        onClearSelection()
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = {
-                                        val allFavorite = selectedList.all { it in favoriteIds }
-                                        Text(
-                                            text = stringResource(
-                                                if (allFavorite) {
-                                                    R.string.action_unfavorite
-                                                } else {
-                                                    R.string.action_favorite
-                                                },
-                                            ),
+                                ContentShortcutAction.entries
+                                    .filter { it != ContentShortcutAction.Restore }
+                                    .forEach { action ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(text = shortcutActionLabel(action, selectedList, favoriteIds))
+                                            },
+                                            onClick = {
+                                                moreOpen = false
+                                                runShortcutAction(
+                                                    action = action,
+                                                    selectedList = selectedList,
+                                                    favoriteIds = favoriteIds,
+                                                    onShare = onShare,
+                                                    onDelete = { confirmDelete = true },
+                                                    onRestore = {},
+                                                    onOpenWith = onOpenWith,
+                                                    onSetAs = onSetAs,
+                                                    onCopyClipboard = onCopyClipboard,
+                                                    onCopy = {
+                                                        destAction = "copy"
+                                                        destPath = ""
+                                                    },
+                                                    onMove = {
+                                                        destAction = "move"
+                                                        destPath = ""
+                                                    },
+                                                    onRename = {
+                                                        val first = selectedList.singleOrNull()
+                                                            ?: return@runShortcutAction
+                                                        renameTarget = first
+                                                        renameText = first.substringAfterLast('/')
+                                                    },
+                                                    onPrint = onPrint,
+                                                    onShortcut = onShortcut,
+                                                    onRotate = {
+                                                        onRotate(selectedList)
+                                                        onClearSelection()
+                                                    },
+                                                    onResize = { resizeOpen = true },
+                                                    onFixTakenAt = {
+                                                        onFixTakenAt(selectedList)
+                                                        onClearSelection()
+                                                    },
+                                                    onToggleFavorite = { onToggleFavorite(selectedList) },
+                                                )
+                                            },
                                         )
-                                    },
-                                    onClick = {
-                                        moreOpen = false
-                                        onToggleFavorite(selectedList)
-                                    },
-                                )
+                                    }
                                 DropdownMenuItem(
                                     text = { Text(text = stringResource(R.string.action_hide)) },
                                     onClick = {
@@ -565,6 +572,87 @@ fun ContentGridScreen(
             dismissButton = {
                 TextButton(onClick = { confirmEmpty = false }) {
                     Text(text = stringResource(R.string.album_cancel))
+                }
+            },
+        )
+    }
+    if (shortcutsOpen) {
+        AlertDialog(
+            onDismissRequest = { shortcutsOpen = false },
+            title = { Text(text = stringResource(R.string.content_shortcuts_config)) },
+            text = {
+                Column {
+                    Text(
+                        text = stringResource(R.string.content_shortcuts_limit, MAX_CONTENT_SHORTCUTS),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                    if (shortcutError) {
+                        Text(
+                            text = stringResource(R.string.content_shortcuts_too_many),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                    }
+                    ContentShortcutAction.entries
+                        .filter { action ->
+                            if (isRecycleBin) {
+                                action == ContentShortcutAction.Restore || action == ContentShortcutAction.Delete
+                            } else {
+                                action != ContentShortcutAction.Restore
+                            }
+                        }
+                        .forEach { action ->
+                            val checked = action in shortcutDraft
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { on ->
+                                        shortcutDraft = if (on) {
+                                            shortcutDraft + action
+                                        } else {
+                                            shortcutDraft - action
+                                        }
+                                        shortcutError = false
+                                    },
+                                )
+                                Text(text = shortcutActionLabel(action, emptyList(), emptySet()))
+                            }
+                        }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val sanitized = sanitizeContentShortcutsForSave(shortcutDraft)
+                        if (sanitized == null) {
+                            shortcutError = true
+                            return@TextButton
+                        }
+                        onSetShortcuts(sanitized)
+                        shortcutsOpen = false
+                    },
+                ) {
+                    Text(text = stringResource(R.string.action_confirm))
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        onClick = {
+                            onResetShortcuts()
+                            shortcutsOpen = false
+                        },
+                    ) {
+                        Text(text = stringResource(R.string.content_shortcuts_reset))
+                    }
+                    TextButton(onClick = { shortcutsOpen = false }) {
+                        Text(text = stringResource(R.string.album_cancel))
+                    }
                 }
             },
         )
@@ -870,3 +958,70 @@ private fun groupLabel(mode: ContentGroupMode): String = stringResource(
         ContentGroupMode.DirectSubfolder -> R.string.content_group_direct_subfolder
     },
 )
+
+@Composable
+private fun shortcutActionLabel(
+    action: ContentShortcutAction,
+    selectedList: List<String>,
+    favoriteIds: Set<String>,
+): String = when (action) {
+    ContentShortcutAction.Share -> stringResource(R.string.action_share)
+    ContentShortcutAction.Delete -> stringResource(R.string.action_delete)
+    ContentShortcutAction.Restore -> stringResource(R.string.action_restore)
+    ContentShortcutAction.OpenWith -> stringResource(R.string.action_open_with)
+    ContentShortcutAction.SetAs -> stringResource(R.string.action_set_as)
+    ContentShortcutAction.CopyClipboard -> stringResource(R.string.action_copy_clipboard)
+    ContentShortcutAction.Copy -> stringResource(R.string.action_copy)
+    ContentShortcutAction.Move -> stringResource(R.string.action_move)
+    ContentShortcutAction.Rename -> stringResource(R.string.action_rename)
+    ContentShortcutAction.Print -> stringResource(R.string.action_print)
+    ContentShortcutAction.Shortcut -> stringResource(R.string.action_shortcut)
+    ContentShortcutAction.Rotate -> stringResource(R.string.action_rotate)
+    ContentShortcutAction.Resize -> stringResource(R.string.action_resize)
+    ContentShortcutAction.FixTakenAt -> stringResource(R.string.action_fix_taken)
+    ContentShortcutAction.Favorite -> {
+        val allFavorite = selectedList.isNotEmpty() && selectedList.all { it in favoriteIds }
+        stringResource(
+            if (allFavorite) R.string.action_unfavorite else R.string.action_favorite,
+        )
+    }
+}
+
+private fun runShortcutAction(
+    action: ContentShortcutAction,
+    selectedList: List<String>,
+    favoriteIds: Set<String>,
+    onShare: (List<String>) -> Unit,
+    onDelete: () -> Unit,
+    onRestore: () -> Unit,
+    onOpenWith: (String) -> Unit,
+    onSetAs: (String) -> Unit,
+    onCopyClipboard: (String) -> Unit,
+    onCopy: () -> Unit,
+    onMove: () -> Unit,
+    onRename: () -> Unit,
+    onPrint: (String) -> Unit,
+    onShortcut: () -> Unit,
+    onRotate: () -> Unit,
+    onResize: () -> Unit,
+    onFixTakenAt: () -> Unit,
+    onToggleFavorite: () -> Unit,
+) {
+    when (action) {
+        ContentShortcutAction.Share -> onShare(selectedList)
+        ContentShortcutAction.Delete -> onDelete()
+        ContentShortcutAction.Restore -> onRestore()
+        ContentShortcutAction.OpenWith -> selectedList.firstOrNull()?.let(onOpenWith)
+        ContentShortcutAction.SetAs -> selectedList.firstOrNull()?.let(onSetAs)
+        ContentShortcutAction.CopyClipboard -> selectedList.firstOrNull()?.let(onCopyClipboard)
+        ContentShortcutAction.Copy -> onCopy()
+        ContentShortcutAction.Move -> onMove()
+        ContentShortcutAction.Rename -> onRename()
+        ContentShortcutAction.Print -> selectedList.firstOrNull()?.let(onPrint)
+        ContentShortcutAction.Shortcut -> onShortcut()
+        ContentShortcutAction.Rotate -> onRotate()
+        ContentShortcutAction.Resize -> onResize()
+        ContentShortcutAction.FixTakenAt -> onFixTakenAt()
+        ContentShortcutAction.Favorite -> onToggleFavorite()
+    }
+}

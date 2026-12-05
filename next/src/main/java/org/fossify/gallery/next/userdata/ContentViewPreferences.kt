@@ -14,8 +14,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.fossify.gallery.next.browse.AlbumLayout
 import org.fossify.gallery.next.browse.ContentGroupMode
+import org.fossify.gallery.next.browse.ContentShortcutAction
 import org.fossify.gallery.next.browse.ContentSortMode
+import org.fossify.gallery.next.browse.DEFAULT_CONTENT_SHORTCUTS
+import org.fossify.gallery.next.browse.encodeContentShortcuts
 import org.fossify.gallery.next.browse.isSyntheticContentKey
+import org.fossify.gallery.next.browse.parseContentShortcuts
+import org.fossify.gallery.next.browse.sanitizeContentShortcutsForSave
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.index.normalizeAbsolutePath
 
@@ -31,6 +36,7 @@ data class ContentViewPrefs(
     val columnsLandscape: Int = 5,
     val showFileName: Boolean = true,
     val filterKinds: Set<MediaKind> = emptySet(),
+    val shortcuts: List<ContentShortcutAction> = DEFAULT_CONTENT_SHORTCUTS,
 )
 
 class ContentViewPreferences(
@@ -110,8 +116,28 @@ class ContentViewPreferences(
         }
     }
 
+    /**
+     * Persists at most [org.fossify.gallery.next.browse.MAX_CONTENT_SHORTCUTS] shortcuts.
+     * Returns false and writes nothing when [actions] has more than five distinct entries.
+     */
+    suspend fun setShortcuts(folderKey: String, actions: List<ContentShortcutAction>): Boolean {
+        val sanitized = sanitizeContentShortcutsForSave(actions) ?: return false
+        val prefix = encodeFolderKey(folderKey)
+        dataStore.edit {
+            it[stringPreferencesKey("${prefix}_shortcuts")] = encodeContentShortcuts(sanitized)
+        }
+        return true
+    }
+
+    suspend fun resetShortcuts(folderKey: String) {
+        val prefix = encodeFolderKey(folderKey)
+        dataStore.edit { it.remove(stringPreferencesKey("${prefix}_shortcuts")) }
+    }
+
     companion object {
         const val DATASTORE_NAME = "content_view"
+        /** DataStore suffix for per-folder shortcut list; frozen in contracts. */
+        const val SHORTCUTS_KEY_SUFFIX = "shortcuts"
     }
 }
 
@@ -164,6 +190,7 @@ fun Preferences.toContentViewPrefs(encodedKey: String): ContentViewPrefs {
             .coerceIn(AlbumHomePreferences.MIN_COLUMNS, AlbumHomePreferences.MAX_COLUMNS),
         showFileName = this[bk("show_name")] ?: true,
         filterKinds = kinds,
+        shortcuts = parseContentShortcuts(this[sk("shortcuts")]),
     )
 }
 
