@@ -2,6 +2,7 @@ package org.fossify.gallery.next.ui
 
 import android.content.res.Configuration
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,14 +21,25 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Numbers
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SortByAlpha
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +54,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -126,6 +140,9 @@ fun FolderListHome(
                         AlbumSortMode.entries.forEach { mode ->
                             DropdownMenuItem(
                                 text = { Text(text = sortLabel(mode)) },
+                                leadingIcon = {
+                                    Icon(imageVector = albumSortIcon(mode), contentDescription = null)
+                                },
                                 onClick = {
                                     sortMenuOpen = false
                                     if (mode == AlbumSortMode.Random && prefs.sort == AlbumSortMode.Random) {
@@ -147,6 +164,9 @@ fun FolderListHome(
                     DropdownMenu(expanded = viewMenuOpen, onDismissRequest = { viewMenuOpen = false }) {
                         DropdownMenuItem(
                             text = { Text(text = stringResource(R.string.album_layout_grid)) },
+                            leadingIcon = {
+                                Icon(imageVector = Icons.Filled.GridView, contentDescription = null)
+                            },
                             onClick = {
                                 viewMenuOpen = false
                                 onSetLayout(AlbumLayout.Grid)
@@ -154,36 +174,17 @@ fun FolderListHome(
                         )
                         DropdownMenuItem(
                             text = { Text(text = stringResource(R.string.album_layout_list)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ViewList,
+                                    contentDescription = null,
+                                )
+                            },
                             onClick = {
                                 viewMenuOpen = false
                                 onSetLayout(AlbumLayout.List)
                             },
                         )
-                        if (isLandscape) {
-                            (2..6).forEach { n ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(text = stringResource(R.string.album_columns_landscape, n))
-                                    },
-                                    onClick = {
-                                        viewMenuOpen = false
-                                        onSetColumnsLandscape(n)
-                                    },
-                                )
-                            }
-                        } else {
-                            (2..6).forEach { n ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(text = stringResource(R.string.album_columns_portrait, n))
-                                    },
-                                    onClick = {
-                                        viewMenuOpen = false
-                                        onSetColumnsPortrait(n)
-                                    },
-                                )
-                            }
-                        }
                     }
                 }
                 ToolIconButton(
@@ -201,7 +202,7 @@ fun FolderListHome(
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
             PullToRefreshBox(
-                isRefreshing = scanning,
+                isRefreshing = false,
                 onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
@@ -559,8 +560,8 @@ private fun AlbumListRow(
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CoverThumbnail(
-            path = album.coverPath,
+        AlbumCover(
+            album = album,
             modifier = Modifier
                 .width(56.dp)
                 .height(56.dp),
@@ -593,8 +594,8 @@ private fun AlbumGridCell(
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
-        CoverThumbnail(
-            path = album.coverPath,
+        AlbumCover(
+            album = album,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f),
@@ -610,6 +611,22 @@ private fun AlbumGridCell(
             text = stringResource(R.string.folders_count, album.count),
             style = MaterialTheme.typography.bodySmall,
         )
+    }
+}
+
+@Composable
+private fun AlbumCover(
+    album: PresentedAlbum,
+    modifier: Modifier = Modifier,
+) {
+    if (album.count == 0) {
+        Box(
+            modifier = modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        )
+    } else {
+        CoverThumbnail(path = album.coverPath, modifier = modifier)
     }
 }
 
@@ -648,6 +665,18 @@ private fun EmptyFolders(
             }
         }
     }
+}
+
+@Composable
+private fun albumSortIcon(mode: AlbumSortMode): ImageVector = when (mode) {
+    AlbumSortMode.Name, AlbumSortMode.NameNumeric -> Icons.Filled.SortByAlpha
+    AlbumSortMode.Path, AlbumSortMode.PathNumeric -> Icons.Filled.Folder
+    AlbumSortMode.Size -> Icons.Filled.Storage
+    AlbumSortMode.DateModified -> Icons.Filled.AccessTime
+    AlbumSortMode.DateTaken -> Icons.Filled.PhotoCamera
+    AlbumSortMode.Count -> Icons.Filled.Numbers
+    AlbumSortMode.Random -> Icons.Filled.Shuffle
+    AlbumSortMode.Custom -> Icons.Filled.SwapVert
 }
 
 @Composable

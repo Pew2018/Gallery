@@ -2,7 +2,9 @@ package org.fossify.gallery.next.userdata
 
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
 import org.fossify.gallery.next.browse.ALL_CONTENT_KEY
+import org.fossify.gallery.next.browse.ContentGroupMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -38,6 +40,25 @@ class ContentViewPreferencesTest {
         val view = mutablePreferencesOf().toContentViewPrefs(key)
         assertFalse(view.reverseGroups)
         assertTrue(view.showCount)
-        assertEquals(false, view.reverseGroups)
+        assertEquals(ContentGroupMode.ModifiedDay, view.groupMode)
+        assertFalse(view.showFileName)
+    }
+
+    @Test
+    fun storedNoneGroupModeIsPreserved() {
+        val key = encodeFolderKey("/sdcard/Camera")
+        val view = mutablePreferencesOf(
+            stringPreferencesKey("${key}_group") to ContentGroupMode.None.name,
+        ).toContentViewPrefs(key)
+        assertEquals(ContentGroupMode.None, view.groupMode)
+    }
+
+    @Test
+    fun storedShowFileNameTrueIsPreserved() {
+        val key = encodeFolderKey("/sdcard/Camera")
+        val view = mutablePreferencesOf(
+            booleanPreferencesKey("${key}_show_name") to true,
+        ).toContentViewPrefs(key)
+        assertTrue(view.showFileName)
     }
 }

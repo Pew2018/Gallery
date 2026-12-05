@@ -1,11 +1,17 @@
 package org.fossify.gallery.next.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,12 +29,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.browse.HomeNavSlot
 
@@ -71,6 +91,10 @@ private fun navSlotIcon(slot: HomeNavSlot): ImageVector = when (slot) {
     HomeNavSlot.Photos -> Icons.Filled.Photo
 }
 
+private data class NavSlotBounds(val x: Float, val width: Float)
+
+private val NavHighlightSpec = tween<Float>(durationMillis = 280, easing = FastOutSlowInEasing)
+
 @Composable
 fun GalleryBottomBar(
     slots: List<HomeNavSlot>,
@@ -92,39 +116,92 @@ fun GalleryBottomBar(
             color = MaterialTheme.colorScheme.surfaceContainer,
             shadowElevation = 6.dp,
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                slots.forEach { slot ->
-                    val isSelected = slot == selected
-                    val label = navSlotLabel(slot)
-                    Surface(
-                        onClick = { onSelect(slot) },
-                        shape = RoundedCornerShape(22.dp),
-                        color = if (isSelected) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainer
-                        },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = navSlotIcon(slot),
-                                contentDescription = label,
-                            )
-                            if (isSelected) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+            val density = LocalDensity.current
+            val highlightOffset = remember { Animatable(0f) }
+            val highlightWidth = remember { Animatable(0f) }
+            var slotBounds by remember { mutableStateOf<Map<HomeNavSlot, NavSlotBounds>>(emptyMap()) }
+            var highlightReady by remember { mutableStateOf(false) }
+            val targetBounds = selected?.let { slotBounds[it] }
+
+            LaunchedEffect(selected, targetBounds) {
+                if (targetBounds == null) {
+                    if (highlightReady) {
+                        highlightWidth.animateTo(0f, NavHighlightSpec)
+                    }
+                    return@LaunchedEffect
+                }
+                if (!highlightReady) {
+                    highlightOffset.snapTo(targetBounds.x)
+                    highlightWidth.snapTo(targetBounds.width)
+                    highlightReady = true
+                    return@LaunchedEffect
+                }
+                coroutineScope {
+                    launch { highlightOffset.animateTo(targetBounds.x, NavHighlightSpec) }
+                    launch { highlightWidth.animateTo(targetBounds.width, NavHighlightSpec) }
+                }
+            }
+
+            Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) {
+                Box(modifier = Modifier.matchParentSize()) {
+                    if (highlightWidth.value > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .fillMaxHeight()
+                                .offset { IntOffset(highlightOffset.value.roundToInt(), 0) }
+                                .width(with(density) { highlightWidth.value.toDp() })
+                                .background(
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    shape = RoundedCornerShape(22.dp),
+                                ),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    slots.forEach { slot ->
+                        val isSelected = slot == selected
+                        val label = navSlotLabel(slot)
+                        Surface(
+                            onClick = { onSelect(slot) },
+                            shape = RoundedCornerShape(22.dp),
+                            color = Color.Transparent,
+                            modifier = Modifier.onGloballyPositioned { coords ->
+                                val next = NavSlotBounds(
+                                    x = coords.positionInParent().x,
+                                    width = coords.size.width.toFloat(),
                                 )
+                                val current = slotBounds[slot]
+                                if (
+                                    current == null ||
+                                    abs(current.x - next.x) > 0.5f ||
+                                    abs(current.width - next.width) > 0.5f
+                                ) {
+                                    slotBounds = slotBounds + (slot to next)
+                                }
+                            },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = navSlotIcon(slot),
+                                    contentDescription = label,
+                                )
+                                if (isSelected) {
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }

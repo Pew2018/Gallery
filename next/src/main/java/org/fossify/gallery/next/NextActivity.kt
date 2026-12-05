@@ -21,6 +21,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -96,6 +98,9 @@ import org.fossify.gallery.next.index.FileSnapshotCache
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.index.normalizeAbsolutePath
 import org.fossify.gallery.next.ui.LocalDateFormatStyle
+import org.fossify.gallery.next.ui.LocalMediaSharedOpen
+import org.fossify.gallery.next.ui.LocalSharedTransitionScope
+import org.fossify.gallery.next.ui.MediaSharedOpenState
 import org.fossify.gallery.next.ui.SettingsScreen
 import org.fossify.gallery.next.media.AndroidMediaStoreQuery
 import org.fossify.gallery.next.media.extensionOf
@@ -282,6 +287,7 @@ class NextActivity : FragmentActivity() {
         super.attachBaseContext(newBase.wrapAppLanguage(settings))
     }
 
+    @OptIn(ExperimentalSharedTransitionApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -583,6 +589,16 @@ class NextActivity : FragmentActivity() {
                                 viewerViewModel.close()
                                 finish()
                             },
+                            onShare = { paths -> shareMedia(this@NextActivity, paths) },
+                            onDelete = { paths -> requestChange(MediaChange.DeleteToRecycle(paths)) },
+                            onToggleFavorite = { paths ->
+                                val allFavorite = paths.isNotEmpty() &&
+                                    paths.all { favoriteStore.isFileFavorite(it) }
+                                paths.forEach { path ->
+                                    favoriteStore.setFile(path, favorite = !allFavorite)
+                                }
+                            },
+                            favoriteIds = favoriteState.files,
                         )
                     } else {
                         Box(modifier = Modifier.fillMaxSize())
@@ -708,6 +724,12 @@ class NextActivity : FragmentActivity() {
                     )
                     return@NextTheme
                 }
+                val mediaSharedOpen = remember { MediaSharedOpenState() }
+                SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+                CompositionLocalProvider(
+                    LocalSharedTransitionScope provides this,
+                    LocalMediaSharedOpen provides mediaSharedOpen,
+                ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                 AccessHome(
                     access = access,
@@ -875,6 +897,8 @@ class NextActivity : FragmentActivity() {
                             }
                             else -> {
                                 val key = destination.contentKey ?: return@AccessHome
+                                mediaSharedOpen.animate = true
+                                mediaSharedOpen.id = item.id
                                 viewerViewModel.open(
                                     folderKey = key,
                                     ids = contentBrowse.flatItems.map { it.id },
@@ -1022,7 +1046,19 @@ class NextActivity : FragmentActivity() {
                             )
                         },
                         onClose = { viewerViewModel.close() },
+                        onShare = { paths -> shareMedia(this@NextActivity, paths) },
+                        onDelete = { paths -> requestChange(MediaChange.DeleteToRecycle(paths)) },
+                        onToggleFavorite = { paths ->
+                            val allFavorite = paths.isNotEmpty() &&
+                                paths.all { favoriteStore.isFileFavorite(it) }
+                            paths.forEach { path ->
+                                favoriteStore.setFile(path, favorite = !allFavorite)
+                            }
+                        },
+                        favoriteIds = favoriteState.files,
                     )
+                }
+                }
                 }
                 }
             }

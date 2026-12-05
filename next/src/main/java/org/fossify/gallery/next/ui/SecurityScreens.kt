@@ -16,11 +16,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -97,9 +101,14 @@ fun LockPromptScreen(
         )
     }
 
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) { padding ->
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .padding(padding)
             .padding(horizontal = 24.dp, vertical = 16.dp),
     ) {
         Text(
@@ -188,9 +197,10 @@ fun LockPromptScreen(
             }
         }
     }
+    }
 }
 
-private enum class PromptPurpose { Edit, RevealHidden, ManageExcluded }
+private enum class PromptPurpose { Edit, Disable, RevealHidden, ManageExcluded }
 
 private data class PendingPrompt(val kind: LockKind, val purpose: PromptPurpose)
 
@@ -224,7 +234,11 @@ fun SecurityRoute(
                 onUnlocked = {
                     onGrant(pending.kind)
                     prompt = null
-                    if (pending.purpose == PromptPurpose.Edit) editor = pending.kind
+                    when (pending.purpose) {
+                        PromptPurpose.Edit -> editor = pending.kind
+                        PromptPurpose.Disable -> onSave(pending.kind, LockConfig())
+                        PromptPurpose.RevealHidden, PromptPurpose.ManageExcluded -> Unit
+                    }
                 },
                 onRequestBiometric = onRequestBiometric,
                 onCancelBiometric = onCancelBiometric,
@@ -253,6 +267,13 @@ fun SecurityRoute(
                     editor = kind
                 }
             },
+            onDisable = { kind ->
+                if (locks.lockOf(kind).isEngaged && kind !in unlockedKinds) {
+                    prompt = PendingPrompt(kind, PromptPurpose.Disable)
+                } else {
+                    onSave(kind, LockConfig())
+                }
+            },
             onRevealHidden = { prompt = PendingPrompt(LockKind.Hidden, PromptPurpose.RevealHidden) },
             onUnlockExcluded = {
                 prompt = PendingPrompt(LockKind.ExcludedVisible, PromptPurpose.ManageExcluded)
@@ -269,13 +290,19 @@ private fun SecurityList(
     unlockedKinds: Set<LockKind>,
     onBack: () -> Unit,
     onEdit: (LockKind) -> Unit,
+    onDisable: (LockKind) -> Unit,
     onRevealHidden: () -> Unit,
     onUnlockExcluded: () -> Unit,
     onUnexclude: (String) -> Unit,
 ) {
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) { padding ->
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .padding(padding)
             .verticalScroll(rememberScrollState()),
     ) {
         Row(
@@ -284,32 +311,40 @@ private fun SecurityList(
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = onBack) {
-                Text(text = stringResource(R.string.security_back))
-            }
+            ToolIconButton(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                description = stringResource(R.string.security_back),
+                onClick = onBack,
+            )
             Text(
                 text = stringResource(R.string.security_title),
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.titleLarge,
             )
         }
-        Text(
-            text = stringResource(R.string.security_page_note),
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        )
         LockKind.entries.forEach { kind ->
-            Column(
+            val config = locks.lockOf(kind)
+            val engaged = config.isEngaged
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onEdit(kind) }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(text = lockKindLabel(kind), style = MaterialTheme.typography.titleMedium)
-                Text(
-                    text = methodSummary(locks.lockOf(kind)),
-                    style = MaterialTheme.typography.bodyMedium,
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = lockKindLabel(kind), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = methodSummary(config),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(text = kindHint(kind), style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(
+                    checked = engaged,
+                    onCheckedChange = { checked ->
+                        if (checked) onEdit(kind) else onDisable(kind)
+                    },
                 )
-                Text(text = kindHint(kind), style = MaterialTheme.typography.bodySmall)
             }
             HorizontalDivider()
         }
@@ -343,6 +378,7 @@ private fun SecurityList(
             onUnlock = onUnlockExcluded,
             onUnexclude = onUnexclude,
         )
+    }
     }
 }
 
@@ -435,14 +471,21 @@ private fun LockEditor(
         if (onSave(config)) onBack()
     }
 
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) { padding ->
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .padding(padding)
             .padding(horizontal = 24.dp, vertical = 16.dp),
     ) {
-        TextButton(onClick = onBack) {
-            Text(text = stringResource(R.string.security_back))
-        }
+        ToolIconButton(
+            icon = Icons.AutoMirrored.Filled.ArrowBack,
+            description = stringResource(R.string.security_back),
+            onClick = onBack,
+        )
         Text(text = lockKindLabel(kind), style = MaterialTheme.typography.headlineMedium)
         Text(
             text = stringResource(R.string.security_current, methodSummary(existing)),
@@ -608,6 +651,7 @@ private fun LockEditor(
                 }
             }
         }
+    }
     }
 }
 

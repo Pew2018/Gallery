@@ -49,6 +49,8 @@
     <string name="content_show_filename">显示文件名</string>
     <string name="content_hide_filename">隐藏文件名</string>
     <string name="content_clear_selection">清除选中（%1$d）</string>
+    <string name="content_selected_count">已选 %1$d</string>
+    <string name="content_select_group">选择此组</string>
     <string name="content_group_none">不分组</string>
     <string name="content_group_modified_day">按修改日</string>
     <string name="content_group_modified_month">按修改月</string>
@@ -179,7 +181,8 @@
     <string name="search_title">搜索</string>
     <string name="search_hint">文件名</string>
     <string name="search_back">返回</string>
-    <string name="search_snapshot_note">按当前索引快照的显示名搜索，不另建索引。</string>
+    <string name="search_empty_hint">输入文件名搜索</string>
+    <string name="search_empty_none">没有匹配的文件名</string>
     <string name="security_open">安全</string>
     <string name="security_title">安全锁</string>
     <string name="security_back">返回</string>
@@ -203,9 +206,8 @@
     <string name="security_method_biometric">生物识别</string>
     <string name="security_method_biometric_pin">生物识别（备用 PIN）</string>
     <string name="security_method_biometric_pattern">生物识别（备用图案）</string>
-    <string name="security_page_note">本页读取锁配置，不读取媒体索引快照。过滤发生在读完快照之后、显示之前。</string>
     <string name="security_unlock_title">解锁</string>
-    <string name="security_unlock_note">解锁状态只在本次运行中有效，不写入媒体索引。</string>
+    <string name="security_unlock_note">解锁后仅在本次使用期间有效。</string>
     <string name="security_unlock_app">解锁后才能查看相册</string>
     <string name="security_unlock_hidden">解锁后临时显示隐藏项 5 分钟</string>
     <string name="security_unlock_excluded">更改排除项前需要解锁</string>
@@ -242,7 +244,7 @@
     <string name="security_hidden_shown">隐藏项正在临时显示，到点后恢复隐藏。</string>
     <string name="security_excluded_title">排除项</string>
     <string name="security_excluded_locked">排除列表已锁定。解锁后才能查看和更改。</string>
-    <string name="security_excluded_note">这些前缀来自用户表。扫描时已经移出快照，解锁不会把它们扫回来。</string>
+            <string name="security_excluded_note">这些位置不会出现在相册里。解锁后可以查看或取消排除。</string>
     <string name="security_excluded_empty">没有排除前缀</string>
     <string name="security_excluded_remove">取消排除</string>
     <string name="security_excluded_unlock">解锁排除项</string>

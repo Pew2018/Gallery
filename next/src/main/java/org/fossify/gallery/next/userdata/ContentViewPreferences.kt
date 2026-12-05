@@ -28,13 +28,13 @@ data class ContentViewPrefs(
     val sort: ContentSortMode = ContentSortMode.DateModified,
     val sortDescending: Boolean = true,
     val randomSeed: Long = 0L,
-    val groupMode: ContentGroupMode = ContentGroupMode.None,
+    val groupMode: ContentGroupMode = ContentGroupMode.ModifiedDay,
     val reverseGroups: Boolean = false,
     val showCount: Boolean = true,
     val layout: AlbumLayout = AlbumLayout.Grid,
     val columnsPortrait: Int = 3,
     val columnsLandscape: Int = 5,
-    val showFileName: Boolean = true,
+    val showFileName: Boolean = false,
     val filterKinds: Set<MediaKind> = emptySet(),
     val shortcuts: List<ContentShortcutAction> = DEFAULT_CONTENT_SHORTCUTS,
 )
@@ -163,8 +163,8 @@ fun Preferences.toContentViewPrefs(encodedKey: String): ContentViewPrefs {
         ContentSortMode.valueOf(this[sk("sort")] ?: ContentSortMode.DateModified.name)
     }.getOrDefault(ContentSortMode.DateModified)
     val group = runCatching {
-        ContentGroupMode.valueOf(this[sk("group")] ?: ContentGroupMode.None.name)
-    }.getOrDefault(ContentGroupMode.None)
+        ContentGroupMode.valueOf(this[sk("group")] ?: ContentGroupMode.ModifiedDay.name)
+    }.getOrDefault(ContentGroupMode.ModifiedDay)
     val layout = runCatching {
         AlbumLayout.valueOf(this[sk("layout")] ?: AlbumLayout.Grid.name)
     }.getOrDefault(AlbumLayout.Grid)
@@ -188,7 +188,7 @@ fun Preferences.toContentViewPrefs(encodedKey: String): ContentViewPrefs {
             .coerceIn(AlbumHomePreferences.MIN_COLUMNS, AlbumHomePreferences.MAX_COLUMNS),
         columnsLandscape = (this[ik("cols_l")] ?: 5)
             .coerceIn(AlbumHomePreferences.MIN_COLUMNS, AlbumHomePreferences.MAX_COLUMNS),
-        showFileName = this[bk("show_name")] ?: true,
+        showFileName = this[bk("show_name")] ?: false,
         filterKinds = kinds,
         shortcuts = parseContentShortcuts(this[sk("shortcuts")]),
     )

@@ -31,18 +31,59 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.ClearAll
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DriveFileMove
+import androidx.compose.material.icons.filled.DriveFileRenameOutline
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.FileCopy
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.InsertDriveFile
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Numbers
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PhotoSizeSelectLarge
+import androidx.compose.material.icons.filled.Polyline
+import androidx.compose.material.icons.filled.Portrait
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.RawOn
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SortByAlpha
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Title
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -59,12 +100,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
@@ -90,7 +134,7 @@ import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.userdata.ContentViewPrefs
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun ContentGridScreen(
     folderKey: String,
@@ -135,6 +179,7 @@ fun ContentGridScreen(
     onHide: (List<String>) -> Unit = {},
     favoriteIds: Set<String> = emptySet(),
     onToggleFavorite: (List<String>) -> Unit = {},
+    emptyMessage: String? = null,
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -168,6 +213,49 @@ fun ContentGridScreen(
     val selecting = selectedIds.isNotEmpty()
     val selectedList = selectedIds.toList()
     val toolbarShortcuts = effectiveContentShortcuts(prefs.shortcuts, isRecycleBin)
+    fun invokeSelectedAction(action: ContentShortcutAction) {
+        runShortcutAction(
+            action = action,
+            selectedList = selectedList,
+            favoriteIds = favoriteIds,
+            onShare = onShare,
+            onDelete = { confirmDelete = true },
+            onRestore = {
+                onRestore(selectedList)
+                onClearSelection()
+            },
+            onOpenWith = onOpenWith,
+            onSetAs = onSetAs,
+            onCopyClipboard = onCopyClipboard,
+            onCopy = {
+                destAction = "copy"
+                destPath = ""
+            },
+            onMove = {
+                destAction = "move"
+                destPath = ""
+            },
+            onRename = {
+                val first = selectedList.singleOrNull()
+                if (first != null) {
+                    renameTarget = first
+                    renameText = first.substringAfterLast('/')
+                }
+            },
+            onPrint = onPrint,
+            onShortcut = { path -> onShortcut(path) },
+            onRotate = {
+                onRotate(selectedList)
+                onClearSelection()
+            },
+            onResize = { resizeOpen = true },
+            onFixTakenAt = {
+                onFixTakenAt(selectedList)
+                onClearSelection()
+            },
+            onToggleFavorite = { onToggleFavorite(selectedList) },
+        )
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
             Row(
@@ -176,6 +264,65 @@ fun ContentGridScreen(
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (selecting) {
+                    ToolIconButton(
+                        icon = Icons.Filled.Close,
+                        description = stringResource(R.string.content_clear_selection, selectedIds.size),
+                        onClick = onClearSelection,
+                    )
+                    Text(
+                        text = stringResource(R.string.content_selected_count, selectedIds.size),
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 4.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    toolbarShortcuts.forEach { action ->
+                        ToolIconButton(
+                            icon = shortcutActionIcon(action, selectedList, favoriteIds),
+                            description = shortcutActionLabel(action, selectedList, favoriteIds),
+                            onClick = { invokeSelectedAction(action) },
+                        )
+                    }
+                    if (!isRecycleBin) {
+                        Box {
+                            ToolIconButton(
+                                icon = Icons.Filled.MoreVert,
+                                description = stringResource(R.string.action_more),
+                                onClick = { moreOpen = true },
+                            )
+                            DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                                ContentShortcutAction.entries
+                                    .filter { it != ContentShortcutAction.Restore }
+                                    .forEach { action ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(text = shortcutActionLabel(action, selectedList, favoriteIds))
+                                            },
+                                            leadingIcon = {
+                                                MenuGlyph(shortcutActionIcon(action, selectedList, favoriteIds))
+                                            },
+                                            onClick = {
+                                                moreOpen = false
+                                                invokeSelectedAction(action)
+                                            },
+                                        )
+                                    }
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(R.string.action_hide)) },
+                                    leadingIcon = { MenuGlyph(Icons.Filled.VisibilityOff) },
+                                    onClick = {
+                                        moreOpen = false
+                                        onHide(selectedList)
+                                        onClearSelection()
+                                    },
+                                )
+                            }
+                        }
+                    }
+                } else {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
@@ -194,14 +341,13 @@ fun ContentGridScreen(
                     DropdownMenu(expanded = filterOpen, onDismissRequest = { filterOpen = false }) {
                         MediaKind.entries.forEach { kind ->
                             DropdownMenuItem(
-                                text = {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Checkbox(
-                                            checked = prefs.filterKinds.isEmpty() || kind in prefs.filterKinds,
-                                            onCheckedChange = null,
-                                        )
-                                        Text(text = kindLabel(kind))
-                                    }
+                                text = { Text(text = kindLabel(kind)) },
+                                leadingIcon = { MenuGlyph(kindIcon(kind)) },
+                                trailingIcon = {
+                                    Checkbox(
+                                        checked = prefs.filterKinds.isEmpty() || kind in prefs.filterKinds,
+                                        onCheckedChange = null,
+                                    )
                                 },
                                 onClick = { onToggleFilter(kind) },
                             )
@@ -218,6 +364,7 @@ fun ContentGridScreen(
                         ContentSortMode.entries.forEach { mode ->
                             DropdownMenuItem(
                                 text = { Text(text = contentSortLabel(mode)) },
+                                leadingIcon = { MenuGlyph(contentSortIcon(mode)) },
                                 onClick = {
                                     sortOpen = false
                                     if (mode == ContentSortMode.Random && prefs.sort == ContentSortMode.Random) {
@@ -240,6 +387,7 @@ fun ContentGridScreen(
                         ContentGroupMode.entries.forEach { mode ->
                             DropdownMenuItem(
                                 text = { Text(text = groupLabel(mode)) },
+                                leadingIcon = { MenuGlyph(groupIcon(mode)) },
                                 onClick = {
                                     groupOpen = false
                                     onSetGroup(mode)
@@ -247,26 +395,24 @@ fun ContentGridScreen(
                             )
                         }
                         DropdownMenuItem(
-                            text = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(
-                                        checked = prefs.reverseGroups,
-                                        onCheckedChange = null,
-                                    )
-                                    Text(text = stringResource(R.string.content_group_reverse))
-                                }
+                            text = { Text(text = stringResource(R.string.content_group_reverse)) },
+                            leadingIcon = { MenuGlyph(Icons.Filled.SwapVert) },
+                            trailingIcon = {
+                                Checkbox(
+                                    checked = prefs.reverseGroups,
+                                    onCheckedChange = null,
+                                )
                             },
                             onClick = { onToggleReverseGroups() },
                         )
                         DropdownMenuItem(
-                            text = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(
-                                        checked = prefs.showCount,
-                                        onCheckedChange = null,
-                                    )
-                                    Text(text = stringResource(R.string.content_group_show_count))
-                                }
+                            text = { Text(text = stringResource(R.string.content_group_show_count)) },
+                            leadingIcon = { MenuGlyph(Icons.Filled.Numbers) },
+                            trailingIcon = {
+                                Checkbox(
+                                    checked = prefs.showCount,
+                                    onCheckedChange = null,
+                                )
                             },
                             onClick = { onToggleShowCount() },
                         )
@@ -281,6 +427,7 @@ fun ContentGridScreen(
                     DropdownMenu(expanded = viewOpen, onDismissRequest = { viewOpen = false }) {
                         DropdownMenuItem(
                             text = { Text(text = stringResource(R.string.album_layout_grid)) },
+                            leadingIcon = { MenuGlyph(Icons.Filled.GridView) },
                             onClick = {
                                 viewOpen = false
                                 onSetLayout(AlbumLayout.Grid)
@@ -288,6 +435,7 @@ fun ContentGridScreen(
                         )
                         DropdownMenuItem(
                             text = { Text(text = stringResource(R.string.album_layout_list)) },
+                            leadingIcon = { MenuGlyph(Icons.AutoMirrored.Filled.ViewList) },
                             onClick = {
                                 viewOpen = false
                                 onSetLayout(AlbumLayout.List)
@@ -305,6 +453,7 @@ fun ContentGridScreen(
                                     ),
                                 )
                             },
+                            leadingIcon = { MenuGlyph(Icons.Filled.Title) },
                             onClick = {
                                 viewOpen = false
                                 onToggleShowFileName()
@@ -312,6 +461,7 @@ fun ContentGridScreen(
                         )
                         DropdownMenuItem(
                             text = { Text(text = stringResource(R.string.content_shortcuts_config)) },
+                            leadingIcon = { MenuGlyph(Icons.Filled.Tune) },
                             onClick = {
                                 viewOpen = false
                                 shortcutDraft = if (isRecycleBin && prefs.shortcuts == DEFAULT_CONTENT_SHORTCUTS) {
@@ -323,40 +473,9 @@ fun ContentGridScreen(
                                 shortcutsOpen = true
                             },
                         )
-                        val colRange = 2..6
-                        if (isLandscape) {
-                            colRange.forEach { n ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(text = stringResource(R.string.album_columns_landscape, n))
-                                    },
-                                    onClick = {
-                                        viewOpen = false
-                                        onSetColumnsLandscape(n)
-                                    },
-                                )
-                            }
-                        } else {
-                            colRange.forEach { n ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(text = stringResource(R.string.album_columns_portrait, n))
-                                    },
-                                    onClick = {
-                                        viewOpen = false
-                                        onSetColumnsPortrait(n)
-                                    },
-                                )
-                            }
-                        }
                     }
                 }
-                if (selecting) {
-                    TextButton(onClick = onClearSelection) {
-                        Text(text = stringResource(R.string.content_clear_selection, selectedIds.size))
-                    }
-                }
-                if (isRecycleBin && !selecting) {
+                if (isRecycleBin) {
                     TextButton(
                         onClick = {
                             onRestore(browse.flatItems.map { it.id })
@@ -369,127 +488,6 @@ fun ContentGridScreen(
                         Text(text = stringResource(R.string.action_empty_recycle))
                     }
                 }
-            }
-            if (selecting) {
-                FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    toolbarShortcuts.forEach { action ->
-                        TextButton(
-                            onClick = {
-                                runShortcutAction(
-                                    action = action,
-                                    selectedList = selectedList,
-                                    favoriteIds = favoriteIds,
-                                    onShare = onShare,
-                                    onDelete = { confirmDelete = true },
-                                    onRestore = {
-                                        onRestore(selectedList)
-                                        onClearSelection()
-                                    },
-                                    onOpenWith = onOpenWith,
-                                    onSetAs = onSetAs,
-                                    onCopyClipboard = onCopyClipboard,
-                                    onCopy = {
-                                        destAction = "copy"
-                                        destPath = ""
-                                    },
-                                    onMove = {
-                                        destAction = "move"
-                                        destPath = ""
-                                    },
-                                    onRename = {
-                                        val first = selectedList.singleOrNull() ?: return@runShortcutAction
-                                        renameTarget = first
-                                        renameText = first.substringAfterLast('/')
-                                    },
-                                    onPrint = onPrint,
-                                    onShortcut = { path -> onShortcut(path) },
-                                    onRotate = {
-                                        onRotate(selectedList)
-                                        onClearSelection()
-                                    },
-                                    onResize = { resizeOpen = true },
-                                    onFixTakenAt = {
-                                        onFixTakenAt(selectedList)
-                                        onClearSelection()
-                                    },
-                                    onToggleFavorite = { onToggleFavorite(selectedList) },
-                                )
-                            },
-                        ) {
-                            Text(text = shortcutActionLabel(action, selectedList, favoriteIds))
-                        }
-                    }
-                    if (!isRecycleBin) {
-                        Box {
-                            TextButton(onClick = { moreOpen = true }) {
-                                Text(text = stringResource(R.string.action_more))
-                            }
-                            DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
-                                ContentShortcutAction.entries
-                                    .filter { it != ContentShortcutAction.Restore }
-                                    .forEach { action ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(text = shortcutActionLabel(action, selectedList, favoriteIds))
-                                            },
-                                            onClick = {
-                                                moreOpen = false
-                                                runShortcutAction(
-                                                    action = action,
-                                                    selectedList = selectedList,
-                                                    favoriteIds = favoriteIds,
-                                                    onShare = onShare,
-                                                    onDelete = { confirmDelete = true },
-                                                    onRestore = {},
-                                                    onOpenWith = onOpenWith,
-                                                    onSetAs = onSetAs,
-                                                    onCopyClipboard = onCopyClipboard,
-                                                    onCopy = {
-                                                        destAction = "copy"
-                                                        destPath = ""
-                                                    },
-                                                    onMove = {
-                                                        destAction = "move"
-                                                        destPath = ""
-                                                    },
-                                                    onRename = {
-                                                        val first = selectedList.singleOrNull()
-                                                            ?: return@runShortcutAction
-                                                        renameTarget = first
-                                                        renameText = first.substringAfterLast('/')
-                                                    },
-                                                    onPrint = onPrint,
-                                                    onShortcut = { path -> onShortcut(path) },
-                                                    onRotate = {
-                                                        onRotate(selectedList)
-                                                        onClearSelection()
-                                                    },
-                                                    onResize = { resizeOpen = true },
-                                                    onFixTakenAt = {
-                                                        onFixTakenAt(selectedList)
-                                                        onClearSelection()
-                                                    },
-                                                    onToggleFavorite = { onToggleFavorite(selectedList) },
-                                                )
-                                            },
-                                        )
-                                    }
-                                DropdownMenuItem(
-                                    text = { Text(text = stringResource(R.string.action_hide)) },
-                                    onClick = {
-                                        moreOpen = false
-                                        onHide(selectedList)
-                                        onClearSelection()
-                                    },
-                                )
-                            }
-                        }
-                    }
                 }
             }
             if (scanning) {
@@ -502,7 +500,7 @@ fun ContentGridScreen(
             ) {
                 if (browse.flatItems.isEmpty()) {
                     Text(
-                        text = stringResource(R.string.content_empty),
+                        text = emptyMessage ?: stringResource(R.string.content_empty),
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.padding(24.dp),
                     )
@@ -514,7 +512,22 @@ fun ContentGridScreen(
                         browse.groups.forEach { group ->
                             if (prefs.groupMode != ContentGroupMode.None && group.key.isNotEmpty()) {
                                 item(key = "h-${group.key}") {
-                                    GroupHeader(group.key, group.items.size, prefs.showCount)
+                                    GroupHeader(
+                                        key = group.key,
+                                        count = group.items.size,
+                                        showCount = prefs.showCount,
+                                        groupSelected = group.items.isNotEmpty() &&
+                                            group.items.all { it.id in selectedIds },
+                                        onToggleGroup = {
+                                            toggleGroupSelection(
+                                                ids = group.items.map { it.id },
+                                                selectedIds = selectedIds,
+                                                selecting = selecting,
+                                                onToggleSelect = onToggleSelect,
+                                                onEnterSelect = onEnterSelect,
+                                            )
+                                        },
+                                    )
                                 }
                             }
                             items(group.items, key = { it.id }) { item ->
@@ -533,7 +546,7 @@ fun ContentGridScreen(
                     }
                 } else {
                     val slots = lazySlots(spans, showHeaders)
-                    val chipKey = if (showDate && (gridState.isScrollInProgress || scrubbing)) {
+                    val chipKey = if (showDate) {
                         if (scrubbing) scrubKey else dateKeyForFirstVisible(
                             slots,
                             gridState.firstVisibleItemIndex,
@@ -597,7 +610,22 @@ fun ContentGridScreen(
                                         key = "h-${group.key}",
                                         span = { GridItemSpan(columns) },
                                     ) {
-                                        GroupHeader(group.key, group.items.size, prefs.showCount)
+                                        GroupHeader(
+                                            key = group.key,
+                                            count = group.items.size,
+                                            showCount = prefs.showCount,
+                                            groupSelected = group.items.isNotEmpty() &&
+                                                group.items.all { it.id in selectedIds },
+                                            onToggleGroup = {
+                                                toggleGroupSelection(
+                                                    ids = group.items.map { it.id },
+                                                    selectedIds = selectedIds,
+                                                    selecting = selecting,
+                                                    onToggleSelect = onToggleSelect,
+                                                    onEnterSelect = onEnterSelect,
+                                                )
+                                            },
+                                        )
                                     }
                                 }
                                 items(group.items, key = { it.id }) { item ->
@@ -955,19 +983,63 @@ private fun DateScrubber(
 }
 
 @Composable
-private fun GroupHeader(key: String, count: Int, showCount: Boolean) {
+private fun GroupHeader(
+    key: String,
+    count: Int,
+    showCount: Boolean,
+    groupSelected: Boolean,
+    onToggleGroup: () -> Unit,
+) {
     val label = when (key) {
         "" -> ""
         "unknown" -> stringResource(R.string.content_group_unknown)
         else -> formatGroupLabel(key)
     }
-    Text(
-        text = if (showCount && label.isNotEmpty()) "$label ($count)" else label,
-        style = MaterialTheme.typography.titleSmall,
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp, horizontal = 4.dp),
-    )
+            .padding(vertical = 4.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = if (showCount && label.isNotEmpty()) "$label ($count)" else label,
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.weight(1f),
+        )
+        val selectGroupLabel = stringResource(R.string.content_select_group)
+        Checkbox(
+            checked = groupSelected,
+            onCheckedChange = { onToggleGroup() },
+            modifier = Modifier.semantics { contentDescription = selectGroupLabel },
+        )
+    }
+}
+
+@Composable
+private fun MenuGlyph(icon: ImageVector) {
+    Icon(imageVector = icon, contentDescription = null)
+}
+
+private fun toggleGroupSelection(
+    ids: List<String>,
+    selectedIds: Set<String>,
+    selecting: Boolean,
+    onToggleSelect: (String) -> Unit,
+    onEnterSelect: (String) -> Unit,
+) {
+    if (ids.isEmpty()) return
+    if (ids.all { it in selectedIds }) {
+        ids.forEach(onToggleSelect)
+        return
+    }
+    if (!selecting) {
+        onEnterSelect(ids.first())
+        ids.drop(1).forEach(onToggleSelect)
+    } else {
+        ids.forEach { id ->
+            if (id !in selectedIds) onToggleSelect(id)
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -980,6 +1052,7 @@ private fun MediaGridCell(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
+    val sharedVisible = LocalMediaSharedOpen.current.id != item.id
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -989,6 +1062,7 @@ private fun MediaGridCell(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
+                .mediaSharedBounds(item.id, visible = sharedVisible)
                 .clip(RoundedCornerShape(8.dp))
                 .then(
                     if (selected) {
@@ -1032,6 +1106,7 @@ private fun MediaListRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
+    val sharedVisible = LocalMediaSharedOpen.current.id != item.id
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1042,6 +1117,7 @@ private fun MediaListRow(
         Box(
             modifier = Modifier
                 .size(64.dp)
+                .mediaSharedBounds(item.id, visible = sharedVisible)
                 .clip(RoundedCornerShape(8.dp)),
         ) {
             CoverThumbnail(path = item.id, modifier = Modifier.fillMaxSize())
@@ -1111,6 +1187,61 @@ private fun formatDuration(ms: Long): String {
     val m = totalSec / 60
     val s = totalSec % 60
     return "%d:%02d".format(m, s)
+}
+
+private fun kindIcon(kind: MediaKind): ImageVector = when (kind) {
+    MediaKind.Image -> Icons.Filled.Image
+    MediaKind.Video -> Icons.Filled.Videocam
+    MediaKind.Gif -> Icons.Filled.Gif
+    MediaKind.Raw -> Icons.Filled.RawOn
+    MediaKind.Svg -> Icons.Filled.Polyline
+    MediaKind.Portrait -> Icons.Filled.Portrait
+}
+
+private fun contentSortIcon(mode: ContentSortMode): ImageVector = when (mode) {
+    ContentSortMode.Name, ContentSortMode.NameNumeric -> Icons.Filled.SortByAlpha
+    ContentSortMode.Path, ContentSortMode.PathNumeric -> Icons.Filled.Folder
+    ContentSortMode.Size -> Icons.Filled.Storage
+    ContentSortMode.DateModified -> Icons.Filled.AccessTime
+    ContentSortMode.DateTaken -> Icons.Filled.PhotoCamera
+    ContentSortMode.Random -> Icons.Filled.Shuffle
+}
+
+private fun groupIcon(mode: ContentGroupMode): ImageVector = when (mode) {
+    ContentGroupMode.None -> Icons.Filled.ClearAll
+    ContentGroupMode.ModifiedDay -> Icons.Filled.CalendarToday
+    ContentGroupMode.ModifiedMonth -> Icons.Filled.CalendarMonth
+    ContentGroupMode.TakenDay -> Icons.Filled.Event
+    ContentGroupMode.TakenMonth -> Icons.Filled.DateRange
+    ContentGroupMode.Type -> Icons.Filled.Category
+    ContentGroupMode.Extension -> Icons.Filled.InsertDriveFile
+    ContentGroupMode.Folder -> Icons.Filled.Folder
+    ContentGroupMode.DirectSubfolder -> Icons.Filled.AccountTree
+}
+
+private fun shortcutActionIcon(
+    action: ContentShortcutAction,
+    selectedList: List<String>,
+    favoriteIds: Set<String>,
+): ImageVector = when (action) {
+    ContentShortcutAction.Share -> Icons.Filled.Share
+    ContentShortcutAction.Delete -> Icons.Filled.Delete
+    ContentShortcutAction.Restore -> Icons.Filled.Restore
+    ContentShortcutAction.OpenWith -> Icons.Filled.OpenInNew
+    ContentShortcutAction.SetAs -> Icons.Filled.Wallpaper
+    ContentShortcutAction.CopyClipboard -> Icons.Filled.ContentCopy
+    ContentShortcutAction.Copy -> Icons.Filled.FileCopy
+    ContentShortcutAction.Move -> Icons.Filled.DriveFileMove
+    ContentShortcutAction.Rename -> Icons.Filled.DriveFileRenameOutline
+    ContentShortcutAction.Print -> Icons.Filled.Print
+    ContentShortcutAction.Shortcut -> Icons.Filled.AddToHomeScreen
+    ContentShortcutAction.Rotate -> Icons.AutoMirrored.Filled.RotateRight
+    ContentShortcutAction.Resize -> Icons.Filled.PhotoSizeSelectLarge
+    ContentShortcutAction.FixTakenAt -> Icons.Filled.AccessTime
+    ContentShortcutAction.Favorite -> {
+        val allFavorite = selectedList.isNotEmpty() && selectedList.all { it in favoriteIds }
+        if (allFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder
+    }
 }
 
 @Composable

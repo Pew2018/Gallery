@@ -2,6 +2,8 @@ package org.fossify.gallery.next.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -16,7 +18,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import java.io.File
@@ -27,6 +31,7 @@ import kotlinx.coroutines.withContext
 
 private const val MAX_CACHE_ENTRIES = 64
 private const val DECODE_TARGET_PX = 256
+private const val FADE_IN_MS = 180
 
 private val thumbnailCache: MutableMap<String, Bitmap?> =
     Collections.synchronizedMap(
@@ -37,12 +42,24 @@ private val thumbnailCache: MutableMap<String, Bitmap?> =
         },
     )
 
+private val placeholderTones = intArrayOf(
+    0xFFC9D4C8.toInt(),
+    0xFFC9D0DC.toInt(),
+    0xFFD6CFC6.toInt(),
+    0xFFD4C9D2.toInt(),
+    0xFFC8D4D6.toInt(),
+    0xFFD8D2C4.toInt(),
+    0xFFCDD3C4.toInt(),
+    0xFFD5C9C6.toInt(),
+)
+
 @Composable
 fun CoverThumbnail(
     path: String?,
     modifier: Modifier = Modifier,
 ) {
-    var bitmap by remember(path) { mutableStateOf(path?.let { thumbnailCache[it] }) }
+    val cachedOnCompose = remember(path) { path?.let { thumbnailCache[it] } }
+    var bitmap by remember(path) { mutableStateOf(cachedOnCompose) }
     LaunchedEffect(path) {
         if (path == null) {
             bitmap = null
@@ -57,10 +74,17 @@ fun CoverThumbnail(
         thumbnailCache[path] = decoded
         bitmap = decoded
     }
+    val hashedPlaceholder = remember(path) { path?.let { placeholderColorFor(it) } }
+    val placeholder = hashedPlaceholder ?: MaterialTheme.colorScheme.surfaceVariant
+    val imageAlpha by animateFloatAsState(
+        targetValue = if (bitmap != null) 1f else 0f,
+        animationSpec = if (cachedOnCompose != null) tween(0) else tween(FADE_IN_MS),
+        label = "coverThumbFade",
+    )
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .background(placeholder),
     ) {
         val bmp = bitmap
         if (bmp != null) {
@@ -68,10 +92,17 @@ fun CoverThumbnail(
                 bitmap = bmp.asImageBitmap(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = imageAlpha },
             )
         }
     }
+}
+
+private fun placeholderColorFor(path: String): Color {
+    val index = Math.floorMod(path.hashCode(), placeholderTones.size)
+    return Color(placeholderTones[index])
 }
 
 private fun decodeSampled(path: String): Bitmap? {

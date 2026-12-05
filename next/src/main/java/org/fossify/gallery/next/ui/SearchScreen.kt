@@ -6,10 +6,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +42,11 @@ fun SearchScreen(
     onToggleFavorite: (List<String>) -> Unit = {},
     contentActions: ContentGridActions,
 ) {
+    val emptyMessage = if (query.isBlank()) {
+        stringResource(R.string.search_empty_hint)
+    } else {
+        stringResource(R.string.search_empty_none)
+    }
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -49,9 +54,11 @@ fun SearchScreen(
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = onClose) {
-                Text(text = stringResource(R.string.search_back))
-            }
+            ToolIconButton(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                description = stringResource(R.string.search_back),
+                onClick = onClose,
+            )
             OutlinedTextField(
                 value = query,
                 onValueChange = onQueryChange,
@@ -60,11 +67,6 @@ fun SearchScreen(
                 label = { Text(text = stringResource(R.string.search_hint)) },
             )
         }
-        Text(
-            text = stringResource(R.string.search_snapshot_note),
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        )
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -112,6 +114,7 @@ fun SearchScreen(
                 onFixTakenAt = contentActions.onFixTakenAt,
                 favoriteIds = favoriteIds,
                 onToggleFavorite = onToggleFavorite,
+                emptyMessage = emptyMessage,
             )
         }
     }
