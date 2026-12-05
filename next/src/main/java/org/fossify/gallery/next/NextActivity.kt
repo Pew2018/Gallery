@@ -83,7 +83,8 @@ import org.fossify.gallery.next.files.MediaChange
 import org.fossify.gallery.next.files.copyPathToClipboard
 import org.fossify.gallery.next.files.fileProviderUri
 import org.fossify.gallery.next.files.mimeForExtension
-import org.fossify.gallery.next.files.createShortcutHint
+import org.fossify.gallery.next.files.EXTRA_SHORTCUT_MEDIA_PATH
+import org.fossify.gallery.next.files.requestPinMediaShortcut
 import org.fossify.gallery.next.files.openWithMedia
 import org.fossify.gallery.next.files.printImage
 import org.fossify.gallery.next.files.recycleRoot
@@ -900,7 +901,7 @@ class NextActivity : FragmentActivity() {
                     onSetAs = { path -> setAsMedia(this@NextActivity, path) },
                     onCopyClipboard = { path -> copyPathToClipboard(this@NextActivity, path) },
                     onPrint = { path -> printImage(this@NextActivity, path) },
-                    onShortcut = { createShortcutHint(this@NextActivity) },
+                    onShortcut = { path -> requestPinMediaShortcut(this@NextActivity, path) },
                     onDelete = { paths -> requestChange(MediaChange.DeleteToRecycle(paths)) },
                     onRestore = { paths -> applyChange(MediaChange.RestoreFromRecycle(paths)) },
                     onEmptyRecycle = { applyChange(MediaChange.EmptyRecycle) },
@@ -1046,6 +1047,17 @@ class NextActivity : FragmentActivity() {
     }
 
     private fun applyIncomingIntent(intent: Intent) {
+        val shortcutPath = intent.getStringExtra(EXTRA_SHORTCUT_MEDIA_PATH)
+        if (!shortcutPath.isNullOrBlank()) {
+            editorSession = null
+            val path = normalizeAbsolutePath(shortcutPath)
+            externalMime = null
+            viewerViewModel.close()
+            externalPath = path
+            surface = SystemSurface.ViewFile
+            viewRequest += 1
+            return
+        }
         when (classifySystemIntent(intent.action)) {
             SystemIntentKind.View, SystemIntentKind.CameraReview -> {
                 editorSession = null

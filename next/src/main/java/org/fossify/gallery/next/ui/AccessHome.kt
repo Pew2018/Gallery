@@ -101,7 +101,7 @@ fun AccessHome(
     onSetAs: (String) -> Unit = {},
     onCopyClipboard: (String) -> Unit = {},
     onPrint: (String) -> Unit = {},
-    onShortcut: () -> Unit = {},
+    onShortcut: (String) -> Unit = {},
     onDelete: (List<String>) -> Unit = {},
     onRestore: (List<String>) -> Unit = {},
     onEmptyRecycle: () -> Unit = {},

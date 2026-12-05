@@ -82,10 +82,6 @@ fun printImage(context: Context, path: String) {
     printer.printBitmap(File(path).name, bitmap)
 }
 
-fun createShortcutHint(context: Context) {
-    Toast.makeText(context, org.fossify.gallery.next.R.string.action_shortcut_hint, Toast.LENGTH_SHORT).show()
-}
-
 private fun mimeGuess(path: String): String {
     val ext = path.substringAfterLast('.', missingDelimiterValue = "").lowercase()
     return mimeForExtension(ext)

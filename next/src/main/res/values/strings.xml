@@ -128,6 +128,8 @@
     <string name="action_more">更多</string>
     <string name="action_shortcut">快捷方式</string>
     <string name="action_shortcut_hint">可在系统桌长按应用图标添加快捷方式</string>
+    <string name="action_shortcut_unsupported">当前启动器不支持固定快捷方式</string>
+    <string name="action_shortcut_failed">无法创建快捷方式</string>
     <string name="action_delete_confirm_title">确认删除</string>
     <string name="action_delete_confirm_message">将把选中的 %1$d 项移入回收站。</string>
     <string name="action_delete_permanent_message">将永久删除选中的 %1$d 项。</string>

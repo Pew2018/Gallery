@@ -189,7 +189,7 @@ data class ContentGridActions(
     val onSetAs: (String) -> Unit = {},
     val onCopyClipboard: (String) -> Unit = {},
     val onPrint: (String) -> Unit = {},
-    val onShortcut: () -> Unit = {},
+    val onShortcut: (String) -> Unit = {},
     val onRestore: (List<String>) -> Unit = {},
     val onEmptyRecycle: () -> Unit = {},
     val onCopyTo: (List<String>, String) -> Unit = { _, _ -> },

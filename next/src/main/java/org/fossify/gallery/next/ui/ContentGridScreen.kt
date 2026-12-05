@@ -96,7 +96,7 @@ fun ContentGridScreen(
     onSetAs: (String) -> Unit = {},
     onCopyClipboard: (String) -> Unit = {},
     onPrint: (String) -> Unit = {},
-    onShortcut: () -> Unit = {},
+    onShortcut: (String) -> Unit = {},
     onDelete: (List<String>) -> Unit = {},
     onRestore: (List<String>) -> Unit = {},
     onEmptyRecycle: () -> Unit = {},
@@ -370,7 +370,7 @@ fun ContentGridScreen(
                                         renameText = first.substringAfterLast('/')
                                     },
                                     onPrint = onPrint,
-                                    onShortcut = onShortcut,
+                                    onShortcut = { path -> onShortcut(path) },
                                     onRotate = {
                                         onRotate(selectedList)
                                         onClearSelection()
@@ -427,7 +427,7 @@ fun ContentGridScreen(
                                                         renameText = first.substringAfterLast('/')
                                                     },
                                                     onPrint = onPrint,
-                                                    onShortcut = onShortcut,
+                                                    onShortcut = { path -> onShortcut(path) },
                                                     onRotate = {
                                                         onRotate(selectedList)
                                                         onClearSelection()
@@ -1009,7 +1009,7 @@ private fun runShortcutAction(
     onMove: () -> Unit,
     onRename: () -> Unit,
     onPrint: (String) -> Unit,
-    onShortcut: () -> Unit,
+    onShortcut: (String) -> Unit,
     onRotate: () -> Unit,
     onResize: () -> Unit,
     onFixTakenAt: () -> Unit,
@@ -1026,7 +1026,7 @@ private fun runShortcutAction(
         ContentShortcutAction.Move -> onMove()
         ContentShortcutAction.Rename -> onRename()
         ContentShortcutAction.Print -> selectedList.firstOrNull()?.let(onPrint)
-        ContentShortcutAction.Shortcut -> onShortcut()
+        ContentShortcutAction.Shortcut -> selectedList.firstOrNull()?.let(onShortcut)
         ContentShortcutAction.Rotate -> onRotate()
         ContentShortcutAction.Resize -> onResize()
         ContentShortcutAction.FixTakenAt -> onFixTakenAt()
