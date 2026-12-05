@@ -2,7 +2,7 @@
 
 在本仓库工作的 agent 的操作手册。人也可以读，规则同样适用。
 
-适用分支：`rewrite/material3`。最后核对：2026-12-05，阶段 11 已接备份与设置：导出和导入用户表与偏好，损坏的 zip 不改原库，备份不含旧 `gallery.db`。加载优先级只有阶段 2 扫描。
+适用分支：`rewrite/material3`。最后核对：2026-12-05，阶段 12 已接图片编辑器：外部 `EDIT` / `CROP` 和查看器里的「编辑」打开同一页。另存或覆盖会写回进入时读到的 EXIF，方向按摆正后的像素保存。视频显示「无法编辑视频」。
 
 ## 1. 目标
 
@@ -28,7 +28,7 @@
 | 模块 | 只有 `:next`，`settings.gradle.kts` 只 `include(":next")` |
 | `app/` | **不在本分支**，旧代码在 `main` 上完整保留 |
 | 旧 workflow | 已删除，只剩 `.github/workflows/rewrite.yml` |
-| 当前界面 | 标题 `Gallery`。底栏：相册 / 全部 / 收藏 / 照片。相册首页可进入搜索、安全锁、设置和相机。设置页可导出/导入备份（恢复前显示数量；先写临时目录，失败则原用户表不动）、语言（跟随系统 / 中文）、日期格式、清除 `filesDir/thumbs`、导出诊断 zip。加载优先级只有阶段 2 扫描。备份不含旧 `gallery.db`。六把锁（整个应用、隐藏项、排除项是否可见、删除、收藏、照片配置）存在 `filesDir/userdata/locks.json`。生物识别用 AndroidX Biometric，并且必须另存备用 PIN 或图案。解锁状态只在当前进程；隐藏项解锁后显示 5 分钟。关锁时相册、全部、收藏、照片与未加锁相同，项目不从索引快照删除。搜索按当前快照的显示名过滤，不另建索引。内容网格可打开查看器；多选支持分享/删除进回收站/复制移动/收藏等；相册长按可收藏文件夹；相册末尾有回收站。写操作走 `MediaRepository.applyChange`，删除类变更在删除锁打开时要先解锁。查看器不调用 `refresh()`。下拉刷新只调 `refresh`。权限字符串只在 `access` 包解析。外部 `VIEW` / 相机回看只打开解析出的那一个文件。`PICK` / `GET_CONTENT` 用 FileProvider 返回所选路径。`EDIT` / `CROP` 显示「编辑尚未提供」，不改文件。系统设置入口打开同一设置页。桌面小部件绑定一个文件夹，目录删除后显示空状态。启动图标只有一个自适应图标，API 33 起用 monochrome 层跟随动态颜色；主题在 API 31 及以上取动态色 |
+| 当前界面 | 标题 `Gallery`。底栏：相册 / 全部 / 收藏 / 照片。相册首页可进入搜索、安全锁、设置和相机。设置页可导出/导入备份（恢复前显示数量；先写临时目录，失败则原用户表不动）、语言（跟随系统 / 中文）、日期格式、清除 `filesDir/thumbs`、导出诊断 zip。加载优先级只有阶段 2 扫描。备份不含旧 `gallery.db`。六把锁（整个应用、隐藏项、排除项是否可见、删除、收藏、照片配置）存在 `filesDir/userdata/locks.json`。生物识别用 AndroidX Biometric，并且必须另存备用 PIN 或图案。解锁状态只在当前进程；隐藏项解锁后显示 5 分钟。关锁时相册、全部、收藏、照片与未加锁相同，项目不从索引快照删除。搜索按当前快照的显示名过滤，不另建索引。内容网格可打开查看器；多选支持分享/删除进回收站/复制移动/收藏等；相册长按可收藏文件夹；相册末尾有回收站。写操作走 `MediaRepository.applyChange`，删除类变更在删除锁打开时要先解锁。查看器不调用 `refresh()`。下拉刷新只调 `refresh`。权限字符串只在 `access` 包解析。外部 `VIEW` / 相机回看只打开解析出的那一个文件。`PICK` / `GET_CONTENT` 用 FileProvider 返回所选路径。`EDIT` / `CROP` 以及查看器里的「编辑」打开图片编辑器（滤镜、裁剪、旋转、改尺寸、翻转、画笔、马赛克、模糊、撤销）。另存到同目录、`ACTION_CREATE_DOCUMENT`，或覆盖原图。两种保存都写回进入时读到的非尺寸 EXIF；像素已按 Orientation 摆正，保存时 Orientation 写成 1。视频显示「无法编辑视频」并结束这次编辑。工作图最长边 2048。没有新增编辑库。系统设置入口打开同一设置页。桌面小部件绑定一个文件夹，目录删除后显示空状态。启动图标只有一个自适应图标，API 33 起用 monochrome 层跟随动态颜色；主题在 API 31 及以上取动态色 |
 
 `buildSrc` 现在只有 AGP 依赖、没有源码；根 `build.gradle.kts` 仍对 ksp / detekt 做 `apply(false)`，没有对应配置，属无害的空声明。这两处要清理时单独提交，不要顺手改。
 
@@ -69,7 +69,7 @@ CI 是 `.github/workflows/rewrite.yml`：push / PR 到 `rewrite/material3`。命
 
 ## 5. 代码约定
 
-- 包根 `org.fossify.gallery.next`，按职责分包（`access`、`index`、`media`、`files`、`userdata`、`security`、`browse`、`viewer`、`system`、`backup`、`ui`），目录结构见 `docs/architecture.md`。
+- 包根 `org.fossify.gallery.next`，按职责分包（`access`、`index`、`media`、`files`、`userdata`、`security`、`browse`、`viewer`、`system`、`backup`、`editor`、`ui`），目录结构见 `docs/architecture.md`。
 - **路径是唯一主键**：规范化后的绝对路径。任何新表、新缓存、新内存集合都用它做键。
 - **快照不可变，UI 只读。** 扫描只能由 `MediaRepository` 发起，界面不许直接查 MediaStore 或遍历磁盘。
 - **先纯函数，后界面。** 排序、过滤、分组、路径规范化、锁到期这类逻辑写成不依赖 Android 的函数，并配 JVM 单测。

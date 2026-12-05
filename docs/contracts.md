@@ -190,7 +190,7 @@ data class IndexSnapshot(
 - `__external__` 是合成键。`isSyntheticContentKey` 为真。它不是文件夹路径，也不进内容网格。
 - `PICK` / `GET_CONTENT` 进入选择模式。点按一项后 `setResult` 的 data 是 FileProvider Uri（authority `${applicationId}.fileprovider`），并授予调用方读权限。
 - `SET_WALLPAPER` / `ATTACH_DATA`：意图里已经带了文件就直接设为壁纸，否则进入只选图片的选择模式。
-- `EDIT` / `CROP` 只打开「编辑尚未提供」页，不修改文件。阶段 12 替换这一页。
+- `EDIT` / `CROP` 打开图片编辑器。行为见下一节。视频不修改文件。
 - `APPLICATION_PREFERENCES` 打开应用设置。这一页可以导出和导入备份，也可以打开安全锁和系统权限页。
 - 打开相机先发 `android.media.action.STILL_IMAGE_CAMERA`，没有相机再试 `IMAGE_CAPTURE`。
 - 桌面小部件绑定一个文件夹。封面优先用户封面覆盖，否则用当前快照的自动封面。目录不存在时显示空状态。点击打开该文件夹。
@@ -206,6 +206,15 @@ data class IndexSnapshot(
 - 语言 `zh` 使用简体中文；`system` 跟随系统。日期格式只影响界面上的时间文字，不改分组键和快照字段。
 - 清除缩略图缓存只删除 `filesDir/thumbs` 这个目录。它不存在，或该路径不是目录时，什么都不做。
 - 诊断 zip 含 `versions.txt` 和 `logs/` 下的日志。日志目录里的 `gallery.db` 不打包。
+
+## 图片编辑器（阶段 12）
+
+- 外部 `EDIT`、`CROP` 和查看器里的「编辑」打开同一个编辑页。`CROP` 先进入裁剪。解析不出路径时沿用「无法打开」，不打开全部内容。
+- 视频不编辑。mime 以 `video/` 开头，或扩展名是 `mp4` / `mkv` / `webm` / `mov` / `3gp` 时，显示「无法编辑视频」。外部入口点关闭后结束；从查看器进来则回到查看器。
+- 打开文件时 `captureExif` 记下当时能读到的非尺寸 EXIF 和 `Orientation`。工作图最长边 2048，并按 `Orientation` 把像素摆正。
+- 编辑页可以滤镜、裁剪、旋转、改尺寸、水平/垂直翻转、调笔宽和颜色、马赛克、模糊、撤销。滤镜是 `ColorMatrix`。不使用 Oxygen 对话框，也不编辑视频。
+- 另存：同目录使用 `原名_edited`（jpg / png / webp 保持原扩展名，其余改为 `.jpg`），或 `ACTION_CREATE_DOCUMENT`。覆盖：只允许 jpg / jpeg / png / webp，先写临时文件再替换，然后 `MediaScannerConnection.scanFile`。保存后调用 `refresh`，让当前快照跟上。
+- `mergeExifForSave` 把进入时的非尺寸标签盖到编码结果上。目标文件自己的宽高保留。`Orientation` 写成 `1`，因为像素已经摆正，避免系统再转一次。看起来的方向与进入编辑器时一致。
 
 ## 文件系统来源的扩展名白名单
 

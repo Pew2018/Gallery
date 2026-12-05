@@ -1,0 +1,707 @@
+package org.fossify.gallery.next.ui.editor
+
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.fossify.gallery.next.R
+import org.fossify.gallery.next.editor.BrushMode
+import org.fossify.gallery.next.editor.BrushPoint
+import org.fossify.gallery.next.editor.EditorFilter
+import org.fossify.gallery.next.editor.NormalizedCrop
+import org.fossify.gallery.next.editor.centeredCropForAspect
+import org.fossify.gallery.next.editor.clampCrop
+import org.fossify.gallery.next.editor.fitImage
+import org.fossify.gallery.next.editor.imageToView
+import org.fossify.gallery.next.editor.overwriteFormatSupported
+import org.fossify.gallery.next.editor.pickerJpegName
+import org.fossify.gallery.next.editor.replaceFileWithBitmap
+import org.fossify.gallery.next.editor.saveAsFileName
+import org.fossify.gallery.next.editor.scanMediaFile
+import org.fossify.gallery.next.editor.viewToImage
+import org.fossify.gallery.next.editor.writeNewFile
+import org.fossify.gallery.next.editor.writeToDestination
+import org.fossify.gallery.next.files.uniqueDestination
+import org.fossify.gallery.next.media.extensionOf
+
+@Composable
+fun ImageEditorScreen(
+    path: String,
+    startInCrop: Boolean,
+    outputUri: Uri?,
+    onClose: () -> Unit,
+    onSaved: (Uri?) -> Unit,
+) {
+    val context = LocalContext.current
+    val model = viewModel<ImageEditorViewModel>(key = "image-editor")
+    val scope = rememberCoroutineScope()
+    var viewSize by remember { mutableStateOf(IntSize.Zero) }
+    var draft by remember { mutableStateOf<List<BrushPoint>>(emptyList()) }
+    var confirmOverwrite by remember { mutableStateOf(false) }
+    var widthText by remember { mutableStateOf("") }
+    var heightText by remember { mutableStateOf("") }
+    val savedMessage = stringResource(R.string.edit_saved)
+    val failedMessage = stringResource(R.string.edit_save_failed)
+    val unsupportedMessage = stringResource(R.string.edit_overwrite_unsupported)
+    val invalidSizeMessage = stringResource(R.string.edit_resize_invalid)
+
+    LaunchedEffect(path, startInCrop) {
+        model.prepare(path, startInCrop)
+    }
+    LaunchedEffect(model.base) {
+        val bitmap = model.base ?: return@LaunchedEffect
+        widthText = bitmap.width.toString()
+        heightText = bitmap.height.toString()
+    }
+
+    val requestClose = {
+        if (!model.saving) {
+            onClose()
+            model.release()
+        }
+    }
+    BackHandler(onBack = requestClose)
+
+    val createDocument = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("image/jpeg"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = saveBitmap(model, failedMessage, savedMessage, context) { bitmap ->
+                writeToDestination(context, uri, bitmap, model.capturedExif)
+            }
+            if (ok) {
+                onSaved(uri)
+                model.release()
+            }
+        }
+    }
+
+    if (confirmOverwrite) {
+        AlertDialog(
+            onDismissRequest = { confirmOverwrite = false },
+            title = { Text(text = stringResource(R.string.edit_overwrite)) },
+            text = { Text(text = stringResource(R.string.edit_overwrite_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmOverwrite = false
+                    scope.launch {
+                        val file = File(path)
+                        val ok = saveBitmap(model, failedMessage, savedMessage, context) { bitmap ->
+                            val wrote = replaceFileWithBitmap(file, bitmap, model.capturedExif)
+                            if (wrote) scanMediaFile(context, file.absolutePath)
+                            wrote
+                        }
+                        if (ok) {
+                            onSaved(Uri.fromFile(file))
+                            model.release()
+                        }
+                    }
+                }) { Text(text = stringResource(R.string.action_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmOverwrite = false }) {
+                    Text(text = stringResource(R.string.album_cancel))
+                }
+            },
+        )
+    }
+
+    Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.edit_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = requestClose, enabled = !model.saving) {
+                    Text(text = stringResource(R.string.system_close))
+                }
+            }
+            Text(
+                text = stringResource(R.string.edit_caption),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .background(Color.Black)
+                    .onSizeChanged { viewSize = it },
+            ) {
+                val shown = model.preview ?: model.base
+                when {
+                    model.loading && shown == null -> {
+                        CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                    }
+                    model.loadFailed || shown == null -> {
+                        Text(
+                            text = stringResource(R.string.edit_load_failed),
+                            color = Color.White,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(16.dp),
+                        )
+                    }
+                    shown.isRecycled -> Unit
+                    else -> {
+                        Image(
+                            bitmap = shown.asImageBitmap(),
+                            contentDescription = stringResource(R.string.edit_title),
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        val fitted = fitImage(
+                            viewSize.width.toFloat(),
+                            viewSize.height.toFloat(),
+                            shown.width,
+                            shown.height,
+                        )
+                        if (model.tool == EditorTool.Crop) {
+                            CropOverlay(fitted = fitted, crop = model.crop)
+                        }
+                        if (model.tool == EditorTool.Draw && draft.isNotEmpty()) {
+                            DraftStroke(
+                                points = draft,
+                                fitted = fitted,
+                                color = Color(model.brushColor),
+                                width = model.brushWidth * fitted.scale,
+                            )
+                        }
+                        if (model.tool == EditorTool.Draw) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .pointerInput(
+                                        model.brushMode,
+                                        model.brushWidth,
+                                        model.brushColor,
+                                        viewSize,
+                                        shown.width,
+                                        shown.height,
+                                        model.saving,
+                                    ) {
+                                        if (model.saving) return@pointerInput
+                                        detectDragGestures(
+                                            onDragStart = { start ->
+                                                val point = viewToImage(
+                                                    start.x,
+                                                    start.y,
+                                                    fitted,
+                                                    shown.width,
+                                                    shown.height,
+                                                )
+                                                draft = listOfNotNull(point)
+                                            },
+                                            onDrag = { change, _ ->
+                                                val point = viewToImage(
+                                                    change.position.x,
+                                                    change.position.y,
+                                                    fitted,
+                                                    shown.width,
+                                                    shown.height,
+                                                )
+                                                if (point != null) draft = draft + point
+                                                change.consume()
+                                            },
+                                            onDragEnd = {
+                                                val points = draft
+                                                draft = emptyList()
+                                                if (points.isNotEmpty()) model.addStroke(points)
+                                            },
+                                            onDragCancel = { draft = emptyList() },
+                                        )
+                                    },
+                            )
+                        }
+                        if (model.saving) {
+                            CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                        }
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                ToolButton(R.string.edit_tool_filter, model.tool == EditorTool.Filter) {
+                    model.tool = EditorTool.Filter
+                }
+                ToolButton(R.string.edit_tool_crop, model.tool == EditorTool.Crop) {
+                    model.tool = EditorTool.Crop
+                }
+                ToolButton(R.string.edit_tool_draw, model.tool == EditorTool.Draw) {
+                    model.tool = EditorTool.Draw
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 220.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 4.dp),
+            ) {
+                when (model.tool) {
+                    EditorTool.Filter -> FilterRow(model.filter) { model.chooseFilter(it) }
+                    EditorTool.Crop -> CropControls(
+                        crop = model.crop,
+                        widthText = widthText,
+                        heightText = heightText,
+                        onCrop = { model.crop = clampCrop(it) },
+                        onWidth = { widthText = it },
+                        onHeight = { heightText = it },
+                        onAspect = { w, h ->
+                            val bitmap = model.base ?: return@CropControls
+                            model.crop = centeredCropForAspect(bitmap.width, bitmap.height, w, h)
+                        },
+                        onFree = { model.crop = NormalizedCrop.Full },
+                        onApplyCrop = { model.applyCrop() },
+                        onRotate = { model.rotateClockwise() },
+                        onFlipH = { model.flip(horizontal = true) },
+                        onFlipV = { model.flip(horizontal = false) },
+                        onResize = {
+                            val width = widthText.trim().toIntOrNull()
+                            val height = heightText.trim().toIntOrNull()
+                            if (width == null || height == null || !model.applyResize(width, height)) {
+                                Toast.makeText(context, invalidSizeMessage, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        enabled = !model.saving && model.base != null,
+                    )
+                    EditorTool.Draw -> DrawControls(
+                        mode = model.brushMode,
+                        width = model.brushWidth,
+                        color = model.brushColor,
+                        onMode = { model.brushMode = it },
+                        onWidth = { model.brushWidth = it },
+                        onColor = {
+                            model.brushColor = it
+                            model.brushMode = BrushMode.Color
+                        },
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                TextButton(
+                    onClick = { model.undo() },
+                    enabled = model.undoAvailable && !model.saving,
+                ) { Text(text = stringResource(R.string.edit_undo)) }
+                TextButton(
+                    onClick = {
+                        val ext = extensionOf(path)
+                        if (!overwriteFormatSupported(ext)) {
+                            Toast.makeText(context, unsupportedMessage, Toast.LENGTH_SHORT).show()
+                        } else {
+                            confirmOverwrite = true
+                        }
+                    },
+                    enabled = model.base != null && !model.saving,
+                ) { Text(text = stringResource(R.string.edit_overwrite)) }
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            val source = File(path)
+                            val parent = source.parentFile
+                            if (parent == null) {
+                                Toast.makeText(context, failedMessage, Toast.LENGTH_SHORT).show()
+                                return@launch
+                            }
+                            val dest = uniqueDestination(File(parent, saveAsFileName(source.name)))
+                            val ok = saveBitmap(model, failedMessage, savedMessage, context) { bitmap ->
+                                val wrote = writeNewFile(dest, bitmap, model.capturedExif)
+                                if (wrote) scanMediaFile(context, dest.absolutePath)
+                                wrote
+                            }
+                            if (ok) {
+                                onSaved(Uri.fromFile(dest))
+                                model.release()
+                            }
+                        }
+                    },
+                    enabled = model.base != null && !model.saving,
+                ) { Text(text = stringResource(R.string.edit_save_as_folder)) }
+                TextButton(
+                    onClick = { createDocument.launch(pickerJpegName(File(path).name)) },
+                    enabled = model.base != null && !model.saving,
+                ) { Text(text = stringResource(R.string.edit_save_as_pick)) }
+                if (outputUri != null) {
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                val ok = saveBitmap(model, failedMessage, savedMessage, context) { bitmap ->
+                                    val wrote = writeToDestination(context, outputUri, bitmap, model.capturedExif)
+                                    if (wrote && outputUri.scheme.equals("file", ignoreCase = true)) {
+                                        outputUri.path?.let { scanMediaFile(context, it) }
+                                    }
+                                    wrote
+                                }
+                                if (ok) {
+                                    onSaved(outputUri)
+                                    model.release()
+                                }
+                            }
+                        },
+                        enabled = model.base != null && !model.saving,
+                    ) { Text(text = stringResource(R.string.edit_save_output)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun VideoEditRejectedScreen(onClose: () -> Unit) {
+    BackHandler(onBack = onClose)
+    Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.edit_video_rejected),
+                style = MaterialTheme.typography.headlineMedium,
+            )
+            Text(
+                text = stringResource(R.string.edit_video_rejected_body),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            TextButton(onClick = onClose) {
+                Text(text = stringResource(R.string.system_close))
+            }
+        }
+    }
+}
+
+private suspend fun saveBitmap(
+    model: ImageEditorViewModel,
+    failedMessage: String,
+    savedMessage: String,
+    context: android.content.Context,
+    write: (android.graphics.Bitmap) -> Boolean,
+): Boolean {
+    if (model.saving) return false
+    model.saving = true
+    val copy = withContext(Dispatchers.Default) { model.copyForSave() }
+    if (copy == null) {
+        model.saving = false
+        Toast.makeText(context, failedMessage, Toast.LENGTH_SHORT).show()
+        return false
+    }
+    val ok = try {
+        withContext(Dispatchers.IO) { write(copy) }
+    } catch (_: Exception) {
+        false
+    } finally {
+        if (!copy.isRecycled) copy.recycle()
+        model.saving = false
+    }
+    Toast.makeText(context, if (ok) savedMessage else failedMessage, Toast.LENGTH_SHORT).show()
+    return ok
+}
+
+@Composable
+private fun ToolButton(label: Int, selected: Boolean, onClick: () -> Unit) {
+    TextButton(onClick = onClick) {
+        Text(
+            text = stringResource(label),
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
+private fun FilterRow(selected: EditorFilter, onSelect: (EditorFilter) -> Unit) {
+    val filters = listOf(
+        EditorFilter.None to R.string.edit_filter_none,
+        EditorFilter.Grayscale to R.string.edit_filter_gray,
+        EditorFilter.Sepia to R.string.edit_filter_sepia,
+        EditorFilter.Bright to R.string.edit_filter_bright,
+        EditorFilter.Contrast to R.string.edit_filter_contrast,
+        EditorFilter.Cool to R.string.edit_filter_cool,
+        EditorFilter.Warm to R.string.edit_filter_warm,
+        EditorFilter.Invert to R.string.edit_filter_invert,
+    )
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        filters.forEach { (filter, label) ->
+            TextButton(onClick = { onSelect(filter) }) {
+                Text(
+                    text = stringResource(label),
+                    color = if (filter == selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CropControls(
+    crop: NormalizedCrop,
+    widthText: String,
+    heightText: String,
+    onCrop: (NormalizedCrop) -> Unit,
+    onWidth: (String) -> Unit,
+    onHeight: (String) -> Unit,
+    onAspect: (Float, Float) -> Unit,
+    onFree: () -> Unit,
+    onApplyCrop: () -> Unit,
+    onRotate: () -> Unit,
+    onFlipH: () -> Unit,
+    onFlipV: () -> Unit,
+    onResize: () -> Unit,
+    enabled: Boolean,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        TextButton(onClick = onFree, enabled = enabled) { Text(text = stringResource(R.string.edit_aspect_free)) }
+        TextButton(onClick = { onAspect(1f, 1f) }, enabled = enabled) {
+            Text(text = stringResource(R.string.edit_aspect_1_1))
+        }
+        TextButton(onClick = { onAspect(4f, 3f) }, enabled = enabled) {
+            Text(text = stringResource(R.string.edit_aspect_4_3))
+        }
+        TextButton(onClick = { onAspect(16f, 9f) }, enabled = enabled) {
+            Text(text = stringResource(R.string.edit_aspect_16_9))
+        }
+    }
+    CropSlider(stringResource(R.string.edit_crop_left), crop.left) { onCrop(crop.copy(left = it)) }
+    CropSlider(stringResource(R.string.edit_crop_top), crop.top) { onCrop(crop.copy(top = it)) }
+    CropSlider(stringResource(R.string.edit_crop_right), crop.right) { onCrop(crop.copy(right = it)) }
+    CropSlider(stringResource(R.string.edit_crop_bottom), crop.bottom) { onCrop(crop.copy(bottom = it)) }
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        TextButton(onClick = onApplyCrop, enabled = enabled) { Text(text = stringResource(R.string.edit_crop_apply)) }
+        TextButton(onClick = onRotate, enabled = enabled) { Text(text = stringResource(R.string.edit_rotate)) }
+        TextButton(onClick = onFlipH, enabled = enabled) { Text(text = stringResource(R.string.edit_flip_h)) }
+        TextButton(onClick = onFlipV, enabled = enabled) { Text(text = stringResource(R.string.edit_flip_v)) }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = stringResource(R.string.edit_resize_width), modifier = Modifier.padding(end = 8.dp))
+        androidx.compose.foundation.text.BasicTextField(
+            value = widthText,
+            onValueChange = onWidth,
+            enabled = enabled,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp),
+        )
+        Text(text = stringResource(R.string.edit_resize_height), modifier = Modifier.padding(end = 8.dp))
+        androidx.compose.foundation.text.BasicTextField(
+            value = heightText,
+            onValueChange = onHeight,
+            enabled = enabled,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+            modifier = Modifier.weight(1f),
+        )
+    }
+    TextButton(onClick = onResize, enabled = enabled) { Text(text = stringResource(R.string.edit_resize_apply)) }
+}
+
+@Composable
+private fun CropSlider(label: String, value: Float, onChange: (Float) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(text = label, modifier = Modifier.padding(end = 8.dp))
+        Slider(
+            value = value.coerceIn(0f, 1f),
+            onValueChange = onChange,
+            valueRange = 0f..1f,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun DrawControls(
+    mode: BrushMode,
+    width: Float,
+    color: Int,
+    onMode: (BrushMode) -> Unit,
+    onWidth: (Float) -> Unit,
+    onColor: (Int) -> Unit,
+) {
+    Text(text = stringResource(R.string.edit_brush_width))
+    Slider(value = width, onValueChange = onWidth, valueRange = 4f..72f)
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        TextButton(onClick = { onMode(BrushMode.Color) }) {
+            Text(
+                text = stringResource(R.string.edit_brush_color),
+                color = if (mode == BrushMode.Color) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        TextButton(onClick = { onMode(BrushMode.Mosaic) }) {
+            Text(
+                text = stringResource(R.string.edit_brush_mosaic),
+                color = if (mode == BrushMode.Mosaic) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        TextButton(onClick = { onMode(BrushMode.Blur) }) {
+            Text(
+                text = stringResource(R.string.edit_brush_blur),
+                color = if (mode == BrushMode.Blur) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+    val colors = listOf(
+        0xFFFFFFFF.toInt(),
+        0xFF000000.toInt(),
+        0xFFE53935.toInt(),
+        0xFFFDD835.toInt(),
+        0xFF43A047.toInt(),
+        0xFF1E88E5.toInt(),
+        0xFF8E24AA.toInt(),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+        colors.forEach { swatch ->
+            val selected = mode == BrushMode.Color && swatch == color
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .background(Color(swatch), CircleShape)
+                    .border(
+                        width = if (selected) 3.dp else 1.dp,
+                        color = if (selected) MaterialTheme.colorScheme.primary else Color.Gray,
+                        shape = CircleShape,
+                    )
+                    .clickable { onColor(swatch) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CropOverlay(
+    fitted: org.fossify.gallery.next.editor.FittedImage,
+    crop: NormalizedCrop,
+) {
+    val dim = Color.Black.copy(alpha = 0.45f)
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val left = fitted.offsetX + crop.left * fitted.displayedWidth
+        val top = fitted.offsetY + crop.top * fitted.displayedHeight
+        val right = fitted.offsetX + crop.right * fitted.displayedWidth
+        val bottom = fitted.offsetY + crop.bottom * fitted.displayedHeight
+        drawRect(dim, Offset(0f, 0f), Size(size.width, top.coerceAtLeast(0f)))
+        drawRect(dim, Offset(0f, bottom), Size(size.width, (size.height - bottom).coerceAtLeast(0f)))
+        drawRect(dim, Offset(0f, top), Size(left.coerceAtLeast(0f), (bottom - top).coerceAtLeast(0f)))
+        drawRect(
+            dim,
+            Offset(right, top),
+            Size((size.width - right).coerceAtLeast(0f), (bottom - top).coerceAtLeast(0f)),
+        )
+        drawRect(
+            Color.White,
+            topLeft = Offset(left, top),
+            size = Size((right - left).coerceAtLeast(0f), (bottom - top).coerceAtLeast(0f)),
+            style = Stroke(width = 2.dp.toPx()),
+        )
+    }
+}
+
+@Composable
+private fun DraftStroke(
+    points: List<BrushPoint>,
+    fitted: org.fossify.gallery.next.editor.FittedImage,
+    color: Color,
+    width: Float,
+) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        if (points.isEmpty()) return@Canvas
+        val path = Path()
+        points.forEachIndexed { index, point ->
+            val (x, y) = imageToView(point, fitted)
+            if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(
+            path = path,
+            color = color,
+            style = Stroke(width = width.coerceAtLeast(1f), cap = StrokeCap.Round),
+        )
+    }
+}

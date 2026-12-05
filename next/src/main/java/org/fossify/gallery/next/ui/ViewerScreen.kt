@@ -90,6 +90,7 @@ fun ViewerScreen(
     itemsById: Map<String, MediaItem>,
     prefs: ViewerPrefs,
     folderCount: Int,
+    onEdit: (MediaItem) -> Unit,
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -250,6 +251,10 @@ fun ViewerScreen(
                     onClick = { if (prefs.allowRotate) viewModel.rotateCurrent(90) },
                     enabled = prefs.allowRotate,
                 ) { Text(text = stringResource(R.string.viewer_rotate)) }
+                TextButton(onClick = {
+                    val item = itemsById[session.ids[pagerState.currentPage]]
+                    if (item != null) onEdit(item)
+                }) { Text(text = stringResource(R.string.edit_title)) }
                 val current = itemsById[session.ids[pagerState.currentPage]]
                 if (current?.kind == MediaKind.Video) {
                     TextButton(onClick = {

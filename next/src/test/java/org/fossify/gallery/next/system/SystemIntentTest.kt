@@ -35,10 +35,11 @@ class SystemIntentTest {
     }
 
     @Test
-    fun editAndCropArePlaceholdersAndViewOpensOneFile() {
-        assertTrue(isEditPlaceholder(SystemIntentKind.Edit))
-        assertTrue(isEditPlaceholder(SystemIntentKind.Crop))
-        assertFalse(isEditPlaceholder(SystemIntentKind.View))
+    fun editAndCropOpenTheEditorAndViewOpensOneFile() {
+        assertTrue(opensImageEditor(SystemIntentKind.Edit))
+        assertTrue(opensImageEditor(SystemIntentKind.Crop))
+        assertFalse(opensImageEditor(SystemIntentKind.View))
+        assertFalse(opensImageEditor(SystemIntentKind.Pick))
         assertTrue(opensSingleFile(SystemIntentKind.View))
         assertTrue(opensSingleFile(SystemIntentKind.CameraReview))
         assertFalse(opensSingleFile(SystemIntentKind.Pick))

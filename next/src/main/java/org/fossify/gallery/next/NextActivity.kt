@@ -121,8 +121,10 @@ import org.fossify.gallery.next.security.displayHiddenPaths
 import org.fossify.gallery.next.security.lockOf
 import org.fossify.gallery.next.security.shouldRevealHidden
 import org.fossify.gallery.next.ui.AccessHome
-import org.fossify.gallery.next.ui.EditNotAvailableScreen
+import org.fossify.gallery.next.editor.isVideoEditTarget
 import org.fossify.gallery.next.ui.ExternalViewFailedScreen
+import org.fossify.gallery.next.ui.editor.ImageEditorScreen
+import org.fossify.gallery.next.ui.editor.VideoEditRejectedScreen
 import org.fossify.gallery.next.ui.GalleryDestination
 import org.fossify.gallery.next.ui.LockPromptScreen
 import org.fossify.gallery.next.ui.NextTheme
@@ -162,12 +164,28 @@ private enum class SystemSurface {
     Home,
     ViewFile,
     ViewUnresolved,
-    EditUnavailable,
     Pick,
     WallpaperPick,
     AppSettings,
     WidgetConfigure,
 }
+
+private data class EditorSession(
+    val path: String,
+    val mime: String?,
+    val crop: Boolean,
+    val external: Boolean,
+    val outputUri: String?,
+    val nonce: Int,
+)
+
+private const val STATE_EDITOR = "editor_open"
+private const val STATE_EDITOR_PATH = "editor_path"
+private const val STATE_EDITOR_MIME = "editor_mime"
+private const val STATE_EDITOR_CROP = "editor_crop"
+private const val STATE_EDITOR_EXTERNAL = "editor_external"
+private const val STATE_EDITOR_OUTPUT = "editor_output"
+private const val STATE_EDITOR_NONCE = "editor_nonce"
 
 class NextActivity : FragmentActivity() {
     private var access by mutableStateOf(
@@ -180,6 +198,8 @@ class NextActivity : FragmentActivity() {
     private var selectedIds by mutableStateOf<Set<String>>(emptySet())
     private var searchQuery by mutableStateOf("")
     private var surface by mutableStateOf(SystemSurface.Home)
+    private var editorSession by mutableStateOf<EditorSession?>(null)
+    private var editorNonce = 0
     private var externalPath by mutableStateOf<String?>(null)
     private var externalMime by mutableStateOf<String?>(null)
     private var pickMime by mutableStateOf<String?>(null)
@@ -305,6 +325,7 @@ class NextActivity : FragmentActivity() {
         )
         registerMediaObserver()
         applyIncomingIntent(intent)
+        restoreEditorSession(savedInstanceState)
         if (isFinishing) return
         publishCameraShortcut()
         setContent {
@@ -492,8 +513,19 @@ class NextActivity : FragmentActivity() {
                     )
                     return@NextTheme
                 }
-                if (surface == SystemSurface.EditUnavailable) {
-                    EditNotAvailableScreen(onClose = { finish() })
+                val editing = editorSession
+                if (editing != null) {
+                    if (isVideoEditTarget(editing.mime, editing.path)) {
+                        VideoEditRejectedScreen(onClose = { closeEditor(saved = false) })
+                    } else {
+                        ImageEditorScreen(
+                            path = editing.path,
+                            startInCrop = editing.crop,
+                            outputUri = editing.outputUri?.let(Uri::parse),
+                            onClose = { closeEditor(saved = false) },
+                            onSaved = { uri -> closeEditor(saved = true, resultUri = uri) },
+                        )
+                    }
                     return@NextTheme
                 }
                 if (surface == SystemSurface.ViewUnresolved) {
@@ -528,6 +560,18 @@ class NextActivity : FragmentActivity() {
                         itemsById = itemsById,
                         prefs = viewerPrefs,
                         folderCount = index.folders.size,
+                        onEdit = { item ->
+                            viewerViewModel.stopSlideshow()
+                            editorNonce += 1
+                            editorSession = EditorSession(
+                                path = item.id,
+                                mime = item.mime,
+                                crop = false,
+                                external = false,
+                                outputUri = null,
+                                nonce = editorNonce,
+                            )
+                        },
                         onClose = {
                             viewerViewModel.close()
                             if (surface == SystemSurface.ViewFile) finish()
@@ -920,6 +964,18 @@ class NextActivity : FragmentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val session = editorSession ?: return
+        outState.putBoolean(STATE_EDITOR, true)
+        outState.putString(STATE_EDITOR_PATH, session.path)
+        outState.putString(STATE_EDITOR_MIME, session.mime)
+        outState.putBoolean(STATE_EDITOR_CROP, session.crop)
+        outState.putBoolean(STATE_EDITOR_EXTERNAL, session.external)
+        outState.putString(STATE_EDITOR_OUTPUT, session.outputUri)
+        outState.putInt(STATE_EDITOR_NONCE, session.nonce)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -952,6 +1008,7 @@ class NextActivity : FragmentActivity() {
     private fun applyIncomingIntent(intent: Intent) {
         when (classifySystemIntent(intent.action)) {
             SystemIntentKind.View, SystemIntentKind.CameraReview -> {
+                editorSession = null
                 val path = resolvePath(intent)
                 externalMime = intent.type
                 viewerViewModel.close()
@@ -966,10 +1023,28 @@ class NextActivity : FragmentActivity() {
             }
             SystemIntentKind.Edit, SystemIntentKind.Crop -> {
                 viewerViewModel.close()
-                externalPath = null
-                surface = SystemSurface.EditUnavailable
+                val path = resolvePath(intent)
+                externalMime = intent.type
+                if (path == null) {
+                    editorSession = null
+                    externalPath = null
+                    surface = SystemSurface.ViewUnresolved
+                } else {
+                    externalPath = path
+                    surface = SystemSurface.Home
+                    editorNonce += 1
+                    editorSession = EditorSession(
+                        path = path,
+                        mime = intent.type,
+                        crop = classifySystemIntent(intent.action) == SystemIntentKind.Crop,
+                        external = true,
+                        outputUri = outputExtra(intent)?.toString(),
+                        nonce = editorNonce,
+                    )
+                }
             }
             SystemIntentKind.Pick, SystemIntentKind.GetContent -> {
+                editorSession = null
                 viewerViewModel.close()
                 pickMime = intent.type
                 surface = SystemSurface.Pick
@@ -978,6 +1053,7 @@ class NextActivity : FragmentActivity() {
                 setResult(RESULT_CANCELED)
             }
             SystemIntentKind.SetWallpaper -> {
+                editorSession = null
                 val path = resolvePath(intent)
                 if (path != null && applyWallpaper(path)) {
                     setResult(RESULT_OK)
@@ -992,10 +1068,12 @@ class NextActivity : FragmentActivity() {
                 setResult(RESULT_CANCELED)
             }
             SystemIntentKind.AppSettings -> {
+                editorSession = null
                 viewerViewModel.close()
                 surface = SystemSurface.AppSettings
             }
             SystemIntentKind.WidgetConfigure -> {
+                editorSession = null
                 widgetId = intent.getIntExtra(
                     AppWidgetManager.EXTRA_APPWIDGET_ID,
                     AppWidgetManager.INVALID_APPWIDGET_ID,
@@ -1007,6 +1085,7 @@ class NextActivity : FragmentActivity() {
                 )
             }
             SystemIntentKind.OpenFolder -> {
+                editorSession = null
                 viewerViewModel.close()
                 externalPath = null
                 surface = SystemSurface.Home
@@ -1018,10 +1097,69 @@ class NextActivity : FragmentActivity() {
                 }
             }
             SystemIntentKind.OpenCamera -> {
+                editorSession = null
                 surface = SystemSurface.Home
                 openCameraOnStart = true
             }
             SystemIntentKind.None -> Unit
+        }
+    }
+
+    private fun restoreEditorSession(saved: Bundle?) {
+        if (saved == null || !saved.getBoolean(STATE_EDITOR)) return
+        val savedPath = saved.getString(STATE_EDITOR_PATH) ?: return
+        val savedNonce = saved.getInt(STATE_EDITOR_NONCE)
+        val current = editorSession
+        if (current != null && current.path == savedPath) {
+            editorNonce = savedNonce
+            editorSession = current.copy(nonce = savedNonce)
+            return
+        }
+        if (current == null && savedPath.isNotBlank()) {
+            editorNonce = savedNonce
+            editorSession = EditorSession(
+                path = savedPath,
+                mime = saved.getString(STATE_EDITOR_MIME),
+                crop = saved.getBoolean(STATE_EDITOR_CROP),
+                external = saved.getBoolean(STATE_EDITOR_EXTERNAL),
+                outputUri = saved.getString(STATE_EDITOR_OUTPUT),
+                nonce = savedNonce,
+            )
+        }
+    }
+
+    private fun closeEditor(saved: Boolean, resultUri: Uri? = null) {
+        val external = editorSession?.external == true
+        editorSession = null
+        if (saved) repository.refresh()
+        if (!external) return
+        if (saved) {
+            val data = Intent()
+            if (resultUri != null && resultUri.scheme.equals("content", ignoreCase = true)) {
+                data.data = resultUri
+                data.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                callingPackage?.let { caller ->
+                    try {
+                        grantUriPermission(caller, resultUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    } catch (_: Exception) {
+                    }
+                }
+            } else if (resultUri != null) {
+                data.data = resultUri
+            }
+            setResult(RESULT_OK, data)
+        } else {
+            setResult(RESULT_CANCELED)
+        }
+        finish()
+    }
+
+    private fun outputExtra(intent: Intent): Uri? {
+        return if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(MediaStore.EXTRA_OUTPUT, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(MediaStore.EXTRA_OUTPUT)
         }
     }
 

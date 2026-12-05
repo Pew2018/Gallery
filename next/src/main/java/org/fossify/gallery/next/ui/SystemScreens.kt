@@ -22,36 +22,6 @@ import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.browse.PresentedAlbum
 
-/** Placeholder phase 12 replaces. External EDIT and CROP land here and do not modify the file. */
-@Composable
-fun EditNotAvailableScreen(onClose: () -> Unit) {
-    Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.edit_title),
-                style = MaterialTheme.typography.headlineMedium,
-            )
-            Text(
-                text = stringResource(R.string.edit_not_available),
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Text(
-                text = stringResource(R.string.edit_not_available_body),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            TextButton(onClick = onClose) {
-                Text(text = stringResource(R.string.system_close))
-            }
-        }
-    }
-}
-
 @Composable
 fun ExternalViewFailedScreen(onClose: () -> Unit) {
     Scaffold(modifier = Modifier.fillMaxSize()) { padding ->

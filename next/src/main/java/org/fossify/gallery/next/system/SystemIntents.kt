@@ -67,7 +67,7 @@ fun classifySystemIntent(action: String?): SystemIntentKind = when (action) {
 fun opensSingleFile(kind: SystemIntentKind): Boolean =
     kind == SystemIntentKind.View || kind == SystemIntentKind.CameraReview
 
-fun isEditPlaceholder(kind: SystemIntentKind): Boolean =
+fun opensImageEditor(kind: SystemIntentKind): Boolean =
     kind == SystemIntentKind.Edit || kind == SystemIntentKind.Crop
 
 fun isPicker(kind: SystemIntentKind): Boolean =
