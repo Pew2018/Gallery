@@ -9,9 +9,11 @@ import android.view.WindowManager
 import android.widget.ImageView
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -81,6 +83,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.asImageBitmap
@@ -155,6 +158,7 @@ fun ViewerScreen(
     onDelete: (List<String>) -> Unit = {},
     onToggleFavorite: (List<String>) -> Unit = {},
     favoriteIds: Set<String> = emptySet(),
+    predictiveBackEnabled: Boolean = true,
 ) {
     val context = LocalContext.current
     val activity = context as? android.app.Activity
@@ -178,11 +182,23 @@ fun ViewerScreen(
     var sheetFraction by remember { mutableFloatStateOf(0f) }
     var dismissDragY by remember { mutableFloatStateOf(0f) }
     var entered by remember { mutableStateOf(false) }
-    var predictiveProgress by remember { mutableFloatStateOf(0f) }
+    var transitionSettled by remember { mutableStateOf(false) }
+    val predictive = remember { Animatable(0f) }
     var predictiveFromRight by remember { mutableStateOf(false) }
+    var predictiveActive by remember { mutableStateOf(false) }
     val sharedOpen = LocalMediaSharedOpen.current
     val sharedScope = LocalSharedTransitionScope.current
     LaunchedEffect(Unit) { entered = true }
+    DisposableEffect(Unit) {
+        onDispose {
+            sharedOpen.viewerHolds = false
+            sharedOpen.id = null
+        }
+    }
+    LaunchedEffect(Unit) {
+        delay(MEDIA_SHARED_DURATION_MS.toLong())
+        transitionSettled = true
+    }
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.currentPageOffsetFraction }
             .collect { offset ->
@@ -197,22 +213,30 @@ fun ViewerScreen(
     LaunchedEffect(closing) {
         if (!closing) return@LaunchedEffect
         delay(MEDIA_SHARED_DURATION_MS.toLong())
+        sharedOpen.viewerHolds = false
+        sharedOpen.id = null
         onClose()
     }
     LaunchedEffect(pagerState.currentPage) {
-        delay(MEDIA_SHARED_DURATION_MS.toLong() + 16L)
-        if (!closing) {
-            sharedOpen.animate = false
-            sharedOpen.id = session.ids.getOrNull(pagerState.currentPage)
-        }
+        val pageId = session.ids.getOrNull(pagerState.currentPage) ?: return@LaunchedEffect
+        if (closing || pageId == sharedOpen.id) return@LaunchedEffect
+        // Paging is a different item, not a bounds flight. Snap, then arm the next close.
+        sharedOpen.animate = false
+        sharedOpen.id = pageId
+        sharedOpen.viewerHolds = true
+        delay(32)
+        if (!closing) sharedOpen.animate = true
     }
     fun requestClose() {
         if (closing) return
         sharedOpen.animate = true
-        sharedOpen.id = null
+        sharedOpen.id = session.ids.getOrNull(pagerState.currentPage)
+        // Keep the viewer as the drawn shared element so the photo flies back
+        // into the cell. The cell is revealed when the flight ends.
+        sharedOpen.viewerHolds = true
         closing = true
     }
-    PredictiveBackHandler(enabled = !closing) { progress ->
+    PredictiveBackHandler(enabled = predictiveBackEnabled && !closing) { progress ->
         val sheetOpen = sheetFraction > 0.05f
         val sheetStart = sheetFraction
         try {
@@ -224,17 +248,14 @@ fun ViewerScreen(
             } else {
                 progress.collect { event ->
                     predictiveFromRight = event.swipeEdge == BackEventCompat.EDGE_RIGHT
-                    predictiveProgress = event.progress
+                    predictive.snapTo(event.progress)
+                    if (!predictiveActive && event.progress > 0.02f) predictiveActive = true
                 }
-                val settleFrom = predictiveProgress
-                if (settleFrom < 1f) {
-                    animate(settleFrom, 1f, animationSpec = spring()) { value, _ ->
-                        predictiveProgress = value
-                    }
-                }
-                // Grid underlay is already visible; drop the viewer without stacking
-                // a second fade/shared-element transition on top of predictive settle.
-                onClose()
+                // Continue into the shared-element return instead of springing the
+                // card to a 10% scale and then popping it off (the hitch at release).
+                predictiveActive = false
+                predictive.snapTo(0f)
+                requestClose()
             }
         } catch (e: CancellationException) {
             if (sheetOpen && sheetFraction < sheetStart) {
@@ -244,15 +265,16 @@ fun ViewerScreen(
                         sheetFraction = value
                     }
                 }
-            } else if (predictiveProgress > 0f) {
-                val restoreFrom = predictiveProgress
+            } else if (predictive.value > 0f) {
                 scope.launch {
-                    animate(restoreFrom, 0f, animationSpec = spring()) { value, _ ->
-                        predictiveProgress = value
-                    }
+                    predictive.animateTo(
+                        0f,
+                        animationSpec = tween(MEDIA_SHARED_DURATION_MS, easing = MediaSharedEasing),
+                    )
+                    predictiveActive = false
                 }
             } else {
-                predictiveProgress = 0f
+                predictiveActive = false
             }
             throw e
         }
@@ -263,12 +285,9 @@ fun ViewerScreen(
             entered -> 1f
             else -> 0f
         },
+        animationSpec = tween(MEDIA_SHARED_DURATION_MS, easing = MediaSharedEasing),
         label = "viewerAppear",
     )
-    val predictiveActive = predictiveProgress > 0.02f
-    // Fade letterbox scrim during predictive back so the real grid shows through;
-    // keep the media layer opaque via predictiveBackLayer to avoid dual chrome.
-    val scrimAppear = (appear * (1f - predictiveProgress)).coerceIn(0f, 1f)
     fun toggleChrome() {
         if (!closing && sheetFraction < 0.05f) chromeVisible = !chromeVisible
     }
@@ -427,16 +446,25 @@ fun ViewerScreen(
                     Modifier
                 },
             )
-            .predictiveBackLayer(predictiveProgress, predictiveFromRight),
+            .then(
+                if (predictiveActive) {
+                    Modifier.predictiveBackLayer(predictive) { predictiveFromRight }
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         val viewportH = constraints.maxHeight.toFloat()
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = scrimAppear }
+                .graphicsLayer {
+                    // Draw-phase: gesture samples must not recompose the pager.
+                    alpha = (appear * (1f - predictive.value)).coerceIn(0f, 1f)
+                }
                 .background(MaterialTheme.colorScheme.scrim),
         )
-        val hideAdjacentPages = predictiveActive || closing || sharedOpen.animate
+        val hideAdjacentPages = predictiveActive || closing || !transitionSettled
         HorizontalPager(
             state = pagerState,
             modifier = Modifier
@@ -459,7 +487,16 @@ fun ViewerScreen(
                     // Keep non-current pages fully hidden while transitioning.
                     alpha = if (!isCurrent && hideAdjacentPages) 0f else 1f
                 }
-                .mediaSharedBounds(id, visible = isCurrent && !closing)
+                .then(
+                    if (isCurrent) {
+                        Modifier.mediaSharedBounds(
+                            id,
+                            visible = sharedOpen.viewerHolds,
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
             if (item == null) {
                 MissingPage(modifier = pageModifier)
             } else if (item.kind == MediaKind.Video) {
@@ -468,6 +505,7 @@ fun ViewerScreen(
                     prefs = prefs,
                     viewModel = viewModel,
                     isCurrent = isCurrent,
+                    playback = isCurrent && transitionSettled && !closing,
                     chromeVisible = chromeVisible,
                     onToggleChrome = ::toggleChrome,
                     modifier = pageModifier,
@@ -478,6 +516,7 @@ fun ViewerScreen(
                     rotation = rotations[id] ?: 0,
                     prefs = prefs,
                     isCurrent = isCurrent,
+                    presentFull = isCurrent && transitionSettled,
                     oneToOneTick = oneToOneTick,
                     dismissDragY = if (isCurrent) dismissDragY else 0f,
                     onZoomedChanged = { zoomed ->
@@ -785,6 +824,7 @@ private fun ImagePage(
     rotation: Int,
     prefs: ViewerPrefs,
     isCurrent: Boolean,
+    presentFull: Boolean,
     oneToOneTick: Int,
     dismissDragY: Float,
     onZoomedChanged: (Boolean) -> Unit,
@@ -971,12 +1011,20 @@ private fun ImagePage(
             },
         contentAlignment = Alignment.Center,
     ) {
+        CoverThumbnail(
+            path = item.id,
+            mediaStoreId = item.mediaStoreId,
+            video = false,
+            contentScale = ContentScale.Fit,
+            cornerRadius = 0.dp,
+            modifier = Modifier.fillMaxSize(),
+        )
         if (failed) {
             Text(
                 text = stringResource(R.string.viewer_decode_failed),
                 color = MaterialTheme.colorScheme.onSurface,
             )
-        } else {
+        } else if (presentFull) {
             DecodedMedia(
                 item = item,
                 isCurrent = isCurrent,
@@ -1007,7 +1055,7 @@ private fun DecodedMedia(
             var bitmap by remember(item.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
             LaunchedEffect(item.id) {
                 bitmap = withContext(Dispatchers.IO) {
-                    runCatching { BitmapFactory.decodeFile(item.id) }.getOrNull()
+                    runCatching { decodeViewerBitmap(item.id, 2048) }.getOrNull()
                 }
                 if (bitmap == null) onFailed()
             }
@@ -1057,9 +1105,7 @@ private fun DecodedMedia(
             var bitmap by remember(item.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
             LaunchedEffect(item.id) {
                 bitmap = withContext(Dispatchers.IO) {
-                    runCatching {
-                        BitmapFactory.decodeFile(item.id)
-                    }.getOrNull()
+                    runCatching { decodeViewerBitmap(item.id, 2048) }.getOrNull()
                 }
                 if (bitmap == null) onFailed()
             }
@@ -1084,11 +1130,23 @@ private fun VideoPage(
     prefs: ViewerPrefs,
     viewModel: ViewerViewModel,
     isCurrent: Boolean,
+    playback: Boolean,
     chromeVisible: Boolean,
     onToggleChrome: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    if (!playback) {
+        CoverThumbnail(
+            path = item.id,
+            mediaStoreId = item.mediaStoreId,
+            video = true,
+            contentScale = ContentScale.Fit,
+            cornerRadius = 0.dp,
+            modifier = modifier,
+        )
+        return
+    }
     if (prefs.useSystemVideoPlayer) {
         Box(
             modifier = modifier.pointerInput(item.id) {
@@ -1096,6 +1154,14 @@ private fun VideoPage(
             },
             contentAlignment = Alignment.Center,
         ) {
+            CoverThumbnail(
+                path = item.id,
+                mediaStoreId = item.mediaStoreId,
+                video = true,
+                contentScale = ContentScale.Fit,
+                cornerRadius = 0.dp,
+                modifier = Modifier.fillMaxSize(),
+            )
             if (chromeVisible) {
                 TextButton(onClick = { openSystemVideo(context, item, prefs) }) {
                     Text(text = stringResource(R.string.viewer_play_system))
@@ -1149,10 +1215,15 @@ private fun VideoPage(
         mutableFloatStateOf(if (prefs.videoMuted) 0f else 1f)
     }
     var playing by remember(item.id) { mutableStateOf(player.isPlaying) }
+    var frameReady by remember(item.id) { mutableStateOf(false) }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
+            }
+
+            override fun onRenderedFirstFrame() {
+                frameReady = true
             }
         }
         player.addListener(listener)
@@ -1181,6 +1252,16 @@ private fun VideoPage(
     }
 
     Box(modifier = modifier) {
+        if (!frameReady) {
+            CoverThumbnail(
+                path = item.id,
+                mediaStoreId = item.mediaStoreId,
+                video = true,
+                contentScale = ContentScale.Fit,
+                cornerRadius = 0.dp,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         AndroidView(
             factory = { ctx ->
                 android.view.LayoutInflater.from(ctx)
@@ -1191,10 +1272,13 @@ private fun VideoPage(
                         useController = false
                         isClickable = false
                         isFocusable = false
+                        setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     }
             },
             update = { view ->
                 if (view.player !== player) view.player = player
+                view.alpha = if (frameReady) 1f else 0f
             },
             modifier = Modifier.fillMaxSize(),
         )

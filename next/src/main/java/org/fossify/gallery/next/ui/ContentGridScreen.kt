@@ -605,10 +605,16 @@ fun ContentGridScreen(
                             state = gridState,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .graphicsLayer {
-                                    scaleX = pinchScale
-                                    scaleY = pinchScale
-                                },
+                                .then(
+                                    if (pinchScale == 1f) {
+                                        Modifier
+                                    } else {
+                                        Modifier.graphicsLayer {
+                                            scaleX = pinchScale
+                                            scaleY = pinchScale
+                                        }
+                                    },
+                                ),
                             contentPadding = PaddingValues(8.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1062,15 +1068,12 @@ private fun MediaGridCell(
     onLongClick: () -> Unit,
 ) {
     val sharedOpen = LocalMediaSharedOpen.current
-    // During shared open/close, hide surrounding thumbs so only the shared item is visible.
-    val sharedVisible = when {
-        sharedOpen.animate -> false
-        else -> sharedOpen.id != item.id
-    }
+    // Hide only the cell the viewer is currently holding. Dimming or hiding every
+    // cell makes the whole grid flash gray, then the thumbs pop back in late.
+    val sharedVisible = sharedOpen.id != item.id || !sharedOpen.viewerHolds
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer { alpha = if (sharedOpen.animate && sharedOpen.id != item.id) 0.2f else 1f }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         Box(
@@ -1089,6 +1092,8 @@ private fun MediaGridCell(
         ) {
             CoverThumbnail(
                 path = item.id,
+                mediaStoreId = item.mediaStoreId,
+                video = item.kind == MediaKind.Video,
                 modifier = Modifier.fillMaxSize(),
             )
             MediaBadges(item = item, modifier = Modifier.align(Alignment.BottomStart))
@@ -1122,14 +1127,10 @@ private fun MediaListRow(
     onLongClick: () -> Unit,
 ) {
     val sharedOpen = LocalMediaSharedOpen.current
-    val sharedVisible = when {
-        sharedOpen.animate -> false
-        else -> sharedOpen.id != item.id
-    }
+    val sharedVisible = sharedOpen.id != item.id || !sharedOpen.viewerHolds
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer { alpha = if (sharedOpen.animate && sharedOpen.id != item.id) 0.2f else 1f }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1140,7 +1141,12 @@ private fun MediaListRow(
                 .mediaSharedBounds(item.id, visible = sharedVisible)
                 .clip(RoundedCornerShape(8.dp)),
         ) {
-            CoverThumbnail(path = item.id, modifier = Modifier.fillMaxSize())
+            CoverThumbnail(
+                path = item.id,
+                mediaStoreId = item.mediaStoreId,
+                video = item.kind == MediaKind.Video,
+                modifier = Modifier.fillMaxSize(),
+            )
             MediaBadges(item = item, modifier = Modifier.align(Alignment.BottomStart))
         }
         Spacer(modifier = Modifier.size(12.dp))

@@ -95,6 +95,7 @@ import org.fossify.gallery.next.files.shareMedia
 import org.fossify.gallery.next.files.storageRoots
 import org.fossify.gallery.next.index.DefaultMediaRepository
 import org.fossify.gallery.next.index.FileSnapshotCache
+import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.index.normalizeAbsolutePath
 import org.fossify.gallery.next.ui.LocalDateFormatStyle
@@ -557,6 +558,8 @@ class NextActivity : FragmentActivity() {
                 LocalDateFormatStyle provides appSettings.resolvedDateFormat(),
             ) {
             NextTheme {
+                Box(modifier = Modifier.fillMaxSize()) {
+                run underlay@{
                 LaunchedEffect(viewRequest) {
                     val path = externalPath
                     if (viewRequest > 0 && surface == SystemSurface.ViewFile && path != null) {
@@ -579,26 +582,11 @@ class NextActivity : FragmentActivity() {
                         onRequestBiometric = ::requestBiometric,
                         onCancelBiometric = ::cancelBiometric,
                     )
-                    return@NextTheme
-                }
-                val editing = editorSession
-                if (editing != null) {
-                    if (isVideoEditTarget(editing.mime, editing.path)) {
-                        VideoEditRejectedScreen(onClose = { closeEditor(saved = false) })
-                    } else {
-                        ImageEditorScreen(
-                            path = editing.path,
-                            startInCrop = editing.crop,
-                            outputUri = editing.outputUri?.let(Uri::parse),
-                            onClose = { closeEditor(saved = false) },
-                            onSaved = { uri -> closeEditor(saved = true, resultUri = uri) },
-                        )
-                    }
-                    return@NextTheme
+                    return@underlay
                 }
                 if (surface == SystemSurface.ViewUnresolved) {
                     ExternalViewFailedScreen(onClose = { finish() })
-                    return@NextTheme
+                    return@underlay
                 }
                 if (surface == SystemSurface.WidgetConfigure) {
                     WidgetConfigureScreen(
@@ -618,7 +606,7 @@ class NextActivity : FragmentActivity() {
                             null
                         },
                     )
-                    return@NextTheme
+                    return@underlay
                 }
                 val session = viewerSession
                 if (surface == SystemSurface.ViewFile) {
@@ -633,7 +621,7 @@ class NextActivity : FragmentActivity() {
                                 editorNonce += 1
                                 editorSession = EditorSession(
                                     path = item.id,
-                                    mime = item.mime,
+                                    mime = editorMime(item),
                                     crop = false,
                                     external = false,
                                     outputUri = null,
@@ -654,11 +642,12 @@ class NextActivity : FragmentActivity() {
                                 }
                             },
                             favoriteIds = favoriteState.files,
+                            predictiveBackEnabled = editorSession == null,
                         )
                     } else {
                         Box(modifier = Modifier.fillMaxSize())
                     }
-                    return@NextTheme
+                    return@underlay
                 }
                 val pendingGate = actionGate
                 if (pendingGate != null) {
@@ -680,7 +669,7 @@ class NextActivity : FragmentActivity() {
                         onRequestBiometric = ::requestBiometric,
                         onCancelBiometric = ::cancelBiometric,
                     )
-                    return@NextTheme
+                    return@underlay
                 }
                 if (surface == SystemSurface.AppSettings) {
                     SettingsScreen(
@@ -762,7 +751,7 @@ class NextActivity : FragmentActivity() {
                             onCancelBiometric = ::cancelBiometric,
                         )
                     }
-                    return@NextTheme
+                    return@underlay
                 }
                 if (pageGate != null && !settingsOpen && !securityOpen) {
                     LockPromptScreen(
@@ -776,7 +765,7 @@ class NextActivity : FragmentActivity() {
                         onRequestBiometric = ::requestBiometric,
                         onCancelBiometric = ::cancelBiometric,
                     )
-                    return@NextTheme
+                    return@underlay
                 }
                 val mediaSharedOpen = remember { MediaSharedOpenState() }
                 SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
@@ -790,6 +779,7 @@ class NextActivity : FragmentActivity() {
                     history = destinationHistory,
                     enabled = selectedIds.isEmpty() &&
                         session == null &&
+                        editorSession == null &&
                         !settingsOpen &&
                         !securityOpen &&
                         canNavigateUp(destination, destinationHistory),
@@ -987,6 +977,7 @@ class NextActivity : FragmentActivity() {
                                 val key = destination.contentKey ?: return@AccessHome
                                 mediaSharedOpen.animate = true
                                 mediaSharedOpen.id = item.id
+                                mediaSharedOpen.viewerHolds = true
                                 viewerViewModel.open(
                                     folderKey = key,
                                     ids = contentBrowse.flatItems.map { it.id },
@@ -1122,7 +1113,7 @@ class NextActivity : FragmentActivity() {
                             editorNonce += 1
                             editorSession = EditorSession(
                                 path = item.id,
-                                mime = item.mime,
+                                mime = editorMime(item),
                                 crop = false,
                                 external = false,
                                 outputUri = null,
@@ -1140,6 +1131,7 @@ class NextActivity : FragmentActivity() {
                             }
                         },
                         favoriteIds = favoriteState.files,
+                        predictiveBackEnabled = editorSession == null,
                     )
                 }
                 }
@@ -1225,6 +1217,22 @@ class NextActivity : FragmentActivity() {
                         onRequestBiometric = ::requestBiometric,
                         onCancelBiometric = ::cancelBiometric,
                     )
+                }
+                } // underlay
+                val editing = editorSession
+                if (editing != null && !appBlocked) {
+                    if (isVideoEditTarget(editing.mime, editing.path)) {
+                        VideoEditRejectedScreen(onClose = { closeEditor(saved = false) })
+                    } else {
+                        ImageEditorScreen(
+                            path = editing.path,
+                            startInCrop = editing.crop,
+                            outputUri = editing.outputUri?.let(Uri::parse),
+                            onClose = { closeEditor(saved = false) },
+                            onSaved = { uri -> closeEditor(saved = true, resultUri = uri) },
+                        )
+                    }
+                }
                 }
             }
             }
@@ -1447,6 +1455,10 @@ class NextActivity : FragmentActivity() {
         destinationHistory = resolved.second
         selectedIds = emptySet()
         return true
+    }
+
+    private fun editorMime(item: MediaItem): String {
+        return if (item.kind == MediaKind.Video) "video/*" else item.mime
     }
 
     private fun closeEditor(saved: Boolean, resultUri: Uri? = null) {

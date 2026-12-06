@@ -1,9 +1,13 @@
 package org.fossify.gallery.next.ui
 
+import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import android.media.MediaMetadataRetriever
+import android.os.Build
+import android.provider.MediaStore
+import android.util.LruCache
+import android.util.Size
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -20,27 +24,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import android.net.Uri
 import java.io.File
-import java.util.Collections
-import java.util.LinkedHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private const val MAX_CACHE_ENTRIES = 64
 private const val DECODE_TARGET_PX = 256
-private const val FADE_IN_MS = 180
+private const val CACHE_KB = 24 * 1024
 
-private val thumbnailCache: MutableMap<String, Bitmap?> =
-    Collections.synchronizedMap(
-        object : LinkedHashMap<String, Bitmap?>(MAX_CACHE_ENTRIES, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap?>?): Boolean {
-                return size > MAX_CACHE_ENTRIES
-            }
-        },
-    )
+private val videoExtensions = setOf(
+    "mp4", "mkv", "webm", "3gp", "mov", "avi", "m4v", "ts", "mpeg", "mpg",
+)
+
+private val thumbnailCache = object : LruCache<String, Bitmap>(CACHE_KB) {
+    override fun sizeOf(key: String, value: Bitmap): Int {
+        return (value.byteCount / 1024).coerceAtLeast(1)
+    }
+}
 
 private val placeholderTones = intArrayOf(
     0xFFC9D4C8.toInt(),
@@ -57,33 +61,43 @@ private val placeholderTones = intArrayOf(
 fun CoverThumbnail(
     path: String?,
     modifier: Modifier = Modifier,
+    mediaStoreId: Long? = null,
+    video: Boolean = false,
+    contentScale: ContentScale = ContentScale.Crop,
+    cornerRadius: Dp = 8.dp,
 ) {
-    val cachedOnCompose = remember(path) { path?.let { thumbnailCache[it] } }
+    val context = LocalContext.current
+    val cachedOnCompose = remember(path) { path?.let { thumbnailCache.get(it) } }
     var bitmap by remember(path) { mutableStateOf(cachedOnCompose) }
-    LaunchedEffect(path) {
+    LaunchedEffect(path, mediaStoreId, video) {
         if (path == null) {
             bitmap = null
             return@LaunchedEffect
         }
-        val cached = thumbnailCache[path]
+        val cached = thumbnailCache.get(path)
         if (cached != null) {
             bitmap = cached
             return@LaunchedEffect
         }
-        val decoded = withContext(Dispatchers.IO) { decodeSampled(path) }
-        thumbnailCache[path] = decoded
-        bitmap = decoded
+        val decoded = withContext(Dispatchers.IO) {
+            decodeCover(context.contentResolver, path, mediaStoreId, video)
+        }
+        if (decoded != null) {
+            thumbnailCache.put(path, decoded)
+            bitmap = decoded
+        }
     }
     val hashedPlaceholder = remember(path) { path?.let { placeholderColorFor(it) } }
     val placeholder = hashedPlaceholder ?: MaterialTheme.colorScheme.surfaceVariant
-    val imageAlpha by animateFloatAsState(
-        targetValue = if (bitmap != null) 1f else 0f,
-        animationSpec = if (cachedOnCompose != null) tween(0) else tween(FADE_IN_MS),
-        label = "coverThumbFade",
-    )
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .then(
+                if (cornerRadius > 0.dp) {
+                    Modifier.clip(RoundedCornerShape(cornerRadius))
+                } else {
+                    Modifier
+                },
+            )
             .background(placeholder),
     ) {
         val bmp = bitmap
@@ -91,32 +105,111 @@ fun CoverThumbnail(
             Image(
                 bitmap = bmp.asImageBitmap(),
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = imageAlpha },
+                contentScale = contentScale,
+                modifier = Modifier.fillMaxSize(),
             )
         }
     }
 }
 
-private fun placeholderColorFor(path: String): Color {
-    val index = Math.floorMod(path.hashCode(), placeholderTones.size)
-    return Color(placeholderTones[index])
+internal fun decodeViewerBitmap(path: String, maxPx: Int): Bitmap? {
+    return decodeSampled(path, maxPx.coerceIn(DECODE_TARGET_PX, 4096))
 }
 
-private fun decodeSampled(path: String): Bitmap? {
+private fun decodeCover(
+    resolver: ContentResolver,
+    path: String,
+    mediaStoreId: Long?,
+    video: Boolean,
+): Bitmap? {
+    val treatAsVideo = video || isVideoPath(path)
+    if (Build.VERSION.SDK_INT >= 29 && mediaStoreId != null) {
+        val collection = if (treatAsVideo) {
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        } else {
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        }
+        val uri = Uri.withAppendedPath(collection, mediaStoreId.toString())
+        val loaded = loadStoreThumbnail(resolver, uri)
+        if (loaded != null) return loaded
+    }
+    if (treatAsVideo) {
+        return decodeVideoFrame(path)
+    }
+    return decodeSampled(path, DECODE_TARGET_PX) ?: decodeVideoFrame(path)
+}
+
+private fun loadStoreThumbnail(resolver: ContentResolver, uri: Uri): Bitmap? {
+    if (Build.VERSION.SDK_INT < 29) return null
+    return try {
+        resolver.loadThumbnail(uri, Size(DECODE_TARGET_PX, DECODE_TARGET_PX), null)
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private fun decodeVideoFrame(path: String): Bitmap? {
+    val file = File(path)
+    if (!file.isFile) return null
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(path)
+        if (Build.VERSION.SDK_INT >= 27) {
+            retriever.getScaledFrameAtTime(
+                0,
+                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                DECODE_TARGET_PX,
+                DECODE_TARGET_PX,
+            )
+        } else {
+            retriever.frameAtTime?.let { frame -> scaleDown(frame, DECODE_TARGET_PX) }
+        }
+    } catch (_: Exception) {
+        null
+    } finally {
+        runCatching { retriever.release() }
+    }
+}
+
+private fun decodeSampled(path: String, target: Int): Bitmap? {
     val file = File(path)
     if (!file.isFile) return null
     return try {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, bounds)
-        val sample = sampleSize(bounds.outWidth, bounds.outHeight, DECODE_TARGET_PX)
-        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val sample = sampleSize(bounds.outWidth, bounds.outHeight, target)
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
         BitmapFactory.decodeFile(path, opts)
     } catch (_: Exception) {
         null
     }
+}
+
+private fun scaleDown(frame: Bitmap, target: Int): Bitmap {
+    val sample = sampleSize(frame.width, frame.height, target)
+    if (sample <= 1) return frame
+    val scaled = Bitmap.createScaledBitmap(
+        frame,
+        (frame.width / sample).coerceAtLeast(1),
+        (frame.height / sample).coerceAtLeast(1),
+        true,
+    )
+    if (scaled != frame) frame.recycle()
+    return scaled
+}
+
+private fun isVideoPath(path: String): Boolean {
+    val ext = path.substringAfterLast('.', "").lowercase()
+    return ext in videoExtensions
+}
+
+private fun placeholderColorFor(path: String): Color {
+    val index = Math.floorMod(path.hashCode(), placeholderTones.size)
+    return Color(placeholderTones[index])
 }
 
 private fun sampleSize(width: Int, height: Int, target: Int): Int {
