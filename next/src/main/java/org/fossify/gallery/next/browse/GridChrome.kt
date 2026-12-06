@@ -108,6 +108,10 @@ fun groupIndexForScrub(fraction: Float, groupCount: Int): Int {
     return (clamped * (groupCount - 1)).roundToInt().coerceIn(0, groupCount - 1)
 }
 
+/** How many items to warm before a date-scrub jump into [groupIndex]. */
+fun scrubPrefetchLimit(columns: Int, rows: Int = 4): Int =
+    (columns.coerceAtLeast(1) * rows.coerceAtLeast(1)).coerceAtLeast(1)
+
 /** Pinch-out (zoom > 1) means fewer, larger cells. Result stays inside [min]..[max]. */
 fun columnsForPinch(startColumns: Int, zoom: Float, min: Int = 2, max: Int = 6): Int {
     val start = startColumns.coerceIn(min, max)

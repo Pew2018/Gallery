@@ -258,10 +258,10 @@ fun PredictiveBackDismissBox(
         modifier = modifier
             .fillMaxSize()
             .then(
-                if (scrubbing || fadeButtonBack) {
-                    // Grids only take a layer while the gesture is moving. A permanent
-                    // layer around thumbnails blanks them on some GPUs. Overlays that
-                    // fade the back button keep the layer so the fade is not missed.
+                if (scrubbing || fadeButtonBack || settled) {
+                    // Keep the layer through the commit fade. Dropping it when
+                    // scrubbing flips false remeasures the grid at full width for
+                    // one frame before onDismiss removes this box.
                     Modifier.predictiveDismissDraw(progress, dismissAlpha) { fromRightEdge }
                 } else {
                     Modifier
@@ -284,6 +284,16 @@ fun PredictiveBackDismissBox(
  * underlay, so committing the gesture does not rebuild the grid (the hitch
  * where every thumbnail flashes back to its placeholder).
  */
+/**
+ * Foreground dismiss layer stays up only while it is not the same page as the
+ * underlay. After a predictive commit, [destination] becomes the revealed parent;
+ * drawing both would stack two grids for a frame.
+ */
+internal fun shouldComposeDismissForeground(
+    destination: GalleryDestination,
+    revealedParent: GalleryDestination?,
+): Boolean = revealedParent == null || revealedParent != destination
+
 @Composable
 fun PredictiveBackDestinationLayers(
     destination: GalleryDestination,
@@ -296,7 +306,9 @@ fun PredictiveBackDestinationLayers(
     content: @Composable (destination: GalleryDestination, interactive: Boolean) -> Unit,
 ) {
     var scrubbing by remember { mutableStateOf(false) }
-    var snapTransition by remember { mutableStateOf(false) }
+    // Ref, not state: clearing must not recompose AnimatedContent into a second
+    // Hierarchical crossfade after the snap was already consumed.
+    val pendingSnap = remember { booleanArrayOf(false) }
     var recentDestinations by remember { mutableStateOf(listOf(destination)) }
     val parent = remember(destination, history) {
         resolveNavigateUp(destination, history)?.first
@@ -315,7 +327,6 @@ fun PredictiveBackDestinationLayers(
     SideEffect {
         val nextRecent = (listOf(destination) + recentDestinations).distinct().take(4)
         if (nextRecent != recentDestinations) recentDestinations = nextRecent
-        snapTransition = false
     }
     val chromeDestination = if (scrubbing && parent != null) parent else destination
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -323,6 +334,7 @@ fun PredictiveBackDestinationLayers(
     // underlay until that handoff finishes so the same movable is not composed twice.
     val leaving = recentDestinations.firstOrNull()?.takeIf { it != destination }
     val revealedParent = underlayParent?.takeIf { scrubbing || it != leaving }
+    val composeForeground = shouldComposeDismissForeground(destination, revealedParent)
 
     val body = @Composable {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -332,36 +344,39 @@ fun PredictiveBackDestinationLayers(
                     content = movables.getValue(revealedParent),
                 )
             }
-            PredictiveBackDismissBox(
-                enabled = enabled,
-                resetKey = destination,
-                modifier = Modifier.zIndex(1f),
-                onDismiss = {
-                    // Commit fade already hid this layer. Skip a second content
-                    // transition so the underlay movable is not crossfaded onto itself.
-                    snapTransition = true
-                    scrubbing = false
-                    onNavigateUp()
-                },
-                onScrubbing = { scrubbing = it },
-            ) {
-                val snap = snapTransition
-                AnimatedContent(
-                    modifier = Modifier.fillMaxSize(),
-                    targetState = destination,
-                    contentAlignment = Alignment.TopCenter,
-                    transitionSpec = {
-                        destinationChangeTransform(
-                            initial = initialState,
-                            target = targetState,
-                            snap = snap,
-                            navOrder = navOrder,
-                            rtl = rtl,
-                        )
+            if (composeForeground) {
+                PredictiveBackDismissBox(
+                    enabled = enabled,
+                    resetKey = destination,
+                    modifier = Modifier.zIndex(1f),
+                    onDismiss = {
+                        // Commit fade already hid this layer. Snap the destination
+                        // change so the underlay is not crossfaded onto itself.
+                        pendingSnap[0] = true
+                        scrubbing = false
+                        onNavigateUp()
                     },
-                    label = "galleryDestination",
-                ) { animatedDest ->
-                    movables.getValue(animatedDest)(animatedDest == destination)
+                    onScrubbing = { scrubbing = it },
+                ) {
+                    AnimatedContent(
+                        modifier = Modifier.fillMaxSize(),
+                        targetState = destination,
+                        contentAlignment = Alignment.TopCenter,
+                        transitionSpec = {
+                            val snap = pendingSnap[0]
+                            pendingSnap[0] = false
+                            destinationChangeTransform(
+                                initial = initialState,
+                                target = targetState,
+                                snap = snap,
+                                navOrder = navOrder,
+                                rtl = rtl,
+                            )
+                        },
+                        label = "galleryDestination",
+                    ) { animatedDest ->
+                        movables.getValue(animatedDest)(animatedDest == destination)
+                    }
                 }
             }
         }

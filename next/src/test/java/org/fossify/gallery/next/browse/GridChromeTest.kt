@@ -115,4 +115,11 @@ class GridChromeTest {
         assertEquals(false, isDateGroupMode(ContentGroupMode.None))
         assertEquals(false, isDateGroupMode(ContentGroupMode.Folder))
     }
+
+    @Test
+    fun scrubPrefetchCoversAboutFourRows() {
+        assertEquals(12, scrubPrefetchLimit(columns = 3))
+        assertEquals(8, scrubPrefetchLimit(columns = 2, rows = 4))
+        assertEquals(4, scrubPrefetchLimit(columns = 0, rows = 4))
+    }
 }

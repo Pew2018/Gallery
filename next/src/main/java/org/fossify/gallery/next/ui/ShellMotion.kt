@@ -127,6 +127,8 @@ internal fun destinationChangeTransform(
         )
         ShellDestinationMotion.Hierarchical -> {
             val forward = hierarchicalSlideSign(initial, target) > 0
+            // Predictive underlay already shows the parent. A second fade/slide of
+            // that same page stacks two grids; callers pass snap=true on commit.
             sharedAxis(
                 sign = slideSignForLayout(if (forward) 1 else -1, rtl),
                 enterFraction = 6,

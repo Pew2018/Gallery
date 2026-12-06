@@ -120,6 +120,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -138,6 +139,7 @@ import org.fossify.gallery.next.browse.groupIndexForScrub
 import org.fossify.gallery.next.browse.isDateGroupMode
 import org.fossify.gallery.next.browse.lazyIndexForFlatMedia
 import org.fossify.gallery.next.browse.lazyIndexForGroup
+import org.fossify.gallery.next.browse.scrubPrefetchLimit
 import org.fossify.gallery.next.browse.lazySlots
 import org.fossify.gallery.next.browse.revealCenterDelta
 import org.fossify.gallery.next.viewer.ViewerRect
@@ -202,6 +204,7 @@ fun ContentGridScreen(
     layoutReady: Boolean = true,
 ) {
     val configuration = LocalConfiguration.current
+    val context = LocalContext.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val columns = if (isLandscape) prefs.columnsLandscape else prefs.columnsPortrait
     var sortOpen by remember { mutableStateOf(false) }
@@ -733,6 +736,18 @@ fun ContentGridScreen(
                                     scrubbing = true
                                     scrubKey = spans.getOrNull(index)?.key
                                     scope.launch {
+                                        val warm = browse.groups.getOrNull(index)
+                                            ?.items
+                                            ?.take(scrubPrefetchLimit(columns))
+                                            .orEmpty()
+                                        warm.forEach { item ->
+                                            prefetchCoverThumbnail(
+                                                resolver = context.contentResolver,
+                                                path = item.id,
+                                                mediaStoreId = item.mediaStoreId,
+                                                video = item.kind == MediaKind.Video,
+                                            )
+                                        }
                                         gridState.scrollToItem(
                                             lazyIndexForGroup(spans, index, showHeaders),
                                         )

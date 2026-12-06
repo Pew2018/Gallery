@@ -2062,7 +2062,10 @@ private fun VideoPage(
             setMediaItem(media)
             prepare()
             val start = progressMap[item.id] ?: 0L
-            if (start > 0) seekTo(start)
+            if (start > 0) {
+                // First frame after a resume seek is not ready yet; keep the cover up.
+                seekTo(start)
+            }
             playWhenReady = prefs.videoAutostart && isCurrent
         }
     }
@@ -2085,6 +2088,10 @@ private fun VideoPage(
     }
     var playing by remember(item.id) { mutableStateOf(player.isPlaying) }
     var frameReady by remember(item.id) { mutableStateOf(false) }
+    fun seekVideo(position: Long) {
+        frameReady = false
+        player.seekTo(position)
+    }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -2136,7 +2143,8 @@ private fun VideoPage(
                 video = true,
                 contentScale = ContentScale.Fit,
                 cornerRadius = 0.dp,
-                drawPlaceholder = false,
+                // Dark hashed placeholder until the cover decode lands — never a void black frame.
+                drawPlaceholder = true,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -2191,6 +2199,7 @@ private fun VideoPage(
                     }
                 },
         )
+        // Cover (with placeholder) or the first frame is always under the controls.
         if (chromeVisible) {
             Column(
                 modifier = Modifier
@@ -2206,7 +2215,7 @@ private fun VideoPage(
                         value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat()),
                         onValueChange = { value ->
                             positionMs = value.toLong()
-                            player.seekTo(positionMs)
+                            seekVideo(positionMs)
                         },
                         valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
                     )

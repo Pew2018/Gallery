@@ -189,6 +189,34 @@ class ShellMotionTest {
     }
 
     @Test
+    fun predictiveCommitSnapsAndSkipsDuplicateUnderlayPage() {
+        val folder = GalleryDestination.Folder("/a", "A")
+        assertEquals(
+            ShellDestinationMotion.Snap,
+            shellDestinationMotion(folder, GalleryDestination.Albums, snap = true),
+        )
+        val snap = destinationChangeTransform(
+            initial = folder,
+            target = GalleryDestination.Albums,
+            snap = true,
+            navOrder = DEFAULT_NAV_SLOTS,
+        )
+        assertSame(EnterTransition.None, snap.targetContentEnter)
+        assertSame(ExitTransition.None, snap.initialContentExit)
+        assertEquals(
+            true,
+            shouldComposeDismissForeground(folder, revealedParent = GalleryDestination.Albums),
+        )
+        assertEquals(
+            false,
+            shouldComposeDismissForeground(
+                GalleryDestination.Albums,
+                revealedParent = GalleryDestination.Albums,
+            ),
+        )
+    }
+
+    @Test
     fun spaceEvenlySplitsFreeSpaceIntoNPlusOneGaps() {
         assertEquals(listOf(7, 23), spaceEvenlyStarts(listOf(10, 10), parentWidth = 40))
         assertEquals(emptyList<Int>(), spaceEvenlyStarts(emptyList(), parentWidth = 40))
