@@ -256,6 +256,24 @@
 
 ---
 
+## D019 层级过渡改为整幅推入/推出 + 视差
+
+**背景**：D018 去掉后退 exit 的 `fadeOut` 后，最新 Actions 产物里后退变成「整屏只右移 20%、左侧露出 20% 父页、最后一帧硬切补齐剩下 80%」。逐帧实测（576×1280、30fps）：第 136–155 帧位移共 128px（22% 屏宽），第 152–154 帧相邻帧差异只有 3.37/1.62/1.35（几乎静止），第 155 帧跳到 56.96 后归零。`Gallery` 与 `← Screenshots` 两行标题并排出现，是父页左侧 20% 被露出，不是 alpha 叠影。
+
+根因：M3 shared-axis 的位移只是给淡出提供方向感，位移本身不负责揭示父页。拿掉淡出后，离开页没有任何「消失」的手段，只能靠卸载那一帧补齐。
+
+**决定**：
+1. `horizontalSharedAxisTransform` 改为 `hierarchicalPushTransform`：前景页整幅（`1.0` 宽）滑走或滑入且全程不透明，后景页按 `HIERARCHICAL_PARALLAX_FRACTION = 0.25` 视差跟随。两个方向都不再淡出，叠影与硬切同时消失。
+2. 进出统一用 `tween(320, CubicBezierEasing(0.2, 0, 0, 1))`。原先前台用 Compose 默认 spring（约 300ms）而后台淡入 90+50ms，导致末段约 160ms 凝固。
+3. z 序改成「谁在前谁在上」：forward `targetContentZIndex = 1`，backward `-1`。删除 `HORIZONTAL_SHARED_AXIS_SLIDE_FRACTION` / `HORIZONTAL_SHARED_AXIS_BACKWARD_EXIT_OPAQUE`（后者除测试外无人读取）与 `scaleOut(targetScale = 1f)` 占位。
+4. 几何约束进 `ShellMotionTest`：`w - p(1-t)w >= tw` 对任意 `p <= 1` 成立，两页之间不会露底色。
+
+**代价**：位移量远大于 M3（`1.0` vs `0.2` 屏宽），层级切换更重，不再等同 M3 shared-axis；手势返回仍是预测卡片 + snap，与按钮返回两种观感，本轮未统一。
+
+**回滚**：`hierarchicalPushTransform` 恢复 0.2 位移 + `fadeOut(90/50)`，backward `targetContentZIndex` 恢复 `-10`。
+
+---
+
 ## D007 待确认事项
 
 1. **如何合并 `main`（仍待用户明确要求）**：本分支没有 `app/`，直接合并会删除 `main` 上的 `app/`。可选：合并前从 `main` 恢复 `app/`；或只发版 `:next`、旧 `app/` 留在 `main` 历史。

@@ -185,18 +185,49 @@ class ShellMotionTest {
         assertSame(EnterTransition.None, snap.targetContentEnter)
         assertSame(ExitTransition.None, snap.initialContentExit)
         assertEquals(1f, tabs.targetContentZIndex, 0.001f)
-        // M3 horizontal shared axis forward leaves default z; backward puts parent under.
-        assertEquals(0f, folder.targetContentZIndex, 0.001f)
+        // D019: the page arriving in front draws above; the parent trails behind.
+        assertEquals(1f, folder.targetContentZIndex, 0.001f)
         val folderBack = destinationChangeTransform(
             initial = GalleryDestination.Folder("/a", "A"),
             target = GalleryDestination.Albums,
             snap = false,
             navOrder = DEFAULT_NAV_SLOTS,
         )
-        assertEquals(-10f, folderBack.targetContentZIndex, 0.001f)
-        assertEquals(0.2f, HORIZONTAL_SHARED_AXIS_SLIDE_FRACTION, 0.0001f)
-        // D018: backward exit stays opaque to avoid chrome ghosting through the fade.
-        assertEquals(true, HORIZONTAL_SHARED_AXIS_BACKWARD_EXIT_OPAQUE)
+        assertEquals(-1f, folderBack.targetContentZIndex, 0.001f)
+        assertEquals(0.25f, HIERARCHICAL_PARALLAX_FRACTION, 0.0001f)
+        assertEquals(320, HIERARCHICAL_MOTION_MS)
+        org.junit.Assert.assertNotEquals(ExitTransition.None, folderBack.initialContentExit)
+    }
+
+    @Test
+    fun frontPageAlwaysTravelsAFullWidth() {
+        // A partial exit is what made the last frame pop: the leaving page stayed
+        // on screen covering the parent until AnimatedContent dropped it.
+        // Forward the child is in front and arrives from the trailing edge.
+        assertEquals(1f, hierarchicalEnterFraction(forward = true), 0.0001f)
+        // Backward the child is in front and leaves to the trailing edge.
+        assertEquals(1f, hierarchicalExitFraction(forward = false), 0.0001f)
+        // The page behind only trails, so a partial travel is enough there.
+        assertEquals(-HIERARCHICAL_PARALLAX_FRACTION, hierarchicalExitFraction(forward = true), 0.0001f)
+        assertEquals(-HIERARCHICAL_PARALLAX_FRACTION, hierarchicalEnterFraction(forward = false), 0.0001f)
+    }
+
+    @Test
+    fun hierarchicalPagesNeverLeaveAGap() {
+        val p = HIERARCHICAL_PARALLAX_FRACTION
+        for (step in 0..20) {
+            val t = step / 20f
+            // Backward: the child leaves to the trailing edge, the parent trails in.
+            org.junit.Assert.assertTrue(
+                "backward gap at t=$t",
+                t <= 1f - p * (1f - t),
+            )
+            // Forward: the child arrives from the trailing edge, the parent trails out.
+            org.junit.Assert.assertTrue(
+                "forward gap at t=$t",
+                1f - t <= 1f - p * t,
+            )
+        }
     }
 
     @Test

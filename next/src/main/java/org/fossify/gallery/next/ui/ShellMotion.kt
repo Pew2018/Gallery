@@ -3,14 +3,13 @@ package org.fossify.gallery.next.ui
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -129,10 +128,9 @@ internal fun destinationChangeTransform(
         )
         ShellDestinationMotion.Hierarchical -> {
             val forward = hierarchicalSlideSign(initial, target) > 0
-            // Material 3 HorizontalSharedAxisNavigationTransitions (1.6) semantics:
-            // spring slide at 20% width + short delayed linear fade. Predictive
-            // underlay already shows the parent; callers pass snap=true on commit.
-            horizontalSharedAxisTransform(
+            // Predictive underlay already shows the parent; callers pass snap=true
+            // on commit, so this only runs for toolbar / system button back.
+            hierarchicalPushTransform(
                 forward = forward,
                 sign = slideSignForLayout(if (forward) 1 else -1, rtl),
             )
@@ -208,52 +206,66 @@ private fun sharedAxis(
 }
 
 /**
- * Mirrors Material 3 [HorizontalSharedAxisNavigationTransitions] forward/backward
- * ContentTransforms. Keep the constants in sync with material3 1.6 NavigationTransitions.
- * Slide uses the Compose default spring; forward fade is a short delayed linear tween.
+ * Hierarchical push / pop between a page and its parent.
  *
- * Backward exit keeps the leaving page opaque (D018): fading it while it sits above
- * the parent ghosts both title rows and grids through each other.
+ * The page in front travels the whole width and stays opaque; the page behind
+ * trails at [HIERARCHICAL_PARALLAX_FRACTION]. Two properties carry the motion:
+ *
+ * - **No fade.** A cross-fade lets both grids and both title rows ghost through
+ *   each other (D018).
+ * - **The front page must clear the screen.** M3's 20% shared-axis slide only
+ *   uncovers a fifth of the parent, so the leaving page has to be dropped while
+ *   still covering four fifths of the screen and the rest pops in on one frame
+ *   (D019).
+ *
+ * The pages never separate: with p = parallax and t in 0..1, the back page
+ * reaches `w - p(1-t)w` while the front page starts at `tw`, and
+ * `w - p(1-t)w >= tw` holds for every p <= 1.
  */
-internal fun horizontalSharedAxisTransform(forward: Boolean, sign: Int): ContentTransform {
-    val enter = slideInHorizontally { width ->
-        (sign * width * HORIZONTAL_SHARED_AXIS_SLIDE_FRACTION).roundToInt()
-    } + fadeIn(animationSpec = HorizontalSharedAxisFade)
-    val exit = if (forward) {
-        slideOutHorizontally { width ->
-            (-sign * width * HORIZONTAL_SHARED_AXIS_SLIDE_FRACTION).roundToInt()
-        } + fadeOut(animationSpec = HorizontalSharedAxisFade)
-    } else {
-        slideOutHorizontally { width ->
-            (-sign * width * HORIZONTAL_SHARED_AXIS_SLIDE_FRACTION).roundToInt()
-        } + scaleOut(targetScale = 1f)
+internal fun hierarchicalPushTransform(forward: Boolean, sign: Int): ContentTransform {
+    val enter = slideInHorizontally(HierarchicalSlide) { width ->
+        (sign * width * hierarchicalEnterFraction(forward)).roundToInt()
+    }
+    val exit = slideOutHorizontally(HierarchicalSlide) { width ->
+        (sign * width * hierarchicalExitFraction(forward)).roundToInt()
     }
     return ContentTransform(
         targetContentEnter = enter,
         initialContentExit = exit,
-        // Backward keeps the leaving page above the parent (official z = -10).
-        targetContentZIndex = if (forward) 0f else HORIZONTAL_SHARED_AXIS_BACKWARD_Z,
+        // The page moving in front draws above the trailing one.
+        targetContentZIndex = if (forward) 1f else -1f,
         sizeTransform = null,
     )
 }
 
-/** Same fraction as Material 3 HorizontalSharedAxisNavigationTransitions.SlideFraction. */
-internal const val HORIZONTAL_SHARED_AXIS_SLIDE_FRACTION = 0.2f
+/**
+ * Signed travel of the arriving page as a fraction of width.
+ * Forward arrives from the trailing edge at full width; backward arrives from
+ * the leading edge with only the parallax offset.
+ */
+internal fun hierarchicalEnterFraction(forward: Boolean): Float =
+    if (forward) 1f else -HIERARCHICAL_PARALLAX_FRACTION
 
 /**
- * Backward hierarchical exit stays opaque so the leaving page does not wash
- * through the parent during the shared-axis slide.
+ * Signed travel of the leaving page as a fraction of width.
+ * Backward the leaving page is the one in front, so it clears a full width;
+ * forward it is the page behind and only trails out of the way.
  */
-internal const val HORIZONTAL_SHARED_AXIS_BACKWARD_EXIT_OPAQUE = true
+internal fun hierarchicalExitFraction(forward: Boolean): Float =
+    if (forward) -HIERARCHICAL_PARALLAX_FRACTION else 1f
 
-private const val HORIZONTAL_SHARED_AXIS_BACKWARD_Z = -10f
-private const val HORIZONTAL_SHARED_AXIS_FADE_MS = 90
-private const val HORIZONTAL_SHARED_AXIS_FADE_DELAY_MS = 50
+/** How far the page behind trails the page in front, as a fraction of width. */
+internal const val HIERARCHICAL_PARALLAX_FRACTION = 0.25f
 
-private val HorizontalSharedAxisFade: FiniteAnimationSpec<Float> = tween(
-    durationMillis = HORIZONTAL_SHARED_AXIS_FADE_MS,
-    delayMillis = HORIZONTAL_SHARED_AXIS_FADE_DELAY_MS,
-    easing = LinearEasing,
+/** One clock for both pages, so neither finishes early and freezes. */
+internal const val HIERARCHICAL_MOTION_MS = 320
+
+/** Emphasized decelerate: leaves quickly, settles softly. */
+private val HierarchicalEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+private val HierarchicalSlide: FiniteAnimationSpec<IntOffset> = tween(
+    durationMillis = HIERARCHICAL_MOTION_MS,
+    easing = HierarchicalEasing,
 )
 
 /** Search sheet grows from the bottom bar and shrinks back toward it. */
