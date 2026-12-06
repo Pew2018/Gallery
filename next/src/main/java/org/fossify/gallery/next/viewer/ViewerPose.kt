@@ -1,21 +1,31 @@
 package org.fossify.gallery.next.viewer
 
 import kotlin.math.abs
+import kotlin.math.hypot
 
 /** Square grid cell corner, in dp. */
 const val CELL_CORNER_DP = 8f
 
-/** Commit a downward drag once it travels this far. */
-const val SWIPE_DISMISS_DISTANCE_PX = 160f
-
-/**
- * Commit a short drag when the finger is still moving down at least this fast
- * (pixels per second). Upward velocity never commits.
- */
-const val SWIPE_DISMISS_VELOCITY = 1800f
-
-/** Scale lost across one viewport of downward drag (1 → 0.85). */
+/** Scale lost at dismiss progress 1 (1 → 0.85). */
 const val SWIPE_DISMISS_SCALE_DROP = 0.15f
+
+/** Hypot(tx, ty) that maps dismiss progress to 1. Convert to px at the UI edge. */
+const val DISMISS_RANGE_DP = 60f
+
+/** Commit swipe/pinch dismiss once progress reaches this value (~30dp at 60dp range). */
+const val DISMISS_COMMIT_PROGRESS = 0.5f
+
+/** Finger-committed dismiss flight and swipe restore duration. */
+const val DISMISS_SETTLE_MS = 150
+
+/** |v| above this (in dp/s, converted at density) picks the fast settle bezier. */
+const val DISMISS_FAST_VELOCITY_DP = 150f
+
+/** Double-tap, 1:1, and undershoot-to-fit duration. */
+const val ZOOM_ANIM_MS = 300
+
+/** Near-zero-velocity pan clamp duration. */
+const val PAN_CLAMP_MS = 165
 
 /** Pager offset at which viewer chrome is fully faded. */
 const val VIEWER_CHROME_FADE_OFFSET = 0.15f
@@ -54,6 +64,15 @@ data class ViewerPose(
     val scrimAlpha: Float = 1f,
     val photoRect: ViewerRect,
 )
+
+/** Live swipe-down translation. [y] is clamped to >= 0 at the UI edge. */
+data class DismissDrag(val x: Float = 0f, val y: Float = 0f) {
+    val active: Boolean get() = x != 0f || y > 0f
+
+    companion object {
+        val Zero = DismissDrag()
+    }
+}
 
 /** Visible region of the source photo, in 0..1, used by center-crop. */
 data class CropWindow(
@@ -175,8 +194,7 @@ fun pixelsAfterExifQuarterTurns(width: Int, height: Int, clockwiseQuarterTurns: 
 fun neighborPageAlpha(
     closing: Boolean,
     predictiveProgress: Float,
-    dismissDragY: Float,
-    viewportHeight: Float,
+    dismissProgress: Float,
 ): Float {
     if (closing) return 0f
     val predictive = if (predictiveProgress > 0f) {
@@ -184,11 +202,7 @@ fun neighborPageAlpha(
     } else {
         1f
     }
-    val dismiss = if (dismissDragY > 0f) {
-        swipeDismissScrimAlpha(dismissDragY, viewportHeight)
-    } else {
-        1f
-    }
+    val dismiss = (1f - dismissProgress).coerceIn(0f, 1f)
     return (predictive * dismiss).coerceIn(0f, 1f)
 }
 
@@ -200,43 +214,30 @@ fun chromeAlphaForPagerOffset(
     return (1f - abs(offsetFraction) / distance).coerceIn(0f, 1f)
 }
 
-fun shouldCommitSwipeDismiss(
-    dragY: Float,
-    velocityY: Float,
-    distancePx: Float = SWIPE_DISMISS_DISTANCE_PX,
-    velocityPxPerSec: Float = SWIPE_DISMISS_VELOCITY,
-): Boolean {
-    if (dragY <= 0f) return false
-    return dragY >= distancePx || velocityY >= velocityPxPerSec
+fun shouldCommitSwipeDismiss(progress: Float): Boolean = shouldCommitDismiss(progress)
+
+fun dismissProgress(dx: Float, dy: Float, rangePx: Float): Float {
+    if (rangePx <= 0f) return 0f
+    return (hypot(dx, dy) / rangePx).coerceIn(0f, 1f)
 }
 
-fun swipeDismissScale(dragY: Float, viewportHeight: Float): Float {
-    val p = swipeFraction(dragY, viewportHeight)
-    return 1f - SWIPE_DISMISS_SCALE_DROP * p
-}
+fun shouldCommitDismiss(progress: Float): Boolean = progress >= DISMISS_COMMIT_PROGRESS
 
-fun swipeDismissCornerRadiusDp(
-    dragY: Float,
-    viewportHeight: Float,
-    cellCornerDp: Float = CELL_CORNER_DP,
-): Float = cellCornerDp * swipeFraction(dragY, viewportHeight)
-
-fun swipeDismissScrimAlpha(dragY: Float, viewportHeight: Float): Float {
-    return (1f - swipeFraction(dragY, viewportHeight)).coerceIn(0f, 1f)
-}
-
-fun swipeDragPose(
+fun dismissPose(
     fitRect: ViewerRect,
-    dragY: Float,
-    viewportHeight: Float,
+    translationX: Float,
+    translationY: Float,
+    rangePx: Float,
+    cellCornerDp: Float = CELL_CORNER_DP,
 ): ViewerPose {
-    val drag = dragY.coerceAtLeast(0f)
+    val ty = translationY.coerceAtLeast(0f)
+    val p = dismissProgress(translationX, ty, rangePx)
     return ViewerPose(
-        translationX = 0f,
-        translationY = drag,
-        scale = swipeDismissScale(drag, viewportHeight),
-        cornerRadiusDp = swipeDismissCornerRadiusDp(drag, viewportHeight),
-        scrimAlpha = swipeDismissScrimAlpha(drag, viewportHeight),
+        translationX = translationX,
+        translationY = ty,
+        scale = 1f - SWIPE_DISMISS_SCALE_DROP * p,
+        cornerRadiusDp = cellCornerDp * p,
+        scrimAlpha = (1f - p).coerceIn(0f, 1f),
         photoRect = fitRect,
     )
 }
@@ -310,11 +311,6 @@ fun predictiveOnScreenRect(
         translationX = pose.translationX,
         translationY = pose.translationY,
     )
-}
-
-private fun swipeFraction(dragY: Float, viewportHeight: Float): Float {
-    if (viewportHeight <= 0f) return 0f
-    return (dragY.coerceAtLeast(0f) / viewportHeight).coerceIn(0f, 1f)
 }
 
 private fun transformAbout(

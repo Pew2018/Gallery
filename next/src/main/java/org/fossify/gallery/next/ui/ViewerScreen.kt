@@ -10,6 +10,8 @@ import android.widget.ImageView
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.TargetBasedAnimation
 import androidx.compose.animation.core.VectorConverter
@@ -24,7 +26,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -124,7 +125,9 @@ import com.github.penfeizhou.animation.webp.WebPDrawable
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -144,6 +147,7 @@ import org.fossify.gallery.next.viewer.DETAILS_SHEET_HALF
 import org.fossify.gallery.next.viewer.DecodeKind
 import org.fossify.gallery.next.viewer.MediaDetails
 import org.fossify.gallery.next.viewer.ViewerOffset
+import org.fossify.gallery.next.viewer.ViewerPose
 import org.fossify.gallery.next.viewer.ViewerSession
 import org.fossify.gallery.next.viewer.ViewerViewModel
 import org.fossify.gallery.next.viewer.SlideshowAnimation
@@ -152,17 +156,32 @@ import org.fossify.gallery.next.viewer.applyCutoutPreference
 import org.fossify.gallery.next.viewer.beginHold2x
 import org.fossify.gallery.next.viewer.CELL_CORNER_DP
 import org.fossify.gallery.next.viewer.centerCropWindow
+import org.fossify.gallery.next.viewer.ZOOM_ANIM_MS
 import org.fossify.gallery.next.viewer.ZOOM_SETTLE_SCALE
+import org.fossify.gallery.next.viewer.DISMISS_FAST_VELOCITY_DP
+import org.fossify.gallery.next.viewer.DISMISS_RANGE_DP
+import org.fossify.gallery.next.viewer.DISMISS_SETTLE_MS
+import org.fossify.gallery.next.viewer.DismissDrag
+import org.fossify.gallery.next.viewer.PAN_CLAMP_MS
+import org.fossify.gallery.next.viewer.ViewerGestureMode
 import org.fossify.gallery.next.viewer.ViewerRect
+import org.fossify.gallery.next.viewer.ViewerReleaseAction
 import org.fossify.gallery.next.viewer.ZoomRelease
 import org.fossify.gallery.next.viewer.centeredFitRect
 import org.fossify.gallery.next.viewer.chromeAlphaForPagerOffset
 import org.fossify.gallery.next.viewer.clampPanOffset
+import org.fossify.gallery.next.viewer.classifyViewerGesture
+import org.fossify.gallery.next.viewer.classifyViewerRelease
 import org.fossify.gallery.next.viewer.classifyZoomRelease
 import org.fossify.gallery.next.viewer.computeOneToOneScale
+import org.fossify.gallery.next.viewer.decelerate
 import org.fossify.gallery.next.viewer.decodeKindFor
+import org.fossify.gallery.next.viewer.dismissPose
+import org.fossify.gallery.next.viewer.dismissProgress
 import org.fossify.gallery.next.viewer.doubleTapTargetScale
 import org.fossify.gallery.next.viewer.flightRect as morphFlightRect
+import org.fossify.gallery.next.viewer.flingDistancePx
+import org.fossify.gallery.next.viewer.flingDurationMs
 import org.fossify.gallery.next.viewer.lerpUnit
 import org.fossify.gallery.next.viewer.neighborPageAlpha
 import org.fossify.gallery.next.viewer.endHold2x
@@ -170,12 +189,13 @@ import org.fossify.gallery.next.viewer.holdPlaybackSpeed
 import org.fossify.gallery.next.viewer.loadMediaDetails
 import org.fossify.gallery.next.viewer.offsetAfterZoomAbout
 import org.fossify.gallery.next.viewer.onScreenRect
+import org.fossify.gallery.next.viewer.pinchDismissChrome
+import org.fossify.gallery.next.viewer.pointerSpan
 import org.fossify.gallery.next.viewer.predictiveOnScreenRect
-import org.fossify.gallery.next.viewer.shouldCommitSwipeDismiss
-import org.fossify.gallery.next.viewer.swipeDismissCornerRadiusDp
-import org.fossify.gallery.next.viewer.swipeDismissScale
-import org.fossify.gallery.next.viewer.swipeDismissScrimAlpha
-import org.fossify.gallery.next.viewer.swipeDragPose
+import org.fossify.gallery.next.viewer.FastSettleBezier
+import org.fossify.gallery.next.viewer.SlowSettleBezier
+import org.fossify.gallery.next.viewer.settleBezier
+import org.fossify.gallery.next.viewer.stepScale
 import org.fossify.gallery.next.viewer.orientationFlag
 import org.fossify.gallery.next.viewer.restoreCutoutMode
 import org.fossify.gallery.next.viewer.rubberBandPanOffset
@@ -218,7 +238,8 @@ fun ViewerScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var sheetFraction by remember { mutableFloatStateOf(0f) }
-    var dismissDragY by remember { mutableFloatStateOf(0f) }
+    var dismiss by remember { mutableStateOf(DismissDrag.Zero) }
+    var pinchDismissProgress by remember { mutableFloatStateOf(0f) }
     var transitionSettled by remember { mutableStateOf(false) }
     var fitReady by remember { mutableStateOf(false) }
     var liveScrim by remember { mutableFloatStateOf(0f) }
@@ -233,7 +254,7 @@ fun ViewerScreen(
     var predictiveActive by remember { mutableStateOf(false) }
     val sharedOpen = LocalMediaSharedOpen.current
     val sharedScope = LocalSharedTransitionScope.current
-    val gestureViewport = remember { FloatArray(3) }
+    val gestureViewport = remember { FloatArray(5) }
     val fitHolder = remember { arrayOf(ViewerRect.Zero) }
     val openJob = remember { arrayOf<Job?>(null) }
     fun viewportFallback(): ViewerRect {
@@ -344,23 +365,29 @@ fun ViewerScreen(
             }.second
         }
     }
-    fun requestClose(scrimFrom: Float? = null, posed: ViewerRect? = null, corner: Float? = null) {
+    fun requestClose(
+        scrimFrom: Float? = null,
+        posed: ViewerRect? = null,
+        corner: Float? = null,
+        durationMs: Int = MEDIA_SHARED_DURATION_MS,
+        easing: Easing = MediaSharedEasing,
+    ) {
         if (closing) return
         val pageId = session.ids.getOrNull(pagerState.currentPage)
         val fit = fitHolder[0].takeIf { it.width > 1f && it.height > 1f } ?: viewportFallback()
-        val predictiveFade = if (predictive.value > 0f) (1f - predictive.value).coerceIn(0f, 1f) else 1f
-        val dismissFade = if (dismissDragY > 0f) {
-            swipeDismissScrimAlpha(dismissDragY, gestureViewport[1])
+        val rangePx = gestureViewport[3].takeIf { it > 0f } ?: 1f
+        val liveDismiss = if (dismiss.active) {
+            dismissPose(fit, dismiss.x, dismiss.y, rangePx)
         } else {
-            1f
+            null
         }
+        val predictiveFade = if (predictive.value > 0f) (1f - predictive.value).coerceIn(0f, 1f) else 1f
+        val dismissFade = liveDismiss?.scrimAlpha ?: (1f - pinchDismissProgress).coerceIn(0f, 1f)
         val visualScrim = (scrimFrom ?: (liveScrim * predictiveFade * dismissFade)).coerceIn(0f, 1f)
         val startCorner = corner ?: if (predictive.value > 0f) {
             predictiveDismissCornerRadiusDp(predictive.value)
-        } else if (dismissDragY > 0f) {
-            swipeDismissCornerRadiusDp(dismissDragY, gestureViewport[1])
         } else {
-            0f
+            liveDismiss?.cornerRadiusDp ?: 0f
         }
         val gestureStart = posed?.takeIf { it.width > 1f && it.height > 1f }
         val flightEnd = gestureStart ?: heroFit ?: fit
@@ -368,8 +395,10 @@ fun ViewerScreen(
         val fromProgress = if (gestureStart != null) 1f else heroProgress.coerceIn(0f, 1f)
         closing = true
         predictiveActive = false
-        dismissDragY = 0f
+        dismiss = DismissDrag.Zero
+        pinchDismissProgress = 0f
         liveScrim = visualScrim
+        val closeSpec = tween<Float>(durationMs, easing = easing)
         if (gestureStart != null) {
             flightRect = gestureStart
             clipRadius = startCorner
@@ -386,14 +415,14 @@ fun ViewerScreen(
             predictive.snapTo(0f)
             val cell = if (pageId != null) awaitCell(pageId) else null
             if (cell != null && flightEnd.width > 1f) {
-                animate(fromProgress, 0f, animationSpec = sharedTween()) { t, _ ->
+                animate(fromProgress, 0f, animationSpec = closeSpec) { t, _ ->
                     flightRect = morphFlightRect(cell, flightEnd, aspect, t)
                     clipRadius = lerpUnit(CELL_CORNER_DP, startCorner, t)
                     liveScrim = visualScrim * (if (fromProgress <= 0.001f) 0f else t / fromProgress)
                 }
             } else {
                 val fromAlpha = photoAlpha
-                animate(1f, 0f, animationSpec = sharedTween()) { t, _ ->
+                animate(1f, 0f, animationSpec = closeSpec) { t, _ ->
                     val remain = 1f - t
                     photoAlpha = fromAlpha * remain
                     liveScrim = visualScrim * remain
@@ -445,7 +474,14 @@ fun ViewerScreen(
             if (sheetOpen && sheetFraction < sheetStart) {
                 val restoreFrom = sheetFraction
                 scope.launch {
-                    animate(restoreFrom, sheetStart, animationSpec = spring()) { value, _ ->
+                    animate(
+                        restoreFrom,
+                        sheetStart,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                        ),
+                    ) { value, _ ->
                         sheetFraction = value
                     }
                 }
@@ -552,43 +588,62 @@ fun ViewerScreen(
         detailsError = details?.readError == true
     }
 
-    fun applyVerticalDrag(amount: Float, viewportH: Float) {
+    fun applyDismissDrag(dx: Float, dy: Float, viewportH: Float) {
         if (pageZoomed || viewportH <= 0f) return
-        if (dismissDragY > 0f) {
-            dismissDragY = (dismissDragY + amount).coerceAtLeast(0f)
+        if (dismiss.active) {
+            dismiss = DismissDrag(dismiss.x + dx, (dismiss.y + dy).coerceAtLeast(0f))
             return
         }
-        val next = sheetFraction - amount / viewportH
-        if (next < 0f && amount > 0f) {
+        val next = sheetFraction - dy / viewportH
+        if (next < 0f && dy > 0f) {
             sheetFraction = 0f
             if (prefs.allowSwipeDownClose) {
-                dismissDragY = (-next * viewportH).coerceAtLeast(0f)
+                dismiss = DismissDrag(dx, (-next * viewportH).coerceAtLeast(0f))
             }
         } else {
             sheetFraction = next.coerceIn(0f, DETAILS_SHEET_HALF)
         }
     }
 
-    fun commitDismiss(rect: ViewerRect, cornerDp: Float, scrimFraction: Float) {
+    fun commitDismiss(rect: ViewerRect, cornerDp: Float, scrimFraction: Float, velocityPxPerSec: Float) {
+        val threshold = gestureViewport[4]
+        val bezier = settleBezier(velocityPxPerSec, threshold)
         requestClose(
             scrimFrom = liveScrim * scrimFraction.coerceIn(0f, 1f),
             posed = rect,
             corner = cornerDp,
+            durationMs = DISMISS_SETTLE_MS,
+            easing = if (bezier == FastSettleBezier) FastDismissEasing else SlowDismissEasing,
         )
     }
 
     fun settleVerticalDrag() {
         scope.launch {
-            val dismissStart = dismissDragY
-            if (dismissStart > 0f) {
-                animate(dismissStart, 0f, animationSpec = spring()) { value, _ ->
-                    dismissDragY = value
+            val dismissStart = dismiss
+            if (dismissStart.active) {
+                animate(
+                    0f,
+                    1f,
+                    animationSpec = tween(DISMISS_SETTLE_MS, easing = SlowDismissEasing),
+                ) { t, _ ->
+                    dismiss = DismissDrag(
+                        lerpUnit(dismissStart.x, 0f, t),
+                        lerpUnit(dismissStart.y, 0f, t),
+                    )
                 }
+                dismiss = DismissDrag.Zero
             }
             val start = sheetFraction
             val target = settleDetailsSheetFraction(start)
             if (start != target) {
-                animate(start, target, animationSpec = spring()) { value, _ ->
+                animate(
+                    start,
+                    target,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
+                ) { value, _ ->
                     sheetFraction = value
                 }
             }
@@ -601,7 +656,14 @@ fun ViewerScreen(
             details = withContext(Dispatchers.IO) { loadMediaDetails(context, item) }
             detailsError = details?.readError == true
             val start = sheetFraction
-            animate(start, DETAILS_SHEET_HALF, animationSpec = spring()) { value, _ ->
+            animate(
+                start,
+                DETAILS_SHEET_HALF,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMedium,
+                ),
+            ) { value, _ ->
                 sheetFraction = value
             }
         }
@@ -627,9 +689,13 @@ fun ViewerScreen(
         val viewportH = constraints.maxHeight.toFloat()
         val density = LocalDensity.current
         val eightDpPx = with(density) { 8.dp.toPx() }
+        val dismissRangePx = with(density) { DISMISS_RANGE_DP.dp.toPx() }
+        val dismissFastPx = with(density) { DISMISS_FAST_VELOCITY_DP.dp.toPx() }
         gestureViewport[0] = viewportW
         gestureViewport[1] = viewportH
         gestureViewport[2] = eightDpPx
+        gestureViewport[3] = dismissRangePx
+        gestureViewport[4] = dismissFastPx
         val fitNow = centeredFitRect(
             viewportWidth = viewportW,
             viewportHeight = viewportH,
@@ -638,6 +704,13 @@ fun ViewerScreen(
         )
         if (flightRect == null) fitHolder[0] = fitNow
         val gestureFit = fitNow.takeIf { it.width > 1f && it.height > 1f }
+        val swipeP = if (closing) 0f else dismissProgress(dismiss.x, dismiss.y, dismissRangePx)
+        val dismissP = max(swipeP, if (closing) 0f else pinchDismissProgress)
+        val liveSwipePose = if (!closing && dismiss.active && gestureFit != null) {
+            dismissPose(gestureFit, dismiss.x, dismiss.y, dismissRangePx)
+        } else {
+            null
+        }
         val posed = when {
             !closing && predictive.value > 0f && gestureFit != null -> predictiveOnScreenRect(
                 fitRect = gestureFit,
@@ -647,23 +720,18 @@ fun ViewerScreen(
                 fromRightEdge = predictiveFromRight,
                 eightDpPx = eightDpPx,
             )
-            !closing && dismissDragY > 0f && gestureFit != null -> swipeDragPose(
-                gestureFit,
-                dismissDragY,
-                viewportH,
-            ).onScreenRect()
+            liveSwipePose != null -> liveSwipePose.onScreenRect()
             else -> flightRect
         }
         val poseCorner = when {
             !closing && predictive.value > 0f -> predictiveDismissCornerRadiusDp(predictive.value)
-            !closing && dismissDragY > 0f -> swipeDismissCornerRadiusDp(dismissDragY, viewportH)
+            liveSwipePose != null -> liveSwipePose.cornerRadiusDp
             else -> clipRadius
         }
         val neighborAlpha = neighborPageAlpha(
             closing = closing,
             predictiveProgress = if (closing) 0f else predictive.value,
-            dismissDragY = if (closing) 0f else dismissDragY,
-            viewportHeight = viewportH,
+            dismissProgress = dismissP,
         )
         val pagerFade = chromeAlphaForPagerOffset(pagerState.currentPageOffsetFraction)
         val chromeInteractive = chromeVisible && !closing && !predictiveActive && pagerFade > 0.95f
@@ -676,11 +744,7 @@ fun ViewerScreen(
                     } else {
                         1f
                     }
-                    val dismissFade = if (!closing && dismissDragY > 0f) {
-                        swipeDismissScrimAlpha(dismissDragY, viewportH)
-                    } else {
-                        1f
-                    }
+                    val dismissFade = (1f - dismissP).coerceIn(0f, 1f)
                     alpha = (liveScrim * predictiveFade * dismissFade).coerceIn(0f, 1f)
                 }
                 .background(Color.Black),
@@ -708,7 +772,7 @@ fun ViewerScreen(
                     translationY = -sheetFraction * viewportH / 2f
                 },
             userScrollEnabled = !pageZoomed && sheetFraction < 0.05f && !closing &&
-                transitionSettled && !predictiveActive,
+                transitionSettled && !predictiveActive && !dismiss.active && pinchDismissProgress <= 0f,
             key = { session.ids[it] },
             beyondViewportPageCount = 1,
         ) { page ->
@@ -750,11 +814,11 @@ fun ViewerScreen(
                     prefs = prefs,
                     isCurrent = isCurrent,
                     oneToOneTick = oneToOneTick,
-                    dismissDragY = if (isCurrent) dismissDragY else 0f,
+                    dismiss = if (isCurrent) dismiss else DismissDrag.Zero,
+                    dismissRangePx = dismissRangePx,
                     flightRect = if (isCurrent) posed else null,
                     clipRadiusDp = if (isCurrent) poseCorner else 0f,
                     crossfadeDecoded = transitionSettled && posed == null,
-                    viewportHeight = viewportH,
                     onOrientedSize = { size ->
                         if (isCurrent) orientedSize = size
                     },
@@ -765,14 +829,33 @@ fun ViewerScreen(
                         if (isCurrent) pageZoomed = zoomed
                     },
                     onToggleChrome = ::toggleChrome,
-                    onFitVerticalDrag = { amount ->
-                        if (isCurrent) applyVerticalDrag(amount, viewportH)
+                    onFitDrag = { dx, dy ->
+                        if (isCurrent) applyDismissDrag(dx, dy, viewportH)
+                    },
+                    onPinchDismissProgress = { progress ->
+                        if (isCurrent) pinchDismissProgress = progress
                     },
                     onCommitDismiss = ::commitDismiss,
-                    onFitVerticalDragEnd = ::settleVerticalDrag,
-                    onFitVerticalDragCancel = {
-                        dismissDragY = 0f
-                        sheetFraction = settleDetailsSheetFraction(sheetFraction)
+                    onFitDragEnd = ::settleVerticalDrag,
+                    onFitDragCancel = {
+                        scope.launch {
+                            val start = dismiss
+                            if (start.active) {
+                                animate(
+                                    0f,
+                                    1f,
+                                    animationSpec = tween(DISMISS_SETTLE_MS, easing = SlowDismissEasing),
+                                ) { t, _ ->
+                                    dismiss = DismissDrag(
+                                        lerpUnit(start.x, 0f, t),
+                                        lerpUnit(start.y, 0f, t),
+                                    )
+                                }
+                            }
+                            dismiss = DismissDrag.Zero
+                            pinchDismissProgress = 0f
+                            sheetFraction = settleDetailsSheetFraction(sheetFraction)
+                        }
                     },
                     modifier = pageModifier,
                 )
@@ -786,11 +869,7 @@ fun ViewerScreen(
                 } else {
                     1f
                 }
-                val dismissFade = if (!closing && dismissDragY > 0f) {
-                    swipeDismissScrimAlpha(dismissDragY, viewportH)
-                } else {
-                    1f
-                }
+                val dismissFade = (1f - dismissP).coerceIn(0f, 1f)
                 val latch = if (chromeVisible) 1f else 0f
                 alpha = (latch * liveScrim * pagerFade * predictiveFade * dismissFade).coerceIn(0f, 1f)
             }
@@ -950,11 +1029,11 @@ fun ViewerScreen(
                                 detectVerticalDragGestures(
                                     onDragEnd = { settleVerticalDrag() },
                                     onDragCancel = {
-                                        dismissDragY = 0f
+                                        dismiss = DismissDrag.Zero
                                         sheetFraction = settleDetailsSheetFraction(sheetFraction)
                                     },
                                     onVerticalDrag = { _, amount ->
-                                        applyVerticalDrag(amount, viewportH)
+                                        applyDismissDrag(0f, amount, viewportH)
                                     },
                                 )
                             },
@@ -1089,19 +1168,20 @@ private fun ImagePage(
     prefs: ViewerPrefs,
     isCurrent: Boolean,
     oneToOneTick: Int,
-    dismissDragY: Float,
+    dismiss: DismissDrag,
+    dismissRangePx: Float,
     flightRect: ViewerRect?,
     clipRadiusDp: Float,
     crossfadeDecoded: Boolean,
-    viewportHeight: Float,
     onOrientedSize: (IntSize) -> Unit,
     onFitReady: () -> Unit,
     onZoomedChanged: (Boolean) -> Unit,
     onToggleChrome: () -> Unit,
-    onFitVerticalDrag: (Float) -> Unit,
-    onCommitDismiss: (ViewerRect, Float, Float) -> Unit,
-    onFitVerticalDragEnd: () -> Unit,
-    onFitVerticalDragCancel: () -> Unit,
+    onFitDrag: (Float, Float) -> Unit,
+    onPinchDismissProgress: (Float) -> Unit,
+    onCommitDismiss: (ViewerRect, Float, Float, Float) -> Unit,
+    onFitDragEnd: () -> Unit,
+    onFitDragCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scale = remember(item.id) { Animatable(1f) }
@@ -1117,8 +1197,8 @@ private fun ImagePage(
     val gesturePose = remember {
         object {
             var rect: ViewerRect = ViewerRect.Zero
-            var dismiss: Float = 0f
-            var viewportH: Float = 0f
+            var dismiss: DismissDrag = DismissDrag.Zero
+            var rangePx: Float = 1f
         }
     }
     val fitted = if (viewSize.width > 0 && imageSize.width > 0) {
@@ -1133,19 +1213,23 @@ private fun ImagePage(
     }
     val photoRect = flightRect ?: fitted
     gesturePose.rect = photoRect
-    gesturePose.dismiss = dismissDragY
-    gesturePose.viewportH = viewportHeight
+    gesturePose.dismiss = dismiss
+    gesturePose.rangePx = dismissRangePx
 
-    fun springTo(targetScale: Float, target: ViewerOffset) {
+    fun animateZoom(targetScale: Float, target: ViewerOffset, durationMs: Int, easing: Easing) {
         zoomJob[0]?.cancel()
         zoomJob[0] = scope.launch {
-            // One clock so scale and pan arrive together. A per-axis spring
-            // finishes earlier on the shorter axis and the photo drifts.
             val startScale = scale.value
             val startX = offsetX.value
             val startY = offsetY.value
+            if (durationMs <= 0) {
+                scale.snapTo(targetScale)
+                offsetX.snapTo(target.x)
+                offsetY.snapTo(target.y)
+                return@launch
+            }
             val anim = TargetBasedAnimation(
-                animationSpec = ZoomSpring,
+                animationSpec = tween(durationMs, easing = easing),
                 typeConverter = Float.VectorConverter,
                 initialValue = 0f,
                 targetValue = 1f,
@@ -1216,13 +1300,13 @@ private fun ImagePage(
             viewWidthPx = photoRect.width,
             viewHeightPx = photoRect.height,
         )
-        springTo(target, clamped)
+        animateZoom(target, clamped, ZOOM_ANIM_MS, ZoomDecelerateEasing)
     }
 
     Box(
         modifier = modifier
             .onSizeChanged { viewSize = it }
-            .pointerInput(item.id, imageSize, prefs.allowZoom, prefs.allowDoubleTap, prefs.allowSwipeDownClose, isCurrent) {
+            .pointerInput(item.id, imageSize, prefs.allowZoom, prefs.allowDoubleTap, prefs.allowSwipeDownClose, isCurrent, dismissRangePx) {
                 if (!isCurrent) return@pointerInput
                 val slop = viewConfiguration.touchSlop
                 val doubleTapTimeout = viewConfiguration.doubleTapTimeoutMillis
@@ -1241,6 +1325,7 @@ private fun ImagePage(
                     var liveScale = scale.value
                     var liveX = offsetX.value
                     var liveY = offsetY.value
+                    val startedZoomed = liveScale > ZOOM_SETTLE_SCALE
                     fun pushZoom() {
                         val nextScale = liveScale
                         val nextX = liveX
@@ -1251,70 +1336,129 @@ private fun ImagePage(
                             offsetY.snapTo(nextY)
                         }
                     }
+                    fun applyPinchScale(next: Float, centroid: Offset, box: ViewerRect) {
+                        if (next == liveScale || centroid == Offset.Unspecified || box.width <= 0f) {
+                            liveScale = next
+                            return
+                        }
+                        val focal = pageFocal(centroid, box, liveScale, liveX, liveY)
+                        val zoomedOffset = offsetAfterZoomAbout(
+                            currentScale = liveScale.coerceAtLeast(0.01f),
+                            targetScale = next,
+                            offset = ViewerOffset(liveX, liveY),
+                            focalX = focal.x,
+                            focalY = focal.y,
+                            viewWidthPx = box.width,
+                            viewHeightPx = box.height,
+                        )
+                        liveScale = next
+                        if (next <= 1f) {
+                            liveX = 0f
+                            liveY = 0f
+                        } else {
+                            liveX = zoomedOffset.x
+                            liveY = zoomedOffset.y
+                        }
+                    }
                     zoomUpdates.trySend {
                         scale.stop()
                         offsetX.stop()
                         offsetY.stop()
                     }
                     val origin = down.position
+                    var mode = ViewerGestureMode.Undecided
                     var zooming = false
                     var verticalDrag = false
                     var handedToPager = false
                     var movedPastSlop = false
+                    var startSpan = 0f
+                    var lastSpan = 0f
                     val tracker = VelocityTracker()
                     tracker.addPointerInputChange(down)
+                    val minFling = viewConfiguration.minimumFlingVelocity
                     while (true) {
                         val event = awaitPointerEvent()
                         val pressed = event.changes.filter { it.pressed }
-                        val zoomed = liveScale > ZOOM_SETTLE_SCALE
                         val box = gesturePose.rect
-                            if (pressed.size >= 2 && prefs.allowZoom && box.width > 0f) {
-                            zooming = true
-                            val zoomChange = event.calculateZoom()
-                            val pan = event.calculatePan()
+                        if (pressed.size >= 2 && prefs.allowZoom && box.width > 0f) {
+                            val span = pointerSpan(
+                                pressed[0].position.x,
+                                pressed[0].position.y,
+                                pressed[1].position.x,
+                                pressed[1].position.y,
+                            )
+                            if (startSpan <= 0f) {
+                                startSpan = span
+                                lastSpan = span
+                            }
+                            val classified = classifyViewerGesture(
+                                pointerCount = pressed.size,
+                                spanDeltaPx = span - startSpan,
+                                slopPx = slop,
+                                dx = 0f,
+                                dy = 0f,
+                                zoomed = startedZoomed,
+                                allowClose = prefs.allowSwipeDownClose,
+                                swipeInProgress = mode == ViewerGestureMode.SwipeDismiss ||
+                                    gesturePose.dismiss.active,
+                            )
+                            if (classified == ViewerGestureMode.CancelSwipe) {
+                                if (mode != ViewerGestureMode.CancelSwipe) {
+                                    verticalDrag = false
+                                    mode = ViewerGestureMode.CancelSwipe
+                                    onFitDragCancel()
+                                }
+                                startSpan = span
+                                lastSpan = span
+                                event.changes.forEach { change ->
+                                    if (change.positionChanged()) change.consume()
+                                }
+                                continue
+                            }
+                            if (classified == ViewerGestureMode.Ignore) {
+                                event.changes.forEach { change ->
+                                    if (change.positionChanged()) change.consume()
+                                }
+                                lastSpan = span
+                                continue
+                            }
+                            if (classified == ViewerGestureMode.Undecided) {
+                                lastSpan = span
+                                continue
+                            }
+                            if (mode != classified) {
+                                lastSpan = span
+                                mode = classified
+                            }
+                            val zoomChange = if (lastSpan > 0.01f) span / lastSpan else 1f
+                            lastSpan = span
                             val centroid = event.calculateCentroid()
-                            if (centroid != Offset.Unspecified) {
-                                val focal = pageFocal(centroid, box, liveScale, liveX, liveY)
-                                val next = (liveScale * zoomChange).coerceIn(1f, 8f)
-                                val zoomedOffset = offsetAfterZoomAbout(
-                                    currentScale = liveScale.coerceAtLeast(0.01f),
-                                    targetScale = next,
-                                    offset = ViewerOffset(liveX, liveY),
-                                    focalX = focal.x,
-                                    focalY = focal.y,
-                                    viewWidthPx = box.width,
-                                    viewHeightPx = box.height,
-                                )
-                                val clamped = if (next <= 1f) {
-                                    ViewerOffset.Zero
-                                } else {
-                                    clampPanOffset(
-                                        offset = zoomedOffset,
-                                        scale = next,
+                            if (classified == ViewerGestureMode.PinchDismiss) {
+                                zooming = true
+                                val next = stepScale(liveScale, zoomChange)
+                                applyPinchScale(next, centroid, box)
+                                onPinchDismissProgress(1f - pinchDismissChrome(liveScale))
+                                pushZoom()
+                            } else if (classified == ViewerGestureMode.Zoom) {
+                                zooming = true
+                                val next = stepScale(liveScale, zoomChange)
+                                applyPinchScale(next, centroid, box)
+                                val pan = event.calculatePan()
+                                if (pan != Offset.Zero && liveScale > ZOOM_SETTLE_SCALE) {
+                                    val raw = ViewerOffset(liveX + pan.x, liveY + pan.y)
+                                    val band = rubberBandPanOffset(
+                                        offset = raw,
+                                        scale = liveScale,
                                         imageWidthPx = imageSize.width,
                                         imageHeightPx = imageSize.height,
                                         viewWidthPx = box.width,
                                         viewHeightPx = box.height,
                                     )
+                                    liveX = band.x
+                                    liveY = band.y
                                 }
-                                liveScale = next
-                                liveX = clamped.x
-                                liveY = clamped.y
+                                pushZoom()
                             }
-                            if (pan != Offset.Zero && liveScale > ZOOM_SETTLE_SCALE) {
-                                val raw = ViewerOffset(liveX + pan.x, liveY + pan.y)
-                                val band = rubberBandPanOffset(
-                                    offset = raw,
-                                    scale = liveScale,
-                                    imageWidthPx = imageSize.width,
-                                    imageHeightPx = imageSize.height,
-                                    viewWidthPx = box.width,
-                                    viewHeightPx = box.height,
-                                )
-                                liveX = band.x
-                                liveY = band.y
-                            }
-                            pushZoom()
                             event.changes.forEach { change ->
                                 if (change.positionChanged()) change.consume()
                             }
@@ -1323,7 +1467,8 @@ private fun ImagePage(
                             tracker.addPointerInputChange(change)
                             val dx = change.position.x - origin.x
                             val dy = change.position.y - origin.y
-                            if (zoomed && box.width > 0f) {
+                            val liveZoomed = liveScale > ZOOM_SETTLE_SCALE
+                            if (liveZoomed && box.width > 0f) {
                                 if (abs(dx) > slop || abs(dy) > slop) movedPastSlop = true
                                 val pan = event.calculatePan()
                                 val raw = ViewerOffset(liveX + pan.x, liveY + pan.y)
@@ -1340,18 +1485,36 @@ private fun ImagePage(
                                 pushZoom()
                                 if (change.positionChanged()) change.consume()
                             } else if (!handedToPager && !verticalDrag) {
-                                if (abs(dx) > slop || abs(dy) > slop) {
-                                    if (abs(dx) > abs(dy)) {
-                                        handedToPager = true
-                                    } else {
+                                val classified = classifyViewerGesture(
+                                    pointerCount = 1,
+                                    spanDeltaPx = 0f,
+                                    slopPx = slop,
+                                    dx = dx,
+                                    dy = dy,
+                                    zoomed = startedZoomed,
+                                    allowClose = prefs.allowSwipeDownClose,
+                                    swipeInProgress = false,
+                                )
+                                when (classified) {
+                                    ViewerGestureMode.Pager -> handedToPager = true
+                                    ViewerGestureMode.SwipeDismiss -> {
                                         verticalDrag = true
+                                        mode = ViewerGestureMode.SwipeDismiss
                                     }
+                                    ViewerGestureMode.Undecided -> {
+                                        if (abs(dy) > abs(dx) && dy < 0f &&
+                                            (abs(dx) > slop || abs(dy) > slop)
+                                        ) {
+                                            verticalDrag = true
+                                        }
+                                    }
+                                    else -> Unit
                                 }
                             }
                             if (verticalDrag) {
-                                val panY = event.calculatePan().y
-                                val allowDown = prefs.allowSwipeDownClose || gesturePose.dismiss > 0f
-                                if (panY < 0f || allowDown) onFitVerticalDrag(panY)
+                                val pan = event.calculatePan()
+                                val allowDown = prefs.allowSwipeDownClose || gesturePose.dismiss.active
+                                if (pan.y < 0f || allowDown) onFitDrag(pan.x, pan.y)
                                 if (change.positionChanged()) change.consume()
                             }
                         }
@@ -1360,101 +1523,170 @@ private fun ImagePage(
                             val isDouble = pendingTap != null &&
                                 now - lastTapTime <= doubleTapTimeout &&
                                 (origin - lastTap).getDistance() < slop * 2
-                            when (
-                                classifyZoomRelease(
-                                    pinch = zooming,
-                                    moved = movedPastSlop,
-                                    handedToPager = handedToPager,
-                                    verticalDrag = verticalDrag,
-                                    liveScale = liveScale,
-                                    doubleTap = isDouble && box.width > 0f,
-                                    allowDoubleTap = prefs.allowDoubleTap,
-                                )
+                            val tapRelease = classifyZoomRelease(
+                                pinch = zooming,
+                                moved = movedPastSlop,
+                                handedToPager = handedToPager,
+                                verticalDrag = verticalDrag,
+                                liveScale = liveScale,
+                                doubleTap = isDouble && box.width > 0f,
+                                allowDoubleTap = prefs.allowDoubleTap,
+                            )
+                            if (tapRelease == ZoomRelease.Reset ||
+                                tapRelease == ZoomRelease.ZoomAbout ||
+                                tapRelease == ZoomRelease.ArmTap ||
+                                tapRelease == ZoomRelease.ToggleChrome
                             ) {
-                                ZoomRelease.Reset -> {
-                                    pendingTap?.cancel()
-                                    pendingTap = null
-                                    springTo(1f, ViewerOffset.Zero)
-                                }
-                                ZoomRelease.ZoomAbout -> {
-                                    pendingTap?.cancel()
-                                    pendingTap = null
-                                    val focal = pageFocal(origin, box, liveScale, liveX, liveY)
-                                    val target = doubleTapTargetScale(
-                                        computeOneToOneScale(
-                                            imageWidthPx = imageSize.width,
-                                            imageHeightPx = imageSize.height,
+                                when (tapRelease) {
+                                    ZoomRelease.Reset -> {
+                                        pendingTap?.cancel()
+                                        pendingTap = null
+                                        animateZoom(1f, ViewerOffset.Zero, ZOOM_ANIM_MS, ZoomDecelerateEasing)
+                                    }
+                                    ZoomRelease.ZoomAbout -> {
+                                        pendingTap?.cancel()
+                                        pendingTap = null
+                                        val focal = pageFocal(origin, box, liveScale, liveX, liveY)
+                                        val target = doubleTapTargetScale(
+                                            computeOneToOneScale(
+                                                imageWidthPx = imageSize.width,
+                                                imageHeightPx = imageSize.height,
+                                                viewWidthPx = box.width,
+                                                viewHeightPx = box.height,
+                                            ),
+                                        ).coerceIn(1f, 8f)
+                                        val zoomedOffset = offsetAfterZoomAbout(
+                                            currentScale = liveScale.coerceAtLeast(0.01f),
+                                            targetScale = target,
+                                            offset = ViewerOffset(liveX, liveY),
+                                            focalX = focal.x,
+                                            focalY = focal.y,
                                             viewWidthPx = box.width,
                                             viewHeightPx = box.height,
-                                        ),
-                                    ).coerceIn(1f, 8f)
-                                    val zoomed = offsetAfterZoomAbout(
-                                        currentScale = liveScale.coerceAtLeast(0.01f),
-                                        targetScale = target,
-                                        offset = ViewerOffset(liveX, liveY),
-                                        focalX = focal.x,
-                                        focalY = focal.y,
-                                        viewWidthPx = box.width,
-                                        viewHeightPx = box.height,
-                                    )
-                                    val clamped = clampPanOffset(
-                                        offset = zoomed,
-                                        scale = target,
-                                        imageWidthPx = imageSize.width,
-                                        imageHeightPx = imageSize.height,
-                                        viewWidthPx = box.width,
-                                        viewHeightPx = box.height,
-                                    )
-                                    springTo(target, clamped)
-                                }
-                                ZoomRelease.ArmTap -> {
-                                    lastTapTime = now
-                                    lastTap = origin
-                                    pendingTap?.cancel()
-                                    pendingTap = scope.launch {
-                                        delay(doubleTapTimeout)
-                                        onToggleChrome()
-                                    }
-                                }
-                                ZoomRelease.ToggleChrome -> onToggleChrome()
-                                ZoomRelease.Settle -> {
-                                    if (liveScale <= ZOOM_SETTLE_SCALE) {
-                                        springTo(1f, ViewerOffset.Zero)
-                                    } else {
-                                        val end = clampPanOffset(
-                                            offset = ViewerOffset(liveX, liveY),
-                                            scale = liveScale,
+                                        )
+                                        val clamped = clampPanOffset(
+                                            offset = zoomedOffset,
+                                            scale = target,
                                             imageWidthPx = imageSize.width,
                                             imageHeightPx = imageSize.height,
                                             viewWidthPx = box.width,
                                             viewHeightPx = box.height,
                                         )
-                                        springTo(liveScale, end)
+                                        animateZoom(target, clamped, ZOOM_ANIM_MS, ZoomDecelerateEasing)
                                     }
-                                }
-                                ZoomRelease.Unhandled -> {
-                                    if (verticalDrag) {
-                                        val velocityY = tracker.calculateVelocity().y
-                                        if (
-                                            gesturePose.rect.width > 0f &&
-                                            shouldCommitSwipeDismiss(gesturePose.dismiss, velocityY)
-                                        ) {
-                                            // gesturePose.rect is already the on-screen pose.
-                                            onCommitDismiss(
-                                                gesturePose.rect,
-                                                swipeDismissCornerRadiusDp(
-                                                    gesturePose.dismiss,
-                                                    gesturePose.viewportH,
-                                                ),
-                                                swipeDismissScrimAlpha(
-                                                    gesturePose.dismiss,
-                                                    gesturePose.viewportH,
-                                                ),
-                                            )
-                                        } else {
-                                            onFitVerticalDragEnd()
+                                    ZoomRelease.ArmTap -> {
+                                        lastTapTime = now
+                                        lastTap = origin
+                                        pendingTap?.cancel()
+                                        pendingTap = scope.launch {
+                                            delay(doubleTapTimeout)
+                                            onToggleChrome()
                                         }
                                     }
+                                    ZoomRelease.ToggleChrome -> onToggleChrome()
+                                    else -> Unit
+                                }
+                                break
+                            }
+                            val velocity = tracker.calculateVelocity()
+                            val speed = hypot(velocity.x, velocity.y)
+                            val pinchDismissing = mode == ViewerGestureMode.PinchDismiss
+                            val swipeDismissing = mode == ViewerGestureMode.SwipeDismiss ||
+                                gesturePose.dismiss.active
+                            val progress = if (pinchDismissing) {
+                                1f - pinchDismissChrome(liveScale)
+                            } else {
+                                dismissProgress(
+                                    gesturePose.dismiss.x,
+                                    gesturePose.dismiss.y,
+                                    gesturePose.rangePx,
+                                )
+                            }
+                            when (
+                                classifyViewerRelease(
+                                    scale = liveScale,
+                                    zoomed = startedZoomed || liveScale > ZOOM_SETTLE_SCALE,
+                                    velocityPxPerSec = speed,
+                                    minFlingVelocityPxPerSec = minFling,
+                                    dismissProgress = progress,
+                                    dismissActive = pinchDismissing || swipeDismissing,
+                                )
+                            ) {
+                                ViewerReleaseAction.Fling -> {
+                                    val dist = flingDistancePx(speed)
+                                    val end = if (speed > 0.01f) {
+                                        ViewerOffset(
+                                            liveX + velocity.x / speed * dist,
+                                            liveY + velocity.y / speed * dist,
+                                        )
+                                    } else {
+                                        ViewerOffset(liveX, liveY)
+                                    }
+                                    val clamped = clampPanOffset(
+                                        offset = end,
+                                        scale = liveScale,
+                                        imageWidthPx = imageSize.width,
+                                        imageHeightPx = imageSize.height,
+                                        viewWidthPx = box.width,
+                                        viewHeightPx = box.height,
+                                    )
+                                    animateZoom(
+                                        liveScale,
+                                        clamped,
+                                        flingDurationMs(speed).roundToInt(),
+                                        ZoomDecelerateEasing,
+                                    )
+                                }
+                                ViewerReleaseAction.ClampPan -> {
+                                    val end = clampPanOffset(
+                                        offset = ViewerOffset(liveX, liveY),
+                                        scale = liveScale,
+                                        imageWidthPx = imageSize.width,
+                                        imageHeightPx = imageSize.height,
+                                        viewWidthPx = box.width,
+                                        viewHeightPx = box.height,
+                                    )
+                                    animateZoom(liveScale, end, PAN_CLAMP_MS, ZoomDecelerateEasing)
+                                }
+                                ViewerReleaseAction.RestoreToFit -> {
+                                    onPinchDismissProgress(0f)
+                                    animateZoom(1f, ViewerOffset.Zero, ZOOM_ANIM_MS, ZoomDecelerateEasing)
+                                }
+                                ViewerReleaseAction.DismissToCell -> {
+                                    val pose = if (pinchDismissing) {
+                                        ViewerPose(
+                                            translationX = liveX,
+                                            translationY = liveY,
+                                            scale = liveScale,
+                                            cornerRadiusDp = CELL_CORNER_DP * progress,
+                                            scrimAlpha = (1f - progress).coerceIn(0f, 1f),
+                                            photoRect = box,
+                                        )
+                                    } else {
+                                        null
+                                    }
+                                    onCommitDismiss(
+                                        pose?.onScreenRect() ?: gesturePose.rect,
+                                        pose?.cornerRadiusDp ?: clipRadiusDp,
+                                        pose?.scrimAlpha ?: (1f - progress).coerceIn(0f, 1f),
+                                        speed,
+                                    )
+                                }
+                                ViewerReleaseAction.RestoreDismiss -> {
+                                    if (pinchDismissing) {
+                                        onPinchDismissProgress(0f)
+                                        animateZoom(
+                                            1f,
+                                            ViewerOffset.Zero,
+                                            DISMISS_SETTLE_MS,
+                                            SlowDismissEasing,
+                                        )
+                                    } else {
+                                        onFitDragEnd()
+                                    }
+                                }
+                                ViewerReleaseAction.None -> {
+                                    if (verticalDrag) onFitDragEnd()
                                 }
                             }
                             break
@@ -1462,7 +1694,7 @@ private fun ImagePage(
                     }
                 }
                 } catch (e: CancellationException) {
-                    if (gesturePose.dismiss > 0f) onFitVerticalDragCancel()
+                    if (gesturePose.dismiss.active) onFitDragCancel()
                     throw e
                 } finally {
                     zoomUpdates.close()
@@ -1471,12 +1703,7 @@ private fun ImagePage(
             },
     ) {
         if (photoRect.width > 1f && photoRect.height > 1f) {
-            val dismissScale = if (dismissDragY > 0f && flightRect == null) {
-                swipeDismissScale(dismissDragY, viewportHeight)
-            } else {
-                1f
-            }
-            val dismissY = if (flightRect == null) dismissDragY else 0f
+            val flying = flightRect != null
             Box(
                 modifier = Modifier
                     .offset { IntOffset(photoRect.left.roundToInt(), photoRect.top.roundToInt()) }
@@ -1485,17 +1712,13 @@ private fun ImagePage(
                         height = with(density) { photoRect.height.toDp() },
                     )
                     .graphicsLayer {
-                        val zoom = scale.value
-                        scaleX = zoom * dismissScale
-                        scaleY = zoom * dismissScale
-                        translationX = offsetX.value
-                        translationY = offsetY.value + dismissY
+                        val zoom = if (flying) 1f else scale.value
+                        scaleX = zoom
+                        scaleY = zoom
+                        translationX = if (flying) 0f else offsetX.value
+                        translationY = if (flying) 0f else offsetY.value
                         rotationZ = rotation.toFloat()
-                        val radius = if (dismissY > 0f) {
-                            swipeDismissCornerRadiusDp(dismissY, viewportHeight)
-                        } else {
-                            clipRadiusDp
-                        }
+                        val radius = clipRadiusDp
                         if (radius > 0.5f) {
                             shape = RoundedCornerShape(radius.dp)
                             clip = true
@@ -1987,9 +2210,20 @@ private fun VideoPage(
 
 private fun sharedTween() = tween<Float>(MEDIA_SHARED_DURATION_MS, easing = MediaSharedEasing)
 
-private val ZoomSpring = spring<Float>(
-    dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = Spring.StiffnessMedium,
+private val ZoomDecelerateEasing = Easing { fraction -> decelerate(fraction) }
+
+private val FastDismissEasing = CubicBezierEasing(
+    FastSettleBezier.x1,
+    FastSettleBezier.y1,
+    FastSettleBezier.x2,
+    FastSettleBezier.y2,
+)
+
+private val SlowDismissEasing = CubicBezierEasing(
+    SlowSettleBezier.x1,
+    SlowSettleBezier.y1,
+    SlowSettleBezier.x2,
+    SlowSettleBezier.y2,
 )
 
 @Composable

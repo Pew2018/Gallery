@@ -52,7 +52,7 @@ class ViewerPoseTest {
     fun flightFromGesturePoseMeetsTheFingerAndTheCell() {
         val cell = ViewerRect(0f, 0f, 100f, 100f)
         val fit = aspectFitRect(1000f, 2000f, 2f)
-        val pose = swipeDragPose(fit, dragY = 400f, viewportHeight = 2000f).onScreenRect()
+        val pose = dismissPose(fit, translationX = 0f, translationY = 400f, rangePx = 60f).onScreenRect()
         assertEquals(2f, pose.aspect, 0.01f)
         assertRect(pose, flightRect(cell, pose, 2f, 1f))
         assertRect(cell, flightRect(cell, pose, 2f, 0f))
@@ -60,14 +60,13 @@ class ViewerPoseTest {
 
     @Test
     fun neighborPagesFadeWithTheGestureInsteadOfPoppingOff() {
-        assertEquals(1f, neighborPageAlpha(closing = false, predictiveProgress = 0f, dismissDragY = 0f, viewportHeight = 2000f), 0.0001f)
-        assertEquals(0f, neighborPageAlpha(closing = true, predictiveProgress = 0f, dismissDragY = 0f, viewportHeight = 2000f), 0.0001f)
-        assertEquals(0.5f, neighborPageAlpha(closing = false, predictiveProgress = 0.5f, dismissDragY = 0f, viewportHeight = 2000f), 0.0001f)
+        assertEquals(1f, neighborPageAlpha(closing = false, predictiveProgress = 0f, dismissProgress = 0f), 0.0001f)
+        assertEquals(0f, neighborPageAlpha(closing = true, predictiveProgress = 0f, dismissProgress = 0f), 0.0001f)
+        assertEquals(0.5f, neighborPageAlpha(closing = false, predictiveProgress = 0.5f, dismissProgress = 0f), 0.0001f)
         val hairline = neighborPageAlpha(
             closing = false,
             predictiveProgress = 0f,
-            dismissDragY = 1f,
-            viewportHeight = 2000f,
+            dismissProgress = 0.001f,
         )
         assertTrue(hairline > 0.99f)
     }
@@ -83,28 +82,31 @@ class ViewerPoseTest {
     }
 
     @Test
-    fun swipeCommitsPastDistanceOrDownwardVelocity() {
-        assertFalse(shouldCommitSwipeDismiss(dragY = 0f, velocityY = 5000f))
-        assertFalse(shouldCommitSwipeDismiss(dragY = 159f, velocityY = 0f))
-        assertTrue(shouldCommitSwipeDismiss(dragY = 160f, velocityY = 0f))
-        assertTrue(shouldCommitSwipeDismiss(dragY = 40f, velocityY = SWIPE_DISMISS_VELOCITY))
-        assertFalse(shouldCommitSwipeDismiss(dragY = 40f, velocityY = -SWIPE_DISMISS_VELOCITY))
+    fun swipeCommitsOnProgressNotVelocity() {
+        assertFalse(shouldCommitSwipeDismiss(0f))
+        assertFalse(shouldCommitSwipeDismiss(0.49f))
+        assertTrue(shouldCommitSwipeDismiss(0.5f))
+        assertTrue(shouldCommitSwipeDismiss(dismissProgress(0f, 30f, rangePx = 60f)))
+        assertFalse(shouldCommitSwipeDismiss(dismissProgress(0f, 29f, rangePx = 60f)))
     }
 
     @Test
     fun swipePoseScalesTowardCellAndFadesScrim() {
         val fit = aspectFitRect(1000f, 2000f, 1.5f)
-        val pose = swipeDragPose(fit, dragY = 1000f, viewportHeight = 2000f)
-        assertEquals(1000f, pose.translationY, 0.01f)
-        assertEquals(1f - SWIPE_DISMISS_SCALE_DROP * 0.5f, pose.scale, 0.0001f)
-        assertEquals(CELL_CORNER_DP * 0.5f, pose.cornerRadiusDp, 0.0001f)
-        assertEquals(0.5f, pose.scrimAlpha, 0.0001f)
-        val full = swipeDragPose(fit, dragY = 2000f, viewportHeight = 2000f)
+        val pose = dismissPose(fit, translationX = 40f, translationY = 30f, rangePx = 60f)
+        val p = dismissProgress(40f, 30f, 60f)
+        assertEquals(40f, pose.translationX, 0.01f)
+        assertEquals(30f, pose.translationY, 0.01f)
+        assertEquals(1f - SWIPE_DISMISS_SCALE_DROP * p, pose.scale, 0.0001f)
+        assertEquals(CELL_CORNER_DP * p, pose.cornerRadiusDp, 0.0001f)
+        assertEquals(1f - p, pose.scrimAlpha, 0.0001f)
+        val full = dismissPose(fit, translationX = 0f, translationY = 60f, rangePx = 60f)
         assertEquals(0.85f, full.scale, 0.0001f)
         assertEquals(0f, full.scrimAlpha, 0.0001f)
         val screen = full.onScreenRect()
         assertTrue(screen.width < fit.width)
         assertTrue(screen.centerY > fit.centerY)
+        assertEquals(fit.centerX, screen.centerX, 0.5f)
     }
 
     @Test
@@ -145,6 +147,28 @@ class ViewerPoseTest {
         assertEquals(200 to 400, pixelsAfterExifQuarterTurns(200, 400, clockwiseQuarterTurns = 2))
         assertEquals(400 to 200, pixelsAfterExifQuarterTurns(200, 400, clockwiseQuarterTurns = 3))
         assertEquals(200 to 400, pixelsAfterExifQuarterTurns(200, 400, clockwiseQuarterTurns = 0))
+    }
+
+    @Test
+    fun dismissProgressIsDensityIndependentForTheSameDp() {
+        assertEquals(0.5f, dismissProgress(0f, 30f, 60f), 0.0001f)
+        assertEquals(0.5f, dismissProgress(0f, 60f, 120f), 0.0001f)
+        assertEquals(0.5f, dismissProgress(0f, 90f, 180f), 0.0001f)
+        assertEquals(1f, dismissProgress(0f, 60f, 60f), 0.0001f)
+        assertEquals(0.5f, dismissProgress(18f, 24f, 60f), 0.0001f)
+    }
+
+    @Test
+    fun dismissPoseAtThirtyDpCommitsHalfway() {
+        val fit = aspectFitRect(1000f, 2000f, 1.5f)
+        val pose = dismissPose(fit, translationX = 0f, translationY = 30f, rangePx = 60f)
+        assertEquals(0.5f, dismissProgress(0f, 30f, 60f), 0.0001f)
+        assertEquals(0.925f, pose.scale, 0.0001f)
+        assertEquals(0.5f, pose.scrimAlpha, 0.0001f)
+        assertEquals(4f, pose.cornerRadiusDp, 0.0001f)
+        assertFalse(shouldCommitDismiss(0.49f))
+        assertTrue(shouldCommitDismiss(0.5f))
+        assertTrue(shouldCommitDismiss(1f))
     }
 
     @Test
