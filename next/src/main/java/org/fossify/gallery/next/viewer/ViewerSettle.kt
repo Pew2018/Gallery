@@ -27,3 +27,35 @@ fun useFastSettle(velocityPxPerSec: Float, thresholdPxPerSec: Float): Boolean =
 
 fun settleBezier(velocityPxPerSec: Float, thresholdPxPerSec: Float): BezierControls =
     if (useFastSettle(velocityPxPerSec, thresholdPxPerSec)) FastSettleBezier else SlowSettleBezier
+
+/**
+ * Progress units per second for a flight that runs from the finger (1) to the cell (0).
+ * Sign is negative so a flick keeps moving toward the cell. Magnitude uses |v|.
+ */
+fun dismissProgressVelocity(velocityPxPerSec: Float, rangePx: Float): Float {
+    if (rangePx <= 1f) return 0f
+    return -abs(velocityPxPerSec) / rangePx
+}
+
+/**
+ * Flight progress at [elapsedMs]. Starts at [from] (the finger pose) and ends at 0.
+ * [velocityPerSec] is applied up front and fades out as the ease completes, so the
+ * tween continues the finger instead of starting from rest.
+ */
+fun settleFlightProgress(
+    from: Float,
+    elapsedMs: Float,
+    durationMs: Int,
+    easing: (Float) -> Float,
+    velocityPerSec: Float,
+): Float {
+    if (durationMs <= 0 || elapsedMs >= durationMs) return 0f
+    if (elapsedMs <= 0f) return from
+    val u = (elapsedMs / durationMs).coerceIn(0f, 1f)
+    val eased = easing(u).coerceIn(0f, 1f)
+    val base = from + (0f - from) * eased
+    val kick = velocityPerSec * (elapsedMs / 1000f) * (1f - eased)
+    val upper = if (from >= 0f) from else 0f
+    val lower = if (from >= 0f) 0f else from
+    return (base + kick).coerceIn(lower, upper)
+}

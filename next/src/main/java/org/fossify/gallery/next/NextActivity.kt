@@ -21,10 +21,15 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
@@ -44,6 +49,7 @@ import java.io.FileInputStream
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -73,6 +79,7 @@ import org.fossify.gallery.next.backup.wrapAppLanguage
 import org.fossify.gallery.next.browse.ALL_CONTENT_KEY
 import org.fossify.gallery.next.browse.AlbumSortMode
 import org.fossify.gallery.next.browse.ContentSortMode
+import org.fossify.gallery.next.browse.ContentBrowseResult
 import org.fossify.gallery.next.browse.browseContent
 import org.fossify.gallery.next.browse.itemsForDestination
 import org.fossify.gallery.next.browse.presentAlbums
@@ -146,6 +153,7 @@ import org.fossify.gallery.next.ui.LockPromptScreen
 import org.fossify.gallery.next.ui.NextTheme
 import org.fossify.gallery.next.ui.SecurityRoute
 import org.fossify.gallery.next.ui.ViewerScreen
+import org.fossify.gallery.next.ui.shellTween
 import org.fossify.gallery.next.ui.WidgetConfigureScreen
 import org.fossify.gallery.next.ui.protectingLock
 import org.fossify.gallery.next.userdata.FileAppSettingsStore
@@ -401,15 +409,7 @@ class NextActivity : FragmentActivity() {
             val favoriteState by favoriteStore.state.collectAsState()
             val photoConfigs by photoConfigStore.configs.collectAsState()
             val albumPrefs by albumHomePreferences.prefs.collectAsState(initial = AlbumHomePrefs())
-            val contentKey = destination.contentKey ?: ALL_CONTENT_KEY
-            val contentPrefs by contentViewPreferences.prefsFor(contentKey)
-                .collectAsState(initial = ContentViewPrefs())
-            val parentDestination = remember(destination, destinationHistory) {
-                resolveNavigateUp(destination, destinationHistory)?.first
-            }
-            val parentContentKey = parentDestination?.contentKey ?: ALL_CONTENT_KEY
-            val parentContentPrefs by contentViewPreferences.prefsFor(parentContentKey)
-                .collectAsState(initial = ContentViewPrefs())
+            val contentPrefsCache = remember { HashMap<String, ContentViewPrefs>() }
             val albums = remember(library, userState, albumPrefs, recycleRootPath, hiddenForDisplay) {
                 presentAlbums(
                     snapshot = library,
@@ -459,86 +459,6 @@ class NextActivity : FragmentActivity() {
                         photoConfigsUnlocked = photoConfigsUnlocked,
                     )
                 }
-            }
-            val scopedOverride = when (val dest = destination) {
-                GalleryDestination.Favorites -> resolvedFavorites.files
-                is GalleryDestination.PhotoConfigView ->
-                    resolvedPhotoById[dest.id]?.items ?: emptyList()
-                GalleryDestination.Search -> searchMedia(
-                    itemsForDestination(
-                        allItems = library.items,
-                        folderKey = ALL_CONTENT_KEY,
-                        recycleRoot = recycleRootPath,
-                        hiddenPaths = hiddenForDisplay,
-                    ),
-                    searchQuery,
-                )
-                else -> null
-            }
-            val contentBrowse = remember(
-                library,
-                contentKey,
-                contentPrefs,
-                userState,
-                recycleRootPath,
-                scopedOverride,
-                hiddenForDisplay,
-            ) {
-                browseContent(
-                    allItems = library.items,
-                    folderKey = contentKey,
-                    kinds = contentPrefs.filterKinds,
-                    sort = contentPrefs.sort,
-                    descending = contentPrefs.sortDescending,
-                    randomSeed = contentPrefs.randomSeed,
-                    groupMode = contentPrefs.groupMode,
-                    reverseGroups = contentPrefs.reverseGroups,
-                    showCount = contentPrefs.showCount,
-                    zoneId = ZoneId.systemDefault(),
-                    recycleRoot = recycleRootPath,
-                    hiddenPaths = hiddenForDisplay,
-                    scopedOverride = scopedOverride,
-                )
-            }
-            val parentScopedOverride = when (parentDestination) {
-                GalleryDestination.Favorites -> resolvedFavorites.files
-                is GalleryDestination.PhotoConfigView ->
-                    resolvedPhotoById[parentDestination.id]?.items ?: emptyList()
-                GalleryDestination.Search -> searchMedia(
-                    itemsForDestination(
-                        allItems = library.items,
-                        folderKey = ALL_CONTENT_KEY,
-                        recycleRoot = recycleRootPath,
-                        hiddenPaths = hiddenForDisplay,
-                    ),
-                    searchQuery,
-                )
-                else -> null
-            }
-            val parentContentBrowse = remember(
-                library,
-                parentContentKey,
-                parentContentPrefs,
-                userState,
-                recycleRootPath,
-                parentScopedOverride,
-                hiddenForDisplay,
-            ) {
-                browseContent(
-                    allItems = library.items,
-                    folderKey = parentContentKey,
-                    kinds = parentContentPrefs.filterKinds,
-                    sort = parentContentPrefs.sort,
-                    descending = parentContentPrefs.sortDescending,
-                    randomSeed = parentContentPrefs.randomSeed,
-                    groupMode = parentContentPrefs.groupMode,
-                    reverseGroups = parentContentPrefs.reverseGroups,
-                    showCount = parentContentPrefs.showCount,
-                    zoneId = ZoneId.systemDefault(),
-                    recycleRoot = recycleRootPath,
-                    hiddenPaths = hiddenForDisplay,
-                    scopedOverride = parentScopedOverride,
-                )
             }
             val viewerSession by viewerViewModel.session.collectAsStateWithLifecycle()
             val viewerPrefs by viewerPreferences.prefs.collectAsState(initial = ViewerPrefs())
@@ -808,11 +728,60 @@ class NextActivity : FragmentActivity() {
                             )
                         }
                     },
-                ) { layerDestination, _ ->
-                val layerBrowse =
-                    if (layerDestination == destination) contentBrowse else parentContentBrowse
-                val layerPrefs =
-                    if (layerDestination == destination) contentPrefs else parentContentPrefs
+                ) { layerDestination, layerInteractive ->
+                // Each layer reads its own content key. Falling back to ALL_CONTENT
+                // made a folder's exit frame show the all-media grid.
+                val layerKey = layerDestination.contentKey
+                val layerPrefsState = rememberContentViewPrefs(
+                    preferences = contentViewPreferences,
+                    folderKey = layerKey,
+                    cache = contentPrefsCache,
+                )
+                val layerPrefs = layerPrefsState ?: ContentViewPrefs()
+                val layerScoped = when (layerDestination) {
+                    GalleryDestination.Favorites -> resolvedFavorites.files
+                    is GalleryDestination.PhotoConfigView ->
+                        resolvedPhotoById[layerDestination.id]?.items ?: emptyList()
+                    GalleryDestination.Search -> searchMedia(
+                        itemsForDestination(
+                            allItems = library.items,
+                            folderKey = ALL_CONTENT_KEY,
+                            recycleRoot = recycleRootPath,
+                            hiddenPaths = hiddenForDisplay,
+                        ),
+                        searchQuery,
+                    )
+                    else -> null
+                }
+                val layerBrowse = remember(
+                    library,
+                    layerKey,
+                    layerPrefs,
+                    userState,
+                    recycleRootPath,
+                    layerScoped,
+                    hiddenForDisplay,
+                ) {
+                    if (layerKey == null) {
+                        ContentBrowseResult(flatItems = emptyList(), groups = emptyList())
+                    } else {
+                        browseContent(
+                            allItems = library.items,
+                            folderKey = layerKey,
+                            kinds = layerPrefs.filterKinds,
+                            sort = layerPrefs.sort,
+                            descending = layerPrefs.sortDescending,
+                            randomSeed = layerPrefs.randomSeed,
+                            groupMode = layerPrefs.groupMode,
+                            reverseGroups = layerPrefs.reverseGroups,
+                            showCount = layerPrefs.showCount,
+                            zoneId = ZoneId.systemDefault(),
+                            recycleRoot = recycleRootPath,
+                            hiddenPaths = hiddenForDisplay,
+                            scopedOverride = layerScoped,
+                        )
+                    }
+                }
                 AccessHome(
                     access = access,
                     destination = layerDestination,
@@ -822,6 +791,7 @@ class NextActivity : FragmentActivity() {
                     albumPrefs = albumPrefs,
                     contentPrefs = layerPrefs,
                     contentBrowse = layerBrowse,
+                    contentLayoutReady = layerPrefsState != null,
                     selectedIds = selectedIds,
                     scanning = scanning,
                     sdkInt = Build.VERSION.SDK_INT,
@@ -884,7 +854,7 @@ class NextActivity : FragmentActivity() {
                     onNavigatePhotos = {
                         navigateTo(GalleryDestination.Photos)
                     },
-                    onNavigateUp = { navigateUpFromDestination() },
+                    onNavigateUp = { if (layerInteractive) navigateUpFromDestination() },
                     onToggleSelect = { id ->
                         selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
                     },
@@ -894,7 +864,7 @@ class NextActivity : FragmentActivity() {
                     },
                     onClearSelection = { selectedIds = emptySet() },
                     onSetContentSort = { mode ->
-                        val key = destination.contentKey ?: return@AccessHome
+                        val key = layerKey ?: return@AccessHome
                         lifecycleScope.launch {
                             val desc = when (mode) {
                                 ContentSortMode.Size,
@@ -907,39 +877,39 @@ class NextActivity : FragmentActivity() {
                         }
                     },
                     onReshuffleContentRandom = {
-                        val key = destination.contentKey ?: return@AccessHome
+                        val key = layerKey ?: return@AccessHome
                         lifecycleScope.launch { contentViewPreferences.reshuffleRandom(key) }
                     },
                     onSetContentGroup = { mode ->
-                        val key = destination.contentKey ?: return@AccessHome
+                        val key = layerKey ?: return@AccessHome
                         lifecycleScope.launch { contentViewPreferences.setGroupMode(key, mode) }
                     },
                     onToggleReverseGroups = {
-                        val key = destination.contentKey ?: return@AccessHome
+                        val key = layerKey ?: return@AccessHome
                         lifecycleScope.launch {
-                            contentViewPreferences.setReverseGroups(key, !contentPrefs.reverseGroups)
+                            contentViewPreferences.setReverseGroups(key, !layerPrefs.reverseGroups)
                         }
                     },
                     onToggleShowCount = {
-                        val key = destination.contentKey ?: return@AccessHome
+                        val key = layerKey ?: return@AccessHome
                         lifecycleScope.launch {
-                            contentViewPreferences.setShowCount(key, !contentPrefs.showCount)
+                            contentViewPreferences.setShowCount(key, !layerPrefs.showCount)
                         }
                     },
                     onToggleShowFileName = {
-                        val key = destination.contentKey ?: return@AccessHome
+                        val key = layerKey ?: return@AccessHome
                         lifecycleScope.launch {
-                            contentViewPreferences.setShowFileName(key, !contentPrefs.showFileName)
+                            contentViewPreferences.setShowFileName(key, !layerPrefs.showFileName)
                         }
                     },
                     onSetContentLayout = { layout ->
-                        val key = destination.contentKey ?: return@AccessHome
+                        val key = layerKey ?: return@AccessHome
                         lifecycleScope.launch { contentViewPreferences.setLayout(key, layout) }
                     },
                     onToggleFilter = { kind ->
-                        val key = destination.contentKey ?: return@AccessHome
+                        val key = layerKey ?: return@AccessHome
                         lifecycleScope.launch {
-                            val current = contentPrefs.filterKinds
+                            val current = layerPrefs.filterKinds
                             val next = when {
                                 current.isEmpty() -> MediaKind.entries.toSet() - kind
                                 kind in current -> current - kind
@@ -951,19 +921,19 @@ class NextActivity : FragmentActivity() {
                         }
                     },
                     onSetContentColumnsPortrait = { n ->
-                        val key = destination.contentKey ?: return@AccessHome
+                        val key = layerKey ?: return@AccessHome
                         lifecycleScope.launch { contentViewPreferences.setColumnsPortrait(key, n) }
                     },
                     onSetContentColumnsLandscape = { n ->
-                        val key = destination.contentKey ?: return@AccessHome
+                        val key = layerKey ?: return@AccessHome
                         lifecycleScope.launch { contentViewPreferences.setColumnsLandscape(key, n) }
                     },
                     onSetContentShortcuts = { actions ->
-                        val key = destination.contentKey ?: return@AccessHome
+                        val key = layerKey ?: return@AccessHome
                         lifecycleScope.launch { contentViewPreferences.setShortcuts(key, actions) }
                     },
                     onResetContentShortcuts = {
-                        val key = destination.contentKey ?: return@AccessHome
+                        val key = layerKey ?: return@AccessHome
                         lifecycleScope.launch { contentViewPreferences.resetShortcuts(key) }
                     },
                     onOpenItem = { item ->
@@ -975,12 +945,12 @@ class NextActivity : FragmentActivity() {
                                 }
                             }
                             else -> {
-                                val key = destination.contentKey ?: return@AccessHome
+                                val key = layerKey ?: return@AccessHome
                                 mediaSharedOpen.animate = true
                                 mediaSharedOpen.id = item.id
                                 viewerViewModel.open(
                                     folderKey = key,
-                                    ids = contentBrowse.flatItems.map { it.id },
+                                    ids = layerBrowse.flatItems.map { it.id },
                                     currentId = item.id,
                                 )
                             }
@@ -1139,7 +1109,12 @@ class NextActivity : FragmentActivity() {
                 }
                 }
                 }
-                if (settingsOpen) {
+                AnimatedVisibility(
+                    visible = settingsOpen,
+                    enter = EnterTransition.None,
+                    exit = fadeOut(shellTween()) +
+                        slideOutVertically(shellTween()) { it / 8 },
+                ) {
                     SettingsScreen(
                         language = appSettings.resolvedLanguage(),
                         dateFormat = appSettings.resolvedDateFormat(),
@@ -1835,4 +1810,21 @@ class NextActivity : FragmentActivity() {
     companion object {
         private const val MEDIASTORE_DEBOUNCE_MS = 1000L
     }
+}
+
+@Composable
+private fun rememberContentViewPrefs(
+    preferences: ContentViewPreferences,
+    folderKey: String?,
+    cache: MutableMap<String, ContentViewPrefs>,
+): ContentViewPrefs? {
+    if (folderKey == null) return ContentViewPrefs()
+    var current by remember(folderKey) { mutableStateOf(cache[folderKey]) }
+    LaunchedEffect(folderKey, preferences) {
+        preferences.prefsFor(folderKey).collect { value ->
+            current = value
+            cache[folderKey] = value
+        }
+    }
+    return current
 }

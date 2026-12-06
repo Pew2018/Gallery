@@ -2,6 +2,7 @@ package org.fossify.gallery.next.ui
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.ui.Alignment
 import org.fossify.gallery.next.browse.DEFAULT_NAV_SLOTS
 import org.fossify.gallery.next.browse.HomeNavSlot
 import org.junit.Assert.assertEquals
@@ -155,6 +156,7 @@ class ShellMotionTest {
         assertNull(leave.sizeTransform)
         assertEquals(0f, leave.targetContentZIndex, 0.001f)
         org.junit.Assert.assertNotEquals(ExitTransition.None, leave.initialContentExit)
+        assertEquals(Alignment.Bottom, searchExpandFrom())
     }
 
     @Test
@@ -201,5 +203,8 @@ class ShellMotionTest {
         assertEquals(100f to 80f, navPillBounds(starts, widths, listOf(0f, 1f)))
         assertEquals(50f to 60f, navPillBounds(starts, widths, listOf(0.5f, 0.5f)))
         assertEquals(0f to 40f, navPillBounds(starts, widths, listOf(1f, 0.0005f)))
+        val moving = navPillBounds(starts, widths, listOf(0.25f, 0.75f))
+        assertEquals(110f, moving!!.first + moving.second / 2f, 0.01f)
+        assertEquals(70f, moving.second, 0.01f)
     }
 }

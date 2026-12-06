@@ -43,6 +43,7 @@ fun SearchScreen(
     onHide: (List<String>) -> Unit,
     favoriteIds: Set<String> = emptySet(),
     onToggleFavorite: (List<String>) -> Unit = {},
+    contentLayoutReady: Boolean = true,
     contentActions: ContentGridActions,
 ) {
     val emptyMessage = if (query.isBlank()) {
@@ -130,6 +131,7 @@ fun SearchScreen(
                 onToggleFavorite = onToggleFavorite,
                 emptyMessage = emptyMessage,
                 showTitleRow = false,
+                layoutReady = contentLayoutReady,
             )
         }
     }

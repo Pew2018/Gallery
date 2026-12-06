@@ -1,6 +1,11 @@
 package org.fossify.gallery.next.ui
 
 import android.content.res.Configuration
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -194,6 +199,7 @@ fun ContentGridScreen(
     onToggleFavorite: (List<String>) -> Unit = {},
     emptyMessage: String? = null,
     showTitleRow: Boolean = true,
+    layoutReady: Boolean = true,
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -291,14 +297,17 @@ fun ContentGridScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-            if (selecting || showTitleRow) {
+            AnimatedVisibility(
+                visible = selecting,
+                enter = fadeIn(shellTween()) + expandVertically(shellTween()),
+                exit = fadeOut(shellTween()) + shrinkVertically(shellTween()),
+            ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (selecting) {
                     ToolIconButton(
                         icon = Icons.Filled.Close,
                         description = stringResource(R.string.content_clear_selection, selectedIds.size),
@@ -356,7 +365,19 @@ fun ContentGridScreen(
                             }
                         }
                     }
-                } else if (showTitleRow) {
+                }
+            }
+            AnimatedVisibility(
+                visible = !selecting && showTitleRow,
+                enter = fadeIn(shellTween()) + expandVertically(shellTween()),
+                exit = fadeOut(shellTween()) + shrinkVertically(shellTween()),
+            ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 if (onNavigateUp != null) {
                     ToolIconButton(
                         icon = Icons.AutoMirrored.Filled.ArrowBack,
@@ -529,7 +550,6 @@ fun ContentGridScreen(
                         Text(text = stringResource(R.string.action_empty_recycle))
                     }
                 }
-                }
             }
             }
             if (scanning) {
@@ -540,7 +560,9 @@ fun ContentGridScreen(
                 onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                if (browse.flatItems.isEmpty()) {
+                if (!layoutReady) {
+                    Box(modifier = Modifier.fillMaxSize())
+                } else if (browse.flatItems.isEmpty()) {
                     Text(
                         text = emptyMessage ?: stringResource(R.string.content_empty),
                         style = MaterialTheme.typography.bodyLarge,
@@ -713,13 +735,22 @@ fun ContentGridScreen(
                                 modifier = Modifier.align(Alignment.CenterEnd),
                             )
                         }
-                        if (chipKey != null) {
-                            DateChip(
-                                keyText = chipKey,
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .padding(top = 8.dp),
-                            )
+                        val heldChip = remember { mutableStateOf(chipKey) }
+                        if (chipKey != null) heldChip.value = chipKey
+                        val chipLabel = heldChip.value
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 8.dp),
+                        ) {
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = chipKey != null && chipLabel != null,
+                                enter = fadeIn(shellTween()),
+                                exit = fadeOut(shellTween()),
+                            ) {
+                                val label = chipLabel
+                                if (label != null) DateChip(keyText = label)
+                            }
                         }
                     }
                 }

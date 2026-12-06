@@ -35,4 +35,23 @@ class ViewerSettleTest {
         assertEquals(SlowSettleBezier, settleBezier(450f, 450f))
         assertEquals(FastSettleBezier, settleBezier(451f, 450f))
     }
+
+    @Test
+    fun dismissVelocityContinuesTowardTheCell() {
+        assertEquals(0f, dismissProgressVelocity(0f, 60f), 0.0001f)
+        assertEquals(-2f, dismissProgressVelocity(120f, 60f), 0.0001f)
+        assertEquals(-2f, dismissProgressVelocity(-120f, 60f), 0.0001f)
+        assertEquals(0f, dismissProgressVelocity(120f, 0f), 0.0001f)
+    }
+
+    @Test
+    fun settleFlightStartsOnTheFingerAndKeepsSpeed() {
+        val linear: (Float) -> Float = { it }
+        assertEquals(1f, settleFlightProgress(1f, 0f, 150, linear, 0f), 0.0001f)
+        val earlyStill = settleFlightProgress(1f, 15f, 150, linear, 0f)
+        val earlyFast = settleFlightProgress(1f, 15f, 150, linear, -8f)
+        assertTrue(earlyFast < earlyStill)
+        assertEquals(0f, settleFlightProgress(1f, 150f, 150, linear, -8f), 0.0001f)
+        assertEquals(0f, settleFlightProgress(1f, 200f, 150, linear, -8f), 0.0001f)
+    }
 }

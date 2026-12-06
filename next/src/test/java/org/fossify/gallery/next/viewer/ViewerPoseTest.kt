@@ -9,59 +9,62 @@ import org.junit.Test
 class ViewerPoseTest {
 
     @Test
-    fun flightRectAndAspectMatchCellAndFitAtEndpoints() {
+    fun flightKeepsPhotoAspectAndCoversTheFullPhoto() {
         val cell = ViewerRect(10f, 20f, 110f, 120f)
         val photoAspect = 2f
         val fit = aspectFitRect(400f, 800f, photoAspect)
         val start = flightRect(cell, fit, photoAspect, 0f)
         val end = flightRect(cell, fit, photoAspect, 1f)
-        assertRect(cell, start)
+        assertRect(containRect(cell, photoAspect), start)
         assertRect(fit, end)
-        assertEquals(1f, flightContentAspect(photoAspect, 0f), 0.0001f)
-        assertEquals(photoAspect, flightContentAspect(photoAspect, 1f), 0.0001f)
-        assertEquals(1f, start.aspect, 0.0001f)
-        assertEquals(photoAspect, end.aspect, 0.0001f)
+        val contained = containRect(cell, photoAspect)
+        assertEquals(photoAspect, start.aspect, 0.02f)
+        assertTrue(start.width < cell.width || start.height < cell.height)
+        for (t in listOf(0f, 0.25f, 0.5f, 0.75f, 1f)) {
+            val rect = flightRect(cell, fit, photoAspect, t)
+            assertEquals(photoAspect, rect.aspect, 0.02f)
+            assertTrue(centerCropWindow(photoAspect, rect.aspect).coversFullPhoto)
+        }
         val mid = flightRect(cell, fit, photoAspect, 0.5f)
-        assertEquals(1.5f, mid.aspect, 0.0001f)
-        assertEquals(lerpUnit(cell.centerX, fit.centerX, 0.5f), mid.centerX, 0.01f)
-        assertEquals(lerpUnit(cell.centerY, fit.centerY, 0.5f), mid.centerY, 0.01f)
-    }
-
-    @Test
-    fun centerCropIsSquareAtStartAndFullPhotoAtEnd() {
-        val landscape = 2f
-        val start = centerCropWindow(landscape, flightContentAspect(landscape, 0f))
-        assertEquals(0.25f, start.left, 0.0001f)
-        assertEquals(0.75f, start.right, 0.0001f)
-        assertEquals(0f, start.top, 0.0001f)
-        assertEquals(1f, start.bottom, 0.0001f)
-        assertFalse(start.coversFullPhoto)
-        val end = centerCropWindow(landscape, flightContentAspect(landscape, 1f))
-        assertTrue(end.coversFullPhoto)
+        assertEquals(lerpUnit(contained.centerX, fit.centerX, 0.5f), mid.centerX, 0.05f)
+        assertEquals(lerpUnit(contained.centerY, fit.centerY, 0.5f), mid.centerY, 0.05f)
+        assertEquals(lerpUnit(contained.width, fit.width, 0.5f), mid.width, 0.05f)
 
         val portrait = 0.5f
-        val portraitStart = centerCropWindow(portrait, flightContentAspect(portrait, 0f))
-        assertEquals(0f, portraitStart.left, 0.0001f)
-        assertEquals(1f, portraitStart.right, 0.0001f)
-        assertEquals(0.25f, portraitStart.top, 0.0001f)
-        assertFalse(portraitStart.coversFullPhoto)
-        assertTrue(centerCropWindow(portrait, flightContentAspect(portrait, 1f)).coversFullPhoto)
+        val portraitCell = ViewerRect(0f, 0f, 100f, 100f)
+        val portraitFit = aspectFitRect(400f, 800f, portrait)
+        for (t in listOf(0f, 0.5f, 1f)) {
+            val rect = flightRect(portraitCell, portraitFit, portrait, t)
+            assertEquals(portrait, rect.aspect, 0.02f)
+            assertTrue(centerCropWindow(portrait, rect.aspect).coversFullPhoto)
+        }
+        val wide = 4f
+        val wideFit = aspectFitRect(400f, 800f, wide)
+        val wideMid = flightRect(portraitCell, wideFit, wide, 0.5f)
+        assertEquals(wide, wideMid.aspect, 0.02f)
+        assertTrue(centerCropWindow(wide, wideMid.aspect).coversFullPhoto)
     }
 
     @Test
-    fun flightFromGesturePoseMeetsTheFingerAndTheCell() {
+    fun flightFromGesturePoseMeetsTheFinger() {
         val cell = ViewerRect(0f, 0f, 100f, 100f)
         val fit = aspectFitRect(1000f, 2000f, 2f)
         val pose = dismissPose(fit, translationX = 0f, translationY = 400f, rangePx = 60f).onScreenRect()
         assertEquals(2f, pose.aspect, 0.01f)
         assertRect(pose, flightRect(cell, pose, 2f, 1f))
-        assertRect(cell, flightRect(cell, pose, 2f, 0f))
+        assertRect(containRect(cell, 2f), flightRect(cell, pose, 2f, 0f))
+        assertTrue(centerCropWindow(2f, flightRect(cell, pose, 2f, 0.3f).aspect).coversFullPhoto)
     }
 
     @Test
     fun neighborPagesFadeWithTheGestureInsteadOfPoppingOff() {
         assertEquals(1f, neighborPageAlpha(closing = false, predictiveProgress = 0f, dismissProgress = 0f), 0.0001f)
-        assertEquals(0f, neighborPageAlpha(closing = true, predictiveProgress = 0f, dismissProgress = 0f), 0.0001f)
+        assertEquals(0f, neighborPageAlpha(closing = true, predictiveProgress = 0f, dismissProgress = 0f, closeFade = 0f), 0.0001f)
+        assertEquals(
+            0.4f,
+            neighborPageAlpha(closing = true, predictiveProgress = 0f, dismissProgress = 0f, closeFade = 0.4f),
+            0.0001f,
+        )
         assertEquals(0.5f, neighborPageAlpha(closing = false, predictiveProgress = 0.5f, dismissProgress = 0f), 0.0001f)
         val hairline = neighborPageAlpha(
             closing = false,
@@ -139,6 +142,33 @@ class ViewerPoseTest {
         assertEquals(14f, pose.cornerRadiusDp, 0.0001f)
         assertEquals(25f, pose.translationX, 0.01f)
         assertEquals(0.5f, pose.scrimAlpha, 0.0001f)
+    }
+
+    @Test
+    fun predictiveAndDismissScaleAboutTheFitCenter() {
+        val viewportW = 1000f
+        val viewportH = 2000f
+        val fit = ViewerRect(0f, 0f, 200f, 400f)
+        val predicted = predictiveOnScreenRect(
+            fitRect = fit,
+            viewportWidth = viewportW,
+            viewportHeight = viewportH,
+            progress = 0.5f,
+            fromRightEdge = false,
+        )
+        val scale = 0.95f
+        val tx = viewportW / 20f * 0.5f
+        val pivotX = fit.centerX
+        val expectedLeft = pivotX + (fit.left - pivotX) * scale + tx
+        val viewportLeft = viewportW / 2f + (fit.left - viewportW / 2f) * scale + tx
+        assertEquals(expectedLeft, predicted.left, 0.05f)
+        assertTrue(kotlin.math.abs(predicted.left - viewportLeft) > 1f)
+
+        val dismissed = dismissPose(fit, translationX = 40f, translationY = 30f, rangePx = 60f)
+        val screen = dismissed.onScreenRect()
+        val dismissLeft = fit.centerX + (fit.left - fit.centerX) * dismissed.scale + dismissed.translationX
+        assertEquals(dismissLeft, screen.left, 0.05f)
+        assertEquals(fit.centerX + dismissed.translationX, screen.centerX, 0.05f)
     }
 
     @Test

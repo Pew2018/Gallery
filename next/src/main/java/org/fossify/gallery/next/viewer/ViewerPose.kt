@@ -134,16 +134,25 @@ fun centeredFitRect(
     )
 }
 
-/** Content aspect at flight progress t: square cell → photo aspect. */
-fun flightContentAspect(photoAspect: Float, t: Float): Float {
-    return lerpUnit(1f, photoAspect.coerceAtLeast(0.0001f), t)
+/**
+ * Largest [photoAspect] rectangle contained in [bounds], centered.
+ * The whole photo stays visible; a square cell letterboxes the leftover.
+ */
+fun containRect(bounds: ViewerRect, photoAspect: Float): ViewerRect {
+    if (bounds.width <= 0f || bounds.height <= 0f || photoAspect <= 0f) return ViewerRect.Zero
+    val fitted = aspectFitRect(bounds.width, bounds.height, photoAspect)
+    return ViewerRect(
+        left = bounds.left + fitted.left,
+        top = bounds.top + fitted.top,
+        right = bounds.left + fitted.right,
+        bottom = bounds.top + fitted.bottom,
+    )
 }
 
 /**
- * Flying photo rect. Width and center follow the cell→fit interpolation, and
- * the height is derived from [flightContentAspect] so the rect's aspect is the
- * interpolated aspect. Endpoints match the cell and the fit rect when the cell
- * is square and the fit rect has [photoAspect].
+ * Flying photo rect. Aspect stays [photoAspect] for the whole flight.
+ * Center and size lerp from the photo contained in the cell to [fit].
+ * At t = 1 the rect is [fit] when [fit] already has [photoAspect].
  */
 fun flightRect(
     cell: ViewerRect,
@@ -151,13 +160,14 @@ fun flightRect(
     photoAspect: Float,
     t: Float,
 ): ViewerRect {
-    val aspect = flightContentAspect(photoAspect, t)
-    val left = lerpUnit(cell.left, fit.left, t)
-    val right = lerpUnit(cell.right, fit.right, t)
-    val width = (right - left).coerceAtLeast(0f)
-    val height = if (aspect > 0f) width / aspect else 0f
-    val cy = lerpUnit(cell.centerY, fit.centerY, t)
-    return ViewerRect(left, cy - height / 2f, right, cy + height / 2f)
+    val aspect = photoAspect.coerceAtLeast(0.0001f)
+    val start = containRect(cell, aspect)
+    val end = if (fit.height > 0f && abs(fit.aspect - aspect) < 0.02f) fit else containRect(fit, aspect)
+    val width = lerpUnit(start.width, end.width, t).coerceAtLeast(0f)
+    val height = width / aspect
+    val cx = lerpUnit(start.centerX, end.centerX, t)
+    val cy = lerpUnit(start.centerY, end.centerY, t)
+    return ViewerRect(cx - width / 2f, cy - height / 2f, cx + width / 2f, cy + height / 2f)
 }
 
 /**
@@ -188,15 +198,17 @@ fun pixelsAfterExifQuarterTurns(width: Int, height: Int, clockwiseQuarterTurns: 
 
 /**
  * Alpha for pager pages that are not current.
- * Closing hides them. Predictive-back and swipe-down fade them with the gesture
- * instead of popping from 0 at a hairline threshold.
+ * Closing continues from [closeFade] (the gesture's current fade) down to 0.
+ * Predictive-back and swipe-down fade them with the gesture instead of popping
+ * from 0 at a hairline threshold.
  */
 fun neighborPageAlpha(
     closing: Boolean,
     predictiveProgress: Float,
     dismissProgress: Float,
+    closeFade: Float = 0f,
 ): Float {
-    if (closing) return 0f
+    if (closing) return closeFade.coerceIn(0f, 1f)
     val predictive = if (predictiveProgress > 0f) {
         (1f - predictiveProgress).coerceIn(0f, 1f)
     } else {
@@ -285,8 +297,9 @@ fun predictiveGesturePose(
 
 /**
  * On-screen photo rect at the current predictive progress.
- * The layer is the full viewport, so scale is about the viewport center.
- * This is the commit start — it is not snapped back to the fit rect or the screen.
+ * Scale is about the fit-rect center, the same pivot as [ViewerPose.onScreenRect].
+ * Edge shift and corner radius stay on the predictive formulas.
+ * This is the commit start — it is not snapped back to the resting fit rect.
  */
 fun predictiveOnScreenRect(
     fitRect: ViewerRect,
@@ -296,6 +309,7 @@ fun predictiveOnScreenRect(
     fromRightEdge: Boolean,
     eightDpPx: Float = 0f,
 ): ViewerRect {
+    if (viewportWidth <= 0f || viewportHeight <= 0f || fitRect.width <= 0f) return fitRect
     val pose = predictiveGesturePose(
         fitRect = fitRect,
         viewportWidth = viewportWidth,
@@ -304,8 +318,8 @@ fun predictiveOnScreenRect(
         eightDpPx = eightDpPx,
     )
     return transformAbout(
-        pivotX = viewportWidth / 2f,
-        pivotY = viewportHeight / 2f,
+        pivotX = fitRect.centerX,
+        pivotY = fitRect.centerY,
         rect = fitRect,
         scale = pose.scale,
         translationX = pose.translationX,

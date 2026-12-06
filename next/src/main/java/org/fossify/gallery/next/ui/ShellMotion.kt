@@ -100,9 +100,10 @@ internal fun destinationChangeTransform(
         ShellDestinationMotion.SearchEnter -> ContentTransform(
             // Keep the previous page through the expand. None would drop it
             // immediately and leave a blank frame under the growing sheet.
+            // Search grows out of the bottom bar, not the top of the page.
             targetContentEnter = fadeIn(fade) + expandVertically(
                 animationSpec = size,
-                expandFrom = Alignment.Top,
+                expandFrom = searchExpandFrom(),
             ),
             initialContentExit = fadeOut(searchUnderlayFade()),
             targetContentZIndex = 1f,
@@ -112,7 +113,7 @@ internal fun destinationChangeTransform(
             targetContentEnter = fadeIn(fade),
             initialContentExit = fadeOut(fade) + shrinkVertically(
                 animationSpec = size,
-                shrinkTowards = Alignment.Top,
+                shrinkTowards = searchExpandFrom(),
             ),
             // Search entered at z 1 and keeps it, so the sheet stays above the page it reveals.
             targetContentZIndex = 0f,
@@ -153,8 +154,9 @@ internal fun spaceEvenlyStarts(widths: List<Int>, parentWidth: Int): List<Int> {
 
 /**
  * Pill rect in the same geometry as the slots.
- * One active slot sticks to that slot. Two active slots lerp by weight so the
- * pill and the labels share one clock instead of chasing a later measurement.
+ * One active slot sticks to that slot. Two active slots lerp their centers and
+ * widths by weight. Callers should measure slots at a stable width so those
+ * centers do not chase a later layout pass.
  */
 internal fun navPillBounds(
     starts: List<Int>,
@@ -201,6 +203,9 @@ private fun sharedAxis(
         sizeTransform = null,
     )
 }
+
+/** Search sheet grows from the bottom bar and shrinks back toward it. */
+internal fun searchExpandFrom(): Alignment.Vertical = Alignment.Bottom
 
 /** Underlay stays opaque for most of the expand, then fades once the sheet covers it. */
 private fun searchUnderlayFade(): FiniteAnimationSpec<Float> = tween(

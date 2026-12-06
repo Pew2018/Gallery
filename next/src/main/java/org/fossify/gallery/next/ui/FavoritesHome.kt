@@ -45,6 +45,7 @@ fun FavoritesHome(
     onHide: (List<String>) -> Unit,
     favoriteIds: Set<String> = emptySet(),
     onToggleFavorite: (List<String>) -> Unit = {},
+    contentLayoutReady: Boolean = true,
     contentActions: ContentGridActions,
 ) {
     var tab by remember { mutableIntStateOf(0) }
@@ -122,6 +123,7 @@ fun FavoritesHome(
                         onFixTakenAt = contentActions.onFixTakenAt,
                         favoriteIds = favoriteIds,
                         onToggleFavorite = onToggleFavorite,
+                        layoutReady = contentLayoutReady,
                     )
                 }
             }

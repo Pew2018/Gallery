@@ -32,14 +32,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -160,20 +158,7 @@ private fun NavPillRow(
 ) {
     val scheme = MaterialTheme.colorScheme
     val labelStyle = MaterialTheme.typography.labelLarge
-    val textMeasurer = rememberTextMeasurer()
-    val density = LocalDensity.current
     val labels = slots.associateWith { navSlotLabel(it) }
-    val labelWidths = remember(labels, labelStyle, textMeasurer) {
-        labels.mapValues { (_, text) ->
-            textMeasurer.measure(
-                text = text,
-                style = labelStyle,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Clip,
-            ).size.width.toFloat()
-        }
-    }
     val anims = HashMap<HomeNavSlot, Animatable<Float, AnimationVector1D>>(slots.size)
     slots.forEach { slot ->
         key(slot) {
@@ -195,7 +180,6 @@ private fun NavPillRow(
             }
         }
     }
-    val labelGapPx = with(density) { 6.dp.toPx() }
     val pillColor = scheme.secondaryContainer
     val idleIcon = scheme.onSurface
     val activeIcon = scheme.onSecondaryContainer
@@ -212,12 +196,8 @@ private fun NavPillRow(
                 ),
             )
             slots.forEach { slot ->
-                val weight = anims.getValue(slot).value
+                val weight = anims.getValue(slot).value.coerceIn(0f, 1f)
                 val label = labels.getValue(slot)
-                // +2px so the measured label is not clipped by a 1px measurer mismatch.
-                val extraPx = ((labelGapPx + labelWidths.getValue(slot) + 2f) * weight)
-                    .roundToInt()
-                    .coerceAtLeast(0)
                 Surface(
                     onClick = { onSelect(slot) },
                     shape = RoundedCornerShape(22.dp),
@@ -231,27 +211,18 @@ private fun NavPillRow(
                             imageVector = navSlotIcon(slot),
                             contentDescription = label,
                             modifier = Modifier.size(24.dp),
-                            tint = lerp(idleIcon, activeIcon, weight.coerceIn(0f, 1f)),
+                            tint = lerp(idleIcon, activeIcon, weight),
                         )
-                        if (extraPx > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .width(with(density) { extraPx.toDp() })
-                                    .clipToBounds(),
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = label,
-                                        style = labelStyle,
-                                        color = activeIcon,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Clip,
-                                    )
-                                }
-                            }
-                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = label,
+                            style = labelStyle,
+                            color = activeIcon,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.graphicsLayer { alpha = weight },
+                        )
                     }
                 }
             }

@@ -94,6 +94,7 @@ fun CoverThumbnail(
     }
     val hashedPlaceholder = remember(path) { path?.let { placeholderColorFor(it) } }
     val placeholder = hashedPlaceholder ?: MaterialTheme.colorScheme.surfaceVariant
+    val bmp = bitmap
     Box(
         modifier = modifier
             .then(
@@ -103,9 +104,8 @@ fun CoverThumbnail(
                     Modifier
                 },
             )
-            .background(if (drawPlaceholder) placeholder else Color.Transparent),
+            .background(if (bmp == null || drawPlaceholder) placeholder else Color.Transparent),
     ) {
-        val bmp = bitmap
         if (bmp != null) {
             Image(
                 bitmap = bmp.asImageBitmap(),
@@ -119,6 +119,26 @@ fun CoverThumbnail(
 
 internal fun decodeViewerBitmap(path: String, maxPx: Int): Bitmap? {
     return decodeSampled(path, maxPx.coerceIn(DECODE_TARGET_PX, 4096))
+}
+
+internal fun readOrientedVideoSize(path: String): Pair<Int, Int>? {
+    val file = File(path)
+    if (!file.isFile) return null
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(path)
+        val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+            ?.toIntOrNull() ?: return null
+        val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+            ?.toIntOrNull() ?: return null
+        val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
+            ?.toIntOrNull() ?: 0
+        pixelsAfterExifQuarterTurns(width, height, rotation / 90)
+    } catch (_: Exception) {
+        null
+    } finally {
+        runCatching { retriever.release() }
+    }
 }
 
 internal fun readOrientedImageSize(path: String): Pair<Int, Int>? {

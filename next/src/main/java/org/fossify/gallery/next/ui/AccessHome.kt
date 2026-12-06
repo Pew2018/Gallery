@@ -142,6 +142,8 @@ fun AccessHome(
     selectionHint: String? = null,
     /** When false, host owns the bottom bar (e.g. outside predictive-dismiss transform). */
     showBottomBar: Boolean = true,
+    /** False until this destination's saved column count has loaded. */
+    contentLayoutReady: Boolean = true,
 ) {
     when (access.level) {
         AccessLevel.None, AccessLevel.Partial -> AccessExplanation(
@@ -217,6 +219,7 @@ fun AccessHome(
                             onHide = onHideItems,
                             favoriteIds = favoriteFileIds,
                             onToggleFavorite = onToggleFavoriteFiles,
+                            contentLayoutReady = contentLayoutReady,
                             contentActions = ContentGridActions(
                                 onSetSort = onSetContentSort,
                                 onReshuffleRandom = onReshuffleContentRandom,
@@ -282,6 +285,7 @@ fun AccessHome(
                             onHide = onHideItems,
                             favoriteIds = favoriteFileIds,
                             onToggleFavorite = onToggleFavoriteFiles,
+                            contentLayoutReady = contentLayoutReady,
                             contentActions = ContentGridActions(
                                 onSetSort = onSetContentSort,
                                 onReshuffleRandom = onReshuffleContentRandom,
@@ -367,6 +371,7 @@ fun AccessHome(
                                 onHide = onHideItems,
                                 favoriteIds = favoriteFileIds,
                                 onToggleFavorite = onToggleFavoriteFiles,
+                                layoutReady = contentLayoutReady,
                             )
                         }
                     }
