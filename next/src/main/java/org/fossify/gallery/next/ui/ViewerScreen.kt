@@ -452,14 +452,6 @@ fun ViewerScreen(
                     liveScrim = visualScrim * remain
                 }
             }
-            // Show the grid cell before removing the viewer, so the snap does
-            // not land on an empty frame.
-            if (sharedScope != null) sharedOpen.viewerHolds = false
-            withFrameNanos { }
-            if (sharedScope != null) {
-                sharedOpen.id = null
-                sharedOpen.ensureVisibleId = null
-            }
             onClose()
         }
     }
@@ -827,7 +819,6 @@ fun ViewerScreen(
                 )
             val pagePose = if (isCurrent) posed else null
             val revealMedia = pagePose != null || transitionSettled || sharedScope == null
-            val bindShared = isCurrent && transitionSettled && !closing && !pagerState.isScrollInProgress
             if (item == null) {
                 MissingPage(modifier = pageModifier)
             } else if (item.kind == MediaKind.Video) {
@@ -842,7 +833,6 @@ fun ViewerScreen(
                     flightRect = pagePose,
                     clipRadiusDp = if (isCurrent) poseCorner else 0f,
                     reveal = revealMedia,
-                    bindShared = bindShared,
                     onOrientedSize = { size ->
                         if (isCurrent) orientedSize = size
                     },
@@ -863,7 +853,6 @@ fun ViewerScreen(
                     flightRect = pagePose,
                     clipRadiusDp = if (isCurrent) poseCorner else 0f,
                     reveal = revealMedia,
-                    bindShared = bindShared,
                     crossfadeDecoded = transitionSettled && posed == null,
                     onOrientedSize = { size ->
                         if (isCurrent) orientedSize = size
@@ -1219,7 +1208,6 @@ private fun ImagePage(
     flightRect: ViewerRect?,
     clipRadiusDp: Float,
     reveal: Boolean,
-    bindShared: Boolean,
     crossfadeDecoded: Boolean,
     onOrientedSize: (IntSize) -> Unit,
     onFitReady: () -> Unit,
@@ -1240,7 +1228,6 @@ private fun ImagePage(
     var imageSize by remember(item.id) { mutableStateOf(IntSize.Zero) }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val sharedOpen = LocalMediaSharedOpen.current
     val zoomJob = remember { arrayOf<Job?>(null) }
     val gesturePose = remember {
         object {
@@ -1775,17 +1762,7 @@ private fun ImagePage(
                             shape = RoundedCornerShape(radius.dp)
                             clip = true
                         }
-                    }
-                    .then(
-                        if (bindShared && sharedOpen.id == item.id) {
-                            Modifier.mediaSharedBounds(
-                                itemId = item.id,
-                                visible = sharedOpen.viewerHolds && sharedOpen.id == item.id,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    ),
+                    },
             ) {
                 CoverThumbnail(
                     path = item.id,
@@ -1902,7 +1879,7 @@ private fun RevealedCropBitmap(
     modifier: Modifier,
 ) {
     val image = remember(bitmap) { bitmap?.asImageBitmap() }
-    val reveal = remember(bitmap) { Animatable(0f) }
+    val reveal = remember { Animatable(0f) }
     LaunchedEffect(image, crossfade) {
         if (image == null || reveal.value >= 1f) return@LaunchedEffect
         // A fade during the flight swaps the thumb for the decode mid-morph.
@@ -1991,14 +1968,12 @@ private fun VideoPage(
     flightRect: ViewerRect?,
     clipRadiusDp: Float,
     reveal: Boolean,
-    bindShared: Boolean,
     onOrientedSize: (IntSize) -> Unit,
     onFitReady: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val sharedOpen = LocalMediaSharedOpen.current
     LaunchedEffect(item.id, isCurrent) {
         val size = withContext(Dispatchers.IO) { readOrientedVideoSize(item.id) }
         if (!isCurrent) return@LaunchedEffect
@@ -2008,7 +1983,7 @@ private fun VideoPage(
     Box(modifier = modifier) {
     if (!reveal) return@Box
     val frame = flightRect
-    val placed = if (frame != null && frame.width > 1f && frame.height > 1f) {
+    val framed = if (frame != null && frame.width > 1f && frame.height > 1f) {
         val rect = frame
         Modifier
             .offset { IntOffset(rect.left.roundToInt(), rect.top.roundToInt()) }
@@ -2025,12 +2000,6 @@ private fun VideoPage(
     } else {
         Modifier.fillMaxSize()
     }
-    val shared = if (bindShared && sharedOpen.id == item.id) {
-        Modifier.mediaSharedBounds(item.id, visible = sharedOpen.viewerHolds)
-    } else {
-        Modifier
-    }
-    val framed = placed.then(shared)
     if (!playback) {
         CoverThumbnail(
             path = item.id,
