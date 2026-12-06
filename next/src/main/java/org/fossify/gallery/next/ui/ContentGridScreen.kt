@@ -232,12 +232,22 @@ fun ContentGridScreen(
     val spans = remember(browse.groups) {
         browse.groups.map { GroupSpan(it.key, it.items.size) }
     }
-    LaunchedEffect(sharedOpen.ensureVisibleId, browse.flatItems, prefs.layout, showHeaders, spans) {
+    LaunchedEffect(
+        sharedOpen.ensureVisibleId,
+        sharedOpen.viewerHolds,
+        browse.flatItems,
+        prefs.layout,
+        showHeaders,
+        spans,
+    ) {
         val id = sharedOpen.ensureVisibleId
         if (id == null) {
             if (sharedOpen.ensuredVisibleId != null) sharedOpen.ensuredVisibleId = null
             return@LaunchedEffect
         }
+        // Wait until the viewer has left. Scrolling under a close flight moves the
+        // landing cell and leaves a mismatched hero rect on top of the grid.
+        if (sharedOpen.viewerHolds) return@LaunchedEffect
         val flatIndex = browse.flatItems.indexOfFirst { it.id == id }
         if (flatIndex < 0) return@LaunchedEffect
         val lazyIndex = lazyIndexForFlatMedia(spans, showHeaders, flatIndex) ?: return@LaunchedEffect

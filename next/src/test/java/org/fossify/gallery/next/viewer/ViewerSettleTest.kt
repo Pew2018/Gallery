@@ -2,6 +2,8 @@ package org.fossify.gallery.next.viewer
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -53,5 +55,19 @@ class ViewerSettleTest {
         assertTrue(earlyFast < earlyStill)
         assertEquals(0f, settleFlightProgress(1f, 150f, 150, linear, -8f), 0.0001f)
         assertEquals(0f, settleFlightProgress(1f, 200f, 150, linear, -8f), 0.0001f)
+    }
+
+    @Test
+    fun closeLandingIsFrozenAtCommit() {
+        val live = ViewerRect(10f, 20f, 110f, 120f)
+        val open = ViewerRect(200f, 300f, 300f, 400f)
+        val moved = ViewerRect(400f, 500f, 500f, 600f)
+        val frozen = freezeCloseLanding(live, open)
+        assertSame(live, frozen)
+        // Mid-flight grid motion must not replace the captured landing.
+        assertSame(frozen, freezeCloseLanding(frozen, moved))
+        assertSame(open, freezeCloseLanding(null, open))
+        assertSame(open, freezeCloseLanding(ViewerRect.Zero, open))
+        assertNull(freezeCloseLanding(null, null))
     }
 }

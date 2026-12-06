@@ -196,6 +196,7 @@ import org.fossify.gallery.next.viewer.predictiveOnScreenRect
 import org.fossify.gallery.next.viewer.FastSettleBezier
 import org.fossify.gallery.next.viewer.SlowSettleBezier
 import org.fossify.gallery.next.viewer.settleBezier
+import org.fossify.gallery.next.viewer.freezeCloseLanding
 import org.fossify.gallery.next.viewer.settleFlightProgress
 import org.fossify.gallery.next.viewer.stepScale
 import org.fossify.gallery.next.viewer.orientationFlag
@@ -258,6 +259,8 @@ fun ViewerScreen(
     val sharedScope = LocalSharedTransitionScope.current
     val gestureViewport = remember { FloatArray(5) }
     val fitHolder = remember { arrayOf(ViewerRect.Zero) }
+    val openCellHolder = remember { arrayOf<ViewerRect?>(null) }
+    val pendingEnsureId = remember { arrayOf<String?>(null) }
     val openJob = remember { arrayOf<Job?>(null) }
     fun viewportFallback(): ViewerRect {
         val width = gestureViewport[0]
@@ -271,9 +274,12 @@ fun ViewerScreen(
     DisposableEffect(Unit) {
         onDispose {
             if (sharedScope != null) {
+                val ensure = pendingEnsureId[0]
+                pendingEnsureId[0] = null
                 sharedOpen.viewerHolds = false
                 sharedOpen.id = null
-                sharedOpen.ensureVisibleId = null
+                // Reveal after the viewer leaves so the close flight never scrolls under itself.
+                sharedOpen.ensureVisibleId = ensure
             }
         }
     }
@@ -300,6 +306,7 @@ fun ViewerScreen(
             null
         }
         val aspect = photoAspect(orientedSize, fit)
+        openCellHolder[0] = cell?.takeIf { it.width > 1f && it.height > 1f }
         if (cell != null && cell.width > 1f && fit.width > 1f && !closing) {
             heroFit = fit
             heroProgress = 0f
@@ -356,15 +363,8 @@ fun ViewerScreen(
             sharedOpen.animate = false
             sharedOpen.id = pageId
             sharedOpen.viewerHolds = true
-        }
-    }
-    suspend fun awaitCell(id: String): ViewerRect? {
-        val ready = sharedOpen.cellBounds[id]
-        if (ready != null && ready.width > 1f && ready.height > 1f) return ready
-        sharedOpen.ensureVisibleId = id
-        return withTimeoutOrNull(480) {
-            snapshotFlow { sharedOpen.cellBounds[id] }
-                .first { bounds -> bounds != null && bounds.width > 1f && bounds.height > 1f }
+            openCellHolder[0] = sharedOpen.cellBounds[pageId]
+                ?.takeIf { bounds -> bounds.width > 1f && bounds.height > 1f }
         }
     }
     fun requestClose(
@@ -416,10 +416,13 @@ fun ViewerScreen(
         }
         openJob[0]?.cancel()
         val progressVelocity = dismissProgressVelocity(velocityPxPerSec, rangePx)
+        val liveCell = pageId?.let { id -> sharedOpen.cellBounds[id] }
+        val landing = freezeCloseLanding(liveCell, openCellHolder[0])
+        pendingEnsureId[0] = pageId
         scope.launch {
-            predictive.snapTo(0f)
-            val cell = if (pageId != null) awaitCell(pageId) else null
-            if (cell != null && flightEnd.width > 1f) {
+            // Keep the predictive progress until dispose. Closing already drives
+            // from [flightRect] / [visualScrim]; snapping to 0 would flash fit size.
+            if (landing != null && flightEnd.width > 1f) {
                 val duration = durationMs.coerceAtLeast(1)
                 val startNanos = withFrameNanos { it }
                 val durationNs = duration * 1_000_000L
@@ -432,12 +435,12 @@ fun ViewerScreen(
                         easing = easing::transform,
                         velocityPerSec = progressVelocity,
                     )
-                    flightRect = morphFlightRect(cell, flightEnd, aspect, t)
+                    flightRect = morphFlightRect(landing, flightEnd, aspect, t)
                     clipRadius = lerpUnit(CELL_CORNER_DP, startCorner, t)
                     liveScrim = visualScrim * (if (fromProgress <= 0.001f) 0f else t / fromProgress)
                     if (playNs >= durationNs) break
                 }
-                flightRect = morphFlightRect(cell, flightEnd, aspect, 0f)
+                flightRect = morphFlightRect(landing, flightEnd, aspect, 0f)
                 liveScrim = 0f
             } else {
                 val fromAlpha = photoAlpha

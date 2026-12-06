@@ -1,5 +1,6 @@
 package org.fossify.gallery.next.viewer
 
+import kotlin.math.hypot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -142,6 +143,16 @@ class ViewerPoseTest {
         assertEquals(14f, pose.cornerRadiusDp, 0.0001f)
         assertEquals(25f, pose.translationX, 0.01f)
         assertEquals(0.5f, pose.scrimAlpha, 0.0001f)
+
+        // Close flight starts on the commit rect and moves toward the cell, not back to fit.
+        val cell = ViewerRect(80f, 160f, 280f, 360f)
+        val first = flightRect(cell, committed, 2f, 1f)
+        assertRect(committed, first)
+        val next = flightRect(cell, committed, 2f, 0.85f)
+        val firstDist = hypot(first.centerX - cell.centerX, first.centerY - cell.centerY)
+        val nextDist = hypot(next.centerX - cell.centerX, next.centerY - cell.centerY)
+        assertTrue(nextDist < firstDist)
+        assertNotEquals(fit, next)
     }
 
     @Test

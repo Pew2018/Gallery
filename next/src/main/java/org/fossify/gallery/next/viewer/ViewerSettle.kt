@@ -59,3 +59,14 @@ fun settleFlightProgress(
     val lower = if (from >= 0f) 0f else from
     return (base + kick).coerceIn(lower, upper)
 }
+
+/**
+ * Cell rect used for the whole close flight.
+ * Prefer the live composed cell; otherwise the rect remembered at open.
+ * Capture once at commit — do not re-read mid-flight while the grid scrolls.
+ */
+fun freezeCloseLanding(liveCell: ViewerRect?, openCell: ViewerRect?): ViewerRect? {
+    val live = liveCell?.takeIf { it.width > 1f && it.height > 1f }
+    if (live != null) return live
+    return openCell?.takeIf { it.width > 1f && it.height > 1f }
+}
