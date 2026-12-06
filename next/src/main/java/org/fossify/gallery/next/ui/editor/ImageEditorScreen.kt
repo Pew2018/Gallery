@@ -78,6 +78,7 @@ import org.fossify.gallery.next.editor.writeToDestination
 import org.fossify.gallery.next.files.uniqueDestination
 import org.fossify.gallery.next.media.extensionOf
 import org.fossify.gallery.next.ui.PredictiveBackDismissBox
+import org.fossify.gallery.next.ui.shellEnter
 
 @Composable
 fun ImageEditorScreen(
@@ -164,6 +165,8 @@ fun ImageEditorScreen(
     PredictiveBackDismissBox(
         enabled = !model.saving && !confirmOverwrite,
         onDismiss = requestClose,
+        modifier = Modifier.shellEnter(),
+        fadeButtonBack = true,
     ) {
     Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
         Column(
@@ -427,7 +430,11 @@ fun ImageEditorScreen(
 
 @Composable
 fun VideoEditRejectedScreen(onClose: () -> Unit) {
-    PredictiveBackDismissBox(onDismiss = onClose) {
+    PredictiveBackDismissBox(
+        onDismiss = onClose,
+        modifier = Modifier.shellEnter(),
+        fadeButtonBack = true,
+    ) {
         Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
             Column(
                 modifier = Modifier

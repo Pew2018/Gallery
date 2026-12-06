@@ -47,6 +47,68 @@ class GridChromeTest {
     }
 
     @Test
+    fun flatMediaIndexSkipsHeaders() {
+        val groups = listOf(
+            GroupSpan(key = "a", count = 2),
+            GroupSpan(key = "b", count = 1),
+        )
+        assertEquals(1, lazyIndexForFlatMedia(groups, showHeaders = true, flatIndex = 0))
+        assertEquals(2, lazyIndexForFlatMedia(groups, showHeaders = true, flatIndex = 1))
+        assertEquals(4, lazyIndexForFlatMedia(groups, showHeaders = true, flatIndex = 2))
+        assertNull(lazyIndexForFlatMedia(groups, showHeaders = true, flatIndex = 3))
+        assertNull(lazyIndexForFlatMedia(groups, showHeaders = true, flatIndex = -1))
+        assertEquals(0, lazyIndexForFlatMedia(groups, showHeaders = false, flatIndex = 0))
+        assertEquals(2, lazyIndexForFlatMedia(groups, showHeaders = false, flatIndex = 2))
+        val blank = listOf(GroupSpan(key = "", count = 2))
+        assertEquals(0, lazyIndexForFlatMedia(blank, showHeaders = true, flatIndex = 0))
+    }
+
+    @Test
+    fun revealCentersMidListAndDoesNotForceEdges() {
+        assertEquals(
+            400,
+            revealCenterDelta(
+                itemStartPx = 800,
+                itemSizePx = 200,
+                viewportSizePx = 1000,
+                maxScrollBackwardPx = 5000,
+                maxScrollForwardPx = 5000,
+            ),
+        )
+        assertEquals(
+            0,
+            revealCenterDelta(
+                itemStartPx = 0,
+                itemSizePx = 200,
+                viewportSizePx = 1000,
+                maxScrollBackwardPx = 0,
+                maxScrollForwardPx = 5000,
+            ),
+        )
+        assertEquals(
+            20,
+            revealCenterDelta(
+                itemStartPx = 900,
+                itemSizePx = 200,
+                viewportSizePx = 1000,
+                maxScrollBackwardPx = 5000,
+                maxScrollForwardPx = 20,
+            ),
+        )
+        assertEquals(
+            0,
+            revealCenterDelta(
+                itemStartPx = 400,
+                itemSizePx = 200,
+                viewportSizePx = 1000,
+                maxScrollBackwardPx = 5000,
+                maxScrollForwardPx = 5000,
+            ),
+        )
+        assertEquals(0, revealCenterDelta(0, 0, 1000, 10, 10))
+    }
+
+    @Test
     fun dateModesAreOnlyDayAndMonth() {
         assertEquals(true, isDateGroupMode(ContentGroupMode.ModifiedDay))
         assertEquals(true, isDateGroupMode(ContentGroupMode.TakenMonth))

@@ -777,6 +777,7 @@ class NextActivity : FragmentActivity() {
                 PredictiveBackDestinationLayers(
                     destination = destination,
                     history = destinationHistory,
+                    navOrder = albumPrefs.navSlots,
                     enabled = selectedIds.isEmpty() &&
                         session == null &&
                         editorSession == null &&

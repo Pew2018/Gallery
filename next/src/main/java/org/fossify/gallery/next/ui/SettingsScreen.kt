@@ -1,6 +1,7 @@
 package org.fossify.gallery.next.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -107,7 +108,12 @@ fun SettingsScreen(
         )
     }
     if (predictiveLayer) {
-        PredictiveBackDismissBox(enabled = preview == null, onDismiss = onClose) {
+        PredictiveBackDismissBox(
+            enabled = preview == null,
+            onDismiss = onClose,
+            modifier = Modifier.shellEnter(),
+            fadeButtonBack = true,
+        ) {
             SettingsBody(
                 language = language,
                 dateFormat = dateFormat,
@@ -130,6 +136,7 @@ fun SettingsScreen(
         }
     } else {
         PredictiveBackCommit(enabled = preview == null, onCommit = onClose)
+        Box(modifier = Modifier.fillMaxSize().shellEnter()) {
         SettingsBody(
             language = language,
             dateFormat = dateFormat,
@@ -149,6 +156,7 @@ fun SettingsScreen(
             onNavSlots = onNavSlots,
             onClose = onClose,
         )
+        }
     }
 }
 

@@ -58,6 +58,86 @@ class PanClampTest {
     }
 
     @Test
+    fun zoomAboutFocalStaysPutWhenAlreadyZoomed() {
+        val next = offsetAfterZoomAbout(
+            currentScale = 2f,
+            targetScale = 4f,
+            offset = ViewerOffset(100f, 0f),
+            focalX = 250f,
+            focalY = 500f,
+            viewWidthPx = 1000f,
+            viewHeightPx = 1000f,
+        )
+        // (250-500)*(2-4) + 100 = 600; vertical focal is the center.
+        assertEquals(600f, next.x, 0.01f)
+        assertEquals(0f, next.y, 0.01f)
+    }
+
+    @Test
+    fun doubleTapWhileZoomedResetsInsteadOfSettling() {
+        assertEquals(
+            ZoomRelease.Reset,
+            classifyZoomRelease(
+                pinch = false,
+                moved = false,
+                handedToPager = false,
+                verticalDrag = false,
+                liveScale = 2f,
+                doubleTap = true,
+                allowDoubleTap = true,
+            ),
+        )
+        assertEquals(
+            ZoomRelease.Settle,
+            classifyZoomRelease(
+                pinch = true,
+                moved = false,
+                handedToPager = false,
+                verticalDrag = false,
+                liveScale = 2f,
+                doubleTap = true,
+                allowDoubleTap = true,
+            ),
+        )
+        assertEquals(
+            ZoomRelease.Settle,
+            classifyZoomRelease(
+                pinch = false,
+                moved = true,
+                handedToPager = false,
+                verticalDrag = false,
+                liveScale = 2f,
+                doubleTap = true,
+                allowDoubleTap = true,
+            ),
+        )
+        assertEquals(
+            ZoomRelease.ZoomAbout,
+            classifyZoomRelease(
+                pinch = false,
+                moved = false,
+                handedToPager = false,
+                verticalDrag = false,
+                liveScale = 1f,
+                doubleTap = true,
+                allowDoubleTap = true,
+            ),
+        )
+        assertEquals(
+            ZoomRelease.Unhandled,
+            classifyZoomRelease(
+                pinch = false,
+                moved = true,
+                handedToPager = false,
+                verticalDrag = true,
+                liveScale = 1f,
+                doubleTap = false,
+                allowDoubleTap = true,
+            ),
+        )
+    }
+
+    @Test
     fun zoomAboutTapKeepsFocal() {
         val next = offsetAfterZoomAbout(
             currentScale = 1f,

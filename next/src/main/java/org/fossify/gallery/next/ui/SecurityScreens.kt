@@ -100,7 +100,12 @@ fun LockPromptScreen(
         )
     }
 
-    PredictiveBackDismissBox(enabled = allowCancel, onDismiss = onCancel) {
+    PredictiveBackDismissBox(
+        enabled = allowCancel,
+        onDismiss = onCancel,
+        modifier = Modifier.shellEnter(),
+        fadeButtonBack = true,
+    ) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -242,7 +247,11 @@ fun SecurityRoute(
         }
         editor != null -> {
             val kind = editor ?: return
-            PredictiveBackDismissBox(onDismiss = { editor = null }) {
+            PredictiveBackDismissBox(
+                onDismiss = { editor = null },
+                modifier = Modifier.shellEnter(),
+                fadeButtonBack = true,
+            ) {
                 LockEditor(
                     kind = kind,
                     existing = locks.lockOf(kind),
@@ -253,7 +262,11 @@ fun SecurityRoute(
                 )
             }
         }
-        else -> PredictiveBackDismissBox(onDismiss = onBack) {
+        else -> PredictiveBackDismissBox(
+            onDismiss = onBack,
+            modifier = Modifier.shellEnter(),
+            fadeButtonBack = true,
+        ) {
             SecurityList(
                 locks = locks,
                 excludedPrefixes = excludedPrefixes,

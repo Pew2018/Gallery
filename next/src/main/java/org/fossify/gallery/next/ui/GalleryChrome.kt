@@ -1,17 +1,14 @@
 package org.fossify.gallery.next.ui
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,21 +28,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -91,10 +88,6 @@ private fun navSlotIcon(slot: HomeNavSlot): ImageVector = when (slot) {
     HomeNavSlot.Photos -> Icons.Filled.Photo
 }
 
-private data class NavSlotBounds(val x: Float, val width: Float)
-
-private val NavHighlightSpec = tween<Float>(durationMillis = 280, easing = FastOutSlowInEasing)
-
 @Composable
 fun GalleryBottomBar(
     slots: List<HomeNavSlot>,
@@ -116,90 +109,145 @@ fun GalleryBottomBar(
             color = MaterialTheme.colorScheme.surfaceContainer,
             shadowElevation = 6.dp,
         ) {
-            val density = LocalDensity.current
-            val highlightOffset = remember { Animatable(0f) }
-            val highlightWidth = remember { Animatable(0f) }
-            var slotBounds by remember { mutableStateOf<Map<HomeNavSlot, NavSlotBounds>>(emptyMap()) }
-            var highlightReady by remember { mutableStateOf(false) }
-            val targetBounds = selected?.let { slotBounds[it] }
+            NavPillRow(
+                slots = slots,
+                selected = selected,
+                onSelect = onSelect,
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        val searchContainer by animateColorAsState(
+            targetValue = if (searchSelected) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainer
+            },
+            animationSpec = shellTween(),
+            label = "searchContainer",
+        )
+        val searchIcon by animateColorAsState(
+            targetValue = if (searchSelected) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+            animationSpec = shellTween(),
+            label = "searchIcon",
+        )
+        Surface(
+            onClick = onSearch,
+            modifier = Modifier.size(56.dp),
+            shape = CircleShape,
+            color = searchContainer,
+            shadowElevation = 6.dp,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = stringResource(R.string.search_open),
+                    tint = searchIcon,
+                )
+            }
+        }
+    }
+}
 
-            LaunchedEffect(selected, targetBounds) {
-                if (targetBounds == null) {
-                    if (highlightReady) {
-                        highlightWidth.animateTo(0f, NavHighlightSpec)
-                    }
-                    return@LaunchedEffect
-                }
-                if (!highlightReady) {
-                    highlightOffset.snapTo(targetBounds.x)
-                    highlightWidth.snapTo(targetBounds.width)
-                    highlightReady = true
-                    return@LaunchedEffect
-                }
-                coroutineScope {
-                    launch { highlightOffset.animateTo(targetBounds.x, NavHighlightSpec) }
-                    launch { highlightWidth.animateTo(targetBounds.width, NavHighlightSpec) }
+@Composable
+private fun NavPillRow(
+    slots: List<HomeNavSlot>,
+    selected: HomeNavSlot?,
+    onSelect: (HomeNavSlot) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val labelStyle = MaterialTheme.typography.labelLarge
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val labels = slots.associateWith { navSlotLabel(it) }
+    val labelWidths = remember(labels, labelStyle, textMeasurer) {
+        labels.mapValues { (_, text) ->
+            textMeasurer.measure(
+                text = text,
+                style = labelStyle,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip,
+            ).size.width.toFloat()
+        }
+    }
+    val anims = HashMap<HomeNavSlot, Animatable<Float, AnimationVector1D>>(slots.size)
+    slots.forEach { slot ->
+        key(slot) {
+            anims[slot] = remember(slot) {
+                Animatable(if (slot == selected) 1f else 0f)
+            }
+        }
+    }
+    LaunchedEffect(selected, slots) {
+        coroutineScope {
+            slots.forEach { slot ->
+                val anim = anims.getValue(slot)
+                launch {
+                    anim.animateTo(
+                        targetValue = if (slot == selected) 1f else 0f,
+                        animationSpec = shellTween(),
+                    )
                 }
             }
+        }
+    }
+    val labelGapPx = with(density) { 6.dp.toPx() }
+    val pillColor = scheme.secondaryContainer
+    val idleIcon = scheme.onSurface
+    val activeIcon = scheme.onSecondaryContainer
 
-            Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) {
-                Box(modifier = Modifier.matchParentSize()) {
-                    if (highlightWidth.value > 0f) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .fillMaxHeight()
-                                .offset { IntOffset(highlightOffset.value.roundToInt(), 0) }
-                                .width(with(density) { highlightWidth.value.toDp() })
-                                .background(
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                    shape = RoundedCornerShape(22.dp),
-                                ),
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
+    Layout(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+        content = {
+            Box(
+                modifier = Modifier.background(
+                    color = pillColor,
+                    shape = RoundedCornerShape(22.dp),
+                ),
+            )
+            slots.forEach { slot ->
+                val weight = anims.getValue(slot).value
+                val label = labels.getValue(slot)
+                // +2px so the measured label is not clipped by a 1px measurer mismatch.
+                val extraPx = ((labelGapPx + labelWidths.getValue(slot) + 2f) * weight)
+                    .roundToInt()
+                    .coerceAtLeast(0)
+                Surface(
+                    onClick = { onSelect(slot) },
+                    shape = RoundedCornerShape(22.dp),
+                    color = Color.Transparent,
                 ) {
-                    slots.forEach { slot ->
-                        val isSelected = slot == selected
-                        val label = navSlotLabel(slot)
-                        Surface(
-                            onClick = { onSelect(slot) },
-                            shape = RoundedCornerShape(22.dp),
-                            color = Color.Transparent,
-                            modifier = Modifier.onGloballyPositioned { coords ->
-                                val next = NavSlotBounds(
-                                    x = coords.positionInParent().x,
-                                    width = coords.size.width.toFloat(),
-                                )
-                                val current = slotBounds[slot]
-                                if (
-                                    current == null ||
-                                    abs(current.x - next.x) > 0.5f ||
-                                    abs(current.width - next.width) > 0.5f
-                                ) {
-                                    slotBounds = slotBounds + (slot to next)
-                                }
-                            },
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = navSlotIcon(slot),
+                            contentDescription = label,
+                            modifier = Modifier.size(24.dp),
+                            tint = lerp(idleIcon, activeIcon, weight.coerceIn(0f, 1f)),
+                        )
+                        if (extraPx > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .width(with(density) { extraPx.toDp() })
+                                    .clipToBounds(),
                             ) {
-                                Icon(
-                                    imageVector = navSlotIcon(slot),
-                                    contentDescription = label,
-                                )
-                                if (isSelected) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = label,
-                                        style = MaterialTheme.typography.labelLarge,
+                                        style = labelStyle,
+                                        color = activeIcon,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Clip,
                                     )
                                 }
                             }
@@ -207,24 +255,31 @@ fun GalleryBottomBar(
                     }
                 }
             }
+        },
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val slotPlaceables = measurables.drop(1).map { it.measure(loose) }
+        val slotWidths = slotPlaceables.map { it.width }
+        val height = slotPlaceables.maxOfOrNull { it.height } ?: 0
+        val width = if (constraints.maxWidth == Constraints.Infinity) {
+            slotWidths.sum()
+        } else {
+            constraints.maxWidth
         }
-        Spacer(modifier = Modifier.width(12.dp))
-        Surface(
-            onClick = onSearch,
-            modifier = Modifier.size(56.dp),
-            shape = CircleShape,
-            color = if (searchSelected) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceContainer
-            },
-            shadowElevation = 6.dp,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = stringResource(R.string.search_open),
-                )
+        val starts = spaceEvenlyStarts(slotWidths, width)
+        val weights = slots.map { anims.getValue(it).value }
+        val pill = navPillBounds(starts, slotWidths, weights)
+        val pillWidth = pill?.second?.roundToInt()?.coerceIn(0, width) ?: 0
+        val pillPlaceable = measurables.first().measure(
+            Constraints.fixed(pillWidth, height.coerceAtLeast(0)),
+        )
+        layout(width, height) {
+            if (pill != null && pillWidth > 0 && height > 0) {
+                pillPlaceable.placeRelative(pill.first.roundToInt(), 0)
+            }
+            slotPlaceables.forEachIndexed { index, placeable ->
+                val y = ((height - placeable.height) / 2).coerceAtLeast(0)
+                placeable.placeRelative(starts[index], y)
             }
         }
     }

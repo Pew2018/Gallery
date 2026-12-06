@@ -57,6 +57,50 @@ fun lazyIndexForGroup(groups: List<GroupSpan>, groupIndex: Int, showHeaders: Boo
     return index
 }
 
+/**
+ * Lazy index of the media at [flatIndex] in group order (headers skipped in the flat count).
+ * Returns null when [flatIndex] is outside the media items.
+ */
+fun lazyIndexForFlatMedia(
+    groups: List<GroupSpan>,
+    showHeaders: Boolean,
+    flatIndex: Int,
+): Int? {
+    if (flatIndex < 0) return null
+    var seen = 0
+    var lazy = 0
+    for (group in groups) {
+        if (showHeaders && group.key.isNotEmpty()) lazy += 1
+        val count = group.count.coerceAtLeast(0)
+        if (flatIndex < seen + count) return lazy + (flatIndex - seen)
+        seen += count
+        lazy += count
+    }
+    return null
+}
+
+/**
+ * Scroll delta, in px, that moves an item toward the viewport center.
+ * Positive scrolls the item upward. The delta is clamped to the remaining
+ * scroll range, so a target near the start or end is only brought on screen
+ * and is not pulled into the center past the content edge.
+ * [itemStartPx] is relative to the viewport start.
+ */
+fun revealCenterDelta(
+    itemStartPx: Int,
+    itemSizePx: Int,
+    viewportSizePx: Int,
+    maxScrollBackwardPx: Int,
+    maxScrollForwardPx: Int,
+): Int {
+    if (itemSizePx <= 0 || viewportSizePx <= 0) return 0
+    val desired = (itemStartPx + itemSizePx / 2) - viewportSizePx / 2
+    return desired.coerceIn(
+        -maxScrollBackwardPx.coerceAtLeast(0),
+        maxScrollForwardPx.coerceAtLeast(0),
+    )
+}
+
 fun groupIndexForScrub(fraction: Float, groupCount: Int): Int {
     if (groupCount <= 0) return 0
     if (groupCount == 1) return 0

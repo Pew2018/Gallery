@@ -49,6 +49,30 @@ class ViewerPoseTest {
     }
 
     @Test
+    fun flightFromGesturePoseMeetsTheFingerAndTheCell() {
+        val cell = ViewerRect(0f, 0f, 100f, 100f)
+        val fit = aspectFitRect(1000f, 2000f, 2f)
+        val pose = swipeDragPose(fit, dragY = 400f, viewportHeight = 2000f).onScreenRect()
+        assertEquals(2f, pose.aspect, 0.01f)
+        assertRect(pose, flightRect(cell, pose, 2f, 1f))
+        assertRect(cell, flightRect(cell, pose, 2f, 0f))
+    }
+
+    @Test
+    fun neighborPagesFadeWithTheGestureInsteadOfPoppingOff() {
+        assertEquals(1f, neighborPageAlpha(closing = false, predictiveProgress = 0f, dismissDragY = 0f, viewportHeight = 2000f), 0.0001f)
+        assertEquals(0f, neighborPageAlpha(closing = true, predictiveProgress = 0f, dismissDragY = 0f, viewportHeight = 2000f), 0.0001f)
+        assertEquals(0.5f, neighborPageAlpha(closing = false, predictiveProgress = 0.5f, dismissDragY = 0f, viewportHeight = 2000f), 0.0001f)
+        val hairline = neighborPageAlpha(
+            closing = false,
+            predictiveProgress = 0f,
+            dismissDragY = 1f,
+            viewportHeight = 2000f,
+        )
+        assertTrue(hairline > 0.99f)
+    }
+
+    @Test
     fun landscapeFitRectIsLetterboxedInsideTheViewport() {
         val fit = aspectFitRect(viewportWidth = 1000f, viewportHeight = 2000f, imageAspect = 2f)
         assertEquals(1000f, fit.width, 0.01f)

@@ -167,6 +167,31 @@ fun pixelsAfterExifQuarterTurns(width: Int, height: Int, clockwiseQuarterTurns: 
     return if (turns == 1 || turns == 3) height to width else width to height
 }
 
+/**
+ * Alpha for pager pages that are not current.
+ * Closing hides them. Predictive-back and swipe-down fade them with the gesture
+ * instead of popping from 0 at a hairline threshold.
+ */
+fun neighborPageAlpha(
+    closing: Boolean,
+    predictiveProgress: Float,
+    dismissDragY: Float,
+    viewportHeight: Float,
+): Float {
+    if (closing) return 0f
+    val predictive = if (predictiveProgress > 0f) {
+        (1f - predictiveProgress).coerceIn(0f, 1f)
+    } else {
+        1f
+    }
+    val dismiss = if (dismissDragY > 0f) {
+        swipeDismissScrimAlpha(dismissDragY, viewportHeight)
+    } else {
+        1f
+    }
+    return (predictive * dismiss).coerceIn(0f, 1f)
+}
+
 fun chromeAlphaForPagerOffset(
     offsetFraction: Float,
     fadeDistance: Float = VIEWER_CHROME_FADE_OFFSET,

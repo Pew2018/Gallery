@@ -3,18 +3,10 @@ package org.fossify.gallery.next.ui
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -24,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -37,14 +30,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import org.fossify.gallery.next.browse.DEFAULT_NAV_SLOTS
+import org.fossify.gallery.next.browse.HomeNavSlot
 
 /** Scale for a hierarchical layer being predictively dismissed (progress 0..1). */
 fun predictiveDismissScale(progress: Float): Float =
@@ -84,6 +82,28 @@ fun predictiveDismissCornerRadiusDp(progress: Float): Float =
     28f * progress.coerceIn(0f, 1f)
 
 private val PredictiveBackSettle = tween<Float>(durationMillis = 140, easing = LinearOutSlowInEasing)
+private val PredictiveBackFade = tween<Float>(durationMillis = 120, easing = LinearOutSlowInEasing)
+
+/**
+ * One-shot fade and short rise used when an overlay first appears.
+ * The layer is removed after the motion so it does not stay on the grid.
+ */
+@Composable
+fun Modifier.shellEnter(): Modifier {
+    val progress = remember { Animatable(0f) }
+    var finished by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        progress.animateTo(1f, animationSpec = shellTween())
+        finished = true
+    }
+    if (finished) return this
+    val shiftPx = with(LocalDensity.current) { 16.dp.toPx() }
+    return graphicsLayer {
+        val t = progress.value
+        alpha = t
+        translationY = (1f - t) * shiftPx
+    }
+}
 
 /**
  * Applies the shared predictive-dismiss transform.
@@ -107,6 +127,15 @@ fun Modifier.predictiveBackLayer(
     return graphicsLayer {
         applyPredictiveDismiss(progress, fromRightEdge)
     }
+}
+
+private fun Modifier.predictiveDismissDraw(
+    progress: Animatable<Float, AnimationVector1D>,
+    alpha: Animatable<Float, AnimationVector1D>,
+    fromRightEdge: () -> Boolean,
+): Modifier = graphicsLayer {
+    this.alpha = alpha.value
+    applyPredictiveDismiss(progress.value, fromRightEdge())
 }
 
 private fun GraphicsLayerScope.applyPredictiveDismiss(progress: Float, fromRightEdge: Boolean) {
@@ -168,9 +197,16 @@ fun PredictiveBackDismissBox(
     modifier: Modifier = Modifier,
     resetKey: Any? = null,
     onScrubbing: (Boolean) -> Unit = {},
+    /**
+     * Button back (no gesture samples) fades the layer before [onDismiss].
+     * Leave false on thumbnail grids: a fresh graphics layer can blank them.
+     * Gesture commits always fade, because that layer is already up.
+     */
+    fadeButtonBack: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val progress = remember(resetKey) { Animatable(0f) }
+    val dismissAlpha = remember(resetKey) { Animatable(1f) }
     var fromRightEdge by remember(resetKey) { mutableStateOf(false) }
     var scrubbing by remember(resetKey) { mutableStateOf(false) }
     var settled by remember(resetKey) { mutableStateOf(false) }
@@ -184,20 +220,34 @@ fun PredictiveBackDismissBox(
 
     PredictiveBackHandler(enabled = enabled && !settled) { events: Flow<BackEventCompat> ->
         try {
+            var gestured = false
             events.collect { event ->
+                gestured = true
                 fromRightEdge = event.swipeEdge == BackEventCompat.EDGE_RIGHT
                 val next = event.progress.coerceIn(0f, 1f)
                 progress.snapTo(next)
                 setScrubbing(next > 0.001f)
             }
-            if (progress.value < 1f) {
+            if (gestured) {
+                if (progress.value < 1f) {
+                    progress.animateTo(1f, animationSpec = PredictiveBackSettle)
+                }
+                // Fade the already-scaled card so the commit does not snap back to full size.
+                dismissAlpha.animateTo(0f, animationSpec = PredictiveBackFade)
+            } else if (fadeButtonBack) {
+                setScrubbing(true)
+                dismissAlpha.animateTo(0f, animationSpec = shellTween())
+            } else if (progress.value < 1f) {
                 progress.animateTo(1f, animationSpec = PredictiveBackSettle)
             }
             settled = true
             onDismiss()
         } catch (e: CancellationException) {
             scope.launch {
-                progress.animateTo(0f, animationSpec = PredictiveBackSettle)
+                coroutineScope {
+                    launch { progress.animateTo(0f, animationSpec = PredictiveBackSettle) }
+                    launch { dismissAlpha.animateTo(1f, animationSpec = PredictiveBackSettle) }
+                }
                 setScrubbing(false)
             }
             throw e
@@ -208,10 +258,11 @@ fun PredictiveBackDismissBox(
         modifier = modifier
             .fillMaxSize()
             .then(
-                if (scrubbing) {
-                    // Layer only while the gesture is moving. A permanent layer
-                    // around the grid blanks thumbnails on some GPUs.
-                    Modifier.predictiveBackLayer(progress) { fromRightEdge }
+                if (scrubbing || fadeButtonBack) {
+                    // Grids only take a layer while the gesture is moving. A permanent
+                    // layer around thumbnails blanks them on some GPUs. Overlays that
+                    // fade the back button keep the layer so the fade is not missed.
+                    Modifier.predictiveDismissDraw(progress, dismissAlpha) { fromRightEdge }
                 } else {
                     Modifier
                 },
@@ -240,6 +291,7 @@ fun PredictiveBackDestinationLayers(
     enabled: Boolean,
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
+    navOrder: List<HomeNavSlot> = DEFAULT_NAV_SLOTS,
     bottomBar: (@Composable (chromeDestination: GalleryDestination) -> Unit)? = null,
     content: @Composable (destination: GalleryDestination, interactive: Boolean) -> Unit,
 ) {
@@ -266,6 +318,7 @@ fun PredictiveBackDestinationLayers(
         snapTransition = false
     }
     val chromeDestination = if (scrubbing && parent != null) parent else destination
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     // The page we just left is still in AnimatedContent for this frame. Skip the
     // underlay until that handoff finishes so the same movable is not composed twice.
     val leaving = recentDestinations.firstOrNull()?.takeIf { it != destination }
@@ -284,6 +337,8 @@ fun PredictiveBackDestinationLayers(
                 resetKey = destination,
                 modifier = Modifier.zIndex(1f),
                 onDismiss = {
+                    // Commit fade already hid this layer. Skip a second content
+                    // transition so the underlay movable is not crossfaded onto itself.
                     snapTransition = true
                     scrubbing = false
                     onNavigateUp()
@@ -300,6 +355,8 @@ fun PredictiveBackDestinationLayers(
                             initial = initialState,
                             target = targetState,
                             snap = snap,
+                            navOrder = navOrder,
+                            rtl = rtl,
                         )
                     },
                     label = "galleryDestination",
@@ -348,42 +405,6 @@ private fun rememberDestinationMovables(
     }
     return movables
 }
-
-private fun destinationChangeTransform(
-    initial: GalleryDestination,
-    target: GalleryDestination,
-    snap: Boolean,
-): ContentTransform {
-    if (snap) return noDestinationTransform()
-    val enterSearch = target == GalleryDestination.Search && initial != GalleryDestination.Search
-    val leaveSearch = initial == GalleryDestination.Search && target != GalleryDestination.Search
-    val primaryCrossfade = initial.isPrimaryTab() && target.isPrimaryTab()
-    val fade = tween<Float>(DESTINATION_FADE_MS)
-    val searchMove = tween<IntSize>(SEARCH_TRANSITION_MS)
-    val searchFade = tween<Float>(SEARCH_TRANSITION_MS)
-    return when {
-        enterSearch -> {
-            (fadeIn(searchFade) + expandVertically(searchMove, expandFrom = Alignment.Top))
-                .togetherWith(ExitTransition.None)
-        }
-        leaveSearch -> {
-            fadeIn(searchFade).togetherWith(
-                fadeOut(searchFade) + shrinkVertically(searchMove, shrinkTowards = Alignment.Top),
-            )
-        }
-        primaryCrossfade -> fadeIn(fade).togetherWith(fadeOut(fade))
-        else -> noDestinationTransform()
-    }
-}
-
-private fun noDestinationTransform(): ContentTransform = ContentTransform(
-    targetContentEnter = EnterTransition.None,
-    initialContentExit = ExitTransition.None,
-    sizeTransform = null,
-)
-
-private const val SEARCH_TRANSITION_MS = 220
-private const val DESTINATION_FADE_MS = 150
 
 @Composable
 private fun PredictiveBackUnderlay(

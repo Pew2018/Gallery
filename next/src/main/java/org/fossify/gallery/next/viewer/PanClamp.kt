@@ -97,8 +97,9 @@ fun rubberBandPanOffset(
 }
 
 /**
- * Keeps [focalX]/[focalY] (view coordinates) glued while scale changes around the view center,
- * matching Compose `graphicsLayer` translation-then-scale-about-center.
+ * Keeps the content point ([focalX], [focalY]) glued while scale changes.
+ * Matches a `graphicsLayer` that scales about the view center and then translates:
+ * screen = (p - center) * scale + center + offset.
  */
 fun offsetAfterZoomAbout(
     currentScale: Float,
@@ -111,11 +112,51 @@ fun offsetAfterZoomAbout(
 ): ViewerOffset {
     val cx = viewWidthPx / 2f
     val cy = viewHeightPx / 2f
-    val ratio = targetScale / currentScale.coerceAtLeast(0.01f)
+    val scaleDelta = currentScale - targetScale
     return ViewerOffset(
-        x = (focalX - cx) * (1f - ratio) + offset.x * ratio,
-        y = (focalY - cy) * (1f - ratio) + offset.y * ratio,
+        x = (focalX - cx) * scaleDelta + offset.x,
+        y = (focalY - cy) * scaleDelta + offset.y,
     )
+}
+
+/** How a finger-up on the viewer photo should resolve. */
+enum class ZoomRelease {
+    /** Pinch, or a pan while zoomed: spring to the clamped scale. */
+    Settle,
+    /** Double-tap while zoomed: spring back to 1×. */
+    Reset,
+    /** Double-tap at rest: zoom about the focal point. */
+    ZoomAbout,
+    /** First tap when double-tap is armed. */
+    ArmTap,
+    /** Tap with double-tap disabled. */
+    ToggleChrome,
+    /** Pager handoff or a vertical drag. The caller decides. */
+    Unhandled,
+}
+
+/**
+ * Classifies finger-up. A stationary double-tap wins over zoom settle, including when
+ * [liveScale] is already above 1. A pinch or a real pan still settles.
+ */
+fun classifyZoomRelease(
+    pinch: Boolean,
+    moved: Boolean,
+    handedToPager: Boolean,
+    verticalDrag: Boolean,
+    liveScale: Float,
+    doubleTap: Boolean,
+    allowDoubleTap: Boolean,
+    zoomedAbove: Float = ZOOM_SETTLE_SCALE,
+): ZoomRelease {
+    val tap = !pinch && !moved && !handedToPager && !verticalDrag
+    if (tap && doubleTap && allowDoubleTap) {
+        return if (liveScale > zoomedAbove) ZoomRelease.Reset else ZoomRelease.ZoomAbout
+    }
+    if (tap && allowDoubleTap) return ZoomRelease.ArmTap
+    if (tap) return ZoomRelease.ToggleChrome
+    if (pinch || (moved && liveScale > zoomedAbove)) return ZoomRelease.Settle
+    return ZoomRelease.Unhandled
 }
 
 fun doubleTapTargetScale(oneToOneScale: Float, minZoom: Float = 2f): Float {
