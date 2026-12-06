@@ -147,7 +147,7 @@ class GalleryBackNavTest {
     @Test
     fun predictiveDismissTransformTracksProgress() {
         assertEquals(1f, predictiveDismissScale(0f), 0.0001f)
-        assertEquals(0.9f, predictiveDismissScale(1f), 0.0001f)
+        assertEquals(0.85f, predictiveDismissScale(1f), 0.0001f)
         assertEquals(1f, predictiveDismissAlpha(0f), 0.0001f)
         // Foreground stays nearly opaque so underlay chrome does not ghost through.
         assertEquals(0.98f, predictiveDismissAlpha(1f), 0.0001f)
@@ -156,7 +156,7 @@ class GalleryBackNavTest {
         assertEquals(50f, predictiveDismissTranslationX(1f, 1000f, fromRightEdge = false), 0.0001f)
         assertEquals(-50f, predictiveDismissTranslationX(1f, 1000f, fromRightEdge = true), 0.0001f)
         assertEquals(42f, predictiveDismissTranslationX(1f, 1000f, fromRightEdge = false, eightDpPx = 8f), 0.0001f)
-        assertEquals(0.95f, predictiveDismissScale(0.5f), 0.0001f)
+        assertEquals(0.925f, predictiveDismissScale(0.5f), 0.0001f)
         assertEquals(0f, predictiveDismissCornerRadiusDp(0f), 0.0001f)
         assertEquals(28f, predictiveDismissCornerRadiusDp(1f), 0.0001f)
         assertEquals(14f, predictiveDismissCornerRadiusDp(0.5f), 0.0001f)

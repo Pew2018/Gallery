@@ -32,8 +32,9 @@ class MediaSharedOpenState {
     var viewerHolds by mutableStateOf(false)
 
     /**
-     * Media the viewer wants composed before the close flight.
-     * The grid scrolls it on screen, then sets [ensuredVisibleId].
+     * Media the viewer wants composed after the close flight.
+     * The grid only scrolls when that cell is off-screen, then sets
+     * [ensuredVisibleId]. Already-visible cells stay put.
      */
     var ensureVisibleId by mutableStateOf<String?>(null)
     var ensuredVisibleId by mutableStateOf<String?>(null)

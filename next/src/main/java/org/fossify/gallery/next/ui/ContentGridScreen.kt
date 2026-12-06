@@ -142,6 +142,7 @@ import org.fossify.gallery.next.browse.lazyIndexForGroup
 import org.fossify.gallery.next.browse.scrubPrefetchLimit
 import org.fossify.gallery.next.browse.lazySlots
 import org.fossify.gallery.next.browse.revealCenterDelta
+import org.fossify.gallery.next.browse.revealItemOnScreen
 import org.fossify.gallery.next.viewer.ViewerRect
 import org.fossify.gallery.next.browse.ContentSortMode
 import org.fossify.gallery.next.browse.DEFAULT_CONTENT_SHORTCUTS
@@ -1153,7 +1154,17 @@ private fun toggleGroupSelection(
 }
 
 private suspend fun LazyGridState.revealGridIndex(index: Int) {
-    if (layoutInfo.visibleItemsInfo.none { it.index == index }) {
+    // Already composed in the viewport: leave it. Forcing center after a close
+    // flight is the "extra reposition" users see when the thumb was on screen.
+    val visible = layoutInfo.visibleItemsInfo.find { it.index == index }
+    if (visible != null) {
+        val viewportStart = layoutInfo.viewportStartOffset
+        val viewport = (layoutInfo.viewportEndOffset - viewportStart).coerceAtLeast(1)
+        if (revealItemOnScreen(visible.offset.y - viewportStart, visible.size.height, viewport)) {
+            return
+        }
+    }
+    if (visible == null) {
         scrollToItem(index)
     }
     val item = layoutInfo.visibleItemsInfo.find { it.index == index } ?: return
@@ -1182,7 +1193,15 @@ private suspend fun LazyGridState.revealGridIndex(index: Int) {
 }
 
 private suspend fun LazyListState.revealListIndex(index: Int) {
-    if (layoutInfo.visibleItemsInfo.none { it.index == index }) {
+    val visible = layoutInfo.visibleItemsInfo.find { it.index == index }
+    if (visible != null) {
+        val viewportStart = layoutInfo.viewportStartOffset
+        val viewport = (layoutInfo.viewportEndOffset - viewportStart).coerceAtLeast(1)
+        if (revealItemOnScreen(visible.offset - viewportStart, visible.size, viewport)) {
+            return
+        }
+    }
+    if (visible == null) {
         scrollToItem(index)
     }
     val item = layoutInfo.visibleItemsInfo.find { it.index == index } ?: return

@@ -64,7 +64,19 @@ class GridChromeTest {
     }
 
     @Test
-    fun revealCentersMidListAndDoesNotForceEdges() {
+    fun revealItemOnScreenDetectsPartialAndFullVisibility() {
+        assertEquals(true, revealItemOnScreen(800, 200, 1000))
+        assertEquals(true, revealItemOnScreen(400, 200, 1000))
+        assertEquals(true, revealItemOnScreen(900, 200, 1000))
+        assertEquals(false, revealItemOnScreen(1100, 200, 1000))
+        assertEquals(false, revealItemOnScreen(-400, 200, 1000))
+        assertEquals(false, revealItemOnScreen(0, 0, 1000))
+    }
+
+    @Test
+    fun revealCentersOffScreenTargetsAndClampsEdges() {
+        // Callers skip revealCenterDelta when revealItemOnScreen is true.
+        // Off-center but on-screen math still returns a delta for the helper.
         assertEquals(
             400,
             revealCenterDelta(
@@ -88,7 +100,7 @@ class GridChromeTest {
         assertEquals(
             20,
             revealCenterDelta(
-                itemStartPx = 900,
+                itemStartPx = 1100,
                 itemSizePx = 200,
                 viewportSizePx = 1000,
                 maxScrollBackwardPx = 5000,

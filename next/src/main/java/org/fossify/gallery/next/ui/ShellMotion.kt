@@ -5,10 +5,12 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -127,13 +129,12 @@ internal fun destinationChangeTransform(
         )
         ShellDestinationMotion.Hierarchical -> {
             val forward = hierarchicalSlideSign(initial, target) > 0
-            // Predictive underlay already shows the parent. A second fade/slide of
-            // that same page stacks two grids; callers pass snap=true on commit.
-            sharedAxis(
+            // Material 3 HorizontalSharedAxisNavigationTransitions (1.6) semantics:
+            // spring slide at 20% width + short delayed linear fade. Predictive
+            // underlay already shows the parent; callers pass snap=true on commit.
+            horizontalSharedAxisTransform(
+                forward = forward,
                 sign = slideSignForLayout(if (forward) 1 else -1, rtl),
-                enterFraction = 6,
-                exitFraction = 12,
-                incomingOnTop = forward,
             )
         }
     }
@@ -205,6 +206,46 @@ private fun sharedAxis(
         sizeTransform = null,
     )
 }
+
+/**
+ * Mirrors Material 3 [HorizontalSharedAxisNavigationTransitions] forward/backward
+ * ContentTransforms. Keep the constants in sync with material3 1.6 NavigationTransitions.
+ * Slide uses the Compose default spring; fade is a short delayed linear tween.
+ */
+internal fun horizontalSharedAxisTransform(forward: Boolean, sign: Int): ContentTransform {
+    val enter = slideInHorizontally { width ->
+        (sign * width * HORIZONTAL_SHARED_AXIS_SLIDE_FRACTION).roundToInt()
+    } + fadeIn(animationSpec = HorizontalSharedAxisFade)
+    val exit = if (forward) {
+        slideOutHorizontally { width ->
+            (-sign * width * HORIZONTAL_SHARED_AXIS_SLIDE_FRACTION).roundToInt()
+        } + fadeOut(animationSpec = HorizontalSharedAxisFade)
+    } else {
+        slideOutHorizontally { width ->
+            (-sign * width * HORIZONTAL_SHARED_AXIS_SLIDE_FRACTION).roundToInt()
+        } + scaleOut(targetScale = 1f) + fadeOut(animationSpec = HorizontalSharedAxisFade)
+    }
+    return ContentTransform(
+        targetContentEnter = enter,
+        initialContentExit = exit,
+        // Backward keeps the leaving page above the parent (official z = -10).
+        targetContentZIndex = if (forward) 0f else HORIZONTAL_SHARED_AXIS_BACKWARD_Z,
+        sizeTransform = null,
+    )
+}
+
+/** Same fraction as Material 3 HorizontalSharedAxisNavigationTransitions.SlideFraction. */
+internal const val HORIZONTAL_SHARED_AXIS_SLIDE_FRACTION = 0.2f
+
+private const val HORIZONTAL_SHARED_AXIS_BACKWARD_Z = -10f
+private const val HORIZONTAL_SHARED_AXIS_FADE_MS = 90
+private const val HORIZONTAL_SHARED_AXIS_FADE_DELAY_MS = 50
+
+private val HorizontalSharedAxisFade: FiniteAnimationSpec<Float> = tween(
+    durationMillis = HORIZONTAL_SHARED_AXIS_FADE_MS,
+    delayMillis = HORIZONTAL_SHARED_AXIS_FADE_DELAY_MS,
+    easing = LinearEasing,
+)
 
 /** Search sheet grows from the bottom bar and shrinks back toward it. */
 internal fun searchExpandFrom(): Alignment.Vertical = Alignment.Bottom

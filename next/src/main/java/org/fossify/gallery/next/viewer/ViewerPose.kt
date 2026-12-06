@@ -282,7 +282,8 @@ fun predictiveGesturePose(
     eightDpPx: Float = 0f,
 ): ViewerPose {
     val p = progress.coerceIn(0f, 1f)
-    // Same in-gesture source as PredictiveBackDismiss: scale 1-0.10p, shift width/20-8dp, radius 28dp.
+    // Full-screen surface predictive back: scale 1-0.10p, shift width/20-8dp, radius 28dp.
+    // Hierarchical shell dismiss uses 0.15 (HorizontalSharedAxis); the viewer stays on 0.10.
     val dir = if (fromRightEdge) -1f else 1f
     val shift = (viewportWidth / 20f - eightDpPx).coerceAtLeast(0f) * p
     return ViewerPose(

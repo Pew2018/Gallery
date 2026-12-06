@@ -225,6 +225,21 @@
 
 ---
 
+## D017 文件夹层级过渡对齐 Material 3 Horizontal Shared Axis
+
+**背景**：文件夹退出首页的自定义 shared-axis（250ms tween、width/6 与 width/12）手感生硬。用户选定方案 C：采用 Material 3 `HorizontalSharedAxisNavigationTransitions`。该 API 在 `material3:1.6.0-alpha01+`，而 AGENT / D001 钉死 `1.5.0` 且禁止改已有版本号；完整接入还要 `DeferredAnimatedContent` + `NavigationEvent`，会重写现有 `PredictiveBackDestinationLayers` 的 movable underlay。
+
+**决定**：
+1. 在 `ShellMotion` 复刻 1.6 源码中的 forward/backward `ContentTransform`：slide 比例 `0.2`、默认 spring、fade `90ms` + delay `50ms` + `LinearEasing`；backward 的 `targetContentZIndex = -10`。
+2. 层级预见性返回缩放从 `1-0.10p` 改为 `1-0.15p`，与同文件 `ScaleProgressMultiplier` 一致。查看器全屏 surface 仍用 `0.10`。
+3. 不升 `material3` 版本；手势阶段仍用现有 `PredictiveBackDismissBox`，提交后继续 snap，避免 underlay 叠两层网格。
+
+**代价**：官方 `predictiveBackTransform` / `MutableContentTransform` 未直接调用；若日后升到 1.6 稳定版，应改为依赖 API 并删掉本地常量副本。
+
+**回滚**：恢复 Hierarchical 的 `sharedAxis(enter=6, exit=12)` 与 `predictiveDismissScale` 的 `0.10`。
+
+---
+
 ## D007 待确认事项
 
 1. **如何合并 `main`（仍待用户明确要求）**：本分支没有 `app/`，直接合并会删除 `main` 上的 `app/`。可选：合并前从 `main` 恢复 `app/`；或只发版 `:next`、旧 `app/` 留在 `main` 历史。

@@ -80,11 +80,28 @@ fun lazyIndexForFlatMedia(
 }
 
 /**
+ * Whether [itemStartPx]..+[itemSizePx] already sits inside the viewport.
+ * Partial visibility counts as on-screen: the close flight can land on the
+ * composed cell, so the grid must not scroll it toward the center again.
+ */
+fun revealItemOnScreen(
+    itemStartPx: Int,
+    itemSizePx: Int,
+    viewportSizePx: Int,
+): Boolean {
+    if (itemSizePx <= 0 || viewportSizePx <= 0) return false
+    return itemStartPx < viewportSizePx && itemStartPx + itemSizePx > 0
+}
+
+/**
  * Scroll delta, in px, that moves an item toward the viewport center.
  * Positive scrolls the item upward. The delta is clamped to the remaining
  * scroll range, so a target near the start or end is only brought on screen
  * and is not pulled into the center past the content edge.
  * [itemStartPx] is relative to the viewport start.
+ *
+ * Callers must skip this when [revealItemOnScreen] is already true so an
+ * on-screen thumbnail is not recentered after the viewer closes.
  */
 fun revealCenterDelta(
     itemStartPx: Int,

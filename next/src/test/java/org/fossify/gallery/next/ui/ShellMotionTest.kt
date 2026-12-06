@@ -185,7 +185,16 @@ class ShellMotionTest {
         assertSame(EnterTransition.None, snap.targetContentEnter)
         assertSame(ExitTransition.None, snap.initialContentExit)
         assertEquals(1f, tabs.targetContentZIndex, 0.001f)
-        assertEquals(1f, folder.targetContentZIndex, 0.001f)
+        // M3 horizontal shared axis forward leaves default z; backward puts parent under.
+        assertEquals(0f, folder.targetContentZIndex, 0.001f)
+        val folderBack = destinationChangeTransform(
+            initial = GalleryDestination.Folder("/a", "A"),
+            target = GalleryDestination.Albums,
+            snap = false,
+            navOrder = DEFAULT_NAV_SLOTS,
+        )
+        assertEquals(-10f, folderBack.targetContentZIndex, 0.001f)
+        assertEquals(0.2f, HORIZONTAL_SHARED_AXIS_SLIDE_FRACTION, 0.0001f)
     }
 
     @Test

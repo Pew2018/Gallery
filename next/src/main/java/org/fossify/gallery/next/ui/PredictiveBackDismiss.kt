@@ -44,9 +44,13 @@ import kotlinx.coroutines.launch
 import org.fossify.gallery.next.browse.DEFAULT_NAV_SLOTS
 import org.fossify.gallery.next.browse.HomeNavSlot
 
-/** Scale for a hierarchical layer being predictively dismissed (progress 0..1). */
+/**
+ * Scale for a hierarchical layer being predictively dismissed (progress 0..1).
+ * Matches Material 3 HorizontalSharedAxisNavigationTransitions
+ * (ScaleProgressMultiplier = 0.15).
+ */
 fun predictiveDismissScale(progress: Float): Float =
-    1f - 0.10f * progress.coerceIn(0f, 1f)
+    1f - 0.15f * progress.coerceIn(0f, 1f)
 
 /**
  * Alpha for a hierarchical layer being predictively dismissed (progress 0..1).
