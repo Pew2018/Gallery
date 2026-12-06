@@ -2,10 +2,19 @@ package org.fossify.gallery.next.ui
 
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -15,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
@@ -23,9 +33,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -154,13 +166,14 @@ fun PredictiveBackDismissBox(
     enabled: Boolean = true,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    resetKey: Any? = null,
     onScrubbing: (Boolean) -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val progress = remember { Animatable(0f) }
-    var fromRightEdge by remember { mutableStateOf(false) }
-    var scrubbing by remember { mutableStateOf(false) }
-    var settled by remember { mutableStateOf(false) }
+    val progress = remember(resetKey) { Animatable(0f) }
+    var fromRightEdge by remember(resetKey) { mutableStateOf(false) }
+    var scrubbing by remember(resetKey) { mutableStateOf(false) }
+    var settled by remember(resetKey) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun setScrubbing(next: Boolean) {
@@ -231,35 +244,68 @@ fun PredictiveBackDestinationLayers(
     content: @Composable (destination: GalleryDestination, interactive: Boolean) -> Unit,
 ) {
     var scrubbing by remember { mutableStateOf(false) }
+    var snapTransition by remember { mutableStateOf(false) }
+    var recentDestinations by remember { mutableStateOf(listOf(destination)) }
     val parent = remember(destination, history) {
         resolveNavigateUp(destination, history)?.first
     }
+    // Primary bottom-nav roots finish the activity; do not keep a parent under them.
+    val underlayParent = if (destination.isPrimaryTab()) null else parent
+    val movableKeys = (
+        listOf(destination) +
+            listOfNotNull(underlayParent) +
+            recentDestinations
+        ).distinct()
     val movables = rememberDestinationMovables(
-        destinations = listOfNotNull(destination, parent),
+        destinations = movableKeys,
         content = content,
     )
+    SideEffect {
+        val nextRecent = (listOf(destination) + recentDestinations).distinct().take(4)
+        if (nextRecent != recentDestinations) recentDestinations = nextRecent
+        snapTransition = false
+    }
     val chromeDestination = if (scrubbing && parent != null) parent else destination
+    // The page we just left is still in AnimatedContent for this frame. Skip the
+    // underlay until that handoff finishes so the same movable is not composed twice.
+    val leaving = recentDestinations.firstOrNull()?.takeIf { it != destination }
+    val revealedParent = underlayParent?.takeIf { scrubbing || it != leaving }
 
     val body = @Composable {
         Box(modifier = Modifier.fillMaxSize()) {
-            key(destination) {
-                PredictiveBackDismissBox(
-                    enabled = enabled,
-                    modifier = Modifier.zIndex(1f),
-                    onDismiss = {
-                        scrubbing = false
-                        onNavigateUp()
-                    },
-                    onScrubbing = { scrubbing = it },
-                ) {
-                    movables.getValue(destination)(true)
-                }
-            }
-            if (scrubbing && parent != null) {
+            if (revealedParent != null) {
                 PredictiveBackUnderlay(
-                    destination = parent,
-                    content = movables.getValue(parent),
+                    destination = revealedParent,
+                    content = movables.getValue(revealedParent),
                 )
+            }
+            PredictiveBackDismissBox(
+                enabled = enabled,
+                resetKey = destination,
+                modifier = Modifier.zIndex(1f),
+                onDismiss = {
+                    snapTransition = true
+                    scrubbing = false
+                    onNavigateUp()
+                },
+                onScrubbing = { scrubbing = it },
+            ) {
+                val snap = snapTransition
+                AnimatedContent(
+                    modifier = Modifier.fillMaxSize(),
+                    targetState = destination,
+                    contentAlignment = Alignment.TopCenter,
+                    transitionSpec = {
+                        destinationChangeTransform(
+                            initial = initialState,
+                            target = targetState,
+                            snap = snap,
+                        )
+                    },
+                    label = "galleryDestination",
+                ) { animatedDest ->
+                    movables.getValue(animatedDest)(animatedDest == destination)
+                }
             }
         }
     }
@@ -302,6 +348,42 @@ private fun rememberDestinationMovables(
     }
     return movables
 }
+
+private fun destinationChangeTransform(
+    initial: GalleryDestination,
+    target: GalleryDestination,
+    snap: Boolean,
+): ContentTransform {
+    if (snap) return noDestinationTransform()
+    val enterSearch = target == GalleryDestination.Search && initial != GalleryDestination.Search
+    val leaveSearch = initial == GalleryDestination.Search && target != GalleryDestination.Search
+    val primaryCrossfade = initial.isPrimaryTab() && target.isPrimaryTab()
+    val fade = tween<Float>(DESTINATION_FADE_MS)
+    val searchMove = tween<IntSize>(SEARCH_TRANSITION_MS)
+    val searchFade = tween<Float>(SEARCH_TRANSITION_MS)
+    return when {
+        enterSearch -> {
+            (fadeIn(searchFade) + expandVertically(searchMove, expandFrom = Alignment.Top))
+                .togetherWith(ExitTransition.None)
+        }
+        leaveSearch -> {
+            fadeIn(searchFade).togetherWith(
+                fadeOut(searchFade) + shrinkVertically(searchMove, shrinkTowards = Alignment.Top),
+            )
+        }
+        primaryCrossfade -> fadeIn(fade).togetherWith(fadeOut(fade))
+        else -> noDestinationTransform()
+    }
+}
+
+private fun noDestinationTransform(): ContentTransform = ContentTransform(
+    targetContentEnter = EnterTransition.None,
+    initialContentExit = ExitTransition.None,
+    sizeTransform = null,
+)
+
+private const val SEARCH_TRANSITION_MS = 220
+private const val DESTINATION_FADE_MS = 150
 
 @Composable
 private fun PredictiveBackUnderlay(

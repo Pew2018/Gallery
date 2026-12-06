@@ -182,6 +182,7 @@ fun ContentGridScreen(
     favoriteIds: Set<String> = emptySet(),
     onToggleFavorite: (List<String>) -> Unit = {},
     emptyMessage: String? = null,
+    showTitleRow: Boolean = true,
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -260,6 +261,7 @@ fun ContentGridScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
+            if (selecting || showTitleRow) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -324,7 +326,7 @@ fun ContentGridScreen(
                             }
                         }
                     }
-                } else {
+                } else if (showTitleRow) {
                 if (onNavigateUp != null) {
                     ToolIconButton(
                         icon = Icons.AutoMirrored.Filled.ArrowBack,
@@ -499,6 +501,7 @@ fun ContentGridScreen(
                 }
                 }
             }
+            }
             if (scanning) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
@@ -525,6 +528,7 @@ fun ContentGridScreen(
                                         key = group.key,
                                         count = group.items.size,
                                         showCount = prefs.showCount,
+                                        selecting = selecting,
                                         groupSelected = group.items.isNotEmpty() &&
                                             group.items.all { it.id in selectedIds },
                                         onToggleGroup = {
@@ -629,6 +633,7 @@ fun ContentGridScreen(
                                             key = group.key,
                                             count = group.items.size,
                                             showCount = prefs.showCount,
+                                            selecting = selecting,
                                             groupSelected = group.items.isNotEmpty() &&
                                                 group.items.all { it.id in selectedIds },
                                             onToggleGroup = {
@@ -1002,6 +1007,7 @@ private fun GroupHeader(
     key: String,
     count: Int,
     showCount: Boolean,
+    selecting: Boolean,
     groupSelected: Boolean,
     onToggleGroup: () -> Unit,
 ) {
@@ -1021,12 +1027,14 @@ private fun GroupHeader(
             style = MaterialTheme.typography.titleSmall,
             modifier = Modifier.weight(1f),
         )
-        val selectGroupLabel = stringResource(R.string.content_select_group)
-        Checkbox(
-            checked = groupSelected,
-            onCheckedChange = { onToggleGroup() },
-            modifier = Modifier.semantics { contentDescription = selectGroupLabel },
-        )
+        if (selecting) {
+            val selectGroupLabel = stringResource(R.string.content_select_group)
+            Checkbox(
+                checked = groupSelected,
+                onCheckedChange = { onToggleGroup() },
+                modifier = Modifier.semantics { contentDescription = selectGroupLabel },
+            )
+        }
     }
 }
 

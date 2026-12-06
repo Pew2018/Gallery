@@ -66,7 +66,7 @@ class GalleryBackNavTest {
     }
 
     @Test
-    fun navigateClearsHistoryForTabsAndSearch() {
+    fun navigateClearsHistoryForPrimaryTabs() {
         val nested = listOf(GalleryDestination.Albums)
         assertEquals(
             emptyList<GalleryDestination>(),
@@ -76,13 +76,33 @@ class GalleryBackNavTest {
                 history = nested,
             ),
         )
+    }
+
+    @Test
+    fun navigatePushesSearchOnTheSourcePage() {
         assertEquals(
-            emptyList<GalleryDestination>(),
+            listOf(GalleryDestination.Albums),
             historyAfterNavigate(
                 from = GalleryDestination.Albums,
                 to = GalleryDestination.Search,
-                history = nested,
+                history = emptyList(),
             ),
+        )
+        val folder = GalleryDestination.Folder("/dcim", "DCIM")
+        val afterFolder = historyAfterNavigate(
+            from = GalleryDestination.Albums,
+            to = folder,
+            history = emptyList(),
+        )
+        val afterSearch = historyAfterNavigate(
+            from = folder,
+            to = GalleryDestination.Search,
+            history = afterFolder,
+        )
+        assertEquals(listOf(GalleryDestination.Albums, folder), afterSearch)
+        assertEquals(
+            folder to listOf(GalleryDestination.Albums),
+            resolveNavigateUp(GalleryDestination.Search, afterSearch),
         )
     }
 

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,6 +69,11 @@ fun SearchScreen(
                 singleLine = true,
                 label = { Text(text = stringResource(R.string.search_hint)) },
             )
+            ToolIconButton(
+                icon = Icons.Filled.Close,
+                description = stringResource(R.string.search_clear),
+                onClick = { if (query.isNotEmpty()) onQueryChange("") },
+            )
         }
         Box(
             modifier = Modifier
@@ -117,6 +123,7 @@ fun SearchScreen(
                 favoriteIds = favoriteIds,
                 onToggleFavorite = onToggleFavorite,
                 emptyMessage = emptyMessage,
+                showTitleRow = false,
             )
         }
     }

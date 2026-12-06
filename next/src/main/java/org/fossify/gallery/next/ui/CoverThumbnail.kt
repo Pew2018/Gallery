@@ -8,6 +8,7 @@ import android.os.Build
 import android.provider.MediaStore
 import android.util.LruCache
 import android.util.Size
+import androidx.exifinterface.media.ExifInterface
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -32,6 +33,9 @@ import android.net.Uri
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.fossify.gallery.next.editor.applyOrientation
+import org.fossify.gallery.next.editor.orientationDegrees
+import org.fossify.gallery.next.viewer.pixelsAfterExifQuarterTurns
 
 private const val DECODE_TARGET_PX = 256
 private const val CACHE_KB = 24 * 1024
@@ -65,6 +69,7 @@ fun CoverThumbnail(
     video: Boolean = false,
     contentScale: ContentScale = ContentScale.Crop,
     cornerRadius: Dp = 8.dp,
+    drawPlaceholder: Boolean = true,
 ) {
     val context = LocalContext.current
     val cachedOnCompose = remember(path) { path?.let { thumbnailCache.get(it) } }
@@ -98,7 +103,7 @@ fun CoverThumbnail(
                     Modifier
                 },
             )
-            .background(placeholder),
+            .background(if (drawPlaceholder) placeholder else Color.Transparent),
     ) {
         val bmp = bitmap
         if (bmp != null) {
@@ -114,6 +119,33 @@ fun CoverThumbnail(
 
 internal fun decodeViewerBitmap(path: String, maxPx: Int): Bitmap? {
     return decodeSampled(path, maxPx.coerceIn(DECODE_TARGET_PX, 4096))
+}
+
+internal fun readOrientedImageSize(path: String): Pair<Int, Int>? {
+    val file = File(path)
+    if (!file.isFile) return null
+    return try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val degrees = orientationDegrees(readExifOrientation(path))
+        pixelsAfterExifQuarterTurns(bounds.outWidth, bounds.outHeight, degrees / 90)
+    } catch (_: Exception) {
+        null
+    }
+}
+
+internal suspend fun prefetchCoverThumbnail(
+    resolver: ContentResolver,
+    path: String,
+    mediaStoreId: Long?,
+    video: Boolean,
+) {
+    if (thumbnailCache.get(path) != null) return
+    val decoded = withContext(Dispatchers.IO) {
+        decodeCover(resolver, path, mediaStoreId, video)
+    }
+    if (decoded != null) thumbnailCache.put(path, decoded)
 }
 
 private fun decodeCover(
@@ -183,10 +215,27 @@ private fun decodeSampled(path: String, target: Int): Bitmap? {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        BitmapFactory.decodeFile(path, opts)
+        val decoded = BitmapFactory.decodeFile(path, opts) ?: return null
+        applyFileOrientation(decoded, path)
     } catch (_: Exception) {
         null
     }
+}
+
+private fun readExifOrientation(path: String): String? {
+    return try {
+        ExifInterface(path).getAttribute(ExifInterface.TAG_ORIENTATION)
+    } catch (_: Exception) {
+        null
+    }
+}
+
+/** File decodes are upright pixels. MediaStore thumbnails are already oriented. */
+private fun applyFileOrientation(bitmap: Bitmap, path: String): Bitmap {
+    val orientation = readExifOrientation(path) ?: return bitmap
+    val oriented = applyOrientation(bitmap, orientation)
+    if (oriented !== bitmap && !bitmap.isRecycled) bitmap.recycle()
+    return oriented
 }
 
 private fun scaleDown(frame: Bitmap, target: Int): Bitmap {

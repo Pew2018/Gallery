@@ -977,7 +977,6 @@ class NextActivity : FragmentActivity() {
                                 val key = destination.contentKey ?: return@AccessHome
                                 mediaSharedOpen.animate = true
                                 mediaSharedOpen.id = item.id
-                                mediaSharedOpen.viewerHolds = true
                                 viewerViewModel.open(
                                     folderKey = key,
                                     ids = contentBrowse.flatItems.map { it.id },
@@ -1086,7 +1085,9 @@ class NextActivity : FragmentActivity() {
                         navigateTo(GalleryDestination.Search)
                     },
                     onCloseSearch = {
-                        resetToDestination(GalleryDestination.Albums)
+                        if (!navigateUpFromDestination()) {
+                            resetToDestination(GalleryDestination.Albums)
+                        }
                     },
                     onOpenSecurity = { securityOpen = true },
                     onOpenSettings = { settingsOpen = true },

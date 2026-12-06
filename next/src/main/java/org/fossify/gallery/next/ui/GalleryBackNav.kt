@@ -45,14 +45,14 @@ fun resolveNavigateUp(
 
 /**
  * History after navigating from [from] to [to].
- * Primary tabs and Search reset the stack; nested destinations push [from].
+ * Primary tabs reset the stack. Search and other nested destinations push [from].
  */
 fun historyAfterNavigate(
     from: GalleryDestination,
     to: GalleryDestination,
     history: List<GalleryDestination>,
 ): List<GalleryDestination> = when {
-    to.isPrimaryTab() || to == GalleryDestination.Search -> emptyList()
+    to.isPrimaryTab() -> emptyList()
     else -> history + from
 }
 
