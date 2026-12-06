@@ -240,6 +240,22 @@
 
 ---
 
+## D018 文件夹返回去叠影（保留 M3 shared-axis）
+
+**背景**：D017 的 shared-axis 后退淡出与预测返回 commit 整页 `alpha→0`，在录屏里造成 Gallery/WeChat 双边标题与网格半透明叠影；系统返回键还会空跑 140ms 再硬切。用户选定方案 B：保留 M3 水平 shared-axis 与预测卡片模型，只修叠影/淡出/收尾，不做谷歌相册封面容器变形。
+
+**决定**：
+1. `horizontalSharedAxisTransform` 后退 exit 去掉 `fadeOut`，离开页保持不透明滑出；前进仍带短 fade。
+2. 手势 commit：`progress` 收到 1 后不再 `dismissAlpha→0`，靠 85% 卡片四周空隙露出父页，然后 `snap` 卸层。
+3. 无手势采样的按钮返回：立即 `onDismiss`，不做不可见的 140ms settle。
+4. `ContentGridScreen` / `FolderListHome` 根容器铺 `surface`，减少滑移空隙透底闪一下。
+
+**代价**：后退不完全等同官方 M3 fade；手势松手比「淡出卡片」更干脆。仍不会飞回相册封面格子。
+
+**回滚**：后退 exit 加回 `fadeOut(HorizontalSharedAxisFade)`；commit 恢复 120ms `dismissAlpha→0`；按钮返回恢复 `progress.animateTo(1f, PredictiveBackSettle)`。
+
+---
+
 ## D007 待确认事项
 
 1. **如何合并 `main`（仍待用户明确要求）**：本分支没有 `app/`，直接合并会删除 `main` 上的 `app/`。可选：合并前从 `main` 恢复 `app/`；或只发版 `:next`、旧 `app/` 留在 `main` 历史。

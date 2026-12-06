@@ -310,7 +310,11 @@ fun ContentGridScreen(
         )
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface),
+    ) {
             AnimatedVisibility(
                 visible = selecting,
                 enter = fadeIn(shellTween()) + expandVertically(shellTween()),

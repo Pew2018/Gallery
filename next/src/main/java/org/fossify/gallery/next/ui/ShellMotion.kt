@@ -210,7 +210,10 @@ private fun sharedAxis(
 /**
  * Mirrors Material 3 [HorizontalSharedAxisNavigationTransitions] forward/backward
  * ContentTransforms. Keep the constants in sync with material3 1.6 NavigationTransitions.
- * Slide uses the Compose default spring; fade is a short delayed linear tween.
+ * Slide uses the Compose default spring; forward fade is a short delayed linear tween.
+ *
+ * Backward exit keeps the leaving page opaque (D018): fading it while it sits above
+ * the parent ghosts both title rows and grids through each other.
  */
 internal fun horizontalSharedAxisTransform(forward: Boolean, sign: Int): ContentTransform {
     val enter = slideInHorizontally { width ->
@@ -223,7 +226,7 @@ internal fun horizontalSharedAxisTransform(forward: Boolean, sign: Int): Content
     } else {
         slideOutHorizontally { width ->
             (-sign * width * HORIZONTAL_SHARED_AXIS_SLIDE_FRACTION).roundToInt()
-        } + scaleOut(targetScale = 1f) + fadeOut(animationSpec = HorizontalSharedAxisFade)
+        } + scaleOut(targetScale = 1f)
     }
     return ContentTransform(
         targetContentEnter = enter,
@@ -236,6 +239,12 @@ internal fun horizontalSharedAxisTransform(forward: Boolean, sign: Int): Content
 
 /** Same fraction as Material 3 HorizontalSharedAxisNavigationTransitions.SlideFraction. */
 internal const val HORIZONTAL_SHARED_AXIS_SLIDE_FRACTION = 0.2f
+
+/**
+ * Backward hierarchical exit stays opaque so the leaving page does not wash
+ * through the parent during the shared-axis slide.
+ */
+internal const val HORIZONTAL_SHARED_AXIS_BACKWARD_EXIT_OPAQUE = true
 
 private const val HORIZONTAL_SHARED_AXIS_BACKWARD_Z = -10f
 private const val HORIZONTAL_SHARED_AXIS_FADE_MS = 90

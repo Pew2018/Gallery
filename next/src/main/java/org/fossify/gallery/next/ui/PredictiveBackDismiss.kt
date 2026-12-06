@@ -86,7 +86,12 @@ fun predictiveDismissCornerRadiusDp(progress: Float): Float =
     28f * progress.coerceIn(0f, 1f)
 
 private val PredictiveBackSettle = tween<Float>(durationMillis = 140, easing = LinearOutSlowInEasing)
-private val PredictiveBackFade = tween<Float>(durationMillis = 120, easing = LinearOutSlowInEasing)
+
+/**
+ * Gesture commit keeps the scaled card opaque and snaps the destination.
+ * Fading the whole page to 0 ghosts folder thumbnails over the album grid.
+ */
+internal const val PREDICTIVE_COMMIT_FADES_FOREGROUND = false
 
 /**
  * One-shot fade and short rise used when an overlay first appears.
@@ -203,8 +208,9 @@ fun PredictiveBackDismissBox(
     onScrubbing: (Boolean) -> Unit = {},
     /**
      * Button back (no gesture samples) fades the layer before [onDismiss].
-     * Leave false on thumbnail grids: a fresh graphics layer can blank them.
-     * Gesture commits always fade, because that layer is already up.
+     * Leave false on thumbnail grids: a fresh graphics layer can blank them,
+     * and D018 snaps button back immediately instead.
+     * Gesture commits settle scale then snap; they do not fade the card.
      */
     fadeButtonBack: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
@@ -236,14 +242,14 @@ fun PredictiveBackDismissBox(
                 if (progress.value < 1f) {
                     progress.animateTo(1f, animationSpec = PredictiveBackSettle)
                 }
-                // Fade the already-scaled card so the commit does not snap back to full size.
-                dismissAlpha.animateTo(0f, animationSpec = PredictiveBackFade)
+                // Reveal the parent in the margins around the 85% card, then snap.
+                // Do not fade the card translucent — that ghosts chrome through thumbnails.
             } else if (fadeButtonBack) {
                 setScrubbing(true)
                 dismissAlpha.animateTo(0f, animationSpec = shellTween())
-            } else if (progress.value < 1f) {
-                progress.animateTo(1f, animationSpec = PredictiveBackSettle)
             }
+            // Button back (no gesture samples): snap immediately. An invisible
+            // progress settle never draws because the graphics layer is off.
             settled = true
             onDismiss()
         } catch (e: CancellationException) {
@@ -263,9 +269,9 @@ fun PredictiveBackDismissBox(
             .fillMaxSize()
             .then(
                 if (scrubbing || fadeButtonBack || settled) {
-                    // Keep the layer through the commit fade. Dropping it when
-                    // scrubbing flips false remeasures the grid at full width for
-                    // one frame before onDismiss removes this box.
+                    // Keep the layer through settle. Dropping it when scrubbing
+                    // flips false remeasures the grid at full width for one frame
+                    // before onDismiss removes this box.
                     Modifier.predictiveDismissDraw(progress, dismissAlpha) { fromRightEdge }
                 } else {
                     Modifier
@@ -354,8 +360,8 @@ fun PredictiveBackDestinationLayers(
                     resetKey = destination,
                     modifier = Modifier.zIndex(1f),
                     onDismiss = {
-                        // Commit fade already hid this layer. Snap the destination
-                        // change so the underlay is not crossfaded onto itself.
+                        // Gesture settle left an opaque scaled card; snap so the
+                        // underlay is not crossfaded onto itself.
                         pendingSnap[0] = true
                         scrubbing = false
                         onNavigateUp()

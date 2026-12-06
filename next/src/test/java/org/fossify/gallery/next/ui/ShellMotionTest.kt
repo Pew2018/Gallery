@@ -195,6 +195,8 @@ class ShellMotionTest {
         )
         assertEquals(-10f, folderBack.targetContentZIndex, 0.001f)
         assertEquals(0.2f, HORIZONTAL_SHARED_AXIS_SLIDE_FRACTION, 0.0001f)
+        // D018: backward exit stays opaque to avoid chrome ghosting through the fade.
+        assertEquals(true, HORIZONTAL_SHARED_AXIS_BACKWARD_EXIT_OPAQUE)
     }
 
     @Test
