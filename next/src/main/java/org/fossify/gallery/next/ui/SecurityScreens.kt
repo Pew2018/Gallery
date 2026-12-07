@@ -26,6 +26,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -311,6 +312,18 @@ private fun SecurityList(
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.surface,
+        topBar = {
+            TopAppBar(
+                title = { Text(text = stringResource(R.string.security_title)) },
+                navigationIcon = {
+                    ToolIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        description = stringResource(R.string.security_back),
+                        onClick = onBack,
+                    )
+                },
+            )
+        },
     ) { padding ->
     Column(
         modifier = Modifier
@@ -318,22 +331,6 @@ private fun SecurityList(
             .padding(padding)
             .verticalScroll(rememberScrollState()),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ToolIconButton(
-                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                description = stringResource(R.string.security_back),
-                onClick = onBack,
-            )
-            Text(
-                text = stringResource(R.string.security_title),
-                style = MaterialTheme.typography.titleLarge,
-            )
-        }
         LockKind.entries.forEach { kind ->
             val config = locks.lockOf(kind)
             val engaged = config.isEngaged
@@ -487,6 +484,18 @@ private fun LockEditor(
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.surface,
+        topBar = {
+            TopAppBar(
+                title = { Text(text = lockKindLabel(kind)) },
+                navigationIcon = {
+                    ToolIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        description = stringResource(R.string.security_back),
+                        onClick = onBack,
+                    )
+                },
+            )
+        },
     ) { padding ->
     Column(
         modifier = Modifier
@@ -494,12 +503,6 @@ private fun LockEditor(
             .padding(padding)
             .padding(horizontal = 24.dp, vertical = 16.dp),
     ) {
-        ToolIconButton(
-            icon = Icons.AutoMirrored.Filled.ArrowBack,
-            description = stringResource(R.string.security_back),
-            onClick = onBack,
-        )
-        Text(text = lockKindLabel(kind), style = MaterialTheme.typography.headlineMedium)
         Text(
             text = stringResource(R.string.security_current, methodSummary(existing)),
             style = MaterialTheme.typography.bodyMedium,

@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -26,7 +24,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -295,34 +296,13 @@ fun ImageEditorScreen(
                     }
                 }
             }
-            Row(
+            EditorToolPicker(
+                tool = model.tool,
+                onTool = { model.tool = it },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                ToolButton(
-                    label = R.string.edit_tool_filter,
-                    selected = model.tool == EditorTool.Filter,
-                    iconRes = R.drawable.photos_ic_filter_list_18dp,
-                ) {
-                    model.tool = EditorTool.Filter
-                }
-                ToolButton(
-                    label = R.string.edit_tool_crop,
-                    selected = model.tool == EditorTool.Crop,
-                    iconRes = R.drawable.photos_ic_crop_18dp,
-                ) {
-                    model.tool = EditorTool.Crop
-                }
-                ToolButton(
-                    label = R.string.edit_tool_draw,
-                    selected = model.tool == EditorTool.Draw,
-                    iconRes = R.drawable.photos_ic_gesture_18dp,
-                ) {
-                    model.tool = EditorTool.Draw
-                }
-            }
+            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -503,18 +483,51 @@ private suspend fun saveBitmap(
 }
 
 @Composable
-private fun ToolButton(label: Int, selected: Boolean, iconRes: Int, onClick: () -> Unit) {
-    val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-    TextButton(onClick = onClick) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(18.dp),
+private fun EditorToolPicker(
+    tool: EditorTool,
+    onTool: (EditorTool) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val filter = stringResource(R.string.edit_tool_filter)
+    val crop = stringResource(R.string.edit_tool_crop)
+    val draw = stringResource(R.string.edit_tool_draw)
+    ButtonGroup(
+        overflowIndicator = { menuState ->
+            ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
+        },
+        modifier = modifier,
+    ) {
+        toggleableItem(
+            checked = tool == EditorTool.Filter,
+            label = filter,
+            onCheckedChange = { checked -> if (checked) onTool(EditorTool.Filter) },
+            icon = { EditorToolIcon(R.drawable.photos_ic_filter_list_18dp) },
+            weight = 1f,
         )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(text = stringResource(label), color = tint)
+        toggleableItem(
+            checked = tool == EditorTool.Crop,
+            label = crop,
+            onCheckedChange = { checked -> if (checked) onTool(EditorTool.Crop) },
+            icon = { EditorToolIcon(R.drawable.photos_ic_crop_18dp) },
+            weight = 1f,
+        )
+        toggleableItem(
+            checked = tool == EditorTool.Draw,
+            label = draw,
+            onCheckedChange = { checked -> if (checked) onTool(EditorTool.Draw) },
+            icon = { EditorToolIcon(R.drawable.photos_ic_gesture_18dp) },
+            weight = 1f,
+        )
     }
+}
+
+@Composable
+private fun EditorToolIcon(iconRes: Int) {
+    Icon(
+        painter = painterResource(iconRes),
+        contentDescription = null,
+        modifier = Modifier.size(18.dp),
+    )
 }
 
 @Composable
@@ -531,19 +544,14 @@ private fun FilterRow(selected: EditorFilter, onSelect: (EditorFilter) -> Unit) 
     )
     Row(
         modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         filters.forEach { (filter, label) ->
-            TextButton(onClick = { onSelect(filter) }) {
-                Text(
-                    text = stringResource(label),
-                    color = if (filter == selected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                )
-            }
+            FilterChip(
+                selected = filter == selected,
+                onClick = { onSelect(filter) },
+                label = { Text(text = stringResource(label)) },
+            )
         }
     }
 }
@@ -565,17 +573,34 @@ private fun CropControls(
     onResize: () -> Unit,
     enabled: Boolean,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        TextButton(onClick = onFree, enabled = enabled) { Text(text = stringResource(R.string.edit_aspect_free)) }
-        TextButton(onClick = { onAspect(1f, 1f) }, enabled = enabled) {
-            Text(text = stringResource(R.string.edit_aspect_1_1))
-        }
-        TextButton(onClick = { onAspect(4f, 3f) }, enabled = enabled) {
-            Text(text = stringResource(R.string.edit_aspect_4_3))
-        }
-        TextButton(onClick = { onAspect(16f, 9f) }, enabled = enabled) {
-            Text(text = stringResource(R.string.edit_aspect_16_9))
-        }
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilterChip(
+            selected = false,
+            onClick = onFree,
+            enabled = enabled,
+            label = { Text(text = stringResource(R.string.edit_aspect_free)) },
+        )
+        FilterChip(
+            selected = false,
+            onClick = { onAspect(1f, 1f) },
+            enabled = enabled,
+            label = { Text(text = stringResource(R.string.edit_aspect_1_1)) },
+        )
+        FilterChip(
+            selected = false,
+            onClick = { onAspect(4f, 3f) },
+            enabled = enabled,
+            label = { Text(text = stringResource(R.string.edit_aspect_4_3)) },
+        )
+        FilterChip(
+            selected = false,
+            onClick = { onAspect(16f, 9f) },
+            enabled = enabled,
+            label = { Text(text = stringResource(R.string.edit_aspect_16_9)) },
+        )
     }
     CropSlider(stringResource(R.string.edit_crop_left), crop.left) { onCrop(crop.copy(left = it)) }
     CropSlider(stringResource(R.string.edit_crop_top), crop.top) { onCrop(crop.copy(top = it)) }
@@ -647,28 +672,25 @@ private fun DrawControls(
         tickMarkCount = 45,
         valueFormat = { it.roundToInt().toString() + "px" },
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        TextButton(onClick = { onMode(BrushMode.Color) }) {
-            Text(
-                text = stringResource(R.string.edit_brush_color),
-                color = if (mode == BrushMode.Color) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        TextButton(onClick = { onMode(BrushMode.Mosaic) }) {
-            Text(
-                text = stringResource(R.string.edit_brush_mosaic),
-                color = if (mode == BrushMode.Mosaic) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        TextButton(onClick = { onMode(BrushMode.Blur) }) {
-            Text(
-                text = stringResource(R.string.edit_brush_blur),
-                color = if (mode == BrushMode.Blur) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurface,
-            )
-        }
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilterChip(
+            selected = mode == BrushMode.Color,
+            onClick = { onMode(BrushMode.Color) },
+            label = { Text(text = stringResource(R.string.edit_brush_color)) },
+        )
+        FilterChip(
+            selected = mode == BrushMode.Mosaic,
+            onClick = { onMode(BrushMode.Mosaic) },
+            label = { Text(text = stringResource(R.string.edit_brush_mosaic)) },
+        )
+        FilterChip(
+            selected = mode == BrushMode.Blur,
+            onClick = { onMode(BrushMode.Blur) },
+            label = { Text(text = stringResource(R.string.edit_brush_blur)) },
+        )
     }
     val colors = listOf(
         0xFFFFFFFF.toInt(),

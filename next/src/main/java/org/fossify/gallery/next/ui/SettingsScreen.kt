@@ -1,7 +1,7 @@
 package org.fossify.gallery.next.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -521,15 +522,15 @@ private fun SectionTitle(text: String) {
 
 @Composable
 private fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = onClick)
-        Text(text = label, style = MaterialTheme.typography.bodyLarge)
-    }
+    ListItem(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        leadingContent = {
+            RadioButton(selected = selected, onClick = null)
+        },
+        contentPadding = SettingsRowPadding,
+        content = { Text(text = label) },
+    )
 }
 
 @Composable
@@ -553,17 +554,14 @@ private fun orientationLabel(mode: org.fossify.gallery.next.userdata.ViewerOrien
 
 @Composable
 private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.weight(1f),
-        )
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
+    ListItem(
+        modifier = Modifier.fillMaxWidth(),
+        trailingContent = {
+            Switch(checked = checked, onCheckedChange = onCheckedChange)
+        },
+        contentPadding = SettingsRowPadding,
+        content = { Text(text = label) },
+    )
 }
+
+private val SettingsRowPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp)

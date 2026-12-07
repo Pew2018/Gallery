@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -83,6 +84,7 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -91,9 +93,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -276,26 +279,23 @@ fun ContentGridScreen(
             .background(MaterialTheme.colorScheme.surface),
     ) {
             if (selecting) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            TopAppBar(
+                windowInsets = GridBarInsets,
+                navigationIcon = {
                     ToolIconButton(
                         icon = Icons.Filled.Close,
                         description = stringResource(R.string.content_clear_selection, selectedIds.size),
                         onClick = onClearSelection,
                     )
+                },
+                title = {
                     Text(
                         text = stringResource(R.string.content_selected_count, selectedIds.size),
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 4.dp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                },
+                actions = {
                     toolbarShortcuts.forEach { action ->
                         ToolIconButton(
                             icon = shortcutActionIcon(action, selectedList, favoriteIds),
@@ -340,31 +340,29 @@ fun ContentGridScreen(
                             }
                         }
                     }
-                }
+                },
+            )
             }
             if (!selecting && showTitleRow) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (onNavigateUp != null) {
-                    ToolIconButton(
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        description = stringResource(R.string.search_back),
-                        onClick = onNavigateUp,
+            TopAppBar(
+                windowInsets = GridBarInsets,
+                navigationIcon = {
+                    if (onNavigateUp != null) {
+                        ToolIconButton(
+                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            description = stringResource(R.string.search_back),
+                            onClick = onNavigateUp,
+                        )
+                    }
+                },
+                title = {
+                    Text(
+                        text = title,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                }
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = if (onNavigateUp != null) 4.dp else 8.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                },
+                actions = {
                 Box {
                     ToolIconButton(
                         icon = Icons.Filled.FilterList,
@@ -521,7 +519,8 @@ fun ContentGridScreen(
                         Text(text = stringResource(R.string.action_empty_recycle))
                     }
                 }
-            }
+                },
+            )
             }
             if (scanning) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -983,18 +982,11 @@ private fun DateChip(keyText: String, modifier: Modifier = Modifier) {
         "unknown" -> stringResource(R.string.content_group_unknown)
         else -> formatGroupLabel(keyText)
     }
-    Surface(
+    SuggestionChip(
+        onClick = {},
+        label = { Text(text = label) },
         modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-        shadowElevation = 4.dp,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-        )
-    }
+    )
 }
 
 @Composable
@@ -1251,15 +1243,15 @@ private fun MediaBadges(item: MediaItem, modifier: Modifier = Modifier) {
 
 @Composable
 private fun BadgeChip(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onPrimary,
-        modifier = Modifier
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
-            .padding(horizontal = 4.dp, vertical = 2.dp),
-    )
+    Badge(
+        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+    ) {
+        Text(text = text, style = MaterialTheme.typography.labelSmall)
+    }
 }
+
+private val GridBarInsets = WindowInsets(0, 0, 0, 0)
 
 private fun formatDuration(ms: Long): String {
     val totalSec = ms / 1000

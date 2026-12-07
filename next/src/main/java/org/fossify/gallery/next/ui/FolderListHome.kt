@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -122,19 +124,16 @@ fun FolderListHome(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
     ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = ShellInfo.NAME,
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+            TopAppBar(
+                windowInsets = AlbumBarInsets,
+                title = {
+                    Text(
+                        text = ShellInfo.NAME,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                actions = {
                 Box {
                     ToolIconButton(
                         icon = Icons.AutoMirrored.Filled.Sort,
@@ -204,7 +203,8 @@ fun FolderListHome(
                     description = stringResource(R.string.settings_open),
                     onClick = onOpenSettings,
                 )
-            }
+                },
+            )
             if (scanning) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
@@ -701,3 +701,5 @@ private fun sortLabel(mode: AlbumSortMode): String = stringResource(
         AlbumSortMode.Custom -> R.string.album_sort_custom
     },
 )
+
+private val AlbumBarInsets = WindowInsets(0, 0, 0, 0)
