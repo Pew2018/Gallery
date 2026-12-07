@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -25,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -50,6 +53,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -297,13 +301,25 @@ fun ImageEditorScreen(
                     .padding(top = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
-                ToolButton(R.string.edit_tool_filter, model.tool == EditorTool.Filter) {
+                ToolButton(
+                    label = R.string.edit_tool_filter,
+                    selected = model.tool == EditorTool.Filter,
+                    iconRes = R.drawable.photos_ic_filter_list_18dp,
+                ) {
                     model.tool = EditorTool.Filter
                 }
-                ToolButton(R.string.edit_tool_crop, model.tool == EditorTool.Crop) {
+                ToolButton(
+                    label = R.string.edit_tool_crop,
+                    selected = model.tool == EditorTool.Crop,
+                    iconRes = R.drawable.photos_ic_crop_18dp,
+                ) {
                     model.tool = EditorTool.Crop
                 }
-                ToolButton(R.string.edit_tool_draw, model.tool == EditorTool.Draw) {
+                ToolButton(
+                    label = R.string.edit_tool_draw,
+                    selected = model.tool == EditorTool.Draw,
+                    iconRes = R.drawable.photos_ic_gesture_18dp,
+                ) {
                     model.tool = EditorTool.Draw
                 }
             }
@@ -487,12 +503,17 @@ private suspend fun saveBitmap(
 }
 
 @Composable
-private fun ToolButton(label: Int, selected: Boolean, onClick: () -> Unit) {
+private fun ToolButton(label: Int, selected: Boolean, iconRes: Int, onClick: () -> Unit) {
+    val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
     TextButton(onClick = onClick) {
-        Text(
-            text = stringResource(label),
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(18.dp),
         )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(text = stringResource(label), color = tint)
     }
 }
 
