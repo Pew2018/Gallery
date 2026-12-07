@@ -58,7 +58,10 @@ fun PhotoConfigsHome(
                 modifier = Modifier.padding(24.dp),
             )
         } else {
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                state = rememberEphemeralLazyListState(),
+                modifier = Modifier.fillMaxSize(),
+            ) {
                 items(configs, key = { it.id }) { config ->
                     val resolved = resolvedById[config.id]
                     Column(

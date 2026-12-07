@@ -131,6 +131,7 @@ fun FavoritesHome(
             else -> {
                 val navInset = floatingNavBottomInset()
                 LazyColumn(
+                    state = rememberEphemeralLazyListState(),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = navInset),
                 ) {

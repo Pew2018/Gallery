@@ -116,6 +116,9 @@ fun FolderListHome(
     var sortMenuOpen by remember { mutableStateOf(false) }
     var viewMenuOpen by remember { mutableStateOf(false) }
     val navInset = floatingNavBottomInset()
+    // Ephemeral: cold start / process death must open at top; warm resume keeps scroll.
+    val listState = rememberEphemeralLazyListState()
+    val gridState = rememberEphemeralLazyGridState()
 
     Column(
         modifier = Modifier
@@ -232,6 +235,7 @@ fun FolderListHome(
                     }
                     prefs.layout == AlbumLayout.List -> {
                         LazyColumn(
+                            state = listState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
                                 start = 16.dp,
@@ -253,6 +257,7 @@ fun FolderListHome(
                     else -> {
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(columns),
+                            state = gridState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
                                 start = 12.dp,
