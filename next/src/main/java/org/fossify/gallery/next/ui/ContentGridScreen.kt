@@ -143,6 +143,7 @@ import org.fossify.gallery.next.browse.scrubPrefetchLimit
 import org.fossify.gallery.next.browse.lazySlots
 import org.fossify.gallery.next.browse.revealCenterDelta
 import org.fossify.gallery.next.browse.revealItemOnScreen
+import org.fossify.gallery.next.viewer.THUMB_CORNER_DP
 import org.fossify.gallery.next.viewer.ViewerRect
 import org.fossify.gallery.next.browse.ContentSortMode
 import org.fossify.gallery.next.browse.DEFAULT_CONTENT_SHORTCUTS
@@ -1271,10 +1272,10 @@ private fun MediaGridCell(
                 modifier = Modifier
                     .fillMaxSize()
                     .mediaSharedBounds(item.id, visible = sharedVisible)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(THUMB_CORNER_DP.dp))
                     .then(
                         if (selected) {
-                            Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
+                            Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(THUMB_CORNER_DP.dp))
                         } else {
                             Modifier
                         },
@@ -1344,7 +1345,7 @@ private fun MediaListRow(
                 modifier = Modifier
                     .fillMaxSize()
                     .mediaSharedBounds(item.id, visible = sharedVisible)
-                    .clip(RoundedCornerShape(8.dp)),
+                    .clip(RoundedCornerShape(THUMB_CORNER_DP.dp)),
             ) {
                 CoverThumbnail(
                     path = item.id,

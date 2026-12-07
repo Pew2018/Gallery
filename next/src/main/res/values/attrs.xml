@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A6 资产骨架：声明目标应用资产里用到的应用自有主题属性。
+  这些 attr 在 Compose-only 应用中本没有 XML 主题提供值；声明它们是为了让引用
+  ?photosPrimary / ?photosSurface2 等属性的 drawable 在资源链接阶段不报 "attr not found"。
+
+  注意：纯 Compose 应用里，XML drawable 里的 ?attr 引用在运行时无法从 MaterialTheme
+  取到值（XML inflation 走的是 Activity 的 theme）。因此 B10 真正搬入 drawable 时，
+  应把具体 drawable 内的 ?photosXxx 改写为 @color/photos_xxx（见 colors.xml 兜底色），
+  而不是依赖本声明在运行时解析。本文件的价值是：让资源表在"未改写"的状态下也能
+  通过 aapt2 的引用校验，把"编译错误"与"运行时变黑"两类问题分开排查。
+-->
+<resources>
+    <attr name="photosPrimary" format="color" />
+    <attr name="photosSurface2" format="color" />
+    <attr name="photosOnSurfaceVariant" format="color" />
+</resources>

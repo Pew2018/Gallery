@@ -3,8 +3,19 @@ package org.fossify.gallery.next.viewer
 import kotlin.math.abs
 import kotlin.math.hypot
 
-/** Square grid cell corner, in dp. */
-const val CELL_CORNER_DP = 8f
+/**
+ * Thumbnail / grid-cell / album-cover corner radius, in dp.
+ *
+ * Single source of truth shared by the grid, list rows, album covers, and the
+ * viewer's open/close flight rectangle so the flight's landing corner always
+ * matches the cell it returns to. Kept at 8dp (Fossify's legacy radius family);
+ * a future pass may move this to the 16dp documented value — change it here and
+ * everywhere else follows.
+ */
+const val THUMB_CORNER_DP = 8f
+
+/** Back-compat alias; prefer [THUMB_CORNER_DP]. */
+const val CELL_CORNER_DP = THUMB_CORNER_DP
 
 /** Scale lost at dismiss progress 1 (1 → 0.85). */
 const val SWIPE_DISMISS_SCALE_DROP = 0.15f

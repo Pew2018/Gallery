@@ -36,6 +36,7 @@ import kotlinx.coroutines.withContext
 import org.fossify.gallery.next.editor.applyOrientation
 import org.fossify.gallery.next.editor.orientationDegrees
 import org.fossify.gallery.next.viewer.pixelsAfterExifQuarterTurns
+import org.fossify.gallery.next.viewer.THUMB_CORNER_DP
 
 private const val DECODE_TARGET_PX = 256
 private const val CACHE_KB = 24 * 1024
@@ -68,7 +69,7 @@ fun CoverThumbnail(
     mediaStoreId: Long? = null,
     video: Boolean = false,
     contentScale: ContentScale = ContentScale.Crop,
-    cornerRadius: Dp = 8.dp,
+    cornerRadius: Dp = THUMB_CORNER_DP.dp,
     drawPlaceholder: Boolean = true,
 ) {
     val context = LocalContext.current

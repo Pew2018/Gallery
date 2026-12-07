@@ -67,6 +67,7 @@ import org.fossify.gallery.next.browse.AlbumSortMode
 import org.fossify.gallery.next.browse.PresentedAlbum
 import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.userdata.AlbumHomePrefs
+import org.fossify.gallery.next.viewer.THUMB_CORNER_DP
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -626,7 +627,7 @@ private fun AlbumCover(
     if (album.count == 0) {
         Box(
             modifier = modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(THUMB_CORNER_DP.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         )
     } else {
