@@ -184,6 +184,8 @@ private fun NavPillRow(
     val idleIcon = scheme.onSurface
     val activeIcon = scheme.onSecondaryContainer
 
+    // 三档降级（文档 §10）：每个槽产出三个变体（a=icon+text, b=text, c=icon），
+    // measure 阶段分别量三档总宽，选第一档能放下的。切换是瞬时重排，无 animator。
     Layout(
         modifier = Modifier
             .fillMaxWidth()
@@ -198,59 +200,138 @@ private fun NavPillRow(
             slots.forEach { slot ->
                 val weight = anims.getValue(slot).value.coerceIn(0f, 1f)
                 val label = labels.getValue(slot)
-                Surface(
-                    onClick = { onSelect(slot) },
-                    shape = RoundedCornerShape(22.dp),
-                    color = Color.Transparent,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = navSlotIcon(slot),
-                            contentDescription = label,
-                            modifier = Modifier.size(24.dp),
-                            tint = lerp(idleIcon, activeIcon, weight),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = label,
-                            style = labelStyle,
-                            color = activeIcon,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.graphicsLayer { alpha = weight },
-                        )
-                    }
-                }
+                // a: icon + text
+                NavSlotVariant(
+                    slot = slot,
+                    label = label,
+                    weight = weight,
+                    mode = TabBarMode.IconAndText,
+                    labelStyle = labelStyle,
+                    idleIcon = idleIcon,
+                    activeIcon = activeIcon,
+                    onSelect = onSelect,
+                )
+                // b: text only
+                NavSlotVariant(
+                    slot = slot,
+                    label = label,
+                    weight = weight,
+                    mode = TabBarMode.TextOnly,
+                    labelStyle = labelStyle,
+                    idleIcon = idleIcon,
+                    activeIcon = activeIcon,
+                    onSelect = onSelect,
+                )
+                // c: icon only
+                NavSlotVariant(
+                    slot = slot,
+                    label = label,
+                    weight = weight,
+                    mode = TabBarMode.IconOnly,
+                    labelStyle = labelStyle,
+                    idleIcon = idleIcon,
+                    activeIcon = activeIcon,
+                    onSelect = onSelect,
+                )
             }
         },
     ) { measurables, constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val slotPlaceables = measurables.drop(1).map { it.measure(loose) }
-        val slotWidths = slotPlaceables.map { it.width }
-        val height = slotPlaceables.maxOfOrNull { it.height } ?: 0
-        val width = if (constraints.maxWidth == Constraints.Infinity) {
-            slotWidths.sum()
-        } else {
-            constraints.maxWidth
+        val pillMeasurable = measurables.first()
+        // 剩余 measurable 按 slot 顺序，每个 slot 连续三个变体 [a, b, c]
+        val slotCount = slots.size
+        val variantPlaceables = measurables.drop(1).map { it.measure(loose) }
+        val height = variantPlaceables.maxOfOrNull { it.height } ?: 0
+        val width = constraints.maxWidth
+        val availableWidth = if (width == Constraints.Infinity) Int.MAX_VALUE else width
+
+        fun modeWidth(modeIndex: Int): Int {
+            // 该档下所有槽的宽度之和
+            var sum = 0
+            for (i in 0 until slotCount) {
+                sum += variantPlaceables[i * 3 + modeIndex].width
+            }
+            return sum
         }
-        val starts = spaceEvenlyStarts(slotWidths, width)
+
+        val mode = tabBarMode(
+            iconAndTextWidth = modeWidth(0),
+            textOnlyWidth = modeWidth(1),
+            iconOnlyWidth = modeWidth(2),
+            availableWidthPx = availableWidth,
+        )
+        val modeIndex = mode.ordinal
+
+        val slotPlaceables = (0 until slotCount).map { i -> variantPlaceables[i * 3 + modeIndex] }
+        val slotWidths = slotPlaceables.map { it.width }
+        val starts = spaceEvenlyStarts(slotWidths, availableWidth)
         val weights = slots.map { anims.getValue(it).value }
         val pill = navPillBounds(starts, slotWidths, weights)
-        val pillWidth = pill?.second?.roundToInt()?.coerceIn(0, width) ?: 0
-        val pillPlaceable = measurables.first().measure(
+        val pillWidth = pill?.second?.roundToInt()?.coerceIn(0, availableWidth) ?: 0
+        val pillPlaceable = pillMeasurable.measure(
             Constraints.fixed(pillWidth, height.coerceAtLeast(0)),
         )
-        layout(width, height) {
+        layout(availableWidth, height) {
             if (pill != null && pillWidth > 0 && height > 0) {
                 pillPlaceable.placeRelative(pill.first.roundToInt(), 0)
             }
             slotPlaceables.forEachIndexed { index, placeable ->
                 val y = ((height - placeable.height) / 2).coerceAtLeast(0)
                 placeable.placeRelative(starts[index], y)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavSlotVariant(
+    slot: HomeNavSlot,
+    label: String,
+    weight: Float,
+    mode: TabBarMode,
+    labelStyle: androidx.compose.ui.text.TextStyle,
+    idleIcon: Color,
+    activeIcon: Color,
+    onSelect: (HomeNavSlot) -> Unit,
+) {
+    val showIcon = mode != TabBarMode.TextOnly
+    val showText = mode != TabBarMode.IconOnly
+    val horizontalPadding = when (mode) {
+        TabBarMode.IconAndText -> 8.dp
+        TabBarMode.TextOnly -> 8.dp
+        TabBarMode.IconOnly -> 12.dp
+    }
+    Surface(
+        onClick = { onSelect(slot) },
+        shape = RoundedCornerShape(22.dp),
+        color = Color.Transparent,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (showIcon) {
+                Icon(
+                    imageVector = navSlotIcon(slot),
+                    // c 模式文字挪进 contentDescription（文档 §10）
+                    contentDescription = if (showText) null else label,
+                    modifier = Modifier.size(24.dp),
+                    tint = lerp(idleIcon, activeIcon, weight),
+                )
+            }
+            if (showIcon && showText) {
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            if (showText) {
+                Text(
+                    text = label,
+                    style = labelStyle,
+                    color = activeIcon,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.graphicsLayer { alpha = weight },
+                )
             }
         }
     }

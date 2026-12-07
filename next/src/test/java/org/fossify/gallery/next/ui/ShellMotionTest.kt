@@ -8,6 +8,7 @@ import org.fossify.gallery.next.browse.HomeNavSlot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ShellMotionTest {
@@ -276,5 +277,53 @@ class ShellMotionTest {
         val moving = navPillBounds(starts, widths, listOf(0.25f, 0.75f))
         assertEquals(110f, moving!!.first + moving.second / 2f, 0.01f)
         assertEquals(70f, moving.second, 0.01f)
+    }
+
+    @Test
+    fun tabBarModeDegradesWhenOverflowing() {
+        // 三档总宽：a=400, b=320, c=200
+        assertEquals(
+            TabBarMode.IconAndText,
+            tabBarMode(iconAndTextWidth = 400, textOnlyWidth = 320, iconOnlyWidth = 200, availableWidthPx = 500),
+        )
+        // 恰好相等仍算放得下（a 档 == 可用宽）
+        assertEquals(
+            TabBarMode.IconAndText,
+            tabBarMode(iconAndTextWidth = 400, textOnlyWidth = 320, iconOnlyWidth = 200, availableWidthPx = 400),
+        )
+        // a 超宽 → b
+        assertEquals(
+            TabBarMode.TextOnly,
+            tabBarMode(iconAndTextWidth = 400, textOnlyWidth = 320, iconOnlyWidth = 200, availableWidthPx = 360),
+        )
+        // a、b 都超宽 → c
+        assertEquals(
+            TabBarMode.IconOnly,
+            tabBarMode(iconAndTextWidth = 400, textOnlyWidth = 320, iconOnlyWidth = 200, availableWidthPx = 250),
+        )
+        // 连 c 都放不下也返回 c（最窄兜底，绝不返回"仍超宽"）
+        assertEquals(
+            TabBarMode.IconOnly,
+            tabBarMode(iconAndTextWidth = 400, textOnlyWidth = 320, iconOnlyWidth = 200, availableWidthPx = 100),
+        )
+    }
+
+    @Test
+    fun tabBarModeIsMonotonicInWidth() {
+        // 可用宽单调不减时，选中的档只可能"升级"（c→b→a，即 ordinal 递减），不会跳回更窄档。
+        var prev = TabBarMode.IconOnly
+        for (w in 0..600 step 10) {
+            val mode = tabBarMode(
+                iconAndTextWidth = 400,
+                textOnlyWidth = 320,
+                iconOnlyWidth = 200,
+                availableWidthPx = w,
+            )
+            assertTrue(
+                "width=$w 时档位回退: $prev -> $mode",
+                mode.ordinal <= prev.ordinal,
+            )
+            prev = mode
+        }
     }
 }

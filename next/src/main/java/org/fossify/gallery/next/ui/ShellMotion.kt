@@ -138,6 +138,35 @@ internal fun destinationChangeTransform(
     }
 }
 
+/** Tab bar display mode, descending in width. Doc §10 / spec-03. */
+enum class TabBarMode {
+    /** Icon + text (padding 8/12dp). */
+    IconAndText,
+
+    /** Text only (padding 8/8dp). */
+    TextOnly,
+
+    /** Icon only (padding 12/12dp, label moves to contentDescription). */
+    IconOnly,
+}
+
+/**
+ * Picks the widest tab-bar mode whose total slot width fits [availableWidthPx].
+ * Doc §10: try a, if it overflows try b, if that overflows fall back to c (the
+ * narrowest). This is an instantaneous relayout — there is no animator for the
+ * mode switch (spec-03 §1).
+ */
+fun tabBarMode(
+    iconAndTextWidth: Int,
+    textOnlyWidth: Int,
+    iconOnlyWidth: Int,
+    availableWidthPx: Int,
+): TabBarMode = when {
+    iconAndTextWidth <= availableWidthPx -> TabBarMode.IconAndText
+    textOnlyWidth <= availableWidthPx -> TabBarMode.TextOnly
+    else -> TabBarMode.IconOnly
+}
+
 /**
  * SpaceEvenly gaps, matching [androidx.compose.foundation.layout.Arrangement.SpaceEvenly]:
  * free space is split into n+1 gaps, including before the first child and after the last.
