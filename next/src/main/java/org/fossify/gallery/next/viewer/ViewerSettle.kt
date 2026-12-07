@@ -70,3 +70,10 @@ fun freezeCloseLanding(liveCell: ViewerRect?, openCell: ViewerRect?): ViewerRect
     if (live != null) return live
     return openCell?.takeIf { it.width > 1f && it.height > 1f }
 }
+
+/**
+ * Close-flight elevation, in dp (doc §7.3): an independent Linear animator
+ * ramps the photo's shadow to 8dp over 225ms as it lifts off toward the cell.
+ */
+fun closeElevationDp(elapsedMs: Float): Float =
+    8f * (elapsedMs / 225f).coerceIn(0f, 1f)

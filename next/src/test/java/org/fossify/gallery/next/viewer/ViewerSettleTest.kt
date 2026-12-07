@@ -100,4 +100,14 @@ class ViewerSettleTest {
         assertSame(open, freezeCloseLanding(ViewerRect.Zero, open))
         assertNull(freezeCloseLanding(null, null))
     }
+
+    @Test
+    fun closeElevationRampsLinearlyToEightDp() {
+        assertEquals(0f, closeElevationDp(0f), 0f)
+        assertEquals(4f, closeElevationDp(112.5f), 0.0001f)
+        assertEquals(8f, closeElevationDp(225f), 0.0001f)
+        // 超过 225ms 保持 8dp，不继续增长
+        assertEquals(8f, closeElevationDp(300f), 0f)
+        assertEquals(8f, closeElevationDp(1000f), 0f)
+    }
 }

@@ -204,6 +204,7 @@ import org.fossify.gallery.next.viewer.orientationFlag
 import org.fossify.gallery.next.viewer.restoreCutoutMode
 import org.fossify.gallery.next.viewer.rubberBandPanOffset
 import org.fossify.gallery.next.viewer.settleDetailsSheetFraction
+import org.fossify.gallery.next.viewer.closeElevationDp
 import org.fossify.gallery.next.viewer.volumeAfterVerticalDrag
 import pl.droidsonroids.gif.GifDrawable
 
@@ -248,6 +249,7 @@ fun ViewerScreen(
     var fitReady by remember { mutableStateOf(false) }
     var liveScrim by remember { mutableFloatStateOf(0f) }
     var clipRadius by remember { mutableFloatStateOf(CELL_CORNER_DP) }
+    var closeElevation by remember { mutableFloatStateOf(0f) }
     var flightRect by remember { mutableStateOf<ViewerRect?>(null) }
     var orientedSize by remember { mutableStateOf(IntSize.Zero) }
     var photoAlpha by remember { mutableFloatStateOf(1f) }
@@ -438,10 +440,12 @@ fun ViewerScreen(
                     )
                     flightRect = morphFlightRect(landing, flightEnd, aspect, t)
                     clipRadius = lerpUnit(CELL_CORNER_DP, startCorner, t)
+                    closeElevation = closeElevationDp(playNs / 1_000_000f)
                     liveScrim = visualScrim * (if (fromProgress <= 0.001f) 0f else t / fromProgress)
                     if (playNs >= durationNs) break
                 }
                 flightRect = morphFlightRect(landing, flightEnd, aspect, 0f)
+                closeElevation = 0f
                 liveScrim = 0f
             } else {
                 val fromAlpha = photoAlpha
@@ -830,6 +834,7 @@ fun ViewerScreen(
                     onToggleChrome = ::toggleChrome,
                     flightRect = pagePose,
                     clipRadiusDp = if (isCurrent) poseCorner else 0f,
+                    shadowElevationDp = if (isCurrent) closeElevation else 0f,
                     reveal = revealMedia,
                     onOrientedSize = { size ->
                         if (isCurrent) orientedSize = size
@@ -850,6 +855,7 @@ fun ViewerScreen(
                     dismissRangePx = dismissRangePx,
                     flightRect = pagePose,
                     clipRadiusDp = if (isCurrent) poseCorner else 0f,
+                    shadowElevationDp = if (isCurrent) closeElevation else 0f,
                     reveal = revealMedia,
                     crossfadeDecoded = transitionSettled && posed == null,
                     onOrientedSize = { size ->
@@ -1205,6 +1211,7 @@ private fun ImagePage(
     dismissRangePx: Float,
     flightRect: ViewerRect?,
     clipRadiusDp: Float,
+    shadowElevationDp: Float,
     reveal: Boolean,
     crossfadeDecoded: Boolean,
     onOrientedSize: (IntSize) -> Unit,
@@ -1760,6 +1767,9 @@ private fun ImagePage(
                             shape = RoundedCornerShape(radius.dp)
                             clip = true
                         }
+                        if (shadowElevationDp > 0f) {
+                            shadowElevation = shadowElevationDp.dp.toPx()
+                        }
                     },
             ) {
                 CoverThumbnail(
@@ -1965,6 +1975,7 @@ private fun VideoPage(
     onToggleChrome: () -> Unit,
     flightRect: ViewerRect?,
     clipRadiusDp: Float,
+    shadowElevationDp: Float,
     reveal: Boolean,
     onOrientedSize: (IntSize) -> Unit,
     onFitReady: () -> Unit,
@@ -1993,6 +2004,9 @@ private fun VideoPage(
                 if (clipRadiusDp > 0.5f) {
                     shape = RoundedCornerShape(clipRadiusDp.dp)
                     clip = true
+                }
+                if (shadowElevationDp > 0f) {
+                    shadowElevation = shadowElevationDp.dp.toPx()
                 }
             }
     } else {
