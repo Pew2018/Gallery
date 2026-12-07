@@ -2,6 +2,7 @@ package org.fossify.gallery.next.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -128,7 +129,11 @@ fun FavoritesHome(
                 }
             }
             else -> {
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                val navInset = floatingNavBottomInset()
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = navInset),
+                ) {
                     if (resolved.folders.isEmpty() && resolved.unavailableFolders.isEmpty()) {
                         item {
                             Text(

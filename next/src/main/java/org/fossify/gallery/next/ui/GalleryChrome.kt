@@ -5,12 +5,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PhotoAlbum
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Photo
+import androidx.compose.material.icons.outlined.PhotoAlbum
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingToolbarDefaults
@@ -20,13 +27,18 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.browse.HomeNavSlot
+
+/** Measured floating-nav overlay height; grids add this to contentPadding.bottom. */
+val LocalFloatingNavBottomInset = compositionLocalOf { 0.dp }
 
 @Composable
 fun ToolIconButton(
@@ -69,16 +81,21 @@ fun navSlotLabel(slot: HomeNavSlot): String = stringResource(
     },
 )
 
-private fun navSlotIcon(slot: HomeNavSlot): ImageVector = when (slot) {
-    HomeNavSlot.Albums -> Icons.Filled.PhotoAlbum
-    HomeNavSlot.All -> Icons.Filled.PhotoLibrary
-    HomeNavSlot.Favorites -> Icons.Filled.Favorite
-    HomeNavSlot.Photos -> Icons.Filled.Photo
+/** Outlined at rest, filled when selected — closer to Photos' lighter glyphs. */
+private fun navSlotIcon(slot: HomeNavSlot, selected: Boolean): ImageVector = when (slot) {
+    HomeNavSlot.Albums -> if (selected) Icons.Filled.PhotoAlbum else Icons.Outlined.PhotoAlbum
+    HomeNavSlot.All -> if (selected) Icons.Filled.PhotoLibrary else Icons.Outlined.PhotoLibrary
+    HomeNavSlot.Favorites -> if (selected) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder
+    HomeNavSlot.Photos -> if (selected) Icons.Filled.Photo else Icons.Outlined.Photo
 }
+
+/** Soft stadium behind the active tab (not the default circular tonal button). */
+private val NavSelectedShape = RoundedCornerShape(16.dp)
 
 /**
  * Home chrome: Material 3 Expressive [HorizontalFloatingToolbar] + search FAB.
- * Selection is tonal fill on the active tab; no custom pill layout.
+ * Tuned toward Google Photos: shared frosted container color, outlined icons,
+ * rounded selected chip, circular search control matching the pill.
  *
  * Do not put [Modifier.fillMaxWidth] on the toolbar itself: the FAB overload
  * remeasures the icon row with `maxWidth = contentIntrinsicWidth`, which throws
@@ -93,11 +110,16 @@ fun GalleryBottomBar(
     onSelect: (HomeNavSlot) -> Unit,
     onSearch: () -> Unit,
 ) {
-    val colors = if (searchSelected) {
-        FloatingToolbarDefaults.vibrantFloatingToolbarColors()
-    } else {
-        FloatingToolbarDefaults.standardFloatingToolbarColors()
-    }
+    // Keep the Expressive toolbar; only retint. True backdrop blur would mean
+    // leaving this component for a custom draw path (skipped on purpose).
+    val glass = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f)
+    val onGlass = MaterialTheme.colorScheme.onSurface
+    val colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
+        toolbarContainerColor = glass,
+        toolbarContentColor = onGlass,
+        fabContainerColor = glass,
+        fabContentColor = onGlass,
+    )
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -108,9 +130,15 @@ fun GalleryBottomBar(
         HorizontalFloatingToolbar(
             expanded = true,
             floatingActionButton = {
-                FloatingToolbarDefaults.StandardFloatingActionButton(onClick = onSearch) {
+                FloatingToolbarDefaults.StandardFloatingActionButton(
+                    onClick = onSearch,
+                    // D021: search control is circular; Expressive default is a rounded square.
+                    shape = CircleShape,
+                    containerColor = glass,
+                    contentColor = onGlass,
+                ) {
                     Icon(
-                        imageVector = Icons.Filled.Search,
+                        imageVector = if (searchSelected) Icons.Filled.Search else Icons.Outlined.Search,
                         contentDescription = stringResource(R.string.search_open),
                     )
                 }
@@ -119,10 +147,12 @@ fun GalleryBottomBar(
         ) {
             slots.forEach { slot ->
                 val label = navSlotLabel(slot)
-                val icon = navSlotIcon(slot)
-                if (slot == selected) {
+                val active = slot == selected
+                val icon = navSlotIcon(slot, selected = active)
+                if (active) {
                     FilledTonalIconButton(
                         onClick = { onSelect(slot) },
+                        shape = NavSelectedShape,
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -139,3 +169,6 @@ fun GalleryBottomBar(
         }
     }
 }
+
+@Composable
+fun floatingNavBottomInset(): Dp = LocalFloatingNavBottomInset.current

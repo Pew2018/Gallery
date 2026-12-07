@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Light window chrome for edge-to-edge. Theme.DeviceDefault.NoActionBar is a dark
+  platform theme; with transparent system bars its windowBackground showed as the
+  black bands above the TopAppBar and around the floating bottom pill.
+-->
+<resources>
+    <style name="Theme.GalleryNext" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/photos_daynight_white</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+    </style>
+</resources>

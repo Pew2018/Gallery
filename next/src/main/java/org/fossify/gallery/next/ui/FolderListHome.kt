@@ -118,6 +118,7 @@ fun FolderListHome(
     var propertiesAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
     var sortMenuOpen by remember { mutableStateOf(false) }
     var viewMenuOpen by remember { mutableStateOf(false) }
+    val navInset = floatingNavBottomInset()
 
     Column(
         modifier = Modifier
@@ -224,7 +225,12 @@ fun FolderListHome(
                     prefs.layout == AlbumLayout.List -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                top = 8.dp,
+                                end = 16.dp,
+                                bottom = 8.dp + navInset,
+                            ),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             items(albums, key = { it.path }) { album ->
@@ -240,7 +246,12 @@ fun FolderListHome(
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(columns),
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(
+                                start = 12.dp,
+                                top = 8.dp,
+                                end = 12.dp,
+                                bottom = 8.dp + navInset,
+                            ),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {

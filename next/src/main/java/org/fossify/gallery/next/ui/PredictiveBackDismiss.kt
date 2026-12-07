@@ -12,7 +12,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -39,7 +38,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -453,12 +451,18 @@ fun PredictiveBackDestinationLayers(
 
     CompositionLocalProvider(
         LocalHierarchicalDismissController provides dismissController.takeIf { cardExit },
+        // Always the measured overlay height. Grids add it to contentPadding so
+        // media can draw under the pill; folder cards still cover the bar visually.
+        LocalFloatingNavBottomInset provides navHeight,
     ) {
         Box(
             modifier = modifier
                 .fillMaxSize()
+                // Paint the full window (status + gesture bands) so transparent
+                // system bars never show the platform dark windowBackground.
+                .background(MaterialTheme.colorScheme.surface)
                 // Replaces the top inset the old Scaffold used to provide; the
-                // bottom is handled by the measured bar instead of Scaffold padding.
+                // bottom is a floating overlay — grids read LocalFloatingNavBottomInset.
                 .statusBarsPadding(),
         ) {
             val nav: @Composable BoxScope.() -> Unit = {
@@ -485,7 +489,7 @@ fun PredictiveBackDestinationLayers(
                     destination = underlay,
                     blockTouches = cardExit || scrubbing,
                     content = { interactive ->
-                        movables.getValue(underlay)(interactive, navHeight)
+                        movables.getValue(underlay)(interactive)
                     },
                 )
             }
@@ -526,10 +530,7 @@ fun PredictiveBackDestinationLayers(
                         },
                         label = "galleryDestination",
                     ) { animatedDest ->
-                        // Folder cards are full-screen and cover the bar; every
-                        // other page keeps the measured nav inset.
-                        val bottom = if (animatedDest.usesCardExit()) 0.dp else navHeight
-                        movables.getValue(animatedDest)(animatedDest == destination, bottom)
+                        movables.getValue(animatedDest)(animatedDest == destination)
                     }
                 }
             }
@@ -551,17 +552,18 @@ private fun Modifier.consumePointerEvents(): Modifier = pointerInput(Unit) {
 private fun rememberDestinationMovables(
     destinations: List<GalleryDestination>,
     content: @Composable (GalleryDestination, Boolean) -> Unit,
-): Map<GalleryDestination, @Composable (Boolean, Dp) -> Unit> {
+): Map<GalleryDestination, @Composable (Boolean) -> Unit> {
     val latest = rememberUpdatedState(content)
-    val movables = HashMap<GalleryDestination, @Composable (Boolean, Dp) -> Unit>(destinations.size)
+    val movables = HashMap<GalleryDestination, @Composable (Boolean) -> Unit>(destinations.size)
     destinations.distinct().forEach { dest ->
         key(dest) {
             movables[dest] = remember(dest) {
-                movableContentOf { interactive: Boolean, bottomPadding: Dp ->
+                // Full-bleed surface: the floating pill overlays content. Lists
+                // clear the last row via LocalFloatingNavBottomInset contentPadding.
+                movableContentOf { interactive: Boolean ->
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(bottom = bottomPadding)
                             .background(MaterialTheme.colorScheme.surface),
                     ) {
                         latest.value(dest, interactive)

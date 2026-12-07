@@ -525,6 +525,7 @@ fun ContentGridScreen(
             if (scanning) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
+            val navInset = floatingNavBottomInset()
             PullToRefreshBox(
                 isRefreshing = scanning,
                 onRefresh = onRefresh,
@@ -536,13 +537,23 @@ fun ContentGridScreen(
                     Text(
                         text = emptyMessage ?: stringResource(R.string.content_empty),
                         style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(24.dp),
+                        modifier = Modifier.padding(
+                            start = 24.dp,
+                            top = 24.dp,
+                            end = 24.dp,
+                            bottom = 24.dp + navInset,
+                        ),
                     )
                 } else if (prefs.layout == AlbumLayout.List) {
                     LazyColumn(
                         state = listState,
-                        // 同一个 §13 photos_theme_padding = 16dp
-                        contentPadding = PaddingValues(16.dp),
+                        // 同一个 §13 photos_theme_padding = 16dp；底部再让出浮动底栏
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            top = 16.dp,
+                            end = 16.dp,
+                            bottom = 16.dp + navInset,
+                        ),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         browse.groups.forEach { group ->
@@ -644,7 +655,13 @@ fun ContentGridScreen(
                                     },
                                 ),
                             // 文档 §13：photos_theme_padding = 16dp。间距文档无独立 token，保持 6dp。
-                            contentPadding = PaddingValues(16.dp),
+                            // 底部叠加浮动底栏高度，让缩略图能滚到药丸下方透出。
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                top = 16.dp,
+                                end = 16.dp,
+                                bottom = 16.dp + navInset,
+                            ),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
