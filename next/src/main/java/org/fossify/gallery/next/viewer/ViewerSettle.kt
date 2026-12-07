@@ -1,6 +1,8 @@
 package org.fossify.gallery.next.viewer
 
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 
 data class BezierControls(
     val x1: Float,
@@ -20,6 +22,23 @@ fun decelerate(t: Float): Float {
     val p = t.coerceIn(0f, 1f)
     val inv = 1f - p
     return 1f - inv * inv
+}
+
+/** Programmatic page flip duration, ms (doc §11.1). */
+const val PROGRAMMATIC_PAGE_MS = 600
+
+/**
+ * AccelerateDecelerateInterpolator: `cos((t+1)·π) / 2 + 0.5`.
+ *
+ * Starts at rest, peaks in velocity at the midpoint, ends at rest — no overshoot,
+ * which is what separates it from the pager's default spring (that spring bounces
+ * slightly at the end). Values: t=0 → 0, t=0.5 → 0.5, t=0.75 → 0.8536, t=1 → 1.
+ * Note the midpoint is 0.5, not 1: the curve is symmetric about the centre, so
+ * position half-way equals progress half-way while speed is at maximum.
+ */
+fun accelerateDecelerate(t: Float): Float {
+    val p = t.coerceIn(0f, 1f)
+    return (cos((p + 1f) * PI.toFloat()) / 2f + 0.5f).coerceIn(0f, 1f)
 }
 
 fun useFastSettle(velocityPxPerSec: Float, thresholdPxPerSec: Float): Boolean =

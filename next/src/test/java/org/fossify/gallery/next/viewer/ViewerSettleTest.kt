@@ -110,4 +110,33 @@ class ViewerSettleTest {
         assertEquals(8f, closeElevationDp(300f), 0f)
         assertEquals(8f, closeElevationDp(1000f), 0f)
     }
+
+    // 文档 §11.1：程序化翻页 600ms + AccelerateDecelerate。
+    // AccelerateDecelerateInterpolator = cos((t+1)π)/2 + 0.5，关于中点对称：
+    // t=0.5 时进度刚好 0.5（速度最大），不是 1；t=0.75 才到 0.8536。
+    @Test
+    fun accelerateDecelerateStartsAndEndsAtRest() {
+        assertEquals(0f, accelerateDecelerate(0f), 0.0001f)
+        assertEquals(1f, accelerateDecelerate(1f), 0.0001f)
+        assertEquals(0.5f, accelerateDecelerate(0.5f), 0.0001f)
+        assertEquals(0.8536f, accelerateDecelerate(0.75f), 0.0001f)
+        assertEquals(0.1464f, accelerateDecelerate(0.25f), 0.0001f)
+    }
+
+    @Test
+    fun accelerateDecelerateIsSymmetricAndHasNoOvershoot() {
+        // 关于中点对称：f(t) + f(1-t) == 1
+        for (step in 0..10) {
+            val t = step / 10f
+            assertEquals(1f, accelerateDecelerate(t) + accelerateDecelerate(1f - t), 0.0001f)
+        }
+        // 无过冲：全程落在 [0,1]
+        for (step in 0..100) {
+            val v = accelerateDecelerate(step / 100f)
+            assertTrue("t=${step / 100f} 越界: $v", v in 0f..1f)
+        }
+        // 越界输入被 clamp
+        assertEquals(0f, accelerateDecelerate(-1f), 0f)
+        assertEquals(1f, accelerateDecelerate(2f), 0f)
+    }
 }

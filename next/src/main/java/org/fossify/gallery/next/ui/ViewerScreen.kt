@@ -182,6 +182,8 @@ import org.fossify.gallery.next.viewer.classifyViewerRelease
 import org.fossify.gallery.next.viewer.classifyZoomRelease
 import org.fossify.gallery.next.viewer.computeOneToOneScale
 import org.fossify.gallery.next.viewer.decelerate
+import org.fossify.gallery.next.viewer.accelerateDecelerate
+import org.fossify.gallery.next.viewer.PROGRAMMATIC_PAGE_MS
 import org.fossify.gallery.next.viewer.decodeKindFor
 import org.fossify.gallery.next.viewer.dismissPose
 import org.fossify.gallery.next.viewer.dismissProgress
@@ -562,7 +564,11 @@ fun ViewerScreen(
             slideshowDrivenPageChange = true
             when (prefs.slideshow.animation) {
                 SlideshowAnimation.None -> pagerState.scrollToPage(next)
-                SlideshowAnimation.Slide -> pagerState.animateScrollToPage(page = next)
+                // 文档 §11.1：程序化翻页 600ms + AccelerateDecelerate（不是 pager 默认 spring）
+                SlideshowAnimation.Slide -> pagerState.animateScrollToPage(
+                    page = next,
+                    animationSpec = tween(PROGRAMMATIC_PAGE_MS, easing = AccelerateDecelerateEasing),
+                )
                 SlideshowAnimation.Fade -> {
                     slideshowFadeAlpha = 0f
                     delay(160)
@@ -2341,6 +2347,9 @@ private val SlowDismissEasing = CubicBezierEasing(
     SlowSettleBezier.x2,
     SlowSettleBezier.y2,
 )
+
+/** 程序化翻页曲线（文档 §11.1）。 */
+private val AccelerateDecelerateEasing = Easing { accelerateDecelerate(it) }
 
 @Composable
 private fun ViewerAction(
