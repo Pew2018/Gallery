@@ -15,8 +15,10 @@ fun GalleryDestination.isPrimaryTab(): Boolean = when (this) {
 /**
  * Where the Photos bottom-bar slot should go.
  *
- * - Already inside a config → config list (switch / manage).
- * - Otherwise open [lastOpened] when it still exists.
+ * - Already viewing the remembered config (or editing) → config list to switch.
+ * - Otherwise open [lastOpened] when it still exists — including when the current
+ *   page is already the config list. Back leaves you on the list to pick another
+ *   row; tapping Photos again must restore, not stay on the list.
  * - No remembered config → config list.
  *
  * Opening a config always keeps [GalleryDestination.Photos] under it so up/back
@@ -26,10 +28,10 @@ fun photosTabNavigation(
     current: GalleryDestination,
     lastOpened: PhotoConfig?,
 ): Pair<GalleryDestination, List<GalleryDestination>> {
-    if (current is GalleryDestination.PhotoConfigView ||
-        current is GalleryDestination.PhotoConfigEdit ||
-        current is GalleryDestination.Photos
-    ) {
+    val viewingRemembered = current is GalleryDestination.PhotoConfigView &&
+        lastOpened != null &&
+        current.id == lastOpened.id
+    if (viewingRemembered || current is GalleryDestination.PhotoConfigEdit) {
         return GalleryDestination.Photos to emptyList()
     }
     if (lastOpened != null) {

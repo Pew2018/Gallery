@@ -187,7 +187,7 @@ class GalleryBackNavTest {
     }
 
     @Test
-    fun photosTabRestoresLastConfigFromOtherTabs() {
+    fun photosTabRestoresLastConfigFromOtherTabsAndFromList() {
         val trip = PhotoConfig(id = "1", name = "Trip")
         assertEquals(
             GalleryDestination.PhotoConfigView("1", "Trip") to
@@ -199,6 +199,12 @@ class GalleryBackNavTest {
                 listOf(GalleryDestination.Photos),
             photosTabNavigation(GalleryDestination.Favorites, trip),
         )
+        // Back lands on the list; tapping Photos again must restore, not stick.
+        assertEquals(
+            GalleryDestination.PhotoConfigView("1", "Trip") to
+                listOf(GalleryDestination.Photos),
+            photosTabNavigation(GalleryDestination.Photos, trip),
+        )
         assertEquals(
             GalleryDestination.Photos to emptyList<GalleryDestination>(),
             photosTabNavigation(GalleryDestination.Albums, lastOpened = null),
@@ -206,7 +212,7 @@ class GalleryBackNavTest {
     }
 
     @Test
-    fun photosTabOpensListToSwitchWhenAlreadyInPhotosFlow() {
+    fun photosTabOpensListOnlyWhenAlreadyViewingRememberedConfigOrEditing() {
         val trip = PhotoConfig(id = "1", name = "Trip")
         assertEquals(
             GalleryDestination.Photos to emptyList<GalleryDestination>(),
@@ -214,11 +220,13 @@ class GalleryBackNavTest {
         )
         assertEquals(
             GalleryDestination.Photos to emptyList<GalleryDestination>(),
-            photosTabNavigation(GalleryDestination.Photos, trip),
-        )
-        assertEquals(
-            GalleryDestination.Photos to emptyList<GalleryDestination>(),
             photosTabNavigation(GalleryDestination.PhotoConfigEdit("1"), trip),
+        )
+        // Viewing a different config still restores the remembered one.
+        assertEquals(
+            GalleryDestination.PhotoConfigView("1", "Trip") to
+                listOf(GalleryDestination.Photos),
+            photosTabNavigation(GalleryDestination.PhotoConfigView("2", "Other"), trip),
         )
     }
 }
