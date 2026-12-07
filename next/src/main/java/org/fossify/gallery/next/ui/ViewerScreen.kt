@@ -185,6 +185,7 @@ import org.fossify.gallery.next.viewer.flightRect as morphFlightRect
 import org.fossify.gallery.next.viewer.flingDistancePx
 import org.fossify.gallery.next.viewer.flingDurationMs
 import org.fossify.gallery.next.viewer.lerpUnit
+import org.fossify.gallery.next.viewer.lerpRect
 import org.fossify.gallery.next.viewer.neighborPageAlpha
 import org.fossify.gallery.next.viewer.endHold2x
 import org.fossify.gallery.next.viewer.holdPlaybackSpeed
@@ -725,7 +726,29 @@ fun ViewerScreen(
             imageWidthPx = orientedSize.width,
             imageHeightPx = orientedSize.height,
         )
-        if (flightRect == null) fitHolder[0] = fitNow
+        // 尺寸/内边距变化时，fit 从旧值 165ms 过渡到新值（文档 §6.2），避免瞬间跳位。
+        // 仅在不飞行、不关闭、非预测返回时启用，否则直接 snap，防止与飞行矩形争用。
+        LaunchedEffect(viewportW, viewportH, orientedSize.width, orientedSize.height) {
+            val target = fitNow.takeIf { it.width > 1f && it.height > 1f } ?: return@LaunchedEffect
+            val start = fitHolder[0].takeIf { it.width > 1f && it.height > 1f }
+            if (start == null || (abs(start.width - target.width) < 0.5f && abs(start.height - target.height) < 0.5f)) {
+                fitHolder[0] = target
+                return@LaunchedEffect
+            }
+            if (flightRect != null || closing || predictiveActive) {
+                fitHolder[0] = target
+                return@LaunchedEffect
+            }
+            val startNanos = withFrameNanos { it }
+            val durationNs = PAN_CLAMP_MS * 1_000_000L
+            while (true) {
+                val playNs = withFrameNanos { it } - startNanos
+                val t = (playNs.toFloat() / durationNs).coerceIn(0f, 1f)
+                fitHolder[0] = lerpRect(start, target, decelerate(t))
+                if (playNs >= durationNs) break
+            }
+            fitHolder[0] = target
+        }
         val gestureFit = fitNow.takeIf { it.width > 1f && it.height > 1f }
         val swipeP = if (closing) 0f else dismissProgress(dismiss.x, dismiss.y, dismissRangePx)
         val dismissP = max(swipeP, if (closing) 0f else pinchDismissProgress)
