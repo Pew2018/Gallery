@@ -62,8 +62,6 @@ import androidx.compose.material.icons.filled.Slideshow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.graphics.painter.Painter
@@ -753,50 +751,68 @@ fun ViewerScreen(
                             tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(
+                    ExpressiveDropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                    ) {
+                        data class ViewerMenuAction(
+                            val label: String,
+                            val enabled: Boolean = true,
+                            val onClick: () -> Unit,
+                        )
+                        val actions = buildList {
+                            add(
+                                ViewerMenuAction(
+                                    label = stringResource(
                                         if (slideshowActive) {
                                             R.string.viewer_stop_slideshow
                                         } else {
                                             R.string.viewer_slideshow
                                         },
                                     ),
+                                ) {
+                                    menuOpen = false
+                                    if (slideshowActive) viewModel.stopSlideshow()
+                                    else viewModel.startSlideshow(prefs.slideshow)
+                                },
+                            )
+                            if (prefs.allowOneToOne) {
+                                add(
+                                    ViewerMenuAction(label = stringResource(R.string.viewer_one_to_one)) {
+                                        menuOpen = false
+                                        oneToOneTick++
+                                    },
                                 )
-                            },
-                            onClick = {
-                                menuOpen = false
-                                if (slideshowActive) viewModel.stopSlideshow()
-                                else viewModel.startSlideshow(prefs.slideshow)
-                            },
-                        )
-                        if (prefs.allowOneToOne) {
-                            DropdownMenuItem(
-                                text = { Text(text = stringResource(R.string.viewer_one_to_one)) },
-                                onClick = {
+                            }
+                            add(
+                                ViewerMenuAction(
+                                    label = stringResource(R.string.viewer_rotate),
+                                    enabled = prefs.allowRotate,
+                                ) {
                                     menuOpen = false
-                                    oneToOneTick++
+                                    if (prefs.allowRotate) viewModel.rotateCurrent(90)
                                 },
                             )
+                            if (currentItem?.kind == MediaKind.Video) {
+                                add(
+                                    ViewerMenuAction(label = stringResource(R.string.viewer_play_system)) {
+                                        menuOpen = false
+                                        openSystemVideo(context, currentItem, prefs)
+                                    },
+                                )
+                            }
                         }
-                        DropdownMenuItem(
-                            text = { Text(text = stringResource(R.string.viewer_rotate)) },
-                            enabled = prefs.allowRotate,
-                            onClick = {
-                                menuOpen = false
-                                if (prefs.allowRotate) viewModel.rotateCurrent(90)
-                            },
-                        )
-                        if (currentItem?.kind == MediaKind.Video) {
-                            DropdownMenuItem(
-                                text = { Text(text = stringResource(R.string.viewer_play_system)) },
-                                onClick = {
-                                    menuOpen = false
-                                    openSystemVideo(context, currentItem, prefs)
-                                },
-                            )
+                        ExpressiveMenuGroup(index = 0, count = 1) {
+                            actions.forEachIndexed { index, action ->
+                                ExpressiveActionItem(
+                                    onClick = action.onClick,
+                                    text = action.label,
+                                    icon = null,
+                                    index = index,
+                                    count = actions.size,
+                                    enabled = action.enabled,
+                                )
+                            }
                         }
                     }
                 }

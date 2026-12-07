@@ -38,9 +38,6 @@ import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -142,22 +139,29 @@ fun FolderListHome(
                         onClick = { sortMenuOpen = true },
                         tooltip = stringResource(R.string.album_sort),
                     )
-                    DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
-                        AlbumSortMode.entries.forEach { mode ->
-                            DropdownMenuItem(
-                                text = { Text(text = sortLabel(mode)) },
-                                leadingIcon = {
-                                    Icon(imageVector = albumSortIcon(mode), contentDescription = null)
-                                },
-                                onClick = {
-                                    sortMenuOpen = false
-                                    if (mode == AlbumSortMode.Random && prefs.sort == AlbumSortMode.Random) {
-                                        onReshuffleRandom()
-                                    } else {
-                                        onSetSort(mode)
-                                    }
-                                },
-                            )
+                    ExpressiveDropdownMenu(
+                        expanded = sortMenuOpen,
+                        onDismissRequest = { sortMenuOpen = false },
+                    ) {
+                        val modes = AlbumSortMode.entries
+                        ExpressiveMenuGroup(index = 0, count = 1) {
+                            modes.forEachIndexed { index, mode ->
+                                ExpressiveSelectableItem(
+                                    selected = prefs.sort == mode,
+                                    onClick = {
+                                        sortMenuOpen = false
+                                        if (mode == AlbumSortMode.Random && prefs.sort == AlbumSortMode.Random) {
+                                            onReshuffleRandom()
+                                        } else {
+                                            onSetSort(mode)
+                                        }
+                                    },
+                                    text = sortLabel(mode),
+                                    icon = albumSortIcon(mode),
+                                    index = index,
+                                    count = modes.size,
+                                )
+                            }
                         }
                     }
                 }
@@ -168,30 +172,34 @@ fun FolderListHome(
                         onClick = { viewMenuOpen = true },
                         tooltip = stringResource(R.string.album_view),
                     )
-                    DropdownMenu(expanded = viewMenuOpen, onDismissRequest = { viewMenuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(text = stringResource(R.string.album_layout_grid)) },
-                            leadingIcon = {
-                                Icon(imageVector = Icons.Filled.GridView, contentDescription = null)
-                            },
-                            onClick = {
-                                viewMenuOpen = false
-                                onSetLayout(AlbumLayout.Grid)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(text = stringResource(R.string.album_layout_list)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ViewList,
-                                    contentDescription = null,
-                                )
-                            },
-                            onClick = {
-                                viewMenuOpen = false
-                                onSetLayout(AlbumLayout.List)
-                            },
-                        )
+                    ExpressiveDropdownMenu(
+                        expanded = viewMenuOpen,
+                        onDismissRequest = { viewMenuOpen = false },
+                    ) {
+                        ExpressiveMenuGroup(index = 0, count = 1) {
+                            ExpressiveSelectableItem(
+                                selected = prefs.layout == AlbumLayout.Grid,
+                                onClick = {
+                                    viewMenuOpen = false
+                                    onSetLayout(AlbumLayout.Grid)
+                                },
+                                text = stringResource(R.string.album_layout_grid),
+                                icon = Icons.Filled.GridView,
+                                index = 0,
+                                count = 2,
+                            )
+                            ExpressiveSelectableItem(
+                                selected = prefs.layout == AlbumLayout.List,
+                                onClick = {
+                                    viewMenuOpen = false
+                                    onSetLayout(AlbumLayout.List)
+                                },
+                                text = stringResource(R.string.album_layout_list),
+                                icon = Icons.AutoMirrored.Filled.ViewList,
+                                index = 1,
+                                count = 2,
+                            )
+                        }
                     }
                 }
                 ToolIconButton(

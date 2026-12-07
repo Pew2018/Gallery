@@ -86,10 +86,7 @@ import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -311,32 +308,38 @@ fun ContentGridScreen(
                                 onClick = { moreOpen = true },
                                 tooltip = stringResource(R.string.action_more),
                             )
-                            DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
-                                ContentShortcutAction.entries
+                            ExpressiveDropdownMenu(
+                                expanded = moreOpen,
+                                onDismissRequest = { moreOpen = false },
+                            ) {
+                                val actions = ContentShortcutAction.entries
                                     .filter { it != ContentShortcutAction.Restore }
-                                    .forEach { action ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(text = shortcutActionLabel(action, selectedList, favoriteIds))
-                                            },
-                                            leadingIcon = {
-                                                MenuGlyph(shortcutActionIcon(action, selectedList, favoriteIds))
-                                            },
+                                val itemCount = actions.size + 1
+                                ExpressiveMenuGroup(index = 0, count = 1) {
+                                    actions.forEachIndexed { index, action ->
+                                        ExpressiveActionItem(
                                             onClick = {
                                                 moreOpen = false
                                                 invokeSelectedAction(action)
                                             },
+                                            text = shortcutActionLabel(action, selectedList, favoriteIds),
+                                            icon = shortcutActionIcon(action, selectedList, favoriteIds),
+                                            index = index,
+                                            count = itemCount,
                                         )
                                     }
-                                DropdownMenuItem(
-                                    text = { Text(text = stringResource(R.string.action_hide)) },
-                                    leadingIcon = { MenuGlyph(Icons.Filled.VisibilityOff) },
-                                    onClick = {
-                                        moreOpen = false
-                                        onHide(selectedList)
-                                        onClearSelection()
-                                    },
-                                )
+                                    ExpressiveActionItem(
+                                        onClick = {
+                                            moreOpen = false
+                                            onHide(selectedList)
+                                            onClearSelection()
+                                        },
+                                        text = stringResource(R.string.action_hide),
+                                        icon = Icons.Filled.VisibilityOff,
+                                        index = actions.size,
+                                        count = itemCount,
+                                    )
+                                }
                             }
                         }
                     }
@@ -369,19 +372,23 @@ fun ContentGridScreen(
                         description = stringResource(R.string.content_filter),
                         onClick = { filterOpen = true },
                     )
-                    DropdownMenu(expanded = filterOpen, onDismissRequest = { filterOpen = false }) {
-                        MediaKind.entries.forEach { kind ->
-                            DropdownMenuItem(
-                                text = { Text(text = kindLabel(kind)) },
-                                leadingIcon = { MenuGlyph(kindIcon(kind)) },
-                                trailingIcon = {
-                                    Checkbox(
-                                        checked = prefs.filterKinds.isEmpty() || kind in prefs.filterKinds,
-                                        onCheckedChange = null,
-                                    )
-                                },
-                                onClick = { onToggleFilter(kind) },
-                            )
+                    ExpressiveDropdownMenu(
+                        expanded = filterOpen,
+                        onDismissRequest = { filterOpen = false },
+                    ) {
+                        val kinds = MediaKind.entries
+                        ExpressiveMenuGroup(index = 0, count = 1) {
+                            kinds.forEachIndexed { index, kind ->
+                                val checked = prefs.filterKinds.isEmpty() || kind in prefs.filterKinds
+                                ExpressiveCheckableItem(
+                                    checked = checked,
+                                    onCheckedChange = { onToggleFilter(kind) },
+                                    text = kindLabel(kind),
+                                    icon = kindIcon(kind),
+                                    index = index,
+                                    count = kinds.size,
+                                )
+                            }
                         }
                     }
                 }
@@ -391,20 +398,29 @@ fun ContentGridScreen(
                         description = stringResource(R.string.album_sort),
                         onClick = { sortOpen = true },
                     )
-                    DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
-                        ContentSortMode.entries.forEach { mode ->
-                            DropdownMenuItem(
-                                text = { Text(text = contentSortLabel(mode)) },
-                                leadingIcon = { MenuGlyph(contentSortIcon(mode)) },
-                                onClick = {
-                                    sortOpen = false
-                                    if (mode == ContentSortMode.Random && prefs.sort == ContentSortMode.Random) {
-                                        onReshuffleRandom()
-                                    } else {
-                                        onSetSort(mode)
-                                    }
-                                },
-                            )
+                    ExpressiveDropdownMenu(
+                        expanded = sortOpen,
+                        onDismissRequest = { sortOpen = false },
+                    ) {
+                        val modes = ContentSortMode.entries
+                        ExpressiveMenuGroup(index = 0, count = 1) {
+                            modes.forEachIndexed { index, mode ->
+                                ExpressiveSelectableItem(
+                                    selected = prefs.sort == mode,
+                                    onClick = {
+                                        sortOpen = false
+                                        if (mode == ContentSortMode.Random && prefs.sort == ContentSortMode.Random) {
+                                            onReshuffleRandom()
+                                        } else {
+                                            onSetSort(mode)
+                                        }
+                                    },
+                                    text = contentSortLabel(mode),
+                                    icon = contentSortIcon(mode),
+                                    index = index,
+                                    count = modes.size,
+                                )
+                            }
                         }
                     }
                 }
@@ -414,39 +430,45 @@ fun ContentGridScreen(
                         description = stringResource(R.string.content_group),
                         onClick = { groupOpen = true },
                     )
-                    DropdownMenu(expanded = groupOpen, onDismissRequest = { groupOpen = false }) {
-                        ContentGroupMode.entries.forEach { mode ->
-                            DropdownMenuItem(
-                                text = { Text(text = groupLabel(mode)) },
-                                leadingIcon = { MenuGlyph(groupIcon(mode)) },
-                                onClick = {
-                                    groupOpen = false
-                                    onSetGroup(mode)
-                                },
+                    ExpressiveDropdownMenu(
+                        expanded = groupOpen,
+                        onDismissRequest = { groupOpen = false },
+                    ) {
+                        val modes = ContentGroupMode.entries
+                        ExpressiveMenuGroup(index = 0, count = 2) {
+                            modes.forEachIndexed { index, mode ->
+                                ExpressiveSelectableItem(
+                                    selected = prefs.groupMode == mode,
+                                    onClick = {
+                                        groupOpen = false
+                                        onSetGroup(mode)
+                                    },
+                                    text = groupLabel(mode),
+                                    icon = groupIcon(mode),
+                                    index = index,
+                                    count = modes.size,
+                                )
+                            }
+                        }
+                        ExpressiveMenuGroupGap()
+                        ExpressiveMenuGroup(index = 1, count = 2) {
+                            ExpressiveCheckableItem(
+                                checked = prefs.reverseGroups,
+                                onCheckedChange = { onToggleReverseGroups() },
+                                text = stringResource(R.string.content_group_reverse),
+                                icon = Icons.Filled.SwapVert,
+                                index = 0,
+                                count = 2,
+                            )
+                            ExpressiveCheckableItem(
+                                checked = prefs.showCount,
+                                onCheckedChange = { onToggleShowCount() },
+                                text = stringResource(R.string.content_group_show_count),
+                                icon = Icons.Filled.Numbers,
+                                index = 1,
+                                count = 2,
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text(text = stringResource(R.string.content_group_reverse)) },
-                            leadingIcon = { MenuGlyph(Icons.Filled.SwapVert) },
-                            trailingIcon = {
-                                Checkbox(
-                                    checked = prefs.reverseGroups,
-                                    onCheckedChange = null,
-                                )
-                            },
-                            onClick = { onToggleReverseGroups() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(text = stringResource(R.string.content_group_show_count)) },
-                            leadingIcon = { MenuGlyph(Icons.Filled.Numbers) },
-                            trailingIcon = {
-                                Checkbox(
-                                    checked = prefs.showCount,
-                                    onCheckedChange = null,
-                                )
-                            },
-                            onClick = { onToggleShowCount() },
-                        )
                     }
                 }
                 Box {
@@ -455,55 +477,61 @@ fun ContentGridScreen(
                         description = stringResource(R.string.album_view),
                         onClick = { viewOpen = true },
                     )
-                    DropdownMenu(expanded = viewOpen, onDismissRequest = { viewOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(text = stringResource(R.string.album_layout_grid)) },
-                            leadingIcon = { MenuGlyph(Icons.Filled.GridView) },
-                            onClick = {
-                                viewOpen = false
-                                onSetLayout(AlbumLayout.Grid)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(text = stringResource(R.string.album_layout_list)) },
-                            leadingIcon = { MenuGlyph(Icons.AutoMirrored.Filled.ViewList) },
-                            onClick = {
-                                viewOpen = false
-                                onSetLayout(AlbumLayout.List)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(
-                                        if (prefs.showFileName) {
-                                            R.string.content_hide_filename
-                                        } else {
-                                            R.string.content_show_filename
-                                        },
-                                    ),
-                                )
-                            },
-                            leadingIcon = { MenuGlyph(Icons.Filled.Title) },
-                            onClick = {
-                                viewOpen = false
-                                onToggleShowFileName()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(text = stringResource(R.string.content_shortcuts_config)) },
-                            leadingIcon = { MenuGlyph(Icons.Filled.Tune) },
-                            onClick = {
-                                viewOpen = false
-                                shortcutDraft = if (isRecycleBin && prefs.shortcuts == DEFAULT_CONTENT_SHORTCUTS) {
-                                    DEFAULT_RECYCLE_SHORTCUTS
-                                } else {
-                                    prefs.shortcuts
-                                }
-                                shortcutError = false
-                                shortcutsOpen = true
-                            },
-                        )
+                    ExpressiveDropdownMenu(
+                        expanded = viewOpen,
+                        onDismissRequest = { viewOpen = false },
+                    ) {
+                        ExpressiveMenuGroup(index = 0, count = 2) {
+                            ExpressiveSelectableItem(
+                                selected = prefs.layout == AlbumLayout.Grid,
+                                onClick = {
+                                    viewOpen = false
+                                    onSetLayout(AlbumLayout.Grid)
+                                },
+                                text = stringResource(R.string.album_layout_grid),
+                                icon = Icons.Filled.GridView,
+                                index = 0,
+                                count = 2,
+                            )
+                            ExpressiveSelectableItem(
+                                selected = prefs.layout == AlbumLayout.List,
+                                onClick = {
+                                    viewOpen = false
+                                    onSetLayout(AlbumLayout.List)
+                                },
+                                text = stringResource(R.string.album_layout_list),
+                                icon = Icons.AutoMirrored.Filled.ViewList,
+                                index = 1,
+                                count = 2,
+                            )
+                        }
+                        ExpressiveMenuGroupGap()
+                        ExpressiveMenuGroup(index = 1, count = 2) {
+                            ExpressiveCheckableItem(
+                                checked = prefs.showFileName,
+                                onCheckedChange = { onToggleShowFileName() },
+                                text = stringResource(R.string.content_show_filename),
+                                icon = Icons.Filled.Title,
+                                index = 0,
+                                count = 2,
+                            )
+                            ExpressiveActionItem(
+                                onClick = {
+                                    viewOpen = false
+                                    shortcutDraft = if (isRecycleBin && prefs.shortcuts == DEFAULT_CONTENT_SHORTCUTS) {
+                                        DEFAULT_RECYCLE_SHORTCUTS
+                                    } else {
+                                        prefs.shortcuts
+                                    }
+                                    shortcutError = false
+                                    shortcutsOpen = true
+                                },
+                                text = stringResource(R.string.content_shortcuts_config),
+                                icon = Icons.Filled.Tune,
+                                index = 1,
+                                count = 2,
+                            )
+                        }
                     }
                 }
                 if (isRecycleBin) {
@@ -1087,11 +1115,6 @@ private fun GroupHeader(
             )
         }
     }
-}
-
-@Composable
-private fun MenuGlyph(icon: ImageVector) {
-    Icon(imageVector = icon, contentDescription = null)
 }
 
 private fun toggleGroupSelection(
