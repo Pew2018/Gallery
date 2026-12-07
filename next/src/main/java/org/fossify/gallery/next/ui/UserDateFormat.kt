@@ -4,9 +4,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import java.time.ZoneId
 import java.util.Locale
+import org.fossify.gallery.next.R
 import org.fossify.gallery.next.userdata.DateFormatStyle
+import org.fossify.gallery.next.userdata.formatFloatingGroupKey
 import org.fossify.gallery.next.userdata.formatGroupKey
 import org.fossify.gallery.next.userdata.formatUserDateTime
 
@@ -29,6 +32,24 @@ fun formatGroupLabel(key: String): String = formatGroupKey(
     style = LocalDateFormatStyle.current,
     locale = currentConfigurationLocale(),
 )
+
+/** Overlay date pill: prefers Today / Yesterday over absolute dates. */
+@Composable
+fun formatFloatingGroupLabel(key: String): String {
+    val style = LocalDateFormatStyle.current
+    val locale = currentConfigurationLocale()
+    val todayLabel = stringResource(R.string.content_group_today)
+    val yesterdayLabel = stringResource(R.string.content_group_yesterday)
+    return remember(key, style, locale, todayLabel, yesterdayLabel) {
+        formatFloatingGroupKey(
+            key = key,
+            style = style,
+            locale = locale,
+            todayLabel = todayLabel,
+            yesterdayLabel = yesterdayLabel,
+        )
+    }
+}
 
 @Composable
 private fun currentConfigurationLocale(): Locale {

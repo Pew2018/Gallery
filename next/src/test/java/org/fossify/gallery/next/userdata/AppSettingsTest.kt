@@ -38,6 +38,66 @@ class AppSettingsTest {
     }
 
     @Test
+    fun floatingGroupKeyPrefersTodayYesterday() {
+        val today = LocalDate.of(2026, 12, 7)
+        assertEquals(
+            "Today",
+            formatFloatingGroupKey(
+                key = "2026-12-07",
+                style = DateFormatStyle.System,
+                locale = Locale.US,
+                todayLabel = "Today",
+                yesterdayLabel = "Yesterday",
+                today = today,
+            ),
+        )
+        assertEquals(
+            "Yesterday",
+            formatFloatingGroupKey(
+                key = "2026-12-06",
+                style = DateFormatStyle.Ymd,
+                locale = Locale.US,
+                todayLabel = "Today",
+                yesterdayLabel = "Yesterday",
+                today = today,
+            ),
+        )
+        assertEquals(
+            "Sat, Dec 5",
+            formatFloatingGroupKey(
+                key = "2026-12-05",
+                style = DateFormatStyle.System,
+                locale = Locale.US,
+                todayLabel = "Today",
+                yesterdayLabel = "Yesterday",
+                today = today,
+            ),
+        )
+        assertEquals(
+            "2025-11-08",
+            formatFloatingGroupKey(
+                key = "2025-11-08",
+                style = DateFormatStyle.Ymd,
+                locale = Locale.US,
+                todayLabel = "Today",
+                yesterdayLabel = "Yesterday",
+                today = today,
+            ),
+        )
+        assertEquals(
+            "2026-12",
+            formatFloatingGroupKey(
+                key = "2026-12",
+                style = DateFormatStyle.Ymd,
+                locale = Locale.US,
+                todayLabel = "Today",
+                yesterdayLabel = "Yesterday",
+                today = today,
+            ),
+        )
+    }
+
+    @Test
     fun unknownLoadPriorityIsReadAsPhase2() {
         val dir = temp.newFolder("userdata")
         File(dir, APP_SETTINGS_FILE_NAME).writeText(

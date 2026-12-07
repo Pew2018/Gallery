@@ -61,6 +61,8 @@
     <string name="content_group_folder">按所在文件夹</string>
     <string name="content_group_direct_subfolder">按直接子文件夹</string>
     <string name="content_group_unknown">未知拍摄时间</string>
+    <string name="content_group_today">今天</string>
+    <string name="content_group_yesterday">昨天</string>
     <string name="content_group_reverse">分组倒序</string>
     <string name="content_group_show_count">显示分组数量</string>
     <string name="content_shortcuts_config">配置快捷动作</string>

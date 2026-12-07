@@ -1,6 +1,10 @@
 package org.fossify.gallery.next.ui
 
 import android.content.res.Configuration
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -86,7 +90,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -111,9 +115,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.fossify.gallery.next.browse.AlbumLayout
 import org.fossify.gallery.next.browse.ContentBrowseResult
@@ -764,15 +770,28 @@ fun ContentGridScreen(
                         val heldChip = remember { mutableStateOf(chipKey) }
                         if (chipKey != null) heldChip.value = chipKey
                         val chipLabel = heldChip.value
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = 8.dp),
-                        ) {
-                            if (chipKey != null && chipLabel != null) {
-                                DateChip(keyText = chipLabel)
+                        val dateChipActive = chipKey != null &&
+                            (gridState.isScrollInProgress || scrubbing)
+                        var dateChipVisible by remember { mutableStateOf(false) }
+                        LaunchedEffect(dateChipActive, chipKey) {
+                            if (chipKey == null) {
+                                dateChipVisible = false
+                                return@LaunchedEffect
+                            }
+                            if (dateChipActive) {
+                                dateChipVisible = true
+                            } else {
+                                delay(450)
+                                dateChipVisible = false
                             }
                         }
+                        FloatingDateChip(
+                            visible = dateChipVisible && chipLabel != null,
+                            keyText = chipLabel,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 12.dp),
+                        )
                     }
                 }
             }
@@ -1017,18 +1036,61 @@ fun ContentGridScreen(
     }
 }
 
+/** Shared look for the top date pill and the scrubber-side date pill. */
+private object DateIndicatorStyle {
+    val Shape = RoundedCornerShape(percent = 50)
+    val HorizontalPadding = 16.dp
+    val VerticalPadding = 8.dp
+    val ShadowElevation = 6.dp
+}
+
+/** File-level host so AnimatedVisibility is not resolved as ColumnScope's overload. */
+@Composable
+private fun FloatingDateChip(
+    visible: Boolean,
+    keyText: String?,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = visible && keyText != null,
+        modifier = modifier,
+        enter = fadeIn() + scaleIn(initialScale = 0.92f),
+        exit = fadeOut(),
+    ) {
+        DateChip(keyText = keyText.orEmpty())
+    }
+}
+
 @Composable
 private fun DateChip(keyText: String, modifier: Modifier = Modifier) {
     val label = when (keyText) {
         "" -> return
         "unknown" -> stringResource(R.string.content_group_unknown)
-        else -> formatGroupLabel(keyText)
+        else -> formatFloatingGroupLabel(keyText)
     }
-    SuggestionChip(
-        onClick = {},
-        label = { Text(text = label) },
+    // Opaque on purpose: translucent chips disappear over light thumbnails.
+    val containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 1f)
+    val contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 1f)
+    Surface(
         modifier = modifier,
-    )
+        shape = DateIndicatorStyle.Shape,
+        color = containerColor,
+        contentColor = contentColor,
+        tonalElevation = 0.dp,
+        shadowElevation = DateIndicatorStyle.ShadowElevation,
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.padding(
+                horizontal = DateIndicatorStyle.HorizontalPadding,
+                vertical = DateIndicatorStyle.VerticalPadding,
+            ),
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 @Composable

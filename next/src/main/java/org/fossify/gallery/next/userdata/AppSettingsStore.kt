@@ -7,6 +7,7 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -169,6 +170,34 @@ fun formatGroupKey(key: String, style: DateFormatStyle, locale: Locale): String 
         }
     }
     return key
+}
+
+/**
+ * Floating date pill label: Today / Yesterday when possible, else a short same-year
+ * weekday form for System style, otherwise [formatGroupKey].
+ */
+fun formatFloatingGroupKey(
+    key: String,
+    style: DateFormatStyle,
+    locale: Locale,
+    todayLabel: String,
+    yesterdayLabel: String,
+    today: LocalDate = LocalDate.now(),
+): String {
+    val day = DAY_KEY.matchEntire(key) ?: return formatGroupKey(key, style, locale)
+    val date = LocalDate.of(
+        day.groupValues[1].toInt(),
+        day.groupValues[2].toInt(),
+        day.groupValues[3].toInt(),
+    )
+    when (ChronoUnit.DAYS.between(date, today)) {
+        0L -> return todayLabel
+        1L -> return yesterdayLabel
+    }
+    if (style == DateFormatStyle.System && date.year == today.year) {
+        return DateTimeFormatter.ofPattern("EEE, MMM d", locale).format(date)
+    }
+    return formatGroupKey(key, style, locale)
 }
 
 private val DAY_KEY = Regex("""^(\d{4})-(\d{2})-(\d{2})$""")
