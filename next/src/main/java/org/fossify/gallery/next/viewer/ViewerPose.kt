@@ -8,11 +8,14 @@ import kotlin.math.hypot
  *
  * Single source of truth shared by the grid, list rows, album covers, and the
  * viewer's open/close flight rectangle so the flight's landing corner always
- * matches the cell it returns to. Kept at 8dp (Fossify's legacy radius family);
- * a future pass may move this to the 16dp documented value — change it here and
- * everywhere else follows.
+ * matches the cell it returns to.
+ *
+ * 16dp matches the documented `photos_theme_rounded_corner_radius` (§4.1/§13).
+ * This is the "media" radius family; container chrome (nav pill 22/28dp, search
+ * FAB circle, cards) deliberately stays on the legacy 8dp family and is NOT
+ * governed by this token — see docs/decisions.md D021.
  */
-const val THUMB_CORNER_DP = 8f
+const val THUMB_CORNER_DP = 16f
 
 /** Back-compat alias; prefer [THUMB_CORNER_DP]. */
 const val CELL_CORNER_DP = THUMB_CORNER_DP

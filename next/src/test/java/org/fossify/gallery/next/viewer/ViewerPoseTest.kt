@@ -206,7 +206,7 @@ class ViewerPoseTest {
         assertEquals(0.5f, dismissProgress(0f, 30f, 60f), 0.0001f)
         assertEquals(0.925f, pose.scale, 0.0001f)
         assertEquals(0.5f, pose.scrimAlpha, 0.0001f)
-        assertEquals(4f, pose.cornerRadiusDp, 0.0001f)
+        assertEquals(CELL_CORNER_DP * 0.5f, pose.cornerRadiusDp, 0.0001f)
         assertFalse(shouldCommitDismiss(0.49f))
         assertTrue(shouldCommitDismiss(0.5f))
         assertTrue(shouldCommitDismiss(1f))
