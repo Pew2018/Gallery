@@ -145,6 +145,7 @@ import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.userdata.ViewerOrientationMode
 import org.fossify.gallery.next.userdata.ViewerPrefs
 import org.fossify.gallery.next.viewer.DETAILS_SHEET_HALF
+import org.fossify.gallery.next.viewer.DETAILS_SHEET_SETTLE_MS
 import org.fossify.gallery.next.viewer.DecodeKind
 import org.fossify.gallery.next.viewer.MediaDetails
 import org.fossify.gallery.next.viewer.ViewerOffset
@@ -662,10 +663,7 @@ fun ViewerScreen(
                 animate(
                     start,
                     target,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMedium,
-                    ),
+                    animationSpec = tween(DETAILS_SHEET_SETTLE_MS, easing = FastDismissEasing),
                 ) { value, _ ->
                     sheetFraction = value
                 }
@@ -682,10 +680,7 @@ fun ViewerScreen(
             animate(
                 start,
                 DETAILS_SHEET_HALF,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMedium,
-                ),
+                animationSpec = tween(DETAILS_SHEET_SETTLE_MS, easing = FastDismissEasing),
             ) { value, _ ->
                 sheetFraction = value
             }

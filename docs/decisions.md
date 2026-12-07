@@ -310,6 +310,24 @@
 
 ---
 
+## D022 详情面板吸附改用 225ms/fmk，锚点与速度阈值入纯函数
+
+**背景**：D015 第 5 条写"详情 sheet 仍用 `DampingRatioNoBouncy` + `StiffnessMedium` 弹簧，不改成 150ms"。对齐文档 §8 明确面板吸附是 **225ms + `fmk`** 曲线（`fmk` = `(0.042, 0.194, 0.282, 1)`，与本仓库 `FastSettleBezier` 逐位相同），速度阈值 **10px/s**，收起锚点竖屏 16:9、横屏 h/3，展开锚点 `min(l, parentH − viewH)`。D015 的 spring 是"不改成 150ms"的占位结论，未对齐文档的 225ms/fmk 数值。
+
+**决定**：
+1. 面板吸附动画从 `spring(NoBouncy, Medium)` 改为 `tween(225, FastDismissEasing)`（`fmk`），`openDetailsSheet` 与 `settleVerticalDrag` 两处。
+2. 新增纯函数（`PanClamp.kt`）：`collapsedSheetTopPx`（16:9 / h·0.3333）、`expandedSheetTopPx`（min）、`settleSheetTarget`（10px/s 速度阈值按方向吸附、否则按 fraction）。常量 `DETAILS_SHEET_VELOCITY_THRESHOLD_PX=10f`、`DETAILS_SHEET_SETTLE_MS=225`。
+3. **速度接线留待后续**：当前手势层 `onFitDragEnd` 不暴露 fling 速度，`settleDetailsSheetFraction`（25% 比例阈值）仍作为 `settleVerticalDrag` 的实际判定，`settleSheetTarget` 暂未被 UI 调用。要真正用上 10px/s，需改 `ViewerGesture` 暴露抬手速度，属下一轮（与 P1-2 嵌套滚动一起做）。
+
+**代价**：
+- D015 第 5 条的"仍用 spring"作废，改为 225ms/fmk。手感差异：`fmk` 首段斜率 ≈4.6，松手即接近最大速度；spring 从 0 加速前 50ms 偏软。
+- 面板与下滑关闭的接续顺序未变（D015 第 1 条"先回 0 才能关闭"仍成立）。
+- 速度阈值 10px/s 尚未生效，是已知残留差距（见 P1-1 未完成部分）。
+
+**回滚**：`openDetailsSheet`/`settleVerticalDrag` 的 `tween(225, FastDismissEasing)` 改回 `spring(NoBouncy, Medium)`。
+
+---
+
 ## D007 待确认事项
 
 1. **如何合并 `main`（仍待用户明确要求）**：本分支没有 `app/`，直接合并会删除 `main` 上的 `app/`。可选：合并前从 `main` 恢复 `app/`；或只发版 `:next`、旧 `app/` 留在 `main` 历史。
