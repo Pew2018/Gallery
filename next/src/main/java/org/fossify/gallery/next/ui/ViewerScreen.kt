@@ -67,6 +67,9 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -1050,7 +1053,7 @@ fun ViewerScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ViewerAction(
-                    icon = Icons.Filled.Share,
+                    painter = painterResource(R.drawable.photos_share_symbols_20dp),
                     label = stringResource(R.string.action_share),
                     enabled = chromeInteractive,
                     onClick = {
@@ -1059,19 +1062,19 @@ fun ViewerScreen(
                     },
                 )
                 ViewerAction(
-                    icon = Icons.Filled.Edit,
+                    painter = painterResource(R.drawable.photos_edit_symbols_20dp),
                     label = stringResource(R.string.edit_title),
                     enabled = chromeInteractive,
                     onClick = { if (currentItem != null) onEdit(currentItem) },
                 )
                 ViewerAction(
-                    icon = Icons.Filled.Info,
+                    painter = rememberVectorPainter(Icons.Filled.Info),
                     label = stringResource(R.string.viewer_details),
                     enabled = chromeInteractive,
                     onClick = { openDetailsSheet() },
                 )
                 ViewerAction(
-                    icon = Icons.Filled.Delete,
+                    painter = rememberVectorPainter(Icons.Filled.Delete),
                     label = stringResource(R.string.action_delete),
                     enabled = chromeInteractive,
                     onClick = { if (currentItem != null) confirmDelete = true },
@@ -2300,7 +2303,7 @@ private fun VideoPage(
                         }
                     }
                     ViewerAction(
-                        icon = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        painter = rememberVectorPainter(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow),
                         label = stringResource(
                             if (playing) R.string.viewer_pause else R.string.viewer_play,
                         ),
@@ -2341,7 +2344,7 @@ private val SlowDismissEasing = CubicBezierEasing(
 
 @Composable
 private fun ViewerAction(
-    icon: ImageVector,
+    painter: Painter,
     label: String,
     enabled: Boolean = true,
     onClick: () -> Unit,
@@ -2358,7 +2361,7 @@ private fun ViewerAction(
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 4.dp),
     ) {
-        Icon(imageVector = icon, contentDescription = label, tint = tint)
+        Icon(painter = painter, contentDescription = label, tint = tint)
         Text(
             text = label,
             color = tint,
