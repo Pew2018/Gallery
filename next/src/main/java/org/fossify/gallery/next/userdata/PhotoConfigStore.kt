@@ -32,6 +32,7 @@ data class PhotoConfig(
 internal data class PhotoConfigsEnvelope(
     val schemaVersion: Int = PHOTO_CONFIG_SCHEMA_VERSION,
     val configs: List<PhotoConfig> = emptyList(),
+    val lastOpenedId: String? = null,
 )
 
 data class PhotoConfigDraft(
@@ -42,9 +43,11 @@ data class PhotoConfigDraft(
 
 interface PhotoConfigStore {
     val configs: StateFlow<List<PhotoConfig>>
+    val lastOpenedId: StateFlow<String?>
     fun get(id: String): PhotoConfig?
     fun save(draft: PhotoConfigDraft): PhotoConfig?
     fun delete(id: String)
+    fun setLastOpenedId(id: String?)
     fun remapPaths(remap: Map<String, String>)
 }
 
@@ -53,8 +56,11 @@ class FilePhotoConfigStore(
     private val json: Json = PhotoConfigJson,
 ) : PhotoConfigStore {
     private val file get() = File(directory, FILE_NAME)
-    private val mutable = MutableStateFlow(load())
+    private val loaded = load()
+    private val mutable = MutableStateFlow(loaded.configs)
+    private val mutableLastOpenedId = MutableStateFlow(loaded.lastOpenedId)
     override val configs: StateFlow<List<PhotoConfig>> = mutable.asStateFlow()
+    override val lastOpenedId: StateFlow<String?> = mutableLastOpenedId.asStateFlow()
 
     override fun get(id: String): PhotoConfig? = mutable.value.find { it.id == id }
 
@@ -67,16 +73,26 @@ class FilePhotoConfigStore(
         val next = mutable.value.toMutableList()
         val index = next.indexOfFirst { it.id == id }
         if (index >= 0) next[index] = saved else next.add(saved)
-        persist(next)
+        persist(next, mutableLastOpenedId.value)
         return saved
     }
 
     override fun delete(id: String) {
-        persist(mutable.value.filterNot { it.id == id })
+        val next = mutable.value.filterNot { it.id == id }
+        val last = mutableLastOpenedId.value?.takeUnless { it == id }
+        persist(next, last)
+    }
+
+    override fun setLastOpenedId(id: String?) {
+        val sanitized = id?.takeIf { wanted -> mutable.value.any { it.id == wanted } }
+        if (mutableLastOpenedId.value == sanitized) return
+        persist(mutable.value, sanitized)
     }
 
     fun reload() {
-        mutable.value = load()
+        val next = load()
+        mutable.value = next.configs
+        mutableLastOpenedId.value = next.lastOpenedId
     }
 
     override fun remapPaths(remap: Map<String, String>) {
@@ -109,7 +125,7 @@ class FilePhotoConfigStore(
             }
             config.copy(sources = sources)
         }
-        persist(next)
+        persist(next, mutableLastOpenedId.value)
     }
 
     private fun normalizeSources(sources: List<PhotoSource>): List<PhotoSource> {
@@ -158,12 +174,18 @@ class FilePhotoConfigStore(
         return path
     }
 
-    private fun persist(list: List<PhotoConfig>) {
+    private fun persist(list: List<PhotoConfig>, lastOpenedId: String?) {
+        val sanitizedLast = lastOpenedId?.takeIf { wanted -> list.any { it.id == wanted } }
         mutable.value = list
+        mutableLastOpenedId.value = sanitizedLast
         directory.mkdirs()
         val payload = json.encodeToString(
             PhotoConfigsEnvelope.serializer(),
-            PhotoConfigsEnvelope(schemaVersion = PHOTO_CONFIG_SCHEMA_VERSION, configs = list),
+            PhotoConfigsEnvelope(
+                schemaVersion = PHOTO_CONFIG_SCHEMA_VERSION,
+                configs = list,
+                lastOpenedId = sanitizedLast,
+            ),
         )
         val tmp = File(directory, "$FILE_NAME.tmp")
         tmp.writeText(payload)
@@ -173,16 +195,26 @@ class FilePhotoConfigStore(
         }
     }
 
-    private fun load(): List<PhotoConfig> {
-        if (!file.isFile) return emptyList()
+    private data class LoadedPhotoConfigs(
+        val configs: List<PhotoConfig>,
+        val lastOpenedId: String?,
+    )
+
+    private fun load(): LoadedPhotoConfigs {
+        if (!file.isFile) return LoadedPhotoConfigs(emptyList(), null)
         return try {
             val envelope = json.decodeFromString(PhotoConfigsEnvelope.serializer(), file.readText())
-            if (envelope.schemaVersion != PHOTO_CONFIG_SCHEMA_VERSION) emptyList()
-            else envelope.configs.map { config ->
-                config.copy(sources = normalizeSources(config.sources))
+            if (envelope.schemaVersion != PHOTO_CONFIG_SCHEMA_VERSION) {
+                LoadedPhotoConfigs(emptyList(), null)
+            } else {
+                val configs = envelope.configs.map { config ->
+                    config.copy(sources = normalizeSources(config.sources))
+                }
+                val last = envelope.lastOpenedId?.takeIf { wanted -> configs.any { it.id == wanted } }
+                LoadedPhotoConfigs(configs, last)
             }
         } catch (_: Exception) {
-            emptyList()
+            LoadedPhotoConfigs(emptyList(), null)
         }
     }
 
@@ -193,9 +225,14 @@ class FilePhotoConfigStore(
 
 class MemoryPhotoConfigStore(
     initial: List<PhotoConfig> = emptyList(),
+    initialLastOpenedId: String? = null,
 ) : PhotoConfigStore {
     private val mutable = MutableStateFlow(initial)
+    private val mutableLastOpenedId = MutableStateFlow(
+        initialLastOpenedId?.takeIf { wanted -> initial.any { it.id == wanted } },
+    )
     override val configs: StateFlow<List<PhotoConfig>> = mutable.asStateFlow()
+    override val lastOpenedId: StateFlow<String?> = mutableLastOpenedId.asStateFlow()
 
     override fun get(id: String): PhotoConfig? = mutable.value.find { it.id == id }
 
@@ -208,11 +245,18 @@ class MemoryPhotoConfigStore(
         val index = next.indexOfFirst { it.id == id }
         if (index >= 0) next[index] = saved else next.add(saved)
         mutable.value = next
+        mutableLastOpenedId.value =
+            mutableLastOpenedId.value?.takeIf { wanted -> next.any { it.id == wanted } }
         return saved
     }
 
     override fun delete(id: String) {
         mutable.value = mutable.value.filterNot { it.id == id }
+        mutableLastOpenedId.value = mutableLastOpenedId.value?.takeUnless { it == id }
+    }
+
+    override fun setLastOpenedId(id: String?) {
+        mutableLastOpenedId.value = id?.takeIf { wanted -> mutable.value.any { it.id == wanted } }
     }
 
     override fun remapPaths(remap: Map<String, String>) {

@@ -69,4 +69,26 @@ class PhotoConfigStoreTest {
         assertFalse(text.contains("mediaStoreId"))
         assertFalse(text.contains("favorite_file"))
     }
+
+    @Test
+    fun lastOpenedIdPersistsAndClearsWithDelete() {
+        val dir = temp.newFolder("userdata")
+        val store = FilePhotoConfigStore(dir)
+        store.save(PhotoConfigDraft(id = "a", name = "A", sources = emptyList()))
+        store.save(PhotoConfigDraft(id = "b", name = "B", sources = emptyList()))
+        assertNull(store.lastOpenedId.value)
+
+        store.setLastOpenedId("b")
+        assertEquals("b", store.lastOpenedId.value)
+        assertEquals("b", FilePhotoConfigStore(dir).lastOpenedId.value)
+
+        store.setLastOpenedId("missing")
+        assertNull(store.lastOpenedId.value)
+
+        store.setLastOpenedId("a")
+        store.delete("a")
+        assertNull(store.lastOpenedId.value)
+        assertEquals("B", FilePhotoConfigStore(dir).get("b")?.name)
+        assertNull(FilePhotoConfigStore(dir).lastOpenedId.value)
+    }
 }

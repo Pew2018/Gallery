@@ -1,5 +1,7 @@
 package org.fossify.gallery.next.ui
 
+import org.fossify.gallery.next.userdata.PhotoConfig
+
 /** Primary bottom-nav tabs; switching among them clears nested history. */
 fun GalleryDestination.isPrimaryTab(): Boolean = when (this) {
     GalleryDestination.Albums,
@@ -8,6 +10,33 @@ fun GalleryDestination.isPrimaryTab(): Boolean = when (this) {
     GalleryDestination.Photos,
     -> true
     else -> false
+}
+
+/**
+ * Where the Photos bottom-bar slot should go.
+ *
+ * - Already inside a config → config list (switch / manage).
+ * - Otherwise open [lastOpened] when it still exists.
+ * - No remembered config → config list.
+ *
+ * Opening a config always keeps [GalleryDestination.Photos] under it so up/back
+ * returns to the list.
+ */
+fun photosTabNavigation(
+    current: GalleryDestination,
+    lastOpened: PhotoConfig?,
+): Pair<GalleryDestination, List<GalleryDestination>> {
+    if (current is GalleryDestination.PhotoConfigView ||
+        current is GalleryDestination.PhotoConfigEdit ||
+        current is GalleryDestination.Photos
+    ) {
+        return GalleryDestination.Photos to emptyList()
+    }
+    if (lastOpened != null) {
+        return GalleryDestination.PhotoConfigView(lastOpened.id, lastOpened.name) to
+            listOf(GalleryDestination.Photos)
+    }
+    return GalleryDestination.Photos to emptyList()
 }
 
 /**

@@ -114,6 +114,7 @@ import org.fossify.gallery.next.ui.GalleryBottomBar
 import org.fossify.gallery.next.ui.canNavigateUp
 import org.fossify.gallery.next.ui.historyAfterNavigate
 import org.fossify.gallery.next.ui.homeNavSlot
+import org.fossify.gallery.next.ui.photosTabNavigation
 import org.fossify.gallery.next.ui.resolveNavigateUp
 import org.fossify.gallery.next.browse.HomeNavSlot
 import org.fossify.gallery.next.media.AndroidMediaStoreQuery
@@ -165,6 +166,7 @@ import org.fossify.gallery.next.userdata.ContentViewPrefs
 import org.fossify.gallery.next.userdata.FileFavoriteStore
 import org.fossify.gallery.next.userdata.FileFolderUserStore
 import org.fossify.gallery.next.userdata.FilePhotoConfigStore
+import org.fossify.gallery.next.userdata.PhotoConfig
 import org.fossify.gallery.next.userdata.ViewerPreferences
 import org.fossify.gallery.next.userdata.ViewerPrefs
 import org.fossify.gallery.next.userdata.defaultDescending
@@ -417,6 +419,7 @@ class NextActivity : FragmentActivity() {
             }
             val favoriteState by favoriteStore.state.collectAsState()
             val photoConfigs by photoConfigStore.configs.collectAsState()
+            val lastOpenedPhotoConfigId by photoConfigStore.lastOpenedId.collectAsState()
             val albumPrefs by albumHomePreferences.prefs.collectAsState(initial = AlbumHomePrefs())
             val contentPrefsCache = remember { HashMap<String, ContentViewPrefs>() }
             val albums = remember(library, userState, albumPrefs, recycleRootPath, hiddenForDisplay) {
@@ -723,7 +726,10 @@ class NextActivity : FragmentActivity() {
                                         HomeNavSlot.All -> navigateTo(GalleryDestination.AllContent)
                                         HomeNavSlot.Favorites ->
                                             navigateTo(GalleryDestination.Favorites)
-                                        HomeNavSlot.Photos -> navigateTo(GalleryDestination.Photos)
+                                        HomeNavSlot.Photos -> navigateToPhotosTab(
+                                            configs = photoConfigs,
+                                            lastOpenedId = lastOpenedPhotoConfigId,
+                                        )
                                     }
                                 },
                                 onSearch = { navigateTo(GalleryDestination.Search) },
@@ -857,7 +863,10 @@ class NextActivity : FragmentActivity() {
                         navigateTo(GalleryDestination.Favorites)
                     },
                     onNavigatePhotos = {
-                        navigateTo(GalleryDestination.Photos)
+                        navigateToPhotosTab(
+                            configs = photoConfigs,
+                            lastOpenedId = lastOpenedPhotoConfigId,
+                        )
                     },
                     onNavigateUp = {
                         if (layerInteractive) {
@@ -1035,6 +1044,7 @@ class NextActivity : FragmentActivity() {
                         navigateTo(GalleryDestination.Folder(folder.path, folder.name))
                     },
                     onOpenPhotoConfig = { config ->
+                        photoConfigStore.setLastOpenedId(config.id)
                         navigateTo(GalleryDestination.PhotoConfigView(config.id, config.name))
                     },
                     onEditPhotoConfig = { config ->
@@ -1049,6 +1059,7 @@ class NextActivity : FragmentActivity() {
                     },
                     onSavePhotoConfig = { draft ->
                         val saved = photoConfigStore.save(draft) ?: return@AccessHome
+                        photoConfigStore.setLastOpenedId(saved.id)
                         resetToDestination(
                             GalleryDestination.PhotoConfigView(saved.id, saved.name),
                             history = listOf(GalleryDestination.Photos),
@@ -1413,6 +1424,19 @@ class NextActivity : FragmentActivity() {
         destinationHistory = history
         destination = next
         selectedIds = emptySet()
+    }
+
+    /** Bottom-bar Photos: restore last config, or open the list to switch. */
+    private fun navigateToPhotosTab(
+        configs: List<PhotoConfig>,
+        lastOpenedId: String?,
+    ) {
+        val lastOpened = lastOpenedId?.let { id -> configs.find { it.id == id } }
+        val (target, history) = photosTabNavigation(destination, lastOpened)
+        if (target is GalleryDestination.PhotoConfigView) {
+            photoConfigStore.setLastOpenedId(target.id)
+        }
+        resetToDestination(target, history)
     }
 
     private fun cancelPhotoEdit() {

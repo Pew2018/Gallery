@@ -1,5 +1,6 @@
 package org.fossify.gallery.next.ui
 
+import org.fossify.gallery.next.userdata.PhotoConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -183,5 +184,41 @@ class GalleryBackNavTest {
         assertFalse(GalleryDestination.Albums.usesCardExit())
         assertFalse(GalleryDestination.Search.usesCardExit())
         assertFalse(GalleryDestination.PhotoConfigEdit("1").usesCardExit())
+    }
+
+    @Test
+    fun photosTabRestoresLastConfigFromOtherTabs() {
+        val trip = PhotoConfig(id = "1", name = "Trip")
+        assertEquals(
+            GalleryDestination.PhotoConfigView("1", "Trip") to
+                listOf(GalleryDestination.Photos),
+            photosTabNavigation(GalleryDestination.Albums, trip),
+        )
+        assertEquals(
+            GalleryDestination.PhotoConfigView("1", "Trip") to
+                listOf(GalleryDestination.Photos),
+            photosTabNavigation(GalleryDestination.Favorites, trip),
+        )
+        assertEquals(
+            GalleryDestination.Photos to emptyList<GalleryDestination>(),
+            photosTabNavigation(GalleryDestination.Albums, lastOpened = null),
+        )
+    }
+
+    @Test
+    fun photosTabOpensListToSwitchWhenAlreadyInPhotosFlow() {
+        val trip = PhotoConfig(id = "1", name = "Trip")
+        assertEquals(
+            GalleryDestination.Photos to emptyList<GalleryDestination>(),
+            photosTabNavigation(GalleryDestination.PhotoConfigView("1", "Trip"), trip),
+        )
+        assertEquals(
+            GalleryDestination.Photos to emptyList<GalleryDestination>(),
+            photosTabNavigation(GalleryDestination.Photos, trip),
+        )
+        assertEquals(
+            GalleryDestination.Photos to emptyList<GalleryDestination>(),
+            photosTabNavigation(GalleryDestination.PhotoConfigEdit("1"), trip),
+        )
     }
 }
