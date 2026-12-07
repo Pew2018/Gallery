@@ -1,5 +1,6 @@
 package org.fossify.gallery.next.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -19,6 +20,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -77,6 +79,10 @@ private fun navSlotIcon(slot: HomeNavSlot): ImageVector = when (slot) {
 /**
  * Home chrome: Material 3 Expressive [HorizontalFloatingToolbar] + search FAB.
  * Selection is tonal fill on the active tab; no custom pill layout.
+ *
+ * Do not put [Modifier.fillMaxWidth] on the toolbar itself: the FAB overload
+ * remeasures the icon row with `maxWidth = contentIntrinsicWidth`, which throws
+ * when `fillMaxWidth` has already forced `minWidth == maxWidth == screen`.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -92,38 +98,42 @@ fun GalleryBottomBar(
     } else {
         FloatingToolbarDefaults.standardFloatingToolbarColors()
     }
-    HorizontalFloatingToolbar(
-        expanded = true,
-        floatingActionButton = {
-            FloatingToolbarDefaults.StandardFloatingActionButton(onClick = onSearch) {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = stringResource(R.string.search_open),
-                )
-            }
-        },
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
-        colors = colors,
+        contentAlignment = Alignment.BottomCenter,
     ) {
-        slots.forEach { slot ->
-            val label = navSlotLabel(slot)
-            val icon = navSlotIcon(slot)
-            if (slot == selected) {
-                FilledTonalIconButton(
-                    onClick = { onSelect(slot) },
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ),
-                ) {
-                    Icon(imageVector = icon, contentDescription = label)
+        HorizontalFloatingToolbar(
+            expanded = true,
+            floatingActionButton = {
+                FloatingToolbarDefaults.StandardFloatingActionButton(onClick = onSearch) {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = stringResource(R.string.search_open),
+                    )
                 }
-            } else {
-                IconButton(onClick = { onSelect(slot) }) {
-                    Icon(imageVector = icon, contentDescription = label)
+            },
+            colors = colors,
+        ) {
+            slots.forEach { slot ->
+                val label = navSlotLabel(slot)
+                val icon = navSlotIcon(slot)
+                if (slot == selected) {
+                    FilledTonalIconButton(
+                        onClick = { onSelect(slot) },
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                    ) {
+                        Icon(imageVector = icon, contentDescription = label)
+                    }
+                } else {
+                    IconButton(onClick = { onSelect(slot) }) {
+                        Icon(imageVector = icon, contentDescription = label)
+                    }
                 }
             }
         }
