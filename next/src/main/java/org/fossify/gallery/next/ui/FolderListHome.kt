@@ -140,6 +140,7 @@ fun FolderListHome(
                         icon = Icons.AutoMirrored.Filled.Sort,
                         description = stringResource(R.string.album_sort),
                         onClick = { sortMenuOpen = true },
+                        tooltip = stringResource(R.string.album_sort),
                     )
                     DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
                         AlbumSortMode.entries.forEach { mode ->
@@ -165,6 +166,7 @@ fun FolderListHome(
                         icon = Icons.Filled.GridView,
                         description = stringResource(R.string.album_view),
                         onClick = { viewMenuOpen = true },
+                        tooltip = stringResource(R.string.album_view),
                     )
                     DropdownMenu(expanded = viewMenuOpen, onDismissRequest = { viewMenuOpen = false }) {
                         DropdownMenuItem(

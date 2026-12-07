@@ -52,9 +52,18 @@ fun ToolIconButton(
     icon: ImageVector,
     description: String,
     onClick: () -> Unit,
+    tooltip: String? = null,
 ) {
-    IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
-        Icon(imageVector = icon, contentDescription = description)
+    val button: @Composable () -> Unit = {
+        IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
+            Icon(imageVector = icon, contentDescription = description)
+        }
+    }
+    // 不传 tooltip 时行为与之前完全一致（零回归）
+    if (tooltip != null) {
+        PhotosTooltip(text = tooltip) { button() }
+    } else {
+        button()
     }
 }
 

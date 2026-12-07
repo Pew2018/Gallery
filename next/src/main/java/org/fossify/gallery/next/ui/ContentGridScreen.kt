@@ -354,6 +354,7 @@ fun ContentGridScreen(
                                 icon = Icons.Filled.MoreVert,
                                 description = stringResource(R.string.action_more),
                                 onClick = { moreOpen = true },
+                                tooltip = stringResource(R.string.action_more),
                             )
                             DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
                                 ContentShortcutAction.entries
