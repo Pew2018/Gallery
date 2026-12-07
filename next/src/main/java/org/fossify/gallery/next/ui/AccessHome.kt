@@ -144,6 +144,8 @@ fun AccessHome(
     showBottomBar: Boolean = true,
     /** False until this destination's saved column count has loaded. */
     contentLayoutReady: Boolean = true,
+    /** False until the media index has published (hydrate or first scan). */
+    indexReady: Boolean = true,
 ) {
     when (access.level) {
         AccessLevel.None, AccessLevel.Partial -> AccessExplanation(
@@ -176,6 +178,7 @@ fun AccessHome(
                             folderItems = folderItems,
                             prefs = albumPrefs,
                             scanning = scanning,
+                            indexReady = indexReady,
                             offerAllFiles = access.level == AccessLevel.Media && sdkInt >= 30,
                             allFilesSettingsUnavailable = allFilesSettingsUnavailable,
                             onRefresh = onRefresh,

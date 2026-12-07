@@ -75,6 +75,8 @@ fun FolderListHome(
     folderItems: Map<String, List<MediaItem>>,
     prefs: AlbumHomePrefs,
     scanning: Boolean,
+    /** False until hydrate/scan publishes a real index (avoids recycle-bin-only flash). */
+    indexReady: Boolean = true,
     offerAllFiles: Boolean,
     allFilesSettingsUnavailable: Boolean,
     onRefresh: () -> Unit,
@@ -226,6 +228,9 @@ fun FolderListHome(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 when {
+                    !indexReady -> {
+                        Box(modifier = Modifier.fillMaxSize())
+                    }
                     albums.isEmpty() && !scanning -> {
                         EmptyFolders(
                             offerAllFiles = offerAllFiles,

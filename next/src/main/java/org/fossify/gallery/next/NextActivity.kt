@@ -104,6 +104,7 @@ import org.fossify.gallery.next.index.DefaultMediaRepository
 import org.fossify.gallery.next.index.FileSnapshotCache
 import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
+import org.fossify.gallery.next.index.isPublished
 import org.fossify.gallery.next.index.normalizeAbsolutePath
 import org.fossify.gallery.next.ui.LocalDateFormatStyle
 import org.fossify.gallery.next.ui.LocalHierarchicalDismissController
@@ -365,6 +366,8 @@ class NextActivity : FragmentActivity() {
         restoreEditorSession(savedInstanceState)
         if (isFinishing) return
         publishCameraShortcut()
+        // Start hydrate/scan before first composition so the albums gate clears sooner.
+        warmStartAndRefresh()
         setContent {
             val appSettings by appSettingsStore.state.collectAsState()
             val index by repository.snapshot.collectAsState()
@@ -422,6 +425,7 @@ class NextActivity : FragmentActivity() {
             val lastOpenedPhotoConfigId by photoConfigStore.lastOpenedId.collectAsState()
             val albumPrefs by albumHomePreferences.prefs.collectAsState(initial = AlbumHomePrefs())
             val contentPrefsCache = remember { HashMap<String, ContentViewPrefs>() }
+            val indexReady = library.isPublished()
             val albums = remember(library, userState, albumPrefs, recycleRootPath, hiddenForDisplay) {
                 presentAlbums(
                     snapshot = library,
@@ -803,6 +807,7 @@ class NextActivity : FragmentActivity() {
                     contentPrefs = layerPrefs,
                     contentBrowse = layerBrowse,
                     contentLayoutReady = layerPrefsState != null,
+                    indexReady = indexReady,
                     selectedIds = selectedIds,
                     scanning = scanning,
                     sdkInt = Build.VERSION.SDK_INT,
@@ -1232,7 +1237,6 @@ class NextActivity : FragmentActivity() {
             }
             }
         }
-        warmStartAndRefresh()
         if (openCameraOnStart) {
             openCameraOnStart = false
             openCamera()

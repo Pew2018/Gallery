@@ -123,6 +123,30 @@ class AlbumSortTest {
     }
 
     @Test
+    fun presentAlbumsAppendsEmptyRecycleBinOnPublishedEmptyIndex() {
+        val snapshot = IndexSnapshot(
+            generation = 1,
+            folders = emptyList(),
+            items = emptyList(),
+            accessLevel = AccessLevel.Media,
+            complete = true,
+            scannedAt = 1,
+        )
+        val presented = presentAlbums(
+            snapshot = snapshot,
+            records = emptyMap(),
+            sort = AlbumSortMode.Name,
+            descending = false,
+            randomSeed = 0,
+            recycleRoot = "/sdcard/Recycle",
+            recycleLabel = "回收站",
+        )
+        assertEquals(1, presented.size)
+        assertEquals("/sdcard/Recycle", presented[0].path)
+        assertEquals(0, presented[0].count)
+    }
+
+    @Test
     fun newFoldersWithoutCustomOrderSortAfterExisting() {
         val a = album("a", "/a", customOrder = 0)
         val b = album("b", "/b", customOrder = 1)

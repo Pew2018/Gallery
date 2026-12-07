@@ -41,3 +41,10 @@ data class IndexSnapshot(
     val complete: Boolean,
     val scannedAt: Long,
 )
+
+/**
+ * Cold-start placeholder uses generation=0 and scannedAt=0 with complete=true.
+ * Hydrate/cache and successful scans publish with generation>0 and/or scannedAt>0.
+ * Until then, album UI must not treat the synthetic recycle-bin row as a real library.
+ */
+fun IndexSnapshot.isPublished(): Boolean = generation > 0L || scannedAt > 0L
