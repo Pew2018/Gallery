@@ -1,5 +1,6 @@
 package org.fossify.gallery.next.viewer
 
+import androidx.compose.animation.core.CubicBezierEasing
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -26,6 +27,35 @@ class ViewerSettleTest {
         assertEquals(0.003f, SlowSettleBezier.y1, 0f)
         assertEquals(0.198f, SlowSettleBezier.x2, 0f)
         assertEquals(0.998f, SlowSettleBezier.y2, 0f)
+    }
+
+    // 文档 §7.4 的 201 点 LUT 采样表（t=0.1/0.2/0.3/0.5/0.7/0.9）。
+    // 文档已把 LUT 反解为等价三次贝塞尔，故用运行时同款 CubicBezierEasing 求值，
+    // 容差 0.005 吸收文档反解时约 0.0004 的舍入误差。
+    @Test
+    fun slowSettleCurveMatchesDocLut() {
+        val easing = CubicBezierEasing(
+            SlowSettleBezier.x1, SlowSettleBezier.y1,
+            SlowSettleBezier.x2, SlowSettleBezier.y2,
+        )
+        val doc = listOf(0.026f, 0.134f, 0.367f, 0.776f, 0.938f, 0.994f)
+        val ts = listOf(0.1f, 0.2f, 0.3f, 0.5f, 0.7f, 0.9f)
+        ts.zip(doc).forEach { (t, expected) ->
+            assertEquals("fmj t=$t", expected, easing.transform(t), 0.005f)
+        }
+    }
+
+    @Test
+    fun fastSettleCurveMatchesDocLut() {
+        val easing = CubicBezierEasing(
+            FastSettleBezier.x1, FastSettleBezier.y1,
+            FastSettleBezier.x2, FastSettleBezier.y2,
+        )
+        val doc = listOf(0.304f, 0.500f, 0.645f, 0.839f, 0.947f, 0.995f)
+        val ts = listOf(0.1f, 0.2f, 0.3f, 0.5f, 0.7f, 0.9f)
+        ts.zip(doc).forEach { (t, expected) ->
+            assertEquals("fmk t=$t", expected, easing.transform(t), 0.005f)
+        }
     }
 
     @Test
