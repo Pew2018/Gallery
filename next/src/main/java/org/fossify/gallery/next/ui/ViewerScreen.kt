@@ -90,6 +90,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -204,7 +207,8 @@ import org.fossify.gallery.next.viewer.stepScale
 import org.fossify.gallery.next.viewer.orientationFlag
 import org.fossify.gallery.next.viewer.restoreCutoutMode
 import org.fossify.gallery.next.viewer.rubberBandPanOffset
-import org.fossify.gallery.next.viewer.settleDetailsSheetFraction
+import org.fossify.gallery.next.viewer.settleSheetTarget
+import org.fossify.gallery.next.viewer.nestedScrollChain
 import org.fossify.gallery.next.viewer.closeElevationDp
 import org.fossify.gallery.next.viewer.PINCH_MAX_SCALE
 import org.fossify.gallery.next.viewer.volumeAfterVerticalDrag
@@ -647,7 +651,7 @@ fun ViewerScreen(
         )
     }
 
-    fun settleVerticalDrag() {
+    fun settleVerticalDrag(velocityPxPerSec: Float = 0f) {
         scope.launch {
             val dismissStart = dismiss
             if (dismissStart.active) {
@@ -664,7 +668,8 @@ fun ViewerScreen(
                 dismiss = DismissDrag.Zero
             }
             val start = sheetFraction
-            val target = settleDetailsSheetFraction(start)
+            // 文档 §8：|v| < 10px/s 按 fraction 吸附，≥10 按方向吸附。
+            val target = settleSheetTarget(velocityPxPerSec, start)
             if (start != target) {
                 animate(
                     start,
@@ -917,7 +922,7 @@ fun ViewerScreen(
                             }
                             dismiss = DismissDrag.Zero
                             pinchDismissProgress = 0f
-                            sheetFraction = settleDetailsSheetFraction(sheetFraction)
+                            sheetFraction = settleSheetTarget(0f, sheetFraction)
                         }
                     },
                     modifier = pageModifier,
@@ -1093,7 +1098,7 @@ fun ViewerScreen(
                                     onDragEnd = { settleVerticalDrag() },
                                     onDragCancel = {
                                         dismiss = DismissDrag.Zero
-                                        sheetFraction = settleDetailsSheetFraction(sheetFraction)
+                                        sheetFraction = settleSheetTarget(0f, sheetFraction)
                                     },
                                     onVerticalDrag = { _, amount ->
                                         applyDismissDrag(0f, amount, viewportH)
@@ -1121,6 +1126,25 @@ fun ViewerScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .verticalScroll(rememberScrollState())
+                                .nestedScroll(remember(sheetFraction) {
+                                    object : NestedScrollConnection {
+                                        override fun onPostScroll(
+                                            consumed: Offset,
+                                            available: Offset,
+                                            source: NestedScrollSource,
+                                        ): Offset {
+                                            // 内容滚到底后，剩余上滑量转给面板收起（文档 §8 嵌套滚动）
+                                            val handed = nestedScrollChain(
+                                                contentCanScroll = available.y != 0f && available.y < 0f,
+                                                dy = -available.y,
+                                            )
+                                            if (handed > 0f) {
+                                                applyDismissDrag(0f, handed, viewportH)
+                                            }
+                                            return Offset.Zero
+                                        }
+                                    }
+                                })
                                 .padding(horizontal = 16.dp, vertical = 8.dp)
                                 .navigationBarsPadding(),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1245,7 +1269,7 @@ private fun ImagePage(
     onFitDrag: (Float, Float) -> Unit,
     onPinchDismissProgress: (Float) -> Unit,
     onCommitDismiss: (ViewerRect, Float, Float, Float) -> Unit,
-    onFitDragEnd: () -> Unit,
+    onFitDragEnd: (Float) -> Unit,
     onFitDragCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1750,11 +1774,11 @@ private fun ImagePage(
                                             SlowDismissEasing,
                                         )
                                     } else {
-                                        onFitDragEnd()
+                                        onFitDragEnd(speed)
                                     }
                                 }
                                 ViewerReleaseAction.None -> {
-                                    if (verticalDrag) onFitDragEnd()
+                                    if (verticalDrag) onFitDragEnd(speed)
                                 }
                             }
                             break

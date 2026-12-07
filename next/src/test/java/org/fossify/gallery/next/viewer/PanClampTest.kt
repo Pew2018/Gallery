@@ -64,6 +64,16 @@ class PanClampTest {
     }
 
     @Test
+    fun nestedScrollChainHandsOffWhenContentCannotScroll() {
+        // 内容还能滚 → 全给内容，面板拿到 0
+        assertEquals(0f, nestedScrollChain(contentCanScroll = true, dy = 30f), 0f)
+        // 内容滚不动 → 结转给面板
+        assertEquals(30f, nestedScrollChain(contentCanScroll = false, dy = 30f), 0f)
+        assertEquals(-20f, nestedScrollChain(contentCanScroll = false, dy = -20f), 0f)
+        assertEquals(0f, nestedScrollChain(contentCanScroll = false, dy = 0f), 0f)
+    }
+
+    @Test
     fun panAtFitScaleIsZero() {
         val clamped = clampPanOffset(
             offset = ViewerOffset(80f, 40f),

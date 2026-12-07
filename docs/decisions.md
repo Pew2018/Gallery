@@ -344,6 +344,24 @@
 
 ---
 
+## D024 详情面板接速度阈值与嵌套滚动（收尾 P1-1 + P1-2）
+
+**背景**：D022 已把面板吸附改成 225ms/fmk 并写好 `settleSheetTarget`（10px/s）纯函数，但速度未接 UI（`onFitDragEnd` 无速度参数）；面板内容 `verticalScroll` 与面板位移解耦，滚到底再上推不收面板。
+
+**决定**：
+1. `onFitDragEnd` 签名从 `() -> Unit` 改为 `(Float) -> Unit`，`ImagePage` 抬手时把 `tracker.calculateVelocity()` 的速度传入；`settleVerticalDrag(velocity)` 用 `settleSheetTarget(velocity, fraction)` 取代 `settleDetailsSheetFraction`（25% 比例）。`onDragCancel`/`onFitDragCancel` 用 `settleSheetTarget(0f, fraction)`（速度视为 0，50% 比例），与吸附口径统一。
+2. 面板内容 `verticalScroll` 加 `nestedScroll`：`onPostScroll` 里内容滚不动时，剩余上滑量经 `nestedScrollChain` 转给 `applyDismissDrag`，实现「内容 → 面板 → 关闭」三段接续。
+3. 面板拖拽把手（28dp handle）的 `onDragEnd` 保持不传速度（`settleVerticalDrag()` 默认 0f 走 fraction 吸附），因为把手拖动通常低速。
+
+**代价**：
+- `settleDetailsSheetFraction`（25% 比例阈值）不再被 UI 调用，仅保留函数本体（可能有测试引用）。
+- 手势层签名变更：`ImagePage` 的 `onFitDragEnd` 类型变化，任何调用方需同步。
+- 嵌套滚动与 `detectVerticalDragGestures` 可能争抢事件，需真机确认「内容滚到底再上推」能顺滑接续，不出现"两处都不动"。
+
+**回滚**：`onFitDragEnd` 恢复 `() -> Unit`，`settleVerticalDrag` 恢复 `settleDetailsSheetFraction`，移除 `nestedScroll` 接线。
+
+---
+
 ## D007 待确认事项
 
 1. **如何合并 `main`（仍待用户明确要求）**：本分支没有 `app/`，直接合并会删除 `main` 上的 `app/`。可选：合并前从 `main` 恢复 `app/`；或只发版 `:next`、旧 `app/` 留在 `main` 历史。

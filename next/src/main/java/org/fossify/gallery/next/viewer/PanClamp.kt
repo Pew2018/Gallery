@@ -66,6 +66,18 @@ fun settleSheetTarget(
     else -> if (fraction >= 0.5f) 1f else 0f
 }
 
+/**
+ * Nested-scroll hand-off between the details sheet content and the sheet drag
+ * (doc §8). The content consumes a scroll first; once it cannot scroll further in
+ * the same direction, the remainder is handed to the sheet drag.
+ *
+ * @param contentCanScroll whether the content can still scroll in [dy]'s direction
+ * @param dy the scroll delta to hand off (sign: positive = upward content scroll)
+ * @return the delta that should go to the sheet drag (0 = fully consumed by content)
+ */
+fun nestedScrollChain(contentCanScroll: Boolean, dy: Float): Float =
+    if (contentCanScroll) 0f else dy
+
 fun settleDetailsSheetFraction(
     fraction: Float,
     half: Float = DETAILS_SHEET_HALF,
