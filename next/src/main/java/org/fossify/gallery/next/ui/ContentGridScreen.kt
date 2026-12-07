@@ -1,11 +1,6 @@
 package org.fossify.gallery.next.ui
 
 import android.content.res.Configuration
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -101,7 +96,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -109,11 +103,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
@@ -137,14 +128,10 @@ import org.fossify.gallery.next.browse.columnsForPinch
 import org.fossify.gallery.next.browse.dateKeyForFirstVisible
 import org.fossify.gallery.next.browse.groupIndexForScrub
 import org.fossify.gallery.next.browse.isDateGroupMode
-import org.fossify.gallery.next.browse.lazyIndexForFlatMedia
 import org.fossify.gallery.next.browse.lazyIndexForGroup
 import org.fossify.gallery.next.browse.scrubPrefetchLimit
 import org.fossify.gallery.next.browse.lazySlots
-import org.fossify.gallery.next.browse.revealCenterDelta
-import org.fossify.gallery.next.browse.revealItemOnScreen
 import org.fossify.gallery.next.viewer.THUMB_CORNER_DP
-import org.fossify.gallery.next.viewer.ViewerRect
 import org.fossify.gallery.next.browse.ContentSortMode
 import org.fossify.gallery.next.browse.DEFAULT_CONTENT_SHORTCUTS
 import org.fossify.gallery.next.browse.DEFAULT_RECYCLE_SHORTCUTS
@@ -228,7 +215,6 @@ fun ContentGridScreen(
     val scope = rememberCoroutineScope()
     val gridState = rememberLazyGridState()
     val listState = rememberLazyListState()
-    val sharedOpen = LocalMediaSharedOpen.current
     var pinchScale by remember { mutableFloatStateOf(1f) }
     var scrubbing by remember { mutableStateOf(false) }
     var scrubKey by remember { mutableStateOf<String?>(null) }
@@ -236,33 +222,6 @@ fun ContentGridScreen(
     val showHeaders = prefs.groupMode != ContentGroupMode.None
     val spans = remember(browse.groups) {
         browse.groups.map { GroupSpan(it.key, it.items.size) }
-    }
-    LaunchedEffect(
-        sharedOpen.ensureVisibleId,
-        sharedOpen.viewerHolds,
-        browse.flatItems,
-        prefs.layout,
-        showHeaders,
-        spans,
-    ) {
-        val id = sharedOpen.ensureVisibleId
-        if (id == null) {
-            if (sharedOpen.ensuredVisibleId != null) sharedOpen.ensuredVisibleId = null
-            return@LaunchedEffect
-        }
-        // Wait until the viewer has left. Scrolling under a close flight moves the
-        // landing cell and leaves a mismatched hero rect on top of the grid.
-        if (sharedOpen.viewerHolds) return@LaunchedEffect
-        val flatIndex = browse.flatItems.indexOfFirst { it.id == id }
-        if (flatIndex < 0) return@LaunchedEffect
-        val lazyIndex = lazyIndexForFlatMedia(spans, showHeaders, flatIndex) ?: return@LaunchedEffect
-        if (prefs.layout == AlbumLayout.List) {
-            listState.revealListIndex(lazyIndex)
-        } else {
-            gridState.revealGridIndex(lazyIndex)
-        }
-        withFrameNanos { }
-        if (sharedOpen.ensureVisibleId == id) sharedOpen.ensuredVisibleId = id
     }
     val selecting = selectedIds.isNotEmpty()
     val selectedList = selectedIds.toList()
@@ -316,11 +275,7 @@ fun ContentGridScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
     ) {
-            AnimatedVisibility(
-                visible = selecting,
-                enter = fadeIn(shellTween()) + expandVertically(shellTween()),
-                exit = fadeOut(shellTween()) + shrinkVertically(shellTween()),
-            ) {
+            if (selecting) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -387,11 +342,7 @@ fun ContentGridScreen(
                     }
                 }
             }
-            AnimatedVisibility(
-                visible = !selecting && showTitleRow,
-                enter = fadeIn(shellTween()) + expandVertically(shellTween()),
-                exit = fadeOut(shellTween()) + shrinkVertically(shellTween()),
-            ) {
+            if (!selecting && showTitleRow) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -777,13 +728,8 @@ fun ContentGridScreen(
                                 .align(Alignment.TopCenter)
                                 .padding(top = 8.dp),
                         ) {
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = chipKey != null && chipLabel != null,
-                                enter = fadeIn(shellTween()),
-                                exit = fadeOut(shellTween()),
-                            ) {
-                                val label = chipLabel
-                                if (label != null) DateChip(keyText = label)
+                            if (chipKey != null && chipLabel != null) {
+                                DateChip(keyText = chipLabel)
                             }
                         }
                     }
@@ -1161,81 +1107,7 @@ private fun toggleGroupSelection(
     }
 }
 
-private suspend fun LazyGridState.revealGridIndex(index: Int) {
-    // Already composed in the viewport: leave it. Forcing center after a close
-    // flight is the "extra reposition" users see when the thumb was on screen.
-    val visible = layoutInfo.visibleItemsInfo.find { it.index == index }
-    if (visible != null) {
-        val viewportStart = layoutInfo.viewportStartOffset
-        val viewport = (layoutInfo.viewportEndOffset - viewportStart).coerceAtLeast(1)
-        if (revealItemOnScreen(visible.offset.y - viewportStart, visible.size.height, viewport)) {
-            return
-        }
-    }
-    if (visible == null) {
-        scrollToItem(index)
-    }
-    val item = layoutInfo.visibleItemsInfo.find { it.index == index } ?: return
-    val viewportStart = layoutInfo.viewportStartOffset
-    val viewport = (layoutInfo.viewportEndOffset - viewportStart).coerceAtLeast(1)
-    val first = layoutInfo.visibleItemsInfo.firstOrNull()
-    val last = layoutInfo.visibleItemsInfo.lastOrNull()
-    val maxBack = if (first != null && first.index == 0) {
-        (viewportStart - first.offset.y).coerceAtLeast(0)
-    } else {
-        1_000_000
-    }
-    val maxForward = if (last != null && last.index == layoutInfo.totalItemsCount - 1) {
-        (last.offset.y + last.size.height - layoutInfo.viewportEndOffset).coerceAtLeast(0)
-    } else {
-        1_000_000
-    }
-    val delta = revealCenterDelta(
-        itemStartPx = item.offset.y - viewportStart,
-        itemSizePx = item.size.height,
-        viewportSizePx = viewport,
-        maxScrollBackwardPx = maxBack,
-        maxScrollForwardPx = maxForward,
-    )
-    if (delta != 0) scroll { scrollBy(delta.toFloat()) }
-}
 
-private suspend fun LazyListState.revealListIndex(index: Int) {
-    val visible = layoutInfo.visibleItemsInfo.find { it.index == index }
-    if (visible != null) {
-        val viewportStart = layoutInfo.viewportStartOffset
-        val viewport = (layoutInfo.viewportEndOffset - viewportStart).coerceAtLeast(1)
-        if (revealItemOnScreen(visible.offset - viewportStart, visible.size, viewport)) {
-            return
-        }
-    }
-    if (visible == null) {
-        scrollToItem(index)
-    }
-    val item = layoutInfo.visibleItemsInfo.find { it.index == index } ?: return
-    val viewportStart = layoutInfo.viewportStartOffset
-    val viewport = (layoutInfo.viewportEndOffset - viewportStart).coerceAtLeast(1)
-    val first = layoutInfo.visibleItemsInfo.firstOrNull()
-    val last = layoutInfo.visibleItemsInfo.lastOrNull()
-    val maxBack = if (first != null && first.index == 0) {
-        (viewportStart - first.offset).coerceAtLeast(0)
-    } else {
-        1_000_000
-    }
-    val maxForward = if (last != null && last.index == layoutInfo.totalItemsCount - 1) {
-        (last.offset + last.size - layoutInfo.viewportEndOffset).coerceAtLeast(0)
-    } else {
-        1_000_000
-    }
-    val delta = revealCenterDelta(
-        itemStartPx = item.offset - viewportStart,
-        itemSizePx = item.size,
-        viewportSizePx = viewport,
-        maxScrollBackwardPx = maxBack,
-        maxScrollForwardPx = maxForward,
-    )
-    if (delta != 0) scroll { scrollBy(delta.toFloat()) }
-}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1247,14 +1119,6 @@ private fun MediaGridCell(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    val sharedOpen = LocalMediaSharedOpen.current
-    DisposableEffect(item.id) {
-        onDispose { sharedOpen.clearCell(item.id) }
-    }
-    // Hide only the cell the viewer is currently holding. Dimming or hiding every
-    // cell makes the whole grid flash gray, then the thumbs pop back in late.
-    // Keep the cell on the way out (closing) so the shrink flight never shows a hole.
-    val sharedVisible = sharedOpen.id != item.id || !sharedOpen.viewerHolds || sharedOpen.closing
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1263,19 +1127,11 @@ private fun MediaGridCell(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1f)
-                .onGloballyPositioned { coords ->
-                    val bounds = coords.boundsInRoot()
-                    sharedOpen.reportCell(
-                        item.id,
-                        ViewerRect(bounds.left, bounds.top, bounds.right, bounds.bottom),
-                    )
-                },
+                .aspectRatio(1f),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .mediaSharedBounds(item.id, visible = sharedVisible)
                     .clip(RoundedCornerShape(THUMB_CORNER_DP.dp))
                     .then(
                         if (selected) {
@@ -1322,12 +1178,6 @@ private fun MediaListRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    val sharedOpen = LocalMediaSharedOpen.current
-    DisposableEffect(item.id) {
-        onDispose { sharedOpen.clearCell(item.id) }
-    }
-    // Keep the cell on the way out (closing) so the shrink flight never shows a hole.
-    val sharedVisible = sharedOpen.id != item.id || !sharedOpen.viewerHolds || sharedOpen.closing
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1336,20 +1186,11 @@ private fun MediaListRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier
-                .size(64.dp)
-                .onGloballyPositioned { coords ->
-                    val bounds = coords.boundsInRoot()
-                    sharedOpen.reportCell(
-                        item.id,
-                        ViewerRect(bounds.left, bounds.top, bounds.right, bounds.bottom),
-                    )
-                },
+            modifier = Modifier.size(64.dp),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .mediaSharedBounds(item.id, visible = sharedVisible)
                     .clip(RoundedCornerShape(THUMB_CORNER_DP.dp)),
             ) {
                 CoverThumbnail(

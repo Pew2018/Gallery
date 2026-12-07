@@ -23,8 +23,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
@@ -107,9 +105,6 @@ import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.index.normalizeAbsolutePath
 import org.fossify.gallery.next.ui.LocalDateFormatStyle
 import org.fossify.gallery.next.ui.LocalHierarchicalDismissController
-import org.fossify.gallery.next.ui.LocalMediaSharedOpen
-import org.fossify.gallery.next.ui.LocalSharedTransitionScope
-import org.fossify.gallery.next.ui.MediaSharedOpenState
 import org.fossify.gallery.next.ui.PredictiveBackCommit
 import org.fossify.gallery.next.ui.PredictiveBackDestinationLayers
 import org.fossify.gallery.next.ui.SettingsScreen
@@ -306,7 +301,6 @@ class NextActivity : FragmentActivity() {
         super.attachBaseContext(newBase.wrapAppLanguage(settings))
     }
 
-    @OptIn(ExperimentalSharedTransitionApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -563,7 +557,6 @@ class NextActivity : FragmentActivity() {
                                 }
                             },
                             favoriteIds = favoriteState.files,
-                            predictiveBackEnabled = editorSession == null,
                         )
                     } else {
                         Box(modifier = Modifier.fillMaxSize())
@@ -688,12 +681,6 @@ class NextActivity : FragmentActivity() {
                     )
                     return@underlay
                 }
-                val mediaSharedOpen = remember { MediaSharedOpenState() }
-                SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
-                CompositionLocalProvider(
-                    LocalSharedTransitionScope provides this,
-                    LocalMediaSharedOpen provides mediaSharedOpen,
-                ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                 PredictiveBackDestinationLayers(
                     destination = destination,
@@ -957,8 +944,6 @@ class NextActivity : FragmentActivity() {
                             }
                             else -> {
                                 val key = layerKey ?: return@AccessHome
-                                mediaSharedOpen.animate = true
-                                mediaSharedOpen.id = item.id
                                 viewerViewModel.open(
                                     folderKey = key,
                                     ids = layerBrowse.flatItems.map { it.id },
@@ -1114,10 +1099,7 @@ class NextActivity : FragmentActivity() {
                             }
                         },
                         favoriteIds = favoriteState.files,
-                        predictiveBackEnabled = editorSession == null,
                     )
-                }
-                }
                 }
                 }
                 AnimatedVisibility(
