@@ -208,6 +208,6 @@ fun classifyZoomRelease(
 }
 
 fun doubleTapTargetScale(oneToOneScale: Float, minZoom: Float = 2f): Float {
-    val one = oneToOneScale.coerceIn(0.05f, 8f)
+    val one = oneToOneScale.coerceIn(0.05f, PINCH_MAX_SCALE)
     return if (one > 1.15f) one else minZoom
 }

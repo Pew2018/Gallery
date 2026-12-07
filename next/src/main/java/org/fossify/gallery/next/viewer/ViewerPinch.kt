@@ -1,7 +1,7 @@
 package org.fossify.gallery.next.viewer
 
 const val PINCH_MIN_SCALE = 0.7f
-const val PINCH_MAX_SCALE = 8f
+const val PINCH_MAX_SCALE = 10f
 const val PINCH_DISMISS_SPAN = 0.35f
 
 /**

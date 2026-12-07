@@ -205,6 +205,7 @@ import org.fossify.gallery.next.viewer.restoreCutoutMode
 import org.fossify.gallery.next.viewer.rubberBandPanOffset
 import org.fossify.gallery.next.viewer.settleDetailsSheetFraction
 import org.fossify.gallery.next.viewer.closeElevationDp
+import org.fossify.gallery.next.viewer.PINCH_MAX_SCALE
 import org.fossify.gallery.next.viewer.volumeAfterVerticalDrag
 import pl.droidsonroids.gif.GifDrawable
 
@@ -1326,7 +1327,7 @@ private fun ImagePage(
             imageHeightPx = imageSize.height,
             viewWidthPx = photoRect.width,
             viewHeightPx = photoRect.height,
-        ).coerceIn(1f, 8f)
+        ).coerceIn(1f, PINCH_MAX_SCALE)
         val zoomed = offsetAfterZoomAbout(
             currentScale = scale.value.coerceAtLeast(0.01f),
             targetScale = target,
@@ -1598,7 +1599,7 @@ private fun ImagePage(
                                                 viewWidthPx = box.width,
                                                 viewHeightPx = box.height,
                                             ),
-                                        ).coerceIn(1f, 8f)
+                                        ).coerceIn(1f, PINCH_MAX_SCALE)
                                         val zoomedOffset = offsetAfterZoomAbout(
                                             currentScale = liveScale.coerceAtLeast(0.01f),
                                             targetScale = target,
