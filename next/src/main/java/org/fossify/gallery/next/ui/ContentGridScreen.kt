@@ -1253,7 +1253,8 @@ private fun MediaGridCell(
     }
     // Hide only the cell the viewer is currently holding. Dimming or hiding every
     // cell makes the whole grid flash gray, then the thumbs pop back in late.
-    val sharedVisible = sharedOpen.id != item.id || !sharedOpen.viewerHolds
+    // Keep the cell on the way out (closing) so the shrink flight never shows a hole.
+    val sharedVisible = sharedOpen.id != item.id || !sharedOpen.viewerHolds || sharedOpen.closing
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1325,7 +1326,8 @@ private fun MediaListRow(
     DisposableEffect(item.id) {
         onDispose { sharedOpen.clearCell(item.id) }
     }
-    val sharedVisible = sharedOpen.id != item.id || !sharedOpen.viewerHolds
+    // Keep the cell on the way out (closing) so the shrink flight never shows a hole.
+    val sharedVisible = sharedOpen.id != item.id || !sharedOpen.viewerHolds || sharedOpen.closing
     Row(
         modifier = Modifier
             .fillMaxWidth()

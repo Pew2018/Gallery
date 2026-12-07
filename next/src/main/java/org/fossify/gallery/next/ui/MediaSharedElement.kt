@@ -32,6 +32,13 @@ class MediaSharedOpenState {
     var viewerHolds by mutableStateOf(false)
 
     /**
+     * True while the viewer is playing the close flight. The grid keeps the
+     * landing cell visible so the shrinking photo never leaves a hole; the
+     * hero draws above the thumbnail and covers it on arrival.
+     */
+    var closing by mutableStateOf(false)
+
+    /**
      * Media the viewer wants composed after the close flight.
      * The grid only scrolls when that cell is off-screen, then sets
      * [ensuredVisibleId]. Already-visible cells stay put.

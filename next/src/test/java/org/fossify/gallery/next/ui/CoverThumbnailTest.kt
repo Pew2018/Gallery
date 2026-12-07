@@ -1,0 +1,27 @@
+package org.fossify.gallery.next.ui
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class CoverThumbnailTest {
+
+    @Test
+    fun sampleSizeFollowsTheLongestEdge() {
+        // A tall screenshot must downsample even though its short side is already
+        // below the target. The old AND-based check returned 1 here and decoded
+        // the full 1080x8000 bitmap into memory.
+        assertEquals(2, sampleSize(1080, 8000, 2048))
+        assertEquals(2, sampleSize(800, 8000, 2048))
+        // A wide image is symmetric.
+        assertEquals(2, sampleSize(8000, 1080, 2048))
+    }
+
+    @Test
+    fun sampleSizeStaysAtOneForSmallOrEmptyInputs() {
+        assertEquals(1, sampleSize(100, 100, 2048))
+        assertEquals(1, sampleSize(4032, 3024, 2048))
+        assertEquals(1, sampleSize(0, 8000, 2048))
+        assertEquals(1, sampleSize(8000, 0, 2048))
+        assertEquals(1, sampleSize(-1, 8000, 2048))
+    }
+}

@@ -96,7 +96,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
@@ -200,6 +199,7 @@ import org.fossify.gallery.next.viewer.lerpUnit
 import org.fossify.gallery.next.viewer.lerpRect
 import org.fossify.gallery.next.viewer.neighborPageAlpha
 import org.fossify.gallery.next.viewer.endHold2x
+import org.fossify.gallery.next.viewer.heroStartRect
 import org.fossify.gallery.next.viewer.holdPlaybackSpeed
 import org.fossify.gallery.next.viewer.loadMediaDetails
 import org.fossify.gallery.next.viewer.offsetAfterZoomAbout
@@ -313,7 +313,10 @@ fun ViewerScreen(
         }
         if (closing) return@launch
         val id = session.ids.getOrNull(pagerState.currentPage)
-        if (sharedScope != null && id != null) sharedOpen.id = id
+        if (sharedScope != null && id != null) {
+            sharedOpen.id = id
+            sharedOpen.closing = false
+        }
         val fit = fitHolder[0].takeIf { it.width > 1f && it.height > 1f } ?: viewportFallback()
         val cell = if (ready == true && id != null) {
             sharedOpen.cellBounds[id] ?: run {
@@ -325,17 +328,30 @@ fun ViewerScreen(
         }
         val aspect = photoAspect(orientedSize, fit)
         openCellHolder[0] = cell?.takeIf { it.width > 1f && it.height > 1f }
-        if (cell != null && cell.width > 1f && fit.width > 1f && !closing) {
+        // Clamp the flight origin into the viewport. When the cell is off-screen or
+        // missing, start from a centered thumbnail-sized rect so the photo does not
+        // fly in from an edge.
+        val start = if (ready == true) {
+            val viewport = viewportFallback()
+            if (viewport.width > 1f && viewport.height > 1f) {
+                heroStartRect(openCellHolder[0], viewport)
+            } else {
+                openCellHolder[0]
+            }
+        } else {
+            openCellHolder[0]
+        }
+        if (start != null && start.width > 1f && fit.width > 1f && !closing) {
             heroFit = fit
             heroProgress = 0f
-            flightRect = morphFlightRect(cell, fit, aspect, 0f)
+            flightRect = morphFlightRect(start, fit, aspect, 0f)
             liveScrim = 0f
             clipRadius = CELL_CORNER_DP
             if (sharedScope != null) sharedOpen.viewerHolds = true
             animate(0f, 1f, animationSpec = sharedTween()) { t, _ ->
                 if (closing) return@animate
                 heroProgress = t
-                flightRect = morphFlightRect(cell, fit, aspect, t)
+                flightRect = morphFlightRect(start, fit, aspect, t)
                 liveScrim = t
                 clipRadius = lerpUnit(CELL_CORNER_DP, 0f, t)
             }
@@ -402,9 +418,10 @@ fun ViewerScreen(
         } else {
             null
         }
-        val predictiveFade = if (predictive.value > 0f) (1f - predictive.value).coerceIn(0f, 1f) else 1f
-        val dismissFade = liveDismiss?.scrimAlpha ?: (1f - pinchDismissProgress).coerceIn(0f, 1f)
-        val visualScrim = (scrimFrom ?: (liveScrim * predictiveFade * dismissFade)).coerceIn(0f, 1f)
+        // The scrim starts from what is actually on screen right now and fades to
+        // zero over the flight. Multiplying by predictive/dismiss again here would
+        // zero it in one frame on a committed back gesture (the black→white flash).
+        val visualScrim = (scrimFrom ?: liveScrim).coerceIn(0f, 1f)
         val startCorner = corner ?: if (predictive.value > 0f) {
             predictiveDismissCornerRadiusDp(predictive.value)
         } else {
@@ -431,6 +448,7 @@ fun ViewerScreen(
             sharedOpen.animate = false
             sharedOpen.id = pageId
             sharedOpen.viewerHolds = true
+            sharedOpen.closing = true
         }
         openJob[0]?.cancel()
         val progressVelocity = dismissProgressVelocity(velocityPxPerSec, rangePx)
@@ -456,7 +474,7 @@ fun ViewerScreen(
                     flightRect = morphFlightRect(landing, flightEnd, aspect, t)
                     clipRadius = lerpUnit(CELL_CORNER_DP, startCorner, t)
                     closeElevation = closeElevationDp(playNs / 1_000_000f)
-                    liveScrim = visualScrim * (if (fromProgress <= 0.001f) 0f else t / fromProgress)
+                    liveScrim = visualScrim * (t / fromProgress.coerceAtLeast(0.001f))
                     if (playNs >= durationNs) break
                 }
                 flightRect = morphFlightRect(landing, flightEnd, aspect, 0f)
@@ -510,7 +528,11 @@ fun ViewerScreen(
                 } else {
                     null
                 }
-                requestClose(posed = posed, corner = predictiveDismissCornerRadiusDp(p))
+                requestClose(
+                    scrimFrom = (liveScrim * (1f - p).coerceIn(0f, 1f)).coerceIn(0f, 1f),
+                    posed = posed,
+                    corner = predictiveDismissCornerRadiusDp(p),
+                )
             }
         } catch (e: CancellationException) {
             if (sheetOpen && sheetFraction < sheetStart) {
@@ -836,7 +858,7 @@ fun ViewerScreen(
                     val dismissFade = (1f - dismissP).coerceIn(0f, 1f)
                     alpha = (liveScrim * predictiveFade * dismissFade).coerceIn(0f, 1f)
                 }
-                .background(Color.Black),
+                .background(MaterialTheme.colorScheme.surface),
         )
         LaunchedEffect(pagerState.currentPage, session.ids) {
             val around = listOf(-1, 0, 1).mapNotNull { delta ->
@@ -997,7 +1019,7 @@ fun ViewerScreen(
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .then(chromeFade())
-                    .background(Color.Black.copy(alpha = 0.45f))
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.45f))
                     .statusBarsPadding()
                     .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1006,13 +1028,13 @@ fun ViewerScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = stringResource(R.string.viewer_close),
-                        tint = MaterialTheme.colorScheme.inverseOnSurface,
+                        tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
                 Text(
                     text = if (whenMs != null) formatEpochMillis(whenMs) else "",
                     modifier = Modifier.weight(1f),
-                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                    color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.titleMedium,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
@@ -1030,7 +1052,7 @@ fun ViewerScreen(
                         contentDescription = stringResource(
                             if (favorited) R.string.action_unfavorite else R.string.action_favorite,
                         ),
-                        tint = MaterialTheme.colorScheme.inverseOnSurface,
+                        tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
                 Box {
@@ -1038,7 +1060,7 @@ fun ViewerScreen(
                         Icon(
                             imageVector = Icons.Filled.MoreVert,
                             contentDescription = stringResource(R.string.action_more),
-                            tint = MaterialTheme.colorScheme.inverseOnSurface,
+                            tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -1094,7 +1116,7 @@ fun ViewerScreen(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .then(chromeFade())
-                    .background(Color.Black.copy(alpha = 0.72f))
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
                     .navigationBarsPadding()
                     .padding(horizontal = 4.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1294,7 +1316,7 @@ private fun MissingPage(modifier: Modifier = Modifier) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Text(
             text = stringResource(R.string.viewer_missing),
-            color = MaterialTheme.colorScheme.inverseOnSurface,
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
@@ -1883,7 +1905,7 @@ private fun ImagePage(
                 if (failed) {
                     Text(
                         text = stringResource(R.string.viewer_decode_failed),
-                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.align(Alignment.Center),
                     )
                 } else {
@@ -1909,12 +1931,17 @@ private fun DecodedMedia(
     onFailed: () -> Unit,
 ) {
     val kind = remember(item.id, item.mime) { decodeKindFor(item.id, item.mime) }
+    val context = LocalContext.current
+    val decodeTarget = remember(context) {
+        val metrics = context.resources.displayMetrics
+        minOf(maxOf(metrics.widthPixels, metrics.heightPixels), 2048)
+    }
     when (kind) {
         DecodeKind.PlatformBitmap, DecodeKind.RawPlatform -> {
             var bitmap by remember(item.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
             LaunchedEffect(item.id) {
                 val decoded = withContext(Dispatchers.IO) {
-                    runCatching { decodeViewerBitmap(item.id, 2048) }.getOrNull()
+                    runCatching { decodeViewerBitmap(item.id, decodeTarget) }.getOrNull()
                 }
                 bitmap = decoded
                 if (decoded == null) onFailed()
@@ -1960,7 +1987,7 @@ private fun DecodedMedia(
             var bitmap by remember(item.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
             LaunchedEffect(item.id) {
                 val decoded = withContext(Dispatchers.IO) {
-                    runCatching { decodeViewerBitmap(item.id, 2048) }.getOrNull()
+                    runCatching { decodeViewerBitmap(item.id, decodeTarget) }.getOrNull()
                 }
                 bitmap = decoded
                 if (decoded == null) onFailed()
@@ -2345,7 +2372,7 @@ private fun VideoPage(
                             ) {
                                 Text(
                                     text = stringResource(R.string.viewer_video_speed, speed),
-                                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         }
@@ -2362,7 +2389,7 @@ private fun VideoPage(
                     TextButton(onClick = { openSystemVideo(context, item, prefs) }) {
                         Text(
                             text = stringResource(R.string.viewer_play_system),
-                            color = MaterialTheme.colorScheme.inverseOnSurface,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 }
@@ -2401,9 +2428,9 @@ private fun ViewerAction(
     onClick: () -> Unit,
 ) {
     val tint = if (enabled) {
-        MaterialTheme.colorScheme.inverseOnSurface
+        MaterialTheme.colorScheme.onSurface
     } else {
-        MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.38f)
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
     }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,

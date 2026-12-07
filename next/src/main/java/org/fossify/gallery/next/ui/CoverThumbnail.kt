@@ -282,13 +282,16 @@ private fun placeholderColorFor(path: String): Color {
     return Color(placeholderTones[index])
 }
 
-private fun sampleSize(width: Int, height: Int, target: Int): Int {
+/**
+ * Largest power-of-two sample that keeps the longest edge at or above [target].
+ * Sampling on the long edge only: requiring both edges to stay >= target meant a
+ * tall screenshot (e.g. 1080x8000) never downsampled and decoded fully in memory.
+ */
+internal fun sampleSize(width: Int, height: Int, target: Int): Int {
+    if (width <= 0 || height <= 0) return 1
     var sample = 1
-    var w = width
-    var h = height
-    while (w / 2 >= target && h / 2 >= target) {
-        w /= 2
-        h /= 2
+    var longest = maxOf(width, height)
+    while (longest / (sample * 2) >= target) {
         sample *= 2
     }
     return sample.coerceAtLeast(1)

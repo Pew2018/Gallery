@@ -273,7 +273,7 @@ internal fun hierarchicalPushTransform(forward: Boolean, sign: Int): ContentTran
  * the leading edge with only the parallax offset.
  */
 internal fun hierarchicalEnterFraction(forward: Boolean): Float =
-    if (forward) 1f else -HIERARCHICAL_PARALLAX_FRACTION
+    if (forward) 1f else HIERARCHICAL_PARALLAX_FRACTION
 
 /**
  * Signed travel of the leaving page as a fraction of width.
@@ -281,7 +281,7 @@ internal fun hierarchicalEnterFraction(forward: Boolean): Float =
  * forward it is the page behind and only trails out of the way.
  */
 internal fun hierarchicalExitFraction(forward: Boolean): Float =
-    if (forward) -HIERARCHICAL_PARALLAX_FRACTION else 1f
+    if (forward) -HIERARCHICAL_PARALLAX_FRACTION else -1f
 
 /** How far the page behind trails the page in front, as a fraction of width. */
 internal const val HIERARCHICAL_PARALLAX_FRACTION = 0.25f

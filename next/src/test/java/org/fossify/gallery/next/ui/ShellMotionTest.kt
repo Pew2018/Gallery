@@ -206,11 +206,23 @@ class ShellMotionTest {
         // on screen covering the parent until AnimatedContent dropped it.
         // Forward the child is in front and arrives from the trailing edge.
         assertEquals(1f, hierarchicalEnterFraction(forward = true), 0.0001f)
-        // Backward the child is in front and leaves to the trailing edge.
-        assertEquals(1f, hierarchicalExitFraction(forward = false), 0.0001f)
+        // Backward the child is in front and clears a full width (fraction -1, sign -1 → +1w).
+        assertEquals(-1f, hierarchicalExitFraction(forward = false), 0.0001f)
         // The page behind only trails, so a partial travel is enough there.
         assertEquals(-HIERARCHICAL_PARALLAX_FRACTION, hierarchicalExitFraction(forward = true), 0.0001f)
-        assertEquals(-HIERARCHICAL_PARALLAX_FRACTION, hierarchicalEnterFraction(forward = false), 0.0001f)
+        assertEquals(HIERARCHICAL_PARALLAX_FRACTION, hierarchicalEnterFraction(forward = false), 0.0001f)
+    }
+
+    @Test
+    fun backwardSlidesOppositeToForward() {
+        // Composed offset = sign * width * fraction; backward sign is -1 in LTR.
+        // The parent must arrive from the leading (left) edge, the child leave to
+        // the trailing (right) edge — the mirror of a forward push.
+        val sign = slideSignForLayout(-1, rtl = false)
+        assertEquals(-HIERARCHICAL_PARALLAX_FRACTION, sign * hierarchicalEnterFraction(false), 0.0001f)
+        assertEquals(1f, sign * hierarchicalExitFraction(false), 0.0001f)
+        // Forward keeps arriving from the trailing edge.
+        assertEquals(1f, slideSignForLayout(1, rtl = false) * hierarchicalEnterFraction(true), 0.0001f)
     }
 
     @Test

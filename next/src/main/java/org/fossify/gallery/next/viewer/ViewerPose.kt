@@ -2,6 +2,8 @@ package org.fossify.gallery.next.viewer
 
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Thumbnail / grid-cell / album-cover corner radius, in dp.
@@ -111,6 +113,36 @@ fun lerpRect(start: ViewerRect, end: ViewerRect, t: Float): ViewerRect {
         right = lerpUnit(start.right, end.right, t),
         bottom = lerpUnit(start.bottom, end.bottom, t),
     )
+}
+
+/**
+ * Start rect for an open flight, clamped into the viewport.
+ *
+ * If the source cell is missing (not composed / recycled by the lazy grid) or
+ * mostly off-screen, the photo starts from a thumbnail-sized square centered on
+ * screen instead of flying in from an edge or corner, then grows to its fit rect.
+ */
+fun heroStartRect(cell: ViewerRect?, viewport: ViewerRect, minVisibleFraction: Float = 0.5f): ViewerRect {
+    val vw = viewport.width
+    val vh = viewport.height
+    if (vw <= 0f || vh <= 0f) return cell ?: ViewerRect.Zero
+    if (cell == null) return centeredThumbRect(viewport)
+    val visible = ViewerRect(
+        left = max(cell.left, viewport.left),
+        top = max(cell.top, viewport.top),
+        right = min(cell.right, viewport.right),
+        bottom = min(cell.bottom, viewport.bottom),
+    )
+    val cellArea = (cell.width * cell.height).coerceAtLeast(1f)
+    val visibleArea = max(0f, visible.width) * max(0f, visible.height)
+    return if (visibleArea / cellArea >= minVisibleFraction) cell else centeredThumbRect(viewport)
+}
+
+private fun centeredThumbRect(viewport: ViewerRect): ViewerRect {
+    val side = min(viewport.width, viewport.height) / 3f
+    val cx = viewport.centerX
+    val cy = viewport.centerY
+    return ViewerRect(cx - side / 2f, cy - side / 2f, cx + side / 2f, cy + side / 2f)
 }
 
 /**

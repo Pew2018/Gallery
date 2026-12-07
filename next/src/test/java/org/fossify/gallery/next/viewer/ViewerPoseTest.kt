@@ -226,4 +226,27 @@ class ViewerPoseTest {
         assertEquals(expected.right, actual.right, 0.05f)
         assertEquals(expected.bottom, actual.bottom, 0.05f)
     }
+
+    @Test
+    fun heroStartKeepsAnOnScreenCellAndClampsTheRest() {
+        val viewport = ViewerRect(0f, 0f, 400f, 800f)
+
+        // Fully visible cell is used as-is.
+        val visible = ViewerRect(20f, 40f, 100f, 120f)
+        assertRect(visible, heroStartRect(visible, viewport))
+
+        // Mostly off-screen cell (top) is replaced by a centered thumbnail-sized square.
+        val offTop = ViewerRect(20f, -70f, 100f, 10f)
+        val clampedTop = heroStartRect(offTop, viewport)
+        assertEquals(viewport.centerX, clampedTop.centerX, 0.05f)
+        assertEquals(viewport.centerY, clampedTop.centerY, 0.05f)
+        assertEquals(minOf(viewport.width, viewport.height) / 3f, clampedTop.width, 0.05f)
+        assertTrue(clampedTop.left >= viewport.left && clampedTop.right <= viewport.right)
+        assertTrue(clampedTop.top >= viewport.top && clampedTop.bottom <= viewport.bottom)
+
+        // Missing cell → centered thumbnail-sized square.
+        val fromNull = heroStartRect(null, viewport)
+        assertEquals(viewport.centerX, fromNull.centerX, 0.05f)
+        assertEquals(viewport.centerY, fromNull.centerY, 0.05f)
+    }
 }
