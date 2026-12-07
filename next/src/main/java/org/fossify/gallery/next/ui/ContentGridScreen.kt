@@ -590,7 +590,8 @@ fun ContentGridScreen(
                 } else if (prefs.layout == AlbumLayout.List) {
                     LazyColumn(
                         state = listState,
-                        contentPadding = PaddingValues(12.dp),
+                        // 同一个 §13 photos_theme_padding = 16dp
+                        contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         browse.groups.forEach { group ->
@@ -691,7 +692,8 @@ fun ContentGridScreen(
                                         }
                                     },
                                 ),
-                            contentPadding = PaddingValues(8.dp),
+                            // 文档 §13：photos_theme_padding = 16dp。间距文档无独立 token，保持 6dp。
+                            contentPadding = PaddingValues(16.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
