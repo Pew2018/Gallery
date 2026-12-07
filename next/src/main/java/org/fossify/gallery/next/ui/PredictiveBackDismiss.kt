@@ -5,6 +5,7 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -12,10 +13,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -26,17 +29,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -45,20 +51,37 @@ import org.fossify.gallery.next.browse.DEFAULT_NAV_SLOTS
 import org.fossify.gallery.next.browse.HomeNavSlot
 
 /**
- * Scale for a hierarchical layer being predictively dismissed (progress 0..1).
- * Matches Material 3 HorizontalSharedAxisNavigationTransitions
- * (ScaleProgressMultiplier = 0.15).
+ * Bridge between the toolbar up arrow and the predictive-dismiss card.
+ * The box binds the request while it is composed; the arrow calls [dismiss].
  */
-fun predictiveDismissScale(progress: Float): Float =
-    1f - 0.15f * progress.coerceIn(0f, 1f)
+class HierarchicalDismissController {
+    private var request: (() -> Unit)? = null
+
+    internal fun bind(block: (() -> Unit)?) {
+        request = block
+    }
+
+    /** Returns false when the card is not composed, so callers can fall back. */
+    fun dismiss(): Boolean {
+        val block = request ?: return false
+        block()
+        return true
+    }
+}
+
+/** Non-null only on destinations whose up arrow should play the card exit. */
+val LocalHierarchicalDismissController =
+    staticCompositionLocalOf<HierarchicalDismissController?> { null }
 
 /**
- * Alpha for a hierarchical layer being predictively dismissed (progress 0..1).
- * Kept nearly opaque so the destination underlay is revealed around the card
- * without ghosting double chrome through the foreground.
+ * Scale for a hierarchical layer being predictively dismissed (progress 0..1).
+ * Matches the platform predictive-back surface (90% at full progress, D026).
+ * Material 3's in-app shared-axis uses 0.15, but Google Photos' album exit is
+ * the system 90% card; the smaller scale made our card look like it shrank too
+ * far next to the reference recording.
  */
-fun predictiveDismissAlpha(progress: Float): Float =
-    1f - 0.02f * progress.coerceIn(0f, 1f)
+fun predictiveDismissScale(progress: Float): Float =
+    1f - 0.10f * progress.coerceIn(0f, 1f)
 
 /**
  * Max horizontal shift in px (platform-like: width/20 − 8dp).
@@ -85,13 +108,18 @@ fun predictiveDismissTranslationX(
 fun predictiveDismissCornerRadiusDp(progress: Float): Float =
     28f * progress.coerceIn(0f, 1f)
 
-private val PredictiveBackSettle = tween<Float>(durationMillis = 140, easing = LinearOutSlowInEasing)
-
 /**
- * Gesture commit keeps the scaled card opaque and snaps the destination.
- * Fading the whole page to 0 ghosts folder thumbnails over the album grid.
+ * Scrim over the page behind the card. Google Photos dims the parent by a few
+ * percent while the card is lifted; the scrim must fade with the card so the
+ * last frame does not pop from dimmed to bright.
  */
-internal const val PREDICTIVE_COMMIT_FADES_FOREGROUND = false
+internal fun predictiveScrimAlpha(progress: Float, cardAlpha: Float): Float =
+    0.08f * progress.coerceIn(0f, 1f) * cardAlpha.coerceIn(0f, 1f)
+
+private val PredictiveBackSettle = tween<Float>(durationMillis = 160, easing = LinearOutSlowInEasing)
+
+/** Card fade after the settle; Google Photos takes about 180 ms. */
+private val PredictiveBackFade = tween<Float>(durationMillis = 180, easing = FastOutSlowInEasing)
 
 /**
  * One-shot fade and short rise used when an overlay first appears.
@@ -118,7 +146,8 @@ fun Modifier.shellEnter(): Modifier {
  * Applies the shared predictive-dismiss transform.
  * Scale and translation update in the draw phase so the page underneath
  * is not recomposed on every gesture sample.
- * The card stays fully opaque: a translucent layer washes every thumbnail gray.
+ * The card stays fully opaque while the finger moves: a translucent layer
+ * washes every thumbnail gray. The fade happens only on commit.
  */
 fun Modifier.predictiveBackLayer(
     progress: Animatable<Float, AnimationVector1D>,
@@ -164,6 +193,7 @@ private fun GraphicsLayerScope.applyPredictiveDismiss(progress: Float, fromRight
         shape = RoundedCornerShape(radius.dp)
         clip = true
     }
+    shadowElevation = 8.dp.toPx() * p
 }
 
 /**
@@ -198,6 +228,10 @@ fun PredictiveBackCommit(
  *
  * The transform itself is drawn from the [Animatable] and does not recompose
  * [content] while the finger moves.
+ *
+ * [controller] lets the toolbar up arrow drive the same settle/fade as the
+ * gesture. Without it the arrow would call the destination callback directly
+ * and the page would swap in one frame.
  */
 @Composable
 fun PredictiveBackDismissBox(
@@ -209,10 +243,17 @@ fun PredictiveBackDismissBox(
     /**
      * Button back (no gesture samples) fades the layer before [onDismiss].
      * Leave false on thumbnail grids: a fresh graphics layer can blank them,
-     * and D018 snaps button back immediately instead.
-     * Gesture commits settle scale then snap; they do not fade the card.
+     * and D026 plays the card settle + fade instead.
+     * Gesture commits settle scale then fade; they do not snap.
      */
     fadeButtonBack: Boolean = false,
+    controller: HierarchicalDismissController? = null,
+    /**
+     * Draw the card surface here. The gallery passes false because its pages
+     * already paint surface inside the movable wrapper; a full-screen surface
+     * here would cover the bottom bar on primary pages.
+     */
+    surfaceBackground: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val progress = remember(resetKey) { Animatable(0f) }
@@ -220,12 +261,38 @@ fun PredictiveBackDismissBox(
     var fromRightEdge by remember(resetKey) { mutableStateOf(false) }
     var scrubbing by remember(resetKey) { mutableStateOf(false) }
     var settled by remember(resetKey) { mutableStateOf(false) }
+    var dismissing by remember(resetKey) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun setScrubbing(next: Boolean) {
         if (scrubbing == next) return
         scrubbing = next
         onScrubbing(next)
+    }
+
+    suspend fun commitDismiss() {
+        if (settled || dismissing) return
+        dismissing = true
+        setScrubbing(true)
+        try {
+            if (progress.value < 1f) {
+                progress.animateTo(1f, animationSpec = PredictiveBackSettle)
+            }
+            // Only the gallery host binds a controller. Other callers keep the
+            // previous settle-then-snap so their sheets do not gain a new fade.
+            if (controller != null) {
+                dismissAlpha.animateTo(0f, animationSpec = PredictiveBackFade)
+            }
+            settled = true
+            onDismiss()
+        } finally {
+            dismissing = false
+        }
+    }
+
+    DisposableEffect(controller, resetKey) {
+        controller?.bind { scope.launch { commitDismiss() } }
+        onDispose { controller?.bind(null) }
     }
 
     PredictiveBackHandler(enabled = enabled && !settled) { events: Flow<BackEventCompat> ->
@@ -236,22 +303,21 @@ fun PredictiveBackDismissBox(
                 fromRightEdge = event.swipeEdge == BackEventCompat.EDGE_RIGHT
                 val next = event.progress.coerceIn(0f, 1f)
                 progress.snapTo(next)
+                dismissAlpha.snapTo(1f)
                 setScrubbing(next > 0.001f)
             }
             if (gestured) {
-                if (progress.value < 1f) {
-                    progress.animateTo(1f, animationSpec = PredictiveBackSettle)
-                }
-                // Reveal the parent in the margins around the 85% card, then snap.
-                // Do not fade the card translucent — that ghosts chrome through thumbnails.
+                // Gesture commit: keep the held card, settle to 90%, then fade.
+                commitDismiss()
             } else if (fadeButtonBack) {
                 setScrubbing(true)
                 dismissAlpha.animateTo(0f, animationSpec = shellTween())
+                settled = true
+                onDismiss()
+            } else {
+                // Button back without gesture samples: play the same card from 0.
+                commitDismiss()
             }
-            // Button back (no gesture samples): snap immediately. An invisible
-            // progress settle never draws because the graphics layer is off.
-            settled = true
-            onDismiss()
         } catch (e: CancellationException) {
             scope.launch {
                 coroutineScope {
@@ -264,22 +330,45 @@ fun PredictiveBackDismissBox(
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .then(
-                if (scrubbing || fadeButtonBack || settled) {
-                    // Keep the layer through settle. Dropping it when scrubbing
-                    // flips false remeasures the grid at full width for one frame
-                    // before onDismiss removes this box.
-                    Modifier.predictiveDismissDraw(progress, dismissAlpha) { fromRightEdge }
-                } else {
-                    Modifier
-                },
+    val active = scrubbing || fadeButtonBack || settled || dismissing
+    Box(modifier = modifier.fillMaxSize()) {
+        // Only the gallery card lifts off a dimmed parent; other dismiss boxes
+        // keep their previous flat look.
+        val scrim = if (controller != null) {
+            predictiveScrimAlpha(progress.value, dismissAlpha.value)
+        } else {
+            0f
+        }
+        if (scrim > 0.001f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = scrim)),
             )
-            .background(MaterialTheme.colorScheme.surface),
-        content = content,
-    )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (active) {
+                        // Keep the layer through settle. Dropping it when scrubbing
+                        // flips false remeasures the grid at full width for one frame
+                        // before onDismiss removes this box.
+                        Modifier.predictiveDismissDraw(progress, dismissAlpha) { fromRightEdge }
+                    } else {
+                        Modifier
+                    },
+                )
+                .then(
+                    if (surfaceBackground) {
+                        Modifier.background(MaterialTheme.colorScheme.surface)
+                    } else {
+                        Modifier
+                    },
+                ),
+            content = content,
+        )
+    }
 }
 
 /**
@@ -287,8 +376,9 @@ fun PredictiveBackDismissBox(
  * a predictive back gesture scrubs and settles, so the reveal is real UI rather
  * than a black/empty window.
  *
- * [bottomBar] stays outside the dismiss transform so chrome does not scale away
- * with the leaving hierarchical page. Underlay is non-interactive.
+ * The bottom bar is drawn between the parent and the card: it belongs to the
+ * parent, so the card covers it and the bar is revealed as the card shrinks.
+ * Underlay is non-interactive.
  *
  * The revealed page is [movableContentOf] the same composition that was the
  * underlay, so committing the gesture does not rebuild the grid (the hitch
@@ -303,6 +393,14 @@ internal fun shouldComposeDismissForeground(
     destination: GalleryDestination,
     revealedParent: GalleryDestination?,
 ): Boolean = revealedParent == null || revealedParent != destination
+
+/** Folder and photo-config pages use the up arrow; both should card-dismiss. */
+internal fun GalleryDestination.usesCardExit(): Boolean = when (this) {
+    is GalleryDestination.Folder,
+    is GalleryDestination.PhotoConfigView,
+    -> true
+    else -> false
+}
 
 @Composable
 fun PredictiveBackDestinationLayers(
@@ -325,6 +423,7 @@ fun PredictiveBackDestinationLayers(
     }
     // Primary bottom-nav roots finish the activity; do not keep a parent under them.
     val underlayParent = if (destination.isPrimaryTab()) null else parent
+    val cardExit = destination.usesCardExit()
     val movableKeys = (
         listOf(destination) +
             listOfNotNull(underlayParent) +
@@ -338,30 +437,72 @@ fun PredictiveBackDestinationLayers(
         val nextRecent = (listOf(destination) + recentDestinations).distinct().take(4)
         if (nextRecent != recentDestinations) recentDestinations = nextRecent
     }
-    val chromeDestination = if (scrubbing && parent != null) parent else destination
+    val chromeDestination =
+        if ((scrubbing || cardExit) && parent != null) parent else destination
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     // The page we just left is still in AnimatedContent for this frame. Skip the
     // underlay until that handoff finishes so the same movable is not composed twice.
     val leaving = recentDestinations.firstOrNull()?.takeIf { it != destination }
     val revealedParent = underlayParent?.takeIf { scrubbing || it != leaving }
     val composeForeground = shouldComposeDismissForeground(destination, revealedParent)
+    val dismissController = remember { HierarchicalDismissController() }
+    val density = LocalDensity.current
+    // The nav is measured once and reused as the primary pages' bottom inset.
+    // Folder cards ignore it: they are full-screen and cover the bar.
+    var navHeight by remember { mutableStateOf(0.dp) }
 
-    val body = @Composable {
-        Box(modifier = Modifier.fillMaxSize()) {
+    CompositionLocalProvider(
+        LocalHierarchicalDismissController provides dismissController.takeIf { cardExit },
+    ) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                // Replaces the top inset the old Scaffold used to provide; the
+                // bottom is handled by the measured bar instead of Scaffold padding.
+                .statusBarsPadding(),
+        ) {
+            val nav: @Composable BoxScope.() -> Unit = {
+                val bar = bottomBar
+                if (bar != null) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            // Card pages draw the bar between parent and card, so
+                            // the card covers it. Every other page keeps it on top,
+                            // which also avoids a first-frame flash before navHeight
+                            // is measured.
+                            .zIndex(if (cardExit) 0f else 2f)
+                            .onSizeChanged { navHeight = with(density) { it.height.toDp() } }
+                            .then(if (cardExit) Modifier.consumePointerEvents() else Modifier),
+                    ) {
+                        bar(chromeDestination)
+                    }
+                }
+            }
             if (revealedParent != null) {
+                val underlay = revealedParent
                 PredictiveBackUnderlay(
-                    destination = revealedParent,
-                    content = movables.getValue(revealedParent),
+                    destination = underlay,
+                    blockTouches = cardExit || scrubbing,
+                    content = { interactive ->
+                        movables.getValue(underlay)(interactive, navHeight)
+                    },
                 )
             }
+            // One slot for the bar; zIndex decides whether the card covers it
+            // (card pages) or it floats above the page (everything else). Keeping
+            // one slot avoids recreating the bar when a folder opens/closes.
+            nav()
             if (composeForeground) {
                 PredictiveBackDismissBox(
                     enabled = enabled,
                     resetKey = destination,
                     modifier = Modifier.zIndex(1f),
+                    controller = dismissController.takeIf { cardExit },
+                    surfaceBackground = false,
                     onDismiss = {
-                        // Gesture settle left an opaque scaled card; snap so the
-                        // underlay is not crossfaded onto itself.
+                        // The card is already transparent; snap so the underlay is
+                        // not crossfaded onto itself.
                         pendingSnap[0] = true
                         scrubbing = false
                         onNavigateUp()
@@ -385,29 +526,23 @@ fun PredictiveBackDestinationLayers(
                         },
                         label = "galleryDestination",
                     ) { animatedDest ->
-                        movables.getValue(animatedDest)(animatedDest == destination)
+                        // Folder cards are full-screen and cover the bar; every
+                        // other page keeps the measured nav inset.
+                        val bottom = if (animatedDest.usesCardExit()) 0.dp else navHeight
+                        movables.getValue(animatedDest)(animatedDest == destination, bottom)
                     }
                 }
             }
         }
     }
+}
 
-    if (bottomBar != null) {
-        Scaffold(
-            modifier = modifier.fillMaxSize(),
-            bottomBar = { bottomBar(chromeDestination) },
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            ) {
-                body()
-            }
-        }
-    } else {
-        Box(modifier = modifier.fillMaxSize()) {
-            body()
+/** Consume taps on the bar while an opaque folder card is in front of it. */
+private fun Modifier.consumePointerEvents(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            event.changes.forEach { it.consume() }
         }
     }
 }
@@ -416,14 +551,21 @@ fun PredictiveBackDestinationLayers(
 private fun rememberDestinationMovables(
     destinations: List<GalleryDestination>,
     content: @Composable (GalleryDestination, Boolean) -> Unit,
-): Map<GalleryDestination, @Composable (Boolean) -> Unit> {
+): Map<GalleryDestination, @Composable (Boolean, Dp) -> Unit> {
     val latest = rememberUpdatedState(content)
-    val movables = HashMap<GalleryDestination, @Composable (Boolean) -> Unit>(destinations.size)
+    val movables = HashMap<GalleryDestination, @Composable (Boolean, Dp) -> Unit>(destinations.size)
     destinations.distinct().forEach { dest ->
         key(dest) {
             movables[dest] = remember(dest) {
-                movableContentOf { interactive: Boolean ->
-                    latest.value(dest, interactive)
+                movableContentOf { interactive: Boolean, bottomPadding: Dp ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(bottom = bottomPadding)
+                            .background(MaterialTheme.colorScheme.surface),
+                    ) {
+                        latest.value(dest, interactive)
+                    }
                 }
             }
         }
@@ -434,20 +576,27 @@ private fun rememberDestinationMovables(
 @Composable
 private fun PredictiveBackUnderlay(
     destination: GalleryDestination,
+    blockTouches: Boolean,
     content: @Composable (Boolean) -> Unit,
 ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .zIndex(0f)
-            .pointerInput(destination) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        event.changes.forEach { it.consume() }
+            .then(
+                if (blockTouches) {
+                    Modifier.pointerInput(destination) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
                     }
-                }
-            },
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         content(false)
     }

@@ -214,6 +214,16 @@ class ShellMotionTest {
     }
 
     @Test
+    fun hierarchicalForwardEntersAsACard() {
+        // D026: the folder fades/scales in; the parent must not slide or fade.
+        val enter = hierarchicalCardEnter()
+        assertEquals(1f, enter.targetContentZIndex, 0.001f)
+        assertNull(enter.sizeTransform)
+        assertSame(ExitTransition.None, enter.initialContentExit)
+        org.junit.Assert.assertNotEquals(EnterTransition.None, enter.targetContentEnter)
+    }
+
+    @Test
     fun backwardSlidesOppositeToForward() {
         // Composed offset = sign * width * fraction; backward sign is -1 in LTR.
         // The parent must arrive from the leading (left) edge, the child leave to

@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -128,12 +129,18 @@ internal fun destinationChangeTransform(
         )
         ShellDestinationMotion.Hierarchical -> {
             val forward = hierarchicalSlideSign(initial, target) > 0
-            // Predictive underlay already shows the parent; callers pass snap=true
-            // on commit, so this only runs for toolbar / system button back.
-            hierarchicalPushTransform(
-                forward = forward,
-                sign = slideSignForLayout(if (forward) 1 else -1, rtl),
-            )
+            if (forward) {
+                // D026: the folder arrives as a card (fade + 92% scale), not a
+                // horizontal push. The parent stays put underneath.
+                hierarchicalCardEnter()
+            } else {
+                // The predictive card handles the normal exit; this is the
+                // fallback for programmatic up without the card layer.
+                hierarchicalPushTransform(
+                    forward = false,
+                    sign = slideSignForLayout(-1, rtl),
+                )
+            }
         }
     }
 }
@@ -263,6 +270,22 @@ internal fun hierarchicalPushTransform(forward: Boolean, sign: Int): ContentTran
         initialContentExit = exit,
         // The page moving in front draws above the trailing one.
         targetContentZIndex = if (forward) 1f else -1f,
+        sizeTransform = null,
+    )
+}
+
+/**
+ * Forward hierarchical enter: the child fades in while scaling from 92% to
+ * 100%; the parent stays still and is not faded. Mirrors the card exit so
+ * opening and closing a folder read as the same surface.
+ */
+internal fun hierarchicalCardEnter(): ContentTransform {
+    val fade = tween<Float>(durationMillis = 220, easing = FastOutSlowInEasing)
+    val scale = tween<Float>(durationMillis = 280, easing = HierarchicalEasing)
+    return ContentTransform(
+        targetContentEnter = fadeIn(fade) + scaleIn(scale, initialScale = 0.92f),
+        initialContentExit = ExitTransition.None,
+        targetContentZIndex = 1f,
         sizeTransform = null,
     )
 }

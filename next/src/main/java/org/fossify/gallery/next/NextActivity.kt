@@ -106,6 +106,7 @@ import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.index.normalizeAbsolutePath
 import org.fossify.gallery.next.ui.LocalDateFormatStyle
+import org.fossify.gallery.next.ui.LocalHierarchicalDismissController
 import org.fossify.gallery.next.ui.LocalMediaSharedOpen
 import org.fossify.gallery.next.ui.LocalSharedTransitionScope
 import org.fossify.gallery.next.ui.MediaSharedOpenState
@@ -729,6 +730,9 @@ class NextActivity : FragmentActivity() {
                         }
                     },
                 ) { layerDestination, layerInteractive ->
+                // Read once in composition: the up arrow lambda below is not
+                // composable, so it cannot query the local itself.
+                val cardDismiss = LocalHierarchicalDismissController.current
                 // Each layer reads its own content key. Falling back to ALL_CONTENT
                 // made a folder's exit frame show the all-media grid.
                 val layerKey = layerDestination.contentKey
@@ -854,7 +858,14 @@ class NextActivity : FragmentActivity() {
                     onNavigatePhotos = {
                         navigateTo(GalleryDestination.Photos)
                     },
-                    onNavigateUp = { if (layerInteractive) navigateUpFromDestination() },
+                    onNavigateUp = {
+                        if (layerInteractive) {
+                            // D026: the up arrow must play the same card settle +
+                            // fade as the system back gesture. Fall back to the
+                            // direct navigation if the card layer is not composed.
+                            if (cardDismiss?.dismiss() != true) navigateUpFromDestination()
+                        }
+                    },
                     onToggleSelect = { id ->
                         selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
                     },

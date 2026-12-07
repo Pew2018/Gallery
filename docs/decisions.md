@@ -382,6 +382,28 @@
 
 ---
 
+## D026 文件夹退出改为谷歌相册式卡片淡出（推翻 D017–D019 的推入模型）
+
+**背景**：用户用最新 Actions 产物与谷歌相册逐帧对比。录屏前两次实际是「预测返回手势缩到 85% → 弹回 → 点顶栏箭头」，箭头走 `hierarchicalPushTransform`：父页左移 25%、子页右移 100%、直角、全程不透明、底栏固定。谷歌后两次是侧滑手势停在 90%，松手后约 180ms 卡片淡出，父页静止，只有约 8% 黑色遮罩。结论：不是曲线/时长问题，而是运动模型和层级都不对。
+
+**决定**：
+1. 层级退出统一为卡片：`scale 1→0.90`、`translationX = width/20 − 8dp`、`corner 0→28dp`、提交后 `alpha 1→0`（160ms settle + 180ms fade），父页不动。
+2. 箭头与手势共用同一个 `HierarchicalDismissController`；箭头不再直接 `navigateUpFromDestination()`，而是驱动同一张卡片的 settle + fade，最后用 `snap` 换页。
+3. 卡片下面加 `0.08 × progress × cardAlpha` 的 scrim，随卡片一起淡出，避免最后一帧从暗到亮硬跳。
+4. 底栏从 `Scaffold` 的 `bottomBar` 改为「父页 / 底栏 / 卡片」三层中的中间层：底栏属于父页，卡片盖住它，卡片缩小时自然露出；底栏只保留一个组合槽位，用 zIndex 切换「卡片盖住」或「浮在页面上」，避免开关文件夹时重建。主页面仍按实测底栏高度留出底部 inset，顶部 inset 用 `statusBarsPadding()` 接替原 `Scaffold` 的 `innerPadding`。
+5. 进入改为 `fadeIn(220ms) + scaleIn(0.92→1, 280ms)`，父页不淡出、不横移，和退出同一张卡片的观感对齐。
+6. 删除未接线的 `predictiveDismissAlpha` / `PREDICTIVE_COMMIT_FADES_FOREGROUND`，测试改为断言 0.90、scrim 与 `usesCardExit()`。
+
+**代价**：
+- 仍是单 Activity 内的自绘卡片，不是系统跨 Activity 动画；进入阶段没有逐帧圆角（只有退出有）。
+- 底栏从 Scaffold 改为覆盖层，主页面底部 inset 依赖一次测量；首帧可能有一帧未留白。
+- `hierarchicalPushTransform(forward=false)` 保留为「没有卡片层时」的兜底；正常路径不再走它。
+- 手势拖动阶段仍保持不透明（避免叠影），淡出只发生在松手后。
+
+**回滚**：恢复 D019 的 `hierarchicalPushTransform` 双向、`predictiveDismissScale` 的 0.15、移除 controller/scrim/底栏三层，测试恢复 0.85/0.98。
+
+---
+
 ## D007 待确认事项
 
 1. **如何合并 `main`（仍待用户明确要求）**：本分支没有 `app/`，直接合并会删除 `main` 上的 `app/`。可选：合并前从 `main` 恢复 `app/`；或只发版 `:next`、旧 `app/` 留在 `main` 历史。

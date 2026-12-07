@@ -147,20 +147,41 @@ class GalleryBackNavTest {
     @Test
     fun predictiveDismissTransformTracksProgress() {
         assertEquals(1f, predictiveDismissScale(0f), 0.0001f)
-        assertEquals(0.85f, predictiveDismissScale(1f), 0.0001f)
-        assertEquals(1f, predictiveDismissAlpha(0f), 0.0001f)
-        // Foreground stays nearly opaque so underlay chrome does not ghost through.
-        assertEquals(0.98f, predictiveDismissAlpha(1f), 0.0001f)
-        // D018: gesture commit must not fade the scaled card to translucent.
-        assertEquals(false, PREDICTIVE_COMMIT_FADES_FOREGROUND)
+        // D026: platform/Google Photos card is 90%, not M3's 85%.
+        assertEquals(0.90f, predictiveDismissScale(1f), 0.0001f)
         // EDGE_LEFT → +X; EDGE_RIGHT → −X; max ≈ width/20.
         assertEquals(0f, predictiveDismissTranslationX(0f, 1000f, fromRightEdge = false), 0.0001f)
         assertEquals(50f, predictiveDismissTranslationX(1f, 1000f, fromRightEdge = false), 0.0001f)
         assertEquals(-50f, predictiveDismissTranslationX(1f, 1000f, fromRightEdge = true), 0.0001f)
         assertEquals(42f, predictiveDismissTranslationX(1f, 1000f, fromRightEdge = false, eightDpPx = 8f), 0.0001f)
-        assertEquals(0.925f, predictiveDismissScale(0.5f), 0.0001f)
+        assertEquals(0.95f, predictiveDismissScale(0.5f), 0.0001f)
         assertEquals(0f, predictiveDismissCornerRadiusDp(0f), 0.0001f)
         assertEquals(28f, predictiveDismissCornerRadiusDp(1f), 0.0001f)
         assertEquals(14f, predictiveDismissCornerRadiusDp(0.5f), 0.0001f)
+        // Scrim must fade with the card, otherwise the last frame pops bright.
+        assertEquals(0.08f, predictiveScrimAlpha(1f, 1f), 0.0001f)
+        assertEquals(0.04f, predictiveScrimAlpha(1f, 0.5f), 0.0001f)
+        assertEquals(0f, predictiveScrimAlpha(1f, 0f), 0.0001f)
+    }
+
+    @Test
+    fun dismissControllerOnlyRunsWhenBound() {
+        val controller = HierarchicalDismissController()
+        assertFalse(controller.dismiss())
+        var ran = false
+        controller.bind { ran = true }
+        assertTrue(controller.dismiss())
+        assertTrue(ran)
+        controller.bind(null)
+        assertFalse(controller.dismiss())
+    }
+
+    @Test
+    fun onlyFolderAndConfigViewUseTheCardArrow() {
+        assertTrue(GalleryDestination.Folder("/a", "A").usesCardExit())
+        assertTrue(GalleryDestination.PhotoConfigView("1", "Trip").usesCardExit())
+        assertFalse(GalleryDestination.Albums.usesCardExit())
+        assertFalse(GalleryDestination.Search.usesCardExit())
+        assertFalse(GalleryDestination.PhotoConfigEdit("1").usesCardExit())
     }
 }
