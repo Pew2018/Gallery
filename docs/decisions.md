@@ -362,6 +362,26 @@
 
 ---
 
+## D025 Ken Burns 作为第 4 种幻灯片动画（扩展，非严格对齐）
+
+**背景**：文档 §11.1「引导 Ken Burns：10s，AccelerateDecelerate，scale 1.0↔1.1，随机 pivot」描述的是**引导页**（`daydream.DreamViewFlipper`）的动效，不是幻灯片。本应用没有引导页，但有幻灯片（`SlideshowAnimation { None, Slide, Fade }`）。
+
+**决定**：
+1. 把 Ken Burns 作为第 4 种幻灯片动画加入（`SlideshowAnimation.KenBurns`），默认值仍是 `Fade`，不改老用户行为。
+2. 曲线按文档复刻：10s 一轮三角波（前半程 1.0→1.1、后半程回到 1.0），经 `accelerateDecelerate` 平滑两端。
+3. pivot 由 `kenBurnsPivot(seed)` 生成，**收敛在中间 60% 区域**（0.2..0.8）。文档只说"随机 pivot"，未给范围；贴边会让 1.1 倍缩放露出空边，所以收窄。
+4. 每次换页重掷 seed；用 `graphicsLayer` 驱动，不触发重组。
+5. 与手势互斥：`kenBurnsActive` 要求 `!pageZoomed && !closing`，用户一旦缩放即停止。
+
+**代价**：
+- 这是**功能扩展**而非严格对齐——文档的 Ken Burns 属于引导页，用它做幻灯片是我们的复用决定。
+- 10s 一轮与幻灯片停留间隔（默认 3s，可 1–60s）不同步：图为 3s 间隔时，每页只走完 Ken Burns 的 30%。可选择把间隔拉到 10s 才看到完整推拉。
+- 缩放作用于整个页面容器（含角标），不是只缩放照片；幻灯片期间 chrome 已隐藏，实际影响很小。
+
+**回滚**：移除 `KenBurns` 枚举值、`kenBurnsScale`/`kenBurnsPivot`、`pageModifier` 的 Ken Burns 分支与设置项。老值读取有 `getOrDefault(Fade)` 兜底，删枚举后旧设置自动回落。
+
+---
+
 ## D007 待确认事项
 
 1. **如何合并 `main`（仍待用户明确要求）**：本分支没有 `app/`，直接合并会删除 `main` 上的 `app/`。可选：合并前从 `main` 恢复 `app/`；或只发版 `:next`、旧 `app/` 留在 `main` 历史。

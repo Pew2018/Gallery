@@ -425,6 +425,15 @@ private fun SettingsBody(
                     )
                 },
             )
+            ChoiceRow(
+                label = stringResource(R.string.settings_slideshow_anim_ken_burns),
+                selected = viewerPrefs.slideshow.animation == SlideshowAnimation.KenBurns,
+                onClick = {
+                    onViewerPrefs(
+                        viewerPrefs.copy(slideshow = viewerPrefs.slideshow.copy(animation = SlideshowAnimation.KenBurns)),
+                    )
+                },
+            )
             SectionTitle(stringResource(R.string.settings_section_cache))
             Button(onClick = onClearThumbs, modifier = Modifier.fillMaxWidth()) {
                 Text(text = stringResource(R.string.settings_clear_thumbs))

@@ -41,6 +41,34 @@ fun accelerateDecelerate(t: Float): Float {
     return (cos((p + 1f) * PI.toFloat()) / 2f + 0.5f).coerceIn(0f, 1f)
 }
 
+/** Ken Burns 单轮时长，ms（文档 §11.1）。 */
+const val KEN_BURNS_MS = 10_000
+
+/** Ken Burns 最大放大系数（1.0 ↔ 1.1）。 */
+const val KEN_BURNS_MAX_SCALE = 1.1f
+
+/**
+ * Ken Burns 单帧缩放：前半程 1.0 → 1.1，后半程 1.1 → 1.0，
+ * 三角波经 [accelerateDecelerate] 平滑两端，形成缓慢推近再拉远。
+ */
+fun kenBurnsScale(t: Float): Float {
+    val p = t.coerceIn(0f, 1f)
+    val tri = if (p <= 0.5f) p * 2f else (1f - p) * 2f
+    return 1f + (KEN_BURNS_MAX_SCALE - 1f) * accelerateDecelerate(tri)
+}
+
+/**
+ * 以 [seed] 决定 pivot（归一化 0..1 的 x/y）。
+ * 同 seed 结果稳定，避免每帧重组时 pivot 跳动；不同 seed 得到不同焦点。
+ */
+fun kenBurnsPivot(seed: Int): Pair<Float, Float> {
+    val random = kotlin.random.Random(seed)
+    // 收敛到中间 60% 区域，避免焦点贴边导致画面露出空边
+    val x = 0.2f + random.nextFloat() * 0.6f
+    val y = 0.2f + random.nextFloat() * 0.6f
+    return x to y
+}
+
 fun useFastSettle(velocityPxPerSec: Float, thresholdPxPerSec: Float): Boolean =
     abs(velocityPxPerSec) > thresholdPxPerSec
 

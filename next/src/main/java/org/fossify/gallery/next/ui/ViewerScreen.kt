@@ -99,6 +99,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
@@ -184,6 +185,9 @@ import org.fossify.gallery.next.viewer.computeOneToOneScale
 import org.fossify.gallery.next.viewer.decelerate
 import org.fossify.gallery.next.viewer.accelerateDecelerate
 import org.fossify.gallery.next.viewer.PROGRAMMATIC_PAGE_MS
+import org.fossify.gallery.next.viewer.KEN_BURNS_MS
+import org.fossify.gallery.next.viewer.kenBurnsScale
+import org.fossify.gallery.next.viewer.kenBurnsPivot
 import org.fossify.gallery.next.viewer.decodeKindFor
 import org.fossify.gallery.next.viewer.dismissPose
 import org.fossify.gallery.next.viewer.dismissProgress
@@ -551,6 +555,28 @@ fun ViewerScreen(
 
     var slideshowFadeAlpha by remember { mutableFloatStateOf(1f) }
 
+    // Ken Burns：连续三角波推进（10s 一轮），只在幻灯片 KenBurns 模式下运行
+    var kenBurnsProgress by remember { mutableFloatStateOf(0f) }
+    var kenBurnsSeed by remember { mutableIntStateOf(0) }
+    LaunchedEffect(slideshowActive, prefs.slideshow.animation) {
+        if (!slideshowActive || prefs.slideshow.animation != SlideshowAnimation.KenBurns) {
+            kenBurnsProgress = 0f
+            return@LaunchedEffect
+        }
+        val startNanos = withFrameNanos { it }
+        while (true) {
+            val elapsedMs = (withFrameNanos { it } - startNanos) / 1_000_000f
+            kenBurnsProgress = (elapsedMs % KEN_BURNS_MS) / KEN_BURNS_MS
+        }
+    }
+    // 每次换页重新掷焦点，避免整轮幻灯片用同一个 pivot
+    LaunchedEffect(slideshowActive, pagerState.currentPage) {
+        if (slideshowActive) kenBurnsSeed = kotlin.random.Random.nextInt()
+    }
+    val kenBurnsActive = slideshowActive &&
+        prefs.slideshow.animation == SlideshowAnimation.KenBurns &&
+        !pageZoomed && !closing
+
     LaunchedEffect(slideshowActive, prefs.slideshow) {
         if (!slideshowActive) {
             slideshowFadeAlpha = 1f
@@ -565,7 +591,9 @@ fun ViewerScreen(
             when (prefs.slideshow.animation) {
                 SlideshowAnimation.None -> pagerState.scrollToPage(next)
                 // 文档 §11.1：程序化翻页 600ms + AccelerateDecelerate（不是 pager 默认 spring）
-                SlideshowAnimation.Slide -> pagerState.animateScrollToPage(
+                SlideshowAnimation.Slide,
+                SlideshowAnimation.KenBurns,
+                -> pagerState.animateScrollToPage(
                     page = next,
                     animationSpec = tween(PROGRAMMATIC_PAGE_MS, easing = AccelerateDecelerateEasing),
                 )
@@ -853,6 +881,20 @@ fun ViewerScreen(
                 .then(
                     if (pageAlpha < 0.999f) {
                         Modifier.graphicsLayer { alpha = pageAlpha }
+                    } else {
+                        Modifier
+                    },
+                )
+                .then(
+                    // Ken Burns 只作用于当前页；用 graphicsLayer 驱动，避免每帧重组
+                    if (isCurrent && kenBurnsActive) {
+                        val (px, py) = kenBurnsPivot(kenBurnsSeed)
+                        Modifier.graphicsLayer {
+                            val s = kenBurnsScale(kenBurnsProgress)
+                            scaleX = s
+                            scaleY = s
+                            transformOrigin = TransformOrigin(px, py)
+                        }
                     } else {
                         Modifier
                     },

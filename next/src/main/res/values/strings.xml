@@ -375,6 +375,7 @@
     <string name="settings_slideshow_anim_none">无动画</string>
     <string name="settings_slideshow_anim_slide">滑动</string>
     <string name="settings_slideshow_anim_fade">淡入淡出</string>
+    <string name="settings_slideshow_anim_ken_burns">缓慢缩放（Ken Burns）</string>
     <string name="settings_section_cache">缓存</string>
     <string name="settings_clear_thumbs">清除缩略图缓存</string>
     <string name="settings_thumbs_empty">没有缩略图缓存</string>

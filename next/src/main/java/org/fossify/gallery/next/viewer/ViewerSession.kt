@@ -20,7 +20,7 @@ data class ViewerSession(
         copy(index = newIndex.coerceIn(ids.indices))
 }
 
-enum class SlideshowAnimation { None, Slide, Fade }
+enum class SlideshowAnimation { None, Slide, Fade, KenBurns }
 
 data class SlideshowConfig(
     val intervalMs: Long = 3_000L,

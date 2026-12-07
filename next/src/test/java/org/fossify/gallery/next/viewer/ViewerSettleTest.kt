@@ -139,4 +139,47 @@ class ViewerSettleTest {
         assertEquals(0f, accelerateDecelerate(-1f), 0f)
         assertEquals(1f, accelerateDecelerate(2f), 0f)
     }
+
+    // 文档 §11.1：Ken Burns 10s，scale 1.0↔1.1，随机 pivot。
+    @Test
+    fun kenBurnsScaleRampsInThenOut() {
+        assertEquals(1f, kenBurnsScale(0f), 0.0001f)
+        // 中点达到最大 1.1
+        assertEquals(1.1f, kenBurnsScale(0.5f), 0.0001f)
+        // 一轮结束回到 1.0
+        assertEquals(1f, kenBurnsScale(1f), 0.0001f)
+        // 全程不超出 [1.0, 1.1]
+        for (step in 0..100) {
+            val v = kenBurnsScale(step / 100f)
+            assertTrue("t=${step / 100f} 越界: $v", v in 1f..1.1f)
+        }
+    }
+
+    @Test
+    fun kenBurnsScaleIsSymmetricAboutHalf() {
+        for (step in 0..10) {
+            val t = step / 10f
+            assertEquals(kenBurnsScale(t), kenBurnsScale(1f - t), 0.0001f)
+        }
+        // 越界 clamp
+        assertEquals(1f, kenBurnsScale(-1f), 0f)
+        assertEquals(1f, kenBurnsScale(2f), 0f)
+    }
+
+    @Test
+    fun kenBurnsPivotIsStablePerSeedAndAvoidsEdges() {
+        val a = kenBurnsPivot(42)
+        val b = kenBurnsPivot(42)
+        // 同 seed 稳定
+        assertEquals(a.first, b.first, 0f)
+        assertEquals(a.second, b.second, 0f)
+        // 收敛在中间 60%，不贴边
+        for (seed in listOf(0, 1, 7, 42, 999, Int.MAX_VALUE, Int.MIN_VALUE)) {
+            val (x, y) = kenBurnsPivot(seed)
+            assertTrue("seed=$seed x=$x", x in 0.2f..0.8f)
+            assertTrue("seed=$seed y=$y", y in 0.2f..0.8f)
+        }
+        // 不同 seed 一般不同（抽查两个）
+        assertTrue(kenBurnsPivot(1) != kenBurnsPivot(2))
+    }
 }
