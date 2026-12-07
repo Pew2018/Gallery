@@ -27,7 +27,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,6 +54,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.io.File
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -598,10 +598,12 @@ private fun CropControls(
 private fun CropSlider(label: String, value: Float, onChange: (Float) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(text = label, modifier = Modifier.padding(end = 8.dp))
-        Slider(
+        FlatSlider(
             value = value.coerceIn(0f, 1f),
             onValueChange = onChange,
             valueRange = 0f..1f,
+            tickMarkCount = 45,
+            valueFormat = { (it * 100).roundToInt().toString() + "%" },
             modifier = Modifier.weight(1f),
         )
     }
@@ -617,7 +619,13 @@ private fun DrawControls(
     onColor: (Int) -> Unit,
 ) {
     Text(text = stringResource(R.string.edit_brush_width))
-    Slider(value = width, onValueChange = onWidth, valueRange = 4f..72f)
+    FlatSlider(
+        value = width,
+        onValueChange = onWidth,
+        valueRange = 4f..72f,
+        tickMarkCount = 45,
+        valueFormat = { it.roundToInt().toString() + "px" },
+    )
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         TextButton(onClick = { onMode(BrushMode.Color) }) {
             Text(
