@@ -1071,6 +1071,7 @@ class NextActivity : FragmentActivity() {
                         )
                     },
                     onCancelPhotoEdit = { cancelPhotoEdit() },
+                    onShowPhotoConfigs = { resetToDestination(GalleryDestination.Photos) },
                     searchQuery = searchQuery,
                     onSearchQueryChange = { next ->
                         if (next != searchQuery) {

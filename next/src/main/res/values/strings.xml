@@ -176,7 +176,11 @@
     <string name="photo_delete_confirm">只删除这个配置，不删除文件。</string>
     <string name="photo_source_favorites">已收藏的文件</string>
     <string name="photo_source_count">%1$d 个来源</string>
+    <string name="photo_source_names_more">%1$s 等 %2$d 个</string>
     <string name="photo_empty">还没有照片配置。</string>
+    <string name="photo_name_required">请填写名称</string>
+    <string name="photo_sources_required">请至少选择一个相册</string>
+    <string name="photo_switch">配置</string>
     <string name="action_favorite">收藏</string>
     <string name="action_unfavorite">取消收藏</string>
     <string name="search_open">搜索</string>

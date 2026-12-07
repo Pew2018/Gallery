@@ -91,4 +91,34 @@ class PhotoConfigStoreTest {
         assertEquals("B", FilePhotoConfigStore(dir).get("b")?.name)
         assertNull(FilePhotoConfigStore(dir).lastOpenedId.value)
     }
+
+    @Test
+    fun saveRequiresNameAndAtLeastOneSource() {
+        assertEquals(
+            setOf(PhotoConfigSaveError.NameEmpty, PhotoConfigSaveError.NoSources),
+            photoConfigSaveErrors("  ", 0),
+        )
+        assertEquals(setOf(PhotoConfigSaveError.NameEmpty), photoConfigSaveErrors("", 2))
+        assertEquals(setOf(PhotoConfigSaveError.NoSources), photoConfigSaveErrors("假期", 0))
+        assertTrue(photoConfigSaveErrors("假期", 1).isEmpty())
+    }
+
+    @Test
+    fun sourceLabelsUseFolderNamesAndKeepFavorites() {
+        val labels = photoConfigSourceLabels(
+            sources = listOf(
+                PhotoSource(kind = PhotoSourceKind.FavoritedFiles),
+                PhotoSource(kind = PhotoSourceKind.Folder, path = "/storage/emulated/0/DCIM"),
+                PhotoSource(kind = PhotoSourceKind.Folder, path = "/storage/AAAA-BBBB/DCIM"),
+            ),
+            folderNameByPath = mapOf(
+                "/storage/emulated/0/DCIM" to "DCIM",
+                "/storage/AAAA-BBBB/DCIM" to "DCIM",
+            ),
+            favoritesLabel = "已收藏的文件",
+        )
+        assertEquals(listOf("已收藏的文件", "DCIM", "DCIM"), labels)
+        assertEquals("/storage/emulated/0", folderParentPath("/storage/emulated/0/DCIM"))
+        assertEquals("/storage/AAAA-BBBB", folderParentPath("/storage/AAAA-BBBB/DCIM/"))
+    }
 }

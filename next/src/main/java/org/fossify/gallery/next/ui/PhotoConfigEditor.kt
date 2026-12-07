@@ -1,9 +1,11 @@
 package org.fossify.gallery.next.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,8 +29,11 @@ import org.fossify.gallery.next.index.Folder
 import org.fossify.gallery.next.index.normalizeAbsolutePath
 import org.fossify.gallery.next.userdata.PhotoConfig
 import org.fossify.gallery.next.userdata.PhotoConfigDraft
+import org.fossify.gallery.next.userdata.PhotoConfigSaveError
 import org.fossify.gallery.next.userdata.PhotoSource
 import org.fossify.gallery.next.userdata.PhotoSourceKind
+import org.fossify.gallery.next.userdata.folderParentPath
+import org.fossify.gallery.next.userdata.photoConfigSaveErrors
 
 @Composable
 fun PhotoConfigEditor(
@@ -69,8 +74,26 @@ fun PhotoConfigEditor(
     val visibleFolders = folders.filter { folder ->
         recycleRoot == null || !isUnderRecycle(folder.path, recycleRoot)
     }
+    val duplicateNames = visibleFolders
+        .groupingBy { it.name }
+        .eachCount()
+        .filterValues { it > 1 }
+        .keys
+    var submitAttempted by remember(existing?.id) { mutableStateOf(false) }
+    val sourceCount = (if (includeFavorites) 1 else 0) +
+        visibleFolders.count { it.path in selectedFolders }
+    val saveErrors = if (submitAttempted) {
+        photoConfigSaveErrors(name, sourceCount)
+    } else {
+        emptySet()
+    }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding()
+            .padding(16.dp),
+    ) {
         Text(
             text = if (existing == null) {
                 stringResource(R.string.photo_new)
@@ -87,8 +110,21 @@ fun PhotoConfigEditor(
                 .fillMaxWidth()
                 .padding(vertical = 8.dp),
             singleLine = true,
+            isError = PhotoConfigSaveError.NameEmpty in saveErrors,
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        if (PhotoConfigSaveError.NameEmpty in saveErrors) {
+            Text(
+                text = stringResource(R.string.photo_name_required),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { includeFavorites = !includeFavorites },
+        ) {
             Checkbox(
                 checked = includeFavorites,
                 onCheckedChange = { includeFavorites = it },
@@ -98,21 +134,43 @@ fun PhotoConfigEditor(
                 modifier = Modifier.weight(1f),
             )
             if (includeFavorites) {
-                Checkbox(
-                    checked = favoritesProtected,
-                    onCheckedChange = { favoritesProtected = it },
-                )
-                Text(text = stringResource(R.string.photo_source_protect))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clickable { favoritesProtected = !favoritesProtected },
+                ) {
+                    Checkbox(
+                        checked = favoritesProtected,
+                        onCheckedChange = { favoritesProtected = it },
+                    )
+                    Text(text = stringResource(R.string.photo_source_protect))
+                }
             }
+        }
+        if (PhotoConfigSaveError.NoSources in saveErrors) {
+            Text(
+                text = stringResource(R.string.photo_sources_required),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
         }
         LazyColumn(modifier = Modifier.weight(1f)) {
             items(visibleFolders, key = { it.path }) { folder ->
+                val selected = folder.path in selectedFolders
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            selectedFolders = if (selected) {
+                                selectedFolders - folder.path
+                            } else {
+                                selectedFolders + folder.path
+                            }
+                        },
                 ) {
                     Checkbox(
-                        checked = folder.path in selectedFolders,
+                        checked = selected,
                         onCheckedChange = { checked ->
                             selectedFolders = if (checked) {
                                 selectedFolders + folder.path
@@ -121,22 +179,32 @@ fun PhotoConfigEditor(
                             }
                         },
                     )
-                    Text(
-                        text = folder.name,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (folder.path in selectedFolders) {
-                        Checkbox(
-                            checked = protectedByPath[folder.path] == true,
-                            onCheckedChange = { on ->
-                                protectedByPath = if (on) {
-                                    protectedByPath + (folder.path to true)
-                                } else {
-                                    protectedByPath + (folder.path to false)
-                                }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = folder.name)
+                        if (folder.name in duplicateNames) {
+                            Text(
+                                text = folderParentPath(folder.path),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (selected) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.clickable {
+                                val on = protectedByPath[folder.path] == true
+                                protectedByPath = protectedByPath + (folder.path to !on)
                             },
-                        )
-                        Text(text = stringResource(R.string.photo_source_protect))
+                        ) {
+                            Checkbox(
+                                checked = protectedByPath[folder.path] == true,
+                                onCheckedChange = { on ->
+                                    protectedByPath = protectedByPath + (folder.path to on)
+                                },
+                            )
+                            Text(text = stringResource(R.string.photo_source_protect))
+                        }
                     }
                 }
             }
@@ -147,6 +215,8 @@ fun PhotoConfigEditor(
             }
             TextButton(
                 onClick = {
+                    submitAttempted = true
+                    if (photoConfigSaveErrors(name, sourceCount).isNotEmpty()) return@TextButton
                     val sources = ArrayList<PhotoSource>()
                     if (includeFavorites) {
                         sources.add(

@@ -2,6 +2,7 @@ package org.fossify.gallery.next.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,17 +25,23 @@ import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.browse.ResolvedPhotoConfig
 import org.fossify.gallery.next.browse.SourceStatus
+import org.fossify.gallery.next.index.Folder
 import org.fossify.gallery.next.userdata.PhotoConfig
+import org.fossify.gallery.next.userdata.photoConfigSourceLabels
 
 @Composable
 fun PhotoConfigsHome(
     configs: List<PhotoConfig>,
     resolvedById: Map<String, ResolvedPhotoConfig>,
+    folders: List<Folder>,
     onOpen: (PhotoConfig) -> Unit,
     onEdit: (PhotoConfig?) -> Unit,
     onDelete: (String) -> Unit,
 ) {
     var pendingDelete by remember { mutableStateOf<String?>(null) }
+    val navInset = floatingNavBottomInset()
+    val favoritesLabel = stringResource(R.string.photo_source_favorites)
+    val folderNameByPath = remember(folders) { folders.associate { it.path to it.name } }
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -55,12 +62,18 @@ fun PhotoConfigsHome(
             Text(
                 text = stringResource(R.string.photo_empty),
                 style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(24.dp),
+                modifier = Modifier.padding(
+                    start = 24.dp,
+                    top = 24.dp,
+                    end = 24.dp,
+                    bottom = 24.dp + navInset,
+                ),
             )
         } else {
             LazyColumn(
                 state = rememberEphemeralLazyListState(),
                 modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = navInset),
             ) {
                 items(configs, key = { it.id }) { config ->
                     val resolved = resolvedById[config.id]
@@ -72,7 +85,11 @@ fun PhotoConfigsHome(
                     ) {
                         Text(text = config.name, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            text = stringResource(R.string.photo_source_count, config.sources.size),
+                            text = photoConfigSummary(
+                                config = config,
+                                folderNameByPath = folderNameByPath,
+                                favoritesLabel = favoritesLabel,
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         val statuses = resolved?.sources.orEmpty()
@@ -121,6 +138,24 @@ fun PhotoConfigsHome(
                     Text(text = stringResource(R.string.album_cancel))
                 }
             },
+        )
+    }
+}
+
+@Composable
+private fun photoConfigSummary(
+    config: PhotoConfig,
+    folderNameByPath: Map<String, String>,
+    favoritesLabel: String,
+): String {
+    val labels = photoConfigSourceLabels(config.sources, folderNameByPath, favoritesLabel)
+    return when {
+        labels.isEmpty() -> stringResource(R.string.photo_source_count, config.sources.size)
+        labels.size <= 3 -> labels.joinToString("、")
+        else -> stringResource(
+            R.string.photo_source_names_more,
+            labels.take(3).joinToString("、"),
+            labels.size,
         )
     }
 }

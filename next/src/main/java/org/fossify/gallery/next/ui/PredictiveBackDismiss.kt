@@ -392,10 +392,14 @@ internal fun shouldComposeDismissForeground(
     revealedParent: GalleryDestination?,
 ): Boolean = revealedParent == null || revealedParent != destination
 
-/** Folder and photo-config pages use the up arrow; both should card-dismiss. */
+/**
+ * Folder, photo-config browse, and photo-config edit use the up arrow and
+ * cover the floating bar so save / back stay reachable.
+ */
 internal fun GalleryDestination.usesCardExit(): Boolean = when (this) {
     is GalleryDestination.Folder,
     is GalleryDestination.PhotoConfigView,
+    is GalleryDestination.PhotoConfigEdit,
     -> true
     else -> false
 }

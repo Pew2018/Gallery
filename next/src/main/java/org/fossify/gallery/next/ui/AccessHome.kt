@@ -133,6 +133,7 @@ fun AccessHome(
     onDeletePhotoConfig: (String) -> Unit = {},
     onSavePhotoConfig: (PhotoConfigDraft) -> Unit = {},
     onCancelPhotoEdit: () -> Unit = {},
+    onShowPhotoConfigs: () -> Unit = {},
     searchQuery: String = "",
     onSearchQueryChange: (String) -> Unit = {},
     onOpenSearch: () -> Unit = {},
@@ -254,6 +255,7 @@ fun AccessHome(
                         GalleryDestination.Photos -> PhotoConfigsHome(
                             configs = photoConfigs,
                             resolvedById = resolvedPhotoById,
+                            folders = folders,
                             onOpen = onOpenPhotoConfig,
                             onEdit = onEditPhotoConfig,
                             onDelete = onDeletePhotoConfig,
@@ -375,6 +377,11 @@ fun AccessHome(
                                 favoriteIds = favoriteFileIds,
                                 onToggleFavorite = onToggleFavoriteFiles,
                                 layoutReady = contentLayoutReady,
+                                onShowPhotoConfigs = if (destination is GalleryDestination.PhotoConfigView) {
+                                    onShowPhotoConfigs
+                                } else {
+                                    null
+                                },
                             )
                         }
                     }

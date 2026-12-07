@@ -41,6 +41,46 @@ data class PhotoConfigDraft(
     val sources: List<PhotoSource>,
 )
 
+enum class PhotoConfigSaveError { NameEmpty, NoSources }
+
+/** Blocks a save until the draft has a name and at least one source. */
+fun photoConfigSaveErrors(name: String, sourceCount: Int): Set<PhotoConfigSaveError> {
+    val errors = linkedSetOf<PhotoConfigSaveError>()
+    if (name.trim().isEmpty()) errors += PhotoConfigSaveError.NameEmpty
+    if (sourceCount <= 0) errors += PhotoConfigSaveError.NoSources
+    return errors
+}
+
+/** Parent directory, so two folders that share a leaf name stay distinguishable. */
+fun folderParentPath(path: String): String {
+    val normalized = normalizeAbsolutePath(path)
+    val slash = normalized.lastIndexOf('/')
+    return if (slash <= 0) normalized else normalized.substring(0, slash)
+}
+
+/**
+ * Labels for a saved config, in source order.
+ * Unknown folder paths fall back to the path's last segment.
+ */
+fun photoConfigSourceLabels(
+    sources: List<PhotoSource>,
+    folderNameByPath: Map<String, String>,
+    favoritesLabel: String,
+): List<String> {
+    val names = folderNameByPath.mapKeys { normalizeAbsolutePath(it.key) }
+    val labels = ArrayList<String>(sources.size)
+    for (source in sources) {
+        when (source.kind) {
+            PhotoSourceKind.FavoritedFiles -> labels += favoritesLabel
+            PhotoSourceKind.Folder -> {
+                val path = source.path?.let(::normalizeAbsolutePath) ?: continue
+                labels += names[path] ?: path.substringAfterLast('/').ifEmpty { path }
+            }
+        }
+    }
+    return labels
+}
+
 interface PhotoConfigStore {
     val configs: StateFlow<List<PhotoConfig>>
     val lastOpenedId: StateFlow<String?>

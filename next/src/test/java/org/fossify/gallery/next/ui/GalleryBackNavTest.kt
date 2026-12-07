@@ -183,7 +183,7 @@ class GalleryBackNavTest {
         assertTrue(GalleryDestination.PhotoConfigView("1", "Trip").usesCardExit())
         assertFalse(GalleryDestination.Albums.usesCardExit())
         assertFalse(GalleryDestination.Search.usesCardExit())
-        assertFalse(GalleryDestination.PhotoConfigEdit("1").usesCardExit())
+        assertTrue(GalleryDestination.PhotoConfigEdit("1").usesCardExit())
     }
 
     @Test

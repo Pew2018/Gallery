@@ -147,6 +147,37 @@ class ContentBrowseTest {
         assertTrue(result.groups.single().items.map { it.id } == result.flatItems.map { it.id })
     }
 
+    @Test
+    fun scopedPhotoConfigUsesTheSameSortAsAFolder() {
+        val items = listOf(
+            media("/y/b.jpg", "/y", MediaKind.Image, modified = 2, taken = 20),
+            media("/x/a.jpg", "/x", MediaKind.Image, modified = 1, taken = 10),
+            media("/x/c.jpg", "/x", MediaKind.Image, modified = 3, taken = null),
+        )
+        val byName = browseScoped(items, ContentSortMode.Name, descending = false)
+        assertEquals(listOf("/x/a.jpg", "/y/b.jpg", "/x/c.jpg"), byName)
+        val byTaken = browseScoped(items, ContentSortMode.DateTaken, descending = true)
+        assertEquals(listOf("/y/b.jpg", "/x/a.jpg", "/x/c.jpg"), byTaken)
+    }
+
+    private fun browseScoped(
+        items: List<MediaItem>,
+        sort: ContentSortMode,
+        descending: Boolean,
+    ): List<String> = browseContent(
+        allItems = emptyList(),
+        folderKey = "photo:cfg",
+        kinds = emptySet(),
+        sort = sort,
+        descending = descending,
+        randomSeed = 0,
+        groupMode = ContentGroupMode.None,
+        reverseGroups = false,
+        showCount = true,
+        zoneId = zone,
+        scopedOverride = items,
+    ).flatItems.map { it.id }
+
     private fun media(
         id: String,
         folder: String,

@@ -193,6 +193,7 @@ fun ContentGridScreen(
     emptyMessage: String? = null,
     showTitleRow: Boolean = true,
     layoutReady: Boolean = true,
+    onShowPhotoConfigs: (() -> Unit)? = null,
 ) {
     val configuration = LocalConfiguration.current
     val context = LocalContext.current
@@ -369,6 +370,11 @@ fun ContentGridScreen(
                     )
                 },
                 actions = {
+                if (onShowPhotoConfigs != null) {
+                    TextButton(onClick = onShowPhotoConfigs) {
+                        Text(text = stringResource(R.string.photo_switch))
+                    }
+                }
                 Box {
                     ToolIconButton(
                         icon = Icons.Filled.FilterList,
