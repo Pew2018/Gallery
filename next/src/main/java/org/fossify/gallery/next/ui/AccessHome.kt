@@ -132,6 +132,8 @@ fun AccessHome(
     onSavePhotoConfig: (PhotoConfigDraft) -> Unit = {},
     onCancelPhotoEdit: () -> Unit = {},
     onShowPhotoConfigs: () -> Unit = {},
+    /** True when the config list is stacked on a browse grid, so it shows an up arrow. */
+    photoListShowUp: Boolean = false,
     searchQuery: String = "",
     onSearchQueryChange: (String) -> Unit = {},
     onOpenSearch: () -> Unit = {},
@@ -255,6 +257,7 @@ fun AccessHome(
                             onOpen = onOpenPhotoConfig,
                             onEdit = onEditPhotoConfig,
                             onDelete = onDeletePhotoConfig,
+                            onNavigateUp = if (photoListShowUp) onNavigateUp else null,
                         )
                         is GalleryDestination.PhotoConfigEdit -> {
                             val existing = destination.id?.let { id ->
@@ -327,8 +330,7 @@ fun AccessHome(
                             val isRecycle = recycleRoot != null && key == recycleRoot
                             // Primary tabs have no up arrow. System back moves to the leftmost tab,
                             // and only that tab leaves the app.
-                            val showUp = destination is GalleryDestination.Folder ||
-                                destination is GalleryDestination.PhotoConfigView
+                            val showUp = destination is GalleryDestination.Folder
                             ContentGridScreen(
                                 folderKey = key,
                                 title = title,

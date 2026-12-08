@@ -16,7 +16,8 @@ class GalleryBackNavTest {
         assertTrue(GalleryDestination.Albums.isPrimaryTab())
         assertTrue(GalleryDestination.AllContent.isPrimaryTab())
         assertTrue(GalleryDestination.Favorites.isPrimaryTab())
-        assertTrue(GalleryDestination.Photos.isPrimaryTab())
+        assertFalse(GalleryDestination.Photos.isPrimaryTab())
+        assertTrue(GalleryDestination.PhotoConfigView("1", "Trip").isPrimaryTab())
         assertFalse(GalleryDestination.Search.isPrimaryTab())
         assertFalse(GalleryDestination.Folder("/a", "A").isPrimaryTab())
     }
@@ -61,8 +62,15 @@ class GalleryBackNavTest {
             ),
         )
         assertEquals(
-            GalleryDestination.Photos to emptyList<GalleryDestination>(),
+            GalleryDestination.Albums to emptyList<GalleryDestination>(),
             resolveNavigateUp(GalleryDestination.PhotoConfigView("1", "Trip"), emptyList()),
+        )
+        assertEquals(
+            GalleryDestination.PhotoConfigView("1", "Trip") to emptyList<GalleryDestination>(),
+            resolveNavigateUp(
+                GalleryDestination.Photos,
+                listOf(GalleryDestination.PhotoConfigView("1", "Trip")),
+            ),
         )
         assertEquals(
             GalleryDestination.Photos to emptyList<GalleryDestination>(),
@@ -100,7 +108,7 @@ class GalleryBackNavTest {
             resolveNavigateUp(GalleryDestination.Search, emptyList()),
         )
         assertEquals(
-            GalleryDestination.Photos to emptyList<GalleryDestination>(),
+            GalleryDestination.Albums to emptyList<GalleryDestination>(),
             resolveNavigateUp(GalleryDestination.PhotoConfigView("x", "X"), emptyList()),
         )
         val favoritesFirst = listOf(HomeNavSlot.Favorites, HomeNavSlot.All, HomeNavSlot.Photos)
@@ -236,13 +244,15 @@ class GalleryBackNavTest {
         assertEquals(0.08f, predictiveScrimAlpha(1f, 1f), 0.0001f)
         assertEquals(0.04f, predictiveScrimAlpha(1f, 0.5f), 0.0001f)
         assertEquals(0f, predictiveScrimAlpha(1f, 0f), 0.0001f)
-        // Sibling tabs slide one eighth of the width and fade. No card scale.
+        // Sibling tabs travel a full width in the same direction and stay opaque.
         assertEquals(0f, siblingTabTranslationX(0f, 800f, exitSign = 1), 0.0001f)
-        assertEquals(100f, siblingTabTranslationX(1f, 800f, exitSign = 1), 0.0001f)
-        assertEquals(-50f, siblingTabTranslationX(0.5f, 800f, exitSign = -1), 0.0001f)
+        assertEquals(800f, siblingTabTranslationX(1f, 800f, exitSign = 1), 0.0001f)
+        assertEquals(-400f, siblingTabTranslationX(0.5f, 800f, exitSign = -1), 0.0001f)
+        assertEquals(-800f, siblingUnderlayTranslationX(0f, 800f, exitSign = 1), 0.0001f)
+        assertEquals(0f, siblingUnderlayTranslationX(1f, 800f, exitSign = 1), 0.0001f)
+        assertEquals(400f, siblingUnderlayTranslationX(0.5f, 800f, exitSign = -1), 0.0001f)
         assertEquals(1f, siblingTabAlpha(0f), 0.0001f)
-        assertEquals(0f, siblingTabAlpha(1f), 0.0001f)
-        assertEquals(0.25f, siblingTabAlpha(0.75f), 0.0001f)
+        assertEquals(1f, siblingTabAlpha(1f), 0.0001f)
     }
 
     @Test
@@ -258,55 +268,38 @@ class GalleryBackNavTest {
     }
 
     @Test
-    fun onlyFolderAndConfigViewUseTheCardArrow() {
+    fun onlyFolderEditAndStackedListUseTheCardArrow() {
+        val grid = GalleryDestination.PhotoConfigView("1", "Trip")
         assertTrue(GalleryDestination.Folder("/a", "A").usesCardExit())
-        assertTrue(GalleryDestination.PhotoConfigView("1", "Trip").usesCardExit())
+        assertFalse(grid.usesCardExit())
         assertFalse(GalleryDestination.Albums.usesCardExit())
         assertFalse(GalleryDestination.Search.usesCardExit())
         assertTrue(GalleryDestination.PhotoConfigEdit("1").usesCardExit())
+        assertFalse(GalleryDestination.Photos.usesCardExit())
+        assertTrue(GalleryDestination.Photos.usesCardExit(history = listOf(grid)))
     }
 
     @Test
-    fun photosTabRestoresLastConfigFromOtherTabsAndFromList() {
+    fun photosTabOpensTheGridWithNothingUnderIt() {
         val trip = PhotoConfig(id = "1", name = "Trip")
-        assertEquals(
-            GalleryDestination.PhotoConfigView("1", "Trip") to
-                listOf(GalleryDestination.Photos),
-            photosTabNavigation(GalleryDestination.Albums, trip),
-        )
-        assertEquals(
-            GalleryDestination.PhotoConfigView("1", "Trip") to
-                listOf(GalleryDestination.Photos),
-            photosTabNavigation(GalleryDestination.Favorites, trip),
-        )
-        // Back lands on the list; tapping Photos again must restore, not stick.
-        assertEquals(
-            GalleryDestination.PhotoConfigView("1", "Trip") to
-                listOf(GalleryDestination.Photos),
-            photosTabNavigation(GalleryDestination.Photos, trip),
-        )
+        val grid = GalleryDestination.PhotoConfigView("1", "Trip") to emptyList<GalleryDestination>()
+        assertEquals(grid, photosTabNavigation(GalleryDestination.Albums, trip))
+        assertEquals(grid, photosTabNavigation(GalleryDestination.Favorites, trip))
+        assertEquals(grid, photosTabNavigation(GalleryDestination.Photos, trip))
+        assertEquals(grid, photosTabNavigation(GalleryDestination.PhotoConfigView("1", "Trip"), trip))
+        assertEquals(grid, photosTabNavigation(GalleryDestination.PhotoConfigEdit("1"), trip))
+        assertEquals(grid, photosTabNavigation(GalleryDestination.PhotoConfigView("2", "Other"), trip))
         assertEquals(
             GalleryDestination.Photos to emptyList<GalleryDestination>(),
             photosTabNavigation(GalleryDestination.Albums, lastOpened = null),
         )
-    }
-
-    @Test
-    fun photosTabOpensListOnlyWhenAlreadyViewingRememberedConfigOrEditing() {
-        val trip = PhotoConfig(id = "1", name = "Trip")
         assertEquals(
-            GalleryDestination.Photos to emptyList<GalleryDestination>(),
-            photosTabNavigation(GalleryDestination.PhotoConfigView("1", "Trip"), trip),
-        )
-        assertEquals(
-            GalleryDestination.Photos to emptyList<GalleryDestination>(),
-            photosTabNavigation(GalleryDestination.PhotoConfigEdit("1"), trip),
-        )
-        // Viewing a different config still restores the remembered one.
-        assertEquals(
-            GalleryDestination.PhotoConfigView("1", "Trip") to
-                listOf(GalleryDestination.Photos),
-            photosTabNavigation(GalleryDestination.PhotoConfigView("2", "Other"), trip),
+            listOf(GalleryDestination.PhotoConfigView("1", "Trip")),
+            historyAfterNavigate(
+                from = GalleryDestination.PhotoConfigView("1", "Trip"),
+                to = GalleryDestination.Photos,
+                history = emptyList(),
+            ),
         )
     }
 }

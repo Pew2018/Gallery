@@ -4,23 +4,43 @@ import org.fossify.gallery.next.browse.DEFAULT_NAV_SLOTS
 import org.fossify.gallery.next.browse.HomeNavSlot
 import org.fossify.gallery.next.userdata.PhotoConfig
 
-/** Primary bottom-nav tabs; switching among them clears nested history. Search is not one of them. */
+/**
+ * Bottom-bar roots. Switching among them clears nested history.
+ * The photos slot's root is the config being browsed ([GalleryDestination.PhotoConfigView]).
+ * The config list ([GalleryDestination.Photos]) is the next page, opened from that grid.
+ * Search is not a root.
+ */
 fun GalleryDestination.isPrimaryTab(): Boolean = when (this) {
     GalleryDestination.Albums,
     GalleryDestination.AllContent,
     GalleryDestination.Favorites,
-    GalleryDestination.Photos,
+    is GalleryDestination.PhotoConfigView,
     -> true
     else -> false
 }
 
-/** Bottom-bar slot for a primary tab. Nested pages are not slots. */
+/**
+ * Bottom-bar slot for a root page.
+ * The config list shares the photos slot so the icon stays selected while choosing a config,
+ * but it is not itself a root.
+ */
 fun GalleryDestination.primarySlot(): HomeNavSlot? = when (this) {
     GalleryDestination.Albums -> HomeNavSlot.Albums
     GalleryDestination.AllContent -> HomeNavSlot.All
     GalleryDestination.Favorites -> HomeNavSlot.Favorites
-    GalleryDestination.Photos -> HomeNavSlot.Photos
+    GalleryDestination.Photos,
+    is GalleryDestination.PhotoConfigView,
+    -> HomeNavSlot.Photos
     else -> null
+}
+
+/**
+ * Pages that sit side by side on the bottom bar.
+ * The config list counts only when it is the empty photos root (nothing is underneath it).
+ */
+fun GalleryDestination.isBarSibling(history: List<GalleryDestination>): Boolean = when (this) {
+    GalleryDestination.Photos -> history.isEmpty()
+    else -> isPrimaryTab()
 }
 
 fun destinationForSlot(slot: HomeNavSlot): GalleryDestination = when (slot) {
@@ -47,28 +67,18 @@ fun GalleryDestination.isLeftmostTab(navSlots: List<HomeNavSlot> = DEFAULT_NAV_S
 /**
  * Where the Photos bottom-bar slot should go.
  *
- * - Already viewing the remembered config (or editing) → config list to switch.
- * - Otherwise open [lastOpened] when it still exists — including when the current
- *   page is already the config list. Back leaves you on the list to pick another
- *   row; tapping Photos again must restore, not stay on the list.
- * - No remembered config → config list.
- *
- * Opening a config always keeps [GalleryDestination.Photos] under it so up/back
- * returns to the list.
+ * The slot opens the grid of [lastOpened] with nothing underneath it, so system
+ * back moves to the leftmost tab the same way as Favorites or All. Choosing
+ * another config is a later page, pushed from the grid's top-end action.
+ * No remembered config → the list, which is then the empty photos root.
  */
+@Suppress("UNUSED_PARAMETER")
 fun photosTabNavigation(
     current: GalleryDestination,
     lastOpened: PhotoConfig?,
 ): Pair<GalleryDestination, List<GalleryDestination>> {
-    val viewingRemembered = current is GalleryDestination.PhotoConfigView &&
-        lastOpened != null &&
-        current.id == lastOpened.id
-    if (viewingRemembered || current is GalleryDestination.PhotoConfigEdit) {
-        return GalleryDestination.Photos to emptyList()
-    }
     if (lastOpened != null) {
-        return GalleryDestination.PhotoConfigView(lastOpened.id, lastOpened.name) to
-            listOf(GalleryDestination.Photos)
+        return GalleryDestination.PhotoConfigView(lastOpened.id, lastOpened.name) to emptyList()
     }
     return GalleryDestination.Photos to emptyList()
 }
@@ -80,12 +90,14 @@ fun photosTabNavigation(
  *
  * Nested pages pop [history] first (viewer is outside this stack: it closes,
  * then the grid returns to the tab that opened it, search and settings return
- * to the page that opened them, photo config returns to the photo list).
+ * to the page that opened them, the config list returns to the grid under it).
  * When that history is empty, [hostTab] is the bottom-bar item that opened the
  * branch — a folder must not assume Albums.
  *
- * Already on a bottom-bar item: a non-leftmost item moves to [leftmostTab];
- * the leftmost item returns null.
+ * Already on a bottom-bar sibling: a non-leftmost item moves to [leftmostTab];
+ * the leftmost item returns null. The empty photos list is that sibling when
+ * nothing is remembered. A config grid is the photos root, so it does the same.
+ * The config list with the grid underneath pops back to that grid.
  */
 fun resolveNavigateUp(
     current: GalleryDestination,
@@ -96,19 +108,17 @@ fun resolveNavigateUp(
     if (history.isNotEmpty()) {
         return history.last() to history.dropLast(1)
     }
-    if (current.isPrimaryTab()) {
+    if (current.isBarSibling(history)) {
         if (current.isLeftmostTab(navSlots)) return null
         val home = leftmostTab(navSlots)
         if (home == current) return null
         return home to emptyList()
     }
     val parent = when (current) {
-        is GalleryDestination.PhotoConfigView,
-        is GalleryDestination.PhotoConfigEdit,
-        -> GalleryDestination.Photos
+        is GalleryDestination.PhotoConfigEdit -> GalleryDestination.Photos
         GalleryDestination.Search,
         is GalleryDestination.Folder,
-        -> hostTab?.takeIf { it.isPrimaryTab() } ?: leftmostTab(navSlots)
+        -> hostTab?.takeIf { it.isBarSibling(emptyList()) } ?: leftmostTab(navSlots)
         else -> null
     } ?: return null
     return parent to emptyList()

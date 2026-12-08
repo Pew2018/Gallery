@@ -65,6 +65,22 @@ class ShellMotionTest {
         assertEquals(
             ShellDestinationMotion.Snap,
             shellDestinationMotion(
+                GalleryDestination.PhotoConfigView("1", "Trip"),
+                GalleryDestination.Photos,
+                snap = false,
+            ),
+        )
+        assertEquals(
+            ShellDestinationMotion.PrimarySharedAxis,
+            shellDestinationMotion(
+                GalleryDestination.Albums,
+                GalleryDestination.Photos,
+                snap = false,
+            ),
+        )
+        assertEquals(
+            ShellDestinationMotion.Snap,
+            shellDestinationMotion(
                 GalleryDestination.Folder("/dcim", "DCIM"),
                 GalleryDestination.Albums,
                 snap = false,

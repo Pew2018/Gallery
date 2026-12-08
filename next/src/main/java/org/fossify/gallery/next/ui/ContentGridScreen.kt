@@ -374,9 +374,11 @@ fun ContentGridScreen(
                 },
                 actions = {
                 if (onShowPhotoConfigs != null) {
-                    TextButton(onClick = onShowPhotoConfigs) {
-                        Text(text = stringResource(R.string.photo_switch))
-                    }
+                    ToolIconButton(
+                        icon = Icons.Filled.Tune,
+                        description = stringResource(R.string.photo_switch),
+                        onClick = onShowPhotoConfigs,
+                    )
                 }
                 Box {
                     ToolIconButton(

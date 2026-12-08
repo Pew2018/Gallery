@@ -32,6 +32,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -108,17 +109,25 @@ fun predictiveDismissCornerRadiusDp(progress: Float): Float =
 
 /**
  * How far a bottom-bar sibling slides while the edge gesture scrubs.
- * Matches the shared-axis enter distance (one eighth of the width).
- * [exitSign] is +1 when this page leaves toward +X.
+ * Both pages travel a full width in the same direction. [exitSign] is +1 when
+ * this page leaves toward +X. The page underneath uses [siblingUnderlayTranslationX].
  */
 fun siblingTabTranslationX(progress: Float, widthPx: Float, exitSign: Int): Float {
     val dir = if (exitSign < 0) -1f else 1f
-    return dir * widthPx / 8f * progress.coerceIn(0f, 1f)
+    return dir * widthPx * progress.coerceIn(0f, 1f)
 }
 
-/** Foreground sibling fades out with the gesture. 0 is fully visible. */
-fun siblingTabAlpha(progress: Float): Float =
-    (1f - progress.coerceIn(0f, 1f)).coerceIn(0f, 1f)
+/**
+ * Translation of the page revealed under a sibling. At progress 0 it sits one
+ * full width offscreen; at progress 1 it has arrived. Same direction as the page leaving.
+ */
+fun siblingUnderlayTranslationX(progress: Float, widthPx: Float, exitSign: Int): Float {
+    val dir = if (exitSign < 0) -1f else 1f
+    return dir * widthPx * (progress.coerceIn(0f, 1f) - 1f)
+}
+
+/** Sibling pages stay opaque. A fade on top of the slide reads as a second animation. */
+fun siblingTabAlpha(@Suppress("UNUSED_PARAMETER") progress: Float): Float = 1f
 
 /** Card is a stacked page. SiblingSlide is two bottom-bar items on one level. */
 enum class BackDismissStyle { Card, SiblingSlide }
@@ -272,11 +281,18 @@ fun PredictiveBackDismissBox(
     fadeButtonBack: Boolean = false,
     controller: HierarchicalDismissController? = null,
     /**
-     * Bottom-bar siblings slide and fade. Stacked pages keep the card
+     * Bottom-bar siblings slide a full width together. Stacked pages keep the card
      * (scale, rounded corners, shadow).
      */
     style: BackDismissStyle = BackDismissStyle.Card,
     siblingExitSign: Int = 1,
+    /**
+     * Shared with the page underneath so both siblings translate from one clock.
+     * Null keeps a private clock (sheets, editor, settings).
+     */
+    sharedProgress: Animatable<Float, AnimationVector1D>? = null,
+    /** True from the start of the back callback until it returns, so disabling the handler cannot cancel the commit. */
+    onOwnsBack: (Boolean) -> Unit = {},
     /**
      * Draw the card surface here. The gallery passes false because its pages
      * already paint surface inside the movable wrapper; a full-screen surface
@@ -285,7 +301,8 @@ fun PredictiveBackDismissBox(
     surfaceBackground: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val progress = remember(resetKey) { Animatable(0f) }
+    val ownedProgress = remember(resetKey) { Animatable(0f) }
+    val progress = sharedProgress ?: ownedProgress
     val dismissAlpha = remember(resetKey) { Animatable(1f) }
     var fromRightEdge by remember(resetKey) { mutableStateOf(false) }
     var scrubbing by remember(resetKey) { mutableStateOf(false) }
@@ -325,6 +342,7 @@ fun PredictiveBackDismissBox(
     }
 
     PredictiveBackHandler(enabled = enabled && !settled) { events: Flow<BackEventCompat> ->
+        onOwnsBack(true)
         try {
             var gestured = false
             events.collect { event ->
@@ -348,14 +366,19 @@ fun PredictiveBackDismissBox(
                 commitDismiss()
             }
         } catch (e: CancellationException) {
-            scope.launch {
-                coroutineScope {
-                    launch { progress.animateTo(0f, animationSpec = PredictiveBackSettle) }
-                    launch { dismissAlpha.animateTo(1f, animationSpec = PredictiveBackSettle) }
+            // A commit already changed the page. Reversing the slide here is a second animation.
+            if (!settled) {
+                scope.launch {
+                    coroutineScope {
+                        launch { progress.animateTo(0f, animationSpec = PredictiveBackSettle) }
+                        launch { dismissAlpha.animateTo(1f, animationSpec = PredictiveBackSettle) }
+                    }
+                    setScrubbing(false)
                 }
-                setScrubbing(false)
             }
             throw e
+        } finally {
+            onOwnsBack(false)
         }
     }
 
@@ -430,14 +453,17 @@ internal fun shouldComposeDismissForeground(
 ): Boolean = revealedParent == null || revealedParent != destination
 
 /**
- * Folder, photo-config browse, and photo-config edit use the up arrow and
- * cover the floating bar so save / back stay reachable.
+ * Folder and photo-config edit use the up arrow and cover the floating bar.
+ * The config list does too when a browse grid is underneath it.
+ * The grid itself is the photos tab, so it slides with the other tabs.
  */
-internal fun GalleryDestination.usesCardExit(): Boolean = when (this) {
+internal fun GalleryDestination.usesCardExit(
+    history: List<GalleryDestination> = emptyList(),
+): Boolean = when (this) {
     is GalleryDestination.Folder,
-    is GalleryDestination.PhotoConfigView,
     is GalleryDestination.PhotoConfigEdit,
     -> true
+    GalleryDestination.Photos -> history.isNotEmpty()
     else -> false
 }
 
@@ -455,9 +481,15 @@ fun PredictiveBackDestinationLayers(
     content: @Composable (destination: GalleryDestination, interactive: Boolean) -> Unit,
 ) {
     var scrubbing by remember { mutableStateOf(false) }
-    // Ref, not state: clearing must not recompose AnimatedContent into a second
-    // Hierarchical crossfade after the snap was already consumed.
-    val pendingSnap = remember { booleanArrayOf(false) }
+    // Keep the back callback until its lambda returns. Dropping `enabled` on the
+    // leftmost page in the middle of commit cancels the gesture and lets the
+    // platform draw its own arrow on top of the slide.
+    var ownsBack by remember { mutableStateOf(false) }
+    // Latched for the whole AnimatedContent segment. A one-shot boolean is cleared
+    // on the first transitionSpec call, and the following recomposition then plays
+    // the shared-axis slide a second time.
+    val snapEnds = remember { arrayOfNulls<GalleryDestination>(2) }
+    val siblingProgress = remember(destination) { Animatable(0f) }
     var recentDestinations by remember { mutableStateOf(listOf(destination)) }
     val parent = remember(destination, history, navOrder, hostTab) {
         resolveNavigateUp(destination, history, navOrder, hostTab)?.first
@@ -466,9 +498,11 @@ fun PredictiveBackDestinationLayers(
     // Every other page, including a non-leftmost tab, keeps its back target underneath
     // so the edge gesture reveals that page instead of the home screen.
     val underlayParent = parent
-    val cardExit = destination.usesCardExit()
+    val cardExit = destination.usesCardExit(history)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val siblingParent = parent?.takeIf { destination.isPrimaryTab() && it.isPrimaryTab() }
+    val siblingParent = parent?.takeIf {
+        destination.isBarSibling(history) && it.isBarSibling(emptyList())
+    }
     val dismissStyle = if (siblingParent != null) {
         BackDismissStyle.SiblingSlide
     } else {
@@ -492,8 +526,9 @@ fun PredictiveBackDestinationLayers(
         val nextRecent = (listOf(destination) + recentDestinations).distinct().take(4)
         if (nextRecent != recentDestinations) recentDestinations = nextRecent
     }
-    val chromeDestination =
-        if ((scrubbing || cardExit) && parent != null) parent else destination
+    // Card pages reveal the parent's bar. Sibling tabs keep the leaving page's
+    // icon until the gesture commits, then the new destination selects itself.
+    val chromeDestination = if (cardExit && parent != null) parent else destination
     // The page we just left is still in AnimatedContent for this frame. Skip the
     // underlay until that handoff finishes so the same movable is not composed twice.
     val leaving = recentDestinations.firstOrNull()?.takeIf { it != destination }
@@ -519,7 +554,8 @@ fun PredictiveBackDestinationLayers(
                 .background(MaterialTheme.colorScheme.surface)
                 // Replaces the top inset the old Scaffold used to provide; the
                 // bottom is a floating overlay — grids read LocalFloatingNavBottomInset.
-                .statusBarsPadding(),
+                .statusBarsPadding()
+                .clipToBounds(),
         ) {
             val nav: @Composable BoxScope.() -> Unit = {
                 val bar = bottomBar
@@ -543,9 +579,18 @@ fun PredictiveBackDestinationLayers(
                 val underlay = revealedParent
                 PredictiveBackUnderlay(
                     destination = underlay,
-                    // Primary tabs keep the leftmost page composed underneath an opaque
+                    // Sibling pages keep the revealed page composed underneath an opaque
                     // page; it must not take taps until the gesture actually reveals it.
-                    blockTouches = cardExit || scrubbing || destination.isPrimaryTab(),
+                    blockTouches = cardExit || scrubbing || destination.isBarSibling(history),
+                    modifier = Modifier.graphicsLayer {
+                        if (dismissStyle == BackDismissStyle.SiblingSlide) {
+                            translationX = siblingUnderlayTranslationX(
+                                siblingProgress.value,
+                                size.width,
+                                siblingExit,
+                            )
+                        }
+                    },
                     content = { interactive ->
                         movables.getValue(underlay)(interactive)
                     },
@@ -557,17 +602,20 @@ fun PredictiveBackDestinationLayers(
             nav()
             if (composeForeground) {
                 PredictiveBackDismissBox(
-                    enabled = enabled,
+                    enabled = enabled || ownsBack,
                     resetKey = destination,
                     modifier = Modifier.zIndex(1f),
                     controller = dismissController.takeIf { cardExit },
                     surfaceBackground = false,
                     style = dismissStyle,
                     siblingExitSign = siblingExit,
+                    sharedProgress = siblingProgress,
+                    onOwnsBack = { ownsBack = it },
                     onDismiss = {
-                        // The card is already transparent; snap so the underlay is
-                        // not crossfaded onto itself.
-                        pendingSnap[0] = true
+                        // Snap this segment only. Later recompositions of the same
+                        // segment must keep returning snap, or the shared axis starts.
+                        snapEnds[0] = destination
+                        snapEnds[1] = parent
                         scrubbing = false
                         onNavigateUp()
                     },
@@ -578,8 +626,11 @@ fun PredictiveBackDestinationLayers(
                         targetState = destination,
                         contentAlignment = Alignment.TopCenter,
                         transitionSpec = {
-                            val snap = pendingSnap[0]
-                            pendingSnap[0] = false
+                            val snap = snapEnds[0] == initialState && snapEnds[1] == targetState
+                            if (!snap) {
+                                snapEnds[0] = null
+                                snapEnds[1] = null
+                            }
                             destinationChangeTransform(
                                 initial = initialState,
                                 target = targetState,
@@ -639,10 +690,11 @@ private fun rememberDestinationMovables(
 private fun PredictiveBackUnderlay(
     destination: GalleryDestination,
     blockTouches: Boolean,
+    modifier: Modifier = Modifier,
     content: @Composable (Boolean) -> Unit,
 ) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .zIndex(0f)
             .then(

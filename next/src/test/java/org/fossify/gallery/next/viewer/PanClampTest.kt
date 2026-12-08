@@ -224,4 +224,38 @@ class PanClampTest {
         assertEquals(4f, doubleTapTargetScale(one), 0.01f)
         assertEquals(2f, doubleTapTargetScale(1f), 0.01f)
     }
+
+    @Test
+    fun doubleTapAcceptsAFingerWidthApartAndStillResetsAfterPinch() {
+        val density = 2.5f
+        val slop = doubleTapSlopPx(touchSlopPx = 8f * density, density = density)
+        assertTrue(slop >= DOUBLE_TAP_SLOP_DP * density)
+        assertTrue(isWithinDoubleTap(40f * density, elapsedMs = 200L, slopPx = slop, timeoutMs = 300L))
+        assertFalse(isWithinDoubleTap(140f * density, elapsedMs = 200L, slopPx = slop, timeoutMs = 300L))
+        assertFalse(isWithinDoubleTap(10f, elapsedMs = 400L, slopPx = slop, timeoutMs = 300L))
+        assertEquals(
+            ZoomRelease.ZoomAbout,
+            classifyZoomRelease(
+                pinch = false,
+                moved = false,
+                handedToPager = false,
+                verticalDrag = false,
+                liveScale = 1f,
+                doubleTap = true,
+                allowDoubleTap = true,
+            ),
+        )
+        assertEquals(
+            ZoomRelease.Reset,
+            classifyZoomRelease(
+                pinch = false,
+                moved = false,
+                handedToPager = false,
+                verticalDrag = false,
+                liveScale = 3f,
+                doubleTap = true,
+                allowDoubleTap = true,
+            ),
+        )
+    }
 }

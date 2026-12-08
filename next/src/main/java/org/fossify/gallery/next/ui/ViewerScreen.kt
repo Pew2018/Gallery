@@ -176,6 +176,7 @@ import org.fossify.gallery.next.viewer.decodeKindFor
 import org.fossify.gallery.next.viewer.dismissPose
 import org.fossify.gallery.next.viewer.dismissProgress
 import org.fossify.gallery.next.viewer.dismissProgressVelocity
+import org.fossify.gallery.next.viewer.doubleTapSlopPx
 import org.fossify.gallery.next.viewer.doubleTapTargetScale
 import org.fossify.gallery.next.viewer.flingDistancePx
 import org.fossify.gallery.next.viewer.flingDurationMs
@@ -1132,15 +1133,18 @@ private fun ImagePage(
                     var verticalDrag = false
                     var handedToPager = false
                     var movedPastSlop = false
-                    val doubleTapSlop = slop * 2f
+                    val doubleTapSlop = doubleTapSlopPx(slop, density.density)
                     val doubleTapArmed = pendingTap != null &&
                         down.uptimeMillis - lastTapTime <= doubleTapTimeout &&
                         (origin - lastTap).getDistance() < doubleTapSlop
                     var doubleTapHeld = doubleTapArmed
                     if (doubleTapArmed) {
                         // The first tap's chrome toggle must not run during the zoom.
+                        // Consume the second down so the pager cannot turn it into a swipe,
+                        // including when the photo is already zoomed by a pinch.
                         pendingTap?.cancel()
                         pendingTap = null
+                        down.consume()
                     }
                     var startSpan = 0f
                     var lastSpan = 0f

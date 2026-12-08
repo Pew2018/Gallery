@@ -43,6 +43,14 @@ internal fun shellDestinationMotion(
             ShellDestinationMotion.SearchLeave
         initial.isPrimaryTab() && target.isPrimaryTab() ->
             ShellDestinationMotion.PrimarySharedAxis
+        // Empty photos root (the list, when nothing is saved) slides with the other tabs.
+        // The list opened on top of a config grid is a nested page and snaps; the card
+        // gesture is the motion for that layer.
+        (initial == GalleryDestination.Photos || target == GalleryDestination.Photos) &&
+            initial !is GalleryDestination.PhotoConfigView &&
+            target !is GalleryDestination.PhotoConfigView &&
+            (initial.isBarSibling(emptyList()) || target.isBarSibling(emptyList())) ->
+            ShellDestinationMotion.PrimarySharedAxis
         // Folder / nested pages: no AnimatedContent push-pop. Predictive back still
         // scrubs the foreground over the real parent underlay; commit/button back snap.
         else -> ShellDestinationMotion.Snap

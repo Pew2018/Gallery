@@ -1035,16 +1035,27 @@ class NextActivity : FragmentActivity() {
                     },
                     onOpenPhotoConfig = { config ->
                         photoConfigStore.setLastOpenedId(config.id)
-                        navigateTo(GalleryDestination.PhotoConfigView(config.id, config.name))
+                        resetToDestination(GalleryDestination.PhotoConfigView(config.id, config.name))
                     },
                     onEditPhotoConfig = { config ->
                         navigateTo(GalleryDestination.PhotoConfigEdit(config?.id), clearSelection = false)
                     },
                     onDeletePhotoConfig = { id ->
                         photoConfigStore.delete(id)
+                        destinationHistory = destinationHistory.filterNot { stacked ->
+                            stacked is GalleryDestination.PhotoConfigView && stacked.id == id
+                        }
                         val current = destination
                         if (current is GalleryDestination.PhotoConfigView && current.id == id) {
-                            resetToDestination(GalleryDestination.Photos)
+                            val next = photoConfigStore.configs.value.firstOrNull()
+                            if (next != null) {
+                                photoConfigStore.setLastOpenedId(next.id)
+                                resetToDestination(
+                                    GalleryDestination.PhotoConfigView(next.id, next.name),
+                                )
+                            } else {
+                                resetToDestination(GalleryDestination.Photos)
+                            }
                         }
                     },
                     onSavePhotoConfig = { draft ->
@@ -1052,11 +1063,16 @@ class NextActivity : FragmentActivity() {
                         photoConfigStore.setLastOpenedId(saved.id)
                         resetToDestination(
                             GalleryDestination.PhotoConfigView(saved.id, saved.name),
-                            history = listOf(GalleryDestination.Photos),
                         )
                     },
                     onCancelPhotoEdit = { cancelPhotoEdit() },
-                    onShowPhotoConfigs = { resetToDestination(GalleryDestination.Photos) },
+                    onShowPhotoConfigs = {
+                        if (destination is GalleryDestination.PhotoConfigView) {
+                            navigateTo(GalleryDestination.Photos)
+                        }
+                    },
+                    photoListShowUp = layerDestination == GalleryDestination.Photos &&
+                        destinationHistory.isNotEmpty(),
                     searchQuery = searchQuery,
                     onSearchQueryChange = { next ->
                         if (next != searchQuery) {
@@ -1411,12 +1427,12 @@ class NextActivity : FragmentActivity() {
             ?: hostTab
     }
 
-    /** Bottom-bar Photos: restore last config, or open the list to switch. */
+    /** Bottom-bar Photos: open the remembered grid, or the first config, or the empty list. */
     private fun navigateToPhotosTab(
         configs: List<PhotoConfig>,
         lastOpenedId: String?,
     ) {
-        val lastOpened = lastOpenedId?.let { id -> configs.find { it.id == id } }
+        val lastOpened = configs.find { it.id == lastOpenedId } ?: configs.firstOrNull()
         val (target, history) = photosTabNavigation(destination, lastOpened)
         if (target is GalleryDestination.PhotoConfigView) {
             photoConfigStore.setLastOpenedId(target.id)
@@ -1425,25 +1441,12 @@ class NextActivity : FragmentActivity() {
     }
 
     private fun cancelPhotoEdit() {
-        val edit = destination as? GalleryDestination.PhotoConfigEdit
-        if (destinationHistory.isNotEmpty()) {
-            destinationHistory = destinationHistory.dropLast(1)
+        if (!navigateUpFromDestination()) {
+            resetToDestination(GalleryDestination.Photos)
         }
-        val existing = edit?.id?.let { photoConfigStore.get(it) }
-        destination = if (existing != null) {
-            GalleryDestination.PhotoConfigView(existing.id, existing.name)
-        } else {
-            GalleryDestination.Photos
-        }
-        selectedIds = emptySet()
-        syncHostTab()
     }
 
     private fun navigateUpFromDestination(): Boolean {
-        if (destination is GalleryDestination.PhotoConfigEdit) {
-            cancelPhotoEdit()
-            return true
-        }
         val resolved = resolveNavigateUp(
             destination,
             destinationHistory,

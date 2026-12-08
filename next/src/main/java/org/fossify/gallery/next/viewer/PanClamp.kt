@@ -219,6 +219,22 @@ fun classifyZoomRelease(
     return ZoomRelease.Unhandled
 }
 
+/** Android's double-tap slop is 100dp. Touch slop (~8dp) rejects a normal second tap. */
+const val DOUBLE_TAP_SLOP_DP = 100f
+
+fun doubleTapSlopPx(touchSlopPx: Float, density: Float): Float {
+    val wide = DOUBLE_TAP_SLOP_DP * density.coerceAtLeast(0.5f)
+    return maxOf(touchSlopPx * 2f, wide)
+}
+
+/** True when the second press is close enough and soon enough to be the same double-tap. */
+fun isWithinDoubleTap(
+    distancePx: Float,
+    elapsedMs: Long,
+    slopPx: Float,
+    timeoutMs: Long,
+): Boolean = elapsedMs in 0..timeoutMs && distancePx <= slopPx
+
 fun doubleTapTargetScale(oneToOneScale: Float, minZoom: Float = 2f): Float {
     val one = oneToOneScale.coerceIn(0.05f, PINCH_MAX_SCALE)
     return if (one > 1.15f) one else minZoom
