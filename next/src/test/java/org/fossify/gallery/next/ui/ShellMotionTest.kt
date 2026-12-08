@@ -1,5 +1,6 @@
 package org.fossify.gallery.next.ui
 
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.ui.Alignment
@@ -256,6 +257,62 @@ class ShellMotionTest {
             shouldComposeDismissForeground(
                 GalleryDestination.Albums,
                 revealedParent = GalleryDestination.Albums,
+            ),
+        )
+    }
+
+    @Test
+    fun departingPageStaysHiddenOnceItsExitLayerDrops() {
+        val photos = GalleryDestination.Photos
+        val albums = GalleryDestination.Albums
+        assertEquals(
+            false,
+            hideDepartingDestination(
+                animated = photos,
+                snapFrom = null,
+                snapTo = null,
+                current = albums,
+                exitState = EnterExitState.Visible,
+            ),
+        )
+        assertEquals(
+            true,
+            hideDepartingDestination(
+                animated = photos,
+                snapFrom = null,
+                snapTo = null,
+                current = albums,
+                exitState = EnterExitState.PostExit,
+            ),
+        )
+        assertEquals(
+            false,
+            hideDepartingDestination(
+                animated = albums,
+                snapFrom = null,
+                snapTo = null,
+                current = albums,
+                exitState = EnterExitState.Visible,
+            ),
+        )
+        assertEquals(
+            true,
+            hideDepartingDestination(
+                animated = photos,
+                snapFrom = photos,
+                snapTo = albums,
+                current = albums,
+                exitState = EnterExitState.Visible,
+            ),
+        )
+        assertEquals(
+            false,
+            hideDepartingDestination(
+                animated = albums,
+                snapFrom = photos,
+                snapTo = albums,
+                current = albums,
+                exitState = EnterExitState.Visible,
             ),
         )
     }

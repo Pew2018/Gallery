@@ -3,6 +3,7 @@ package org.fossify.gallery.next.ui
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -453,6 +454,19 @@ internal fun shouldComposeDismissForeground(
 ): Boolean = revealedParent == null || revealedParent != destination
 
 /**
+ * True when [animated] must not be drawn.
+ * A snap handoff still has the page that just slid away, and a finished exit
+ * is removed only after one frame without its fade/slide layer (D033).
+ */
+internal fun hideDepartingDestination(
+    animated: GalleryDestination,
+    snapFrom: GalleryDestination?,
+    snapTo: GalleryDestination?,
+    current: GalleryDestination,
+    exitState: EnterExitState,
+): Boolean = (snapFrom == animated && snapTo == current) || exitState == EnterExitState.PostExit
+
+/**
  * Folder and photo-config edit use the up arrow and cover the floating bar.
  * The config list does too when a browse grid is underneath it.
  * The grid itself is the photos tab, so it slides with the other tabs.
@@ -660,7 +674,24 @@ fun PredictiveBackDestinationLayers(
                         },
                         label = "galleryDestination",
                     ) { animatedDest ->
-                        movables.getValue(animatedDest)(animatedDest == destination)
+                        // D033: the frame that drops the fade/slide layer, and the
+                        // snap handoff, both paint this page opaque at the origin.
+                        val hideDeparting = hideDepartingDestination(
+                            animated = animatedDest,
+                            snapFrom = snapEnds[0],
+                            snapTo = snapEnds[1],
+                            current = destination,
+                            exitState = transition.currentState,
+                        )
+                        Box(
+                            modifier = if (hideDeparting) {
+                                Modifier.graphicsLayer { alpha = 0f }
+                            } else {
+                                Modifier
+                            },
+                        ) {
+                            movables.getValue(animatedDest)(animatedDest == destination)
+                        }
                     }
                 }
             }

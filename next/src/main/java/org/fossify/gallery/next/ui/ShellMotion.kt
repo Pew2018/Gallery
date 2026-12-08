@@ -132,8 +132,9 @@ internal fun destinationChangeTransform(
 /**
  * M3 shared-axis fade (D017): hold, then a quick 90 ms cross-fade, starting 50 ms
  * after the slide. Keeping the fade far shorter than the 250 ms slide leaves the
- * leaving page at alpha 0 for the whole tail; removing it at the end can no longer
- * flash one frame of the old tab over the arriving one (D032).
+ * leaving page at alpha 0 for the whole tail (D032). The removal frame itself
+ * still draws that page at full opacity; PredictiveBackDestinationLayers hides
+ * it (D033).
  */
 private fun sharedAxisFade(): FiniteAnimationSpec<Float> = tween(
     durationMillis = 90,

@@ -513,6 +513,20 @@
 
 ---
 
+## D033 切回最左 tab 时，退出页卸掉的那一帧保持透明
+
+**背景**：D031 修的是底栏胶囊，D032 把 shared-axis 淡出提前到 140ms。真机上闪还在，而且是旧 tab 的页面内容，不是胶囊，也不是白闪。两帧对照：动画中旧页只在右侧露出一条（进入页仍盖着它）；动画结束那一帧旧页以整页、不透明的样子再出现一次。
+
+Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退出子节点。卸掉的那一帧不再套 fade/slide 的 graphics layer，子节点按 alpha 1、位移 0 画。淡出提前结束改变不了这一帧，所以 D032 无效。预测返回提交走的是另一条路：`onDismiss` 把 `destination` 换成最左 tab，`PredictiveBackDismissBox` 的 `resetKey` 把滑动层拆掉，同时 `ExitTransition.None` 的 snap 没有 fade（`PostExit` 默认 alpha 是 1），旧页同样整页露出来。
+
+**决定**：在 `PredictiveBackDestinationLayers` 的 `AnimatedContent` 内容里，只给「正在被 snap 换走的那一页」和「退出过渡已经到 `PostExit` 的那一页」套 `alpha = 0`。进入页和动画进行中的退出页不加这层，避免再给缩略图网格套一层常驻 graphics layer。
+
+**代价**：snap 提交的那一帧不再看到旧页；shared-axis 的 250ms 滑动和 90+50ms 淡出不变。若 PostExit 那一帧本来就该看见退出页的最终位置，现在会直接透明——shared-axis 的最终位置本来就是 alpha 0。
+
+**回滚**：删掉 `AnimatedContent` 内容上的 `snapHandoff` / `exitSettled` 透明层。
+
+---
+
 ## D007 待确认事项
 
 1. **如何合并 `main`（仍待用户明确要求）**：本分支没有 `app/`，直接合并会删除 `main` 上的 `app/`。可选：合并前从 `main` 恢复 `app/`；或只发版 `:next`、旧 `app/` 留在 `main` 历史。
