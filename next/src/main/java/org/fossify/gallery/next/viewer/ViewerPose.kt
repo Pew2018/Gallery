@@ -49,6 +49,14 @@ const val VIEWER_CHROME_FADE_OFFSET = 0.15f
 /** Pinch nearer than this to 1 springs back to the resting pose. */
 const val ZOOM_SETTLE_SCALE = 1.02f
 
+/**
+ * Pinch release at or below this scale settles back to fit when there is no
+ * fling intent (D030). 1.0–1.25 is where the eye reads "basically default size",
+ * but the previous `ClampPan` kept the scale, leaving a 3–25% zoom and lopsided
+ * letterbox. Above this the scale is kept and only the pan is clamped.
+ */
+const val FIT_SNAP_SCALE = 1.25f
+
 data class ViewerRect(
     val left: Float,
     val top: Float,

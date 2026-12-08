@@ -269,3 +269,20 @@ fun doubleTapTargetScale(oneToOneScale: Float, minZoom: Float = 2f): Float {
     val one = oneToOneScale.coerceIn(0.05f, PINCH_MAX_SCALE)
     return if (one > 1.15f) one else minZoom
 }
+
+/**
+ * The single decision for "does this pinch release settle back to fit" (D030).
+ * Near-fit poses — at or below [FIT_SNAP_SCALE] — spring back to `1f` only when
+ * the release has no fling intent; a clear fling keeps the current scale so it
+ * can coast and clamp. Past [FIT_SNAP_SCALE] the scale is always kept.
+ *
+ * The caller only reaches this from a release classified `ClampPan` (velocity
+ * below [minFlingVelocityPxPerSec]), so in practice the fling guard is always
+ * true there; it stays explicit so the function is a self-contained rule.
+ */
+fun settleZoomTarget(
+    scale: Float,
+    flingVelocityPxPerSec: Float,
+    minFlingVelocityPxPerSec: Float,
+): Float =
+    if (scale <= FIT_SNAP_SCALE && abs(flingVelocityPxPerSec) < minFlingVelocityPxPerSec) 1f else scale

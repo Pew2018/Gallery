@@ -300,4 +300,31 @@ class PanClampTest {
         )
         assertEquals(224f, highZoom.y, 0.1f)
     }
+
+    @Test
+    fun nearFitReleaseSettlesBackToFitWithoutFling() {
+        // 1.0–1.25（含边界）且无甩动意图 → 回 fit（D030）
+        val minFling = 50f
+        assertEquals(1f, settleZoomTarget(1.001f, 0f, minFling), 0f)
+        assertEquals(1f, settleZoomTarget(1.02f, 0f, minFling), 0f)
+        assertEquals(1f, settleZoomTarget(1.05f, 0f, minFling), 0f)
+        assertEquals(1f, settleZoomTarget(1.19f, 0f, minFling), 0f)
+        assertEquals(1f, settleZoomTarget(1.25f, 0f, minFling), 0f)
+    }
+
+    @Test
+    fun pastFitSnapScaleKeepsItsScale() {
+        val minFling = 50f
+        // 明确放大（> 1.25）→ 保留倍率，只夹紧平移（验收表第 4 条）
+        assertEquals(1.3f, settleZoomTarget(1.3f, 0f, minFling), 0f)
+        assertEquals(2f, settleZoomTarget(2f, 0f, minFling), 0f)
+    }
+
+    @Test
+    fun flingIntentKeepsNearFitScale() {
+        val minFling = 50f
+        // 有明确甩动（|v| ≥ minFling）→ 即使靠近 fit 也保留倍率，交给甩动分支
+        assertEquals(1.05f, settleZoomTarget(1.05f, 50f, minFling), 0f)
+        assertEquals(1.05f, settleZoomTarget(1.05f, -80f, minFling), 0f)
+    }
 }

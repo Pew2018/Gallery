@@ -460,6 +460,23 @@
 
 ---
 
+## D030 捏合松手在 1.0–1.25 且无甩动时回 fit（补齐 D029 第 3 条的死区）
+
+**背景**：D029 第 3 条把「松手回 fit」钉在 `ZOOM_SETTLE_SCALE = 1.02`：`ClampPan` 分支只在 `liveScale ≤ 1.02` 时回 fit，否则保持倍率只夹紧平移。逐帧录屏确认，从 3.2× 捏回「看起来是适应屏幕」时，松手常停在 1.03–1.15（照片比默认大一圈、上下留白不对称、左右被裁 27px），这正是人眼判断「已经回到默认」的区间，但没有任何回弹逻辑。`classifyViewerRelease` 的 `scale < 1f → RestoreToFit` 是不可达代码（`PINCH_MIN_SCALE = 1`、`stepScale` 下限 1），`None` 分支只覆盖 `liveScale ≤ 1.02 且 !startedZoomed` 的另一侧，够不到这段。
+
+**决定**：
+1. 新增 `FIT_SNAP_SCALE = 1.25f`（`ViewerPose.kt`），新增纯函数 `settleZoomTarget(scale, flingVelocityPxPerSec, minFlingVelocityPxPerSec)`（`PanClamp.kt`）：`scale ≤ FIT_SNAP_SCALE` 且 `|v| < minFling` 时返回 `1f`，否则返回原倍率。这是「松手是否回 fit」的唯一判定点。
+2. `ClampPan` 分支把 `liveScale ≤ ZOOM_SETTLE_SCALE` 换成 `settleZoomTarget(liveScale, speed, minFling) == 1f`。1.0–1.25 无甩动 → 300ms 回 `1f, Zero`；1.3 以上 → 保持倍率 + 165ms 夹紧平移。有甩动已由 `classifyViewerRelease` 分流到 `Fling`，不进这里。
+3. 阈值取 1.25 且用 `≤`（含边界）：验收表第 3 条要求「捏到 1.0–1.25 松手回 fit」、第 4 条要求「1.3 以上保持」，1.25 归入回 fit、1.3 归入保持，1.25 与 1.3 之间的点不敏感。
+
+**代价**：
+- 1.02–1.25 之间松手会弹回 fit，而不是停在当前倍率。这是有意产品修正：这个区间对用户是「已经回到默认」的感知，停在半截反而显得「有偏移」。
+- `ZOOM_SETTLE_SCALE = 1.02` 仍用于手势进行中的 `zoomed` 判定与双击 Reset 判定，未改；只改松手后的回 fit 阈值。
+
+**回滚**：删掉 `FIT_SNAP_SCALE` 与 `settleZoomTarget`，`ClampPan` 分支恢复 `if (liveScale <= ZOOM_SETTLE_SCALE)`。
+
+---
+
 ## D007 待确认事项
 
 1. **如何合并 `main`（仍待用户明确要求）**：本分支没有 `app/`，直接合并会删除 `main` 上的 `app/`。可选：合并前从 `main` 恢复 `app/`；或只发版 `:next`、旧 `app/` 留在 `main` 历史。

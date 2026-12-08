@@ -199,6 +199,7 @@ import org.fossify.gallery.next.viewer.orientationFlag
 import org.fossify.gallery.next.viewer.restoreCutoutMode
 import org.fossify.gallery.next.viewer.rubberBandPanOffset
 import org.fossify.gallery.next.viewer.settleSheetTarget
+import org.fossify.gallery.next.viewer.settleZoomTarget
 import org.fossify.gallery.next.viewer.nestedScrollChain
 import org.fossify.gallery.next.viewer.PINCH_MAX_SCALE
 import org.fossify.gallery.next.viewer.volumeAfterVerticalDrag
@@ -1427,7 +1428,7 @@ private fun ImagePage(
                                     )
                                 }
                                 ViewerReleaseAction.ClampPan -> {
-                                    if (liveScale <= ZOOM_SETTLE_SCALE) {
+                                    if (settleZoomTarget(liveScale, speed, minFling) == 1f) {
                                         animateSettledPose(1f, ViewerOffset.Zero)
                                         break
                                     }
