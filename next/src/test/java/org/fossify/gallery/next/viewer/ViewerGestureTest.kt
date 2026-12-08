@@ -16,25 +16,16 @@ class ViewerGestureTest {
                 dx = 0f,
                 dy = 0f,
                 zoomed = false,
-                allowClose = true,
                 swipeInProgress = false,
             ),
         )
     }
 
     @Test
-    fun fitSpanShrinkPastSlopPinchDismissesWhenAllowed() {
-        assertEquals(
-            ViewerGestureMode.PinchDismiss,
-            classifyViewerGesture(2, -12f, 8f, 0f, 0f, zoomed = false, allowClose = true, swipeInProgress = false),
-        )
-    }
-
-    @Test
-    fun fitSpanShrinkIsIgnoredWhenCloseDisabled() {
+    fun fitSpanShrinkIsIgnoredAndDoesNotDismiss() {
         assertEquals(
             ViewerGestureMode.Ignore,
-            classifyViewerGesture(2, -12f, 8f, 0f, 0f, zoomed = false, allowClose = false, swipeInProgress = false),
+            classifyViewerGesture(2, -12f, 8f, 0f, 0f, zoomed = false, swipeInProgress = false),
         )
     }
 
@@ -42,11 +33,15 @@ class ViewerGestureTest {
     fun zoomedSpanEitherWayPastSlopZooms() {
         assertEquals(
             ViewerGestureMode.Zoom,
-            classifyViewerGesture(2, -12f, 8f, 0f, 0f, zoomed = true, allowClose = true, swipeInProgress = false),
+            classifyViewerGesture(2, -12f, 8f, 0f, 0f, zoomed = true, swipeInProgress = false),
         )
         assertEquals(
             ViewerGestureMode.Zoom,
-            classifyViewerGesture(2, 12f, 8f, 0f, 0f, zoomed = true, allowClose = false, swipeInProgress = false),
+            classifyViewerGesture(2, 12f, 8f, 0f, 0f, zoomed = true, swipeInProgress = false),
+        )
+        assertEquals(
+            ViewerGestureMode.Zoom,
+            classifyViewerGesture(2, 12f, 8f, 0f, 0f, zoomed = false, swipeInProgress = false),
         )
     }
 
@@ -54,7 +49,7 @@ class ViewerGestureTest {
     fun oneFingerDownPastSlopIsSwipeDismiss() {
         assertEquals(
             ViewerGestureMode.SwipeDismiss,
-            classifyViewerGesture(1, 0f, 8f, dx = 3f, dy = 20f, zoomed = false, allowClose = true, swipeInProgress = false),
+            classifyViewerGesture(1, 0f, 8f, dx = 3f, dy = 20f, zoomed = false, swipeInProgress = false),
         )
     }
 
@@ -62,7 +57,7 @@ class ViewerGestureTest {
     fun oneFingerHorizontalHandsToPager() {
         assertEquals(
             ViewerGestureMode.Pager,
-            classifyViewerGesture(1, 0f, 8f, dx = 20f, dy = 3f, zoomed = false, allowClose = true, swipeInProgress = false),
+            classifyViewerGesture(1, 0f, 8f, dx = 20f, dy = 3f, zoomed = false, swipeInProgress = false),
         )
     }
 
@@ -70,7 +65,7 @@ class ViewerGestureTest {
     fun secondFingerDuringSwipeCancels() {
         assertEquals(
             ViewerGestureMode.CancelSwipe,
-            classifyViewerGesture(2, 0f, 8f, 0f, 0f, zoomed = false, allowClose = true, swipeInProgress = true),
+            classifyViewerGesture(2, 0f, 8f, 0f, 0f, zoomed = false, swipeInProgress = true),
         )
     }
 

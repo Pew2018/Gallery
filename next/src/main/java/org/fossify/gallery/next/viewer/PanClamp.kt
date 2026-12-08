@@ -181,11 +181,11 @@ fun offsetAfterZoomAbout(
 
 /** How a finger-up on the viewer photo should resolve. */
 enum class ZoomRelease {
-    /** Pinch, or a pan while zoomed: spring to the clamped scale. */
+    /** Pinch, or a pan while zoomed: settle the pose. */
     Settle,
-    /** Double-tap while zoomed: spring back to 1×. */
+    /** Double-tap while zoomed: animate back to fit. */
     Reset,
-    /** Double-tap at rest: zoom about the focal point. */
+    /** Double-tap at fit, including after a zoom has returned to fit. */
     ZoomAbout,
     /** First tap when double-tap is armed. */
     ArmTap,

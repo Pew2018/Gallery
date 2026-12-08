@@ -61,6 +61,9 @@ class EditorBitmapOpsTest {
         assertEquals(1f to 1f, flippedNormalizedPoint(1f, 0f, horizontal = false))
         assertEquals(8, mosaicBlockSize(2f))
         assertEquals(48, mosaicBlockSize(200f))
+        assertTrue(brushDraftUsesColor(BrushMode.Color))
+        assertFalse(brushDraftUsesColor(BrushMode.Mosaic))
+        assertFalse(brushDraftUsesColor(BrushMode.Blur))
     }
 
     @Test

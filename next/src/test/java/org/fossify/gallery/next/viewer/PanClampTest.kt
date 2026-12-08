@@ -175,6 +175,19 @@ class PanClampTest {
                 allowDoubleTap = true,
             ),
         )
+        // 双指放大后的倍率同样走双击回适应屏幕，不另设一条动画。
+        assertEquals(
+            ZoomRelease.Reset,
+            classifyZoomRelease(
+                pinch = false,
+                moved = false,
+                handedToPager = false,
+                verticalDrag = false,
+                liveScale = 3.5f,
+                doubleTap = true,
+                allowDoubleTap = true,
+            ),
+        )
         assertEquals(
             ZoomRelease.Unhandled,
             classifyZoomRelease(

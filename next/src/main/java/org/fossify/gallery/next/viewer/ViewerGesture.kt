@@ -5,7 +5,6 @@ import kotlin.math.hypot
 
 enum class ViewerGestureMode {
     Undecided,
-    PinchDismiss,
     Ignore,
     Zoom,
     SwipeDismiss,
@@ -24,7 +23,9 @@ enum class ViewerReleaseAction {
 
 /**
  * Classifies an in-progress pointer sample. [spanDeltaPx] is currentSpan - startSpan
- * (negative = shrink). [zoomed] is the pose at gesture start, not the live pinch scale.
+ * (negative = shrink). [zoomed] is the live pose: scale above fit, including after
+ * a zoom has already returned to fit (that pose is not zoomed).
+ * Shrinking at fit is ignored. The photo stays put and the viewer stays open.
  */
 fun classifyViewerGesture(
     pointerCount: Int,
@@ -33,16 +34,12 @@ fun classifyViewerGesture(
     dx: Float,
     dy: Float,
     zoomed: Boolean,
-    allowClose: Boolean,
     swipeInProgress: Boolean,
 ): ViewerGestureMode {
     if (pointerCount >= 2 && swipeInProgress) return ViewerGestureMode.CancelSwipe
     if (pointerCount >= 2) {
         if (abs(spanDeltaPx) < slopPx) return ViewerGestureMode.Undecided
-        if (zoomed) return ViewerGestureMode.Zoom
-        if (spanDeltaPx < 0f) {
-            return if (allowClose) ViewerGestureMode.PinchDismiss else ViewerGestureMode.Ignore
-        }
+        if (!zoomed && spanDeltaPx < 0f) return ViewerGestureMode.Ignore
         return ViewerGestureMode.Zoom
     }
     if (pointerCount == 1) {
@@ -56,8 +53,8 @@ fun classifyViewerGesture(
 fun pointerSpan(ax: Float, ay: Float, bx: Float, by: Float): Float = hypot(ax - bx, ay - by)
 
 /**
- * Classifies finger-up. [dismissActive] covers swipe-down and pinch-dismiss from fit.
- * Scale below 1 after an already-zoomed pinch restores to fit and never dismisses.
+ * Classifies finger-up. [dismissActive] is swipe-down only.
+ * Scale below fit restores to fit and never dismisses.
  */
 fun classifyViewerRelease(
     scale: Float,

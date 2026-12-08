@@ -256,6 +256,30 @@ fun sampleSizeFor(width: Int, height: Int, maxEdge: Int): Int {
 
 fun mosaicBlockSize(strokeWidthPx: Float): Int = strokeWidthPx.toInt().coerceIn(8, 48)
 
+/** Color strokes preview the brush color. Mosaic and blur preview the effect itself. */
+fun brushDraftUsesColor(mode: BrushMode): Boolean = mode == BrushMode.Color
+
+/**
+ * Pixelated or blurred copy of [source] used as the stroke shader.
+ * The caller owns the bitmap. Color mode has no coverage bitmap.
+ */
+fun brushCoverageBitmap(source: Bitmap, mode: BrushMode, widthPx: Float): Bitmap? {
+    if (brushDraftUsesColor(mode) || source.isRecycled || source.width <= 0 || source.height <= 0) {
+        return null
+    }
+    return try {
+        when (mode) {
+            BrushMode.Color -> null
+            BrushMode.Mosaic -> pixelate(source, mosaicBlockSize(widthPx))
+            BrushMode.Blur -> blurForBrush(source, widthPx)
+        }
+    } catch (_: Exception) {
+        null
+    } catch (_: OutOfMemoryError) {
+        null
+    }
+}
+
 fun fitImage(viewWidth: Float, viewHeight: Float, imageWidth: Int, imageHeight: Int): FittedImage {
     if (viewWidth <= 0f || viewHeight <= 0f || imageWidth <= 0 || imageHeight <= 0) {
         return FittedImage(1f, 0f, 0f, 0f, 0f)

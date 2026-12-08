@@ -1,5 +1,10 @@
 package org.fossify.gallery.next.ui.editor
 
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Shader
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -34,6 +39,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +54,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -66,6 +74,8 @@ import kotlinx.coroutines.withContext
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.editor.BrushMode
 import org.fossify.gallery.next.editor.BrushPoint
+import org.fossify.gallery.next.editor.brushCoverageBitmap
+import org.fossify.gallery.next.editor.brushDraftUsesColor
 import org.fossify.gallery.next.editor.EditorFilter
 import org.fossify.gallery.next.editor.NormalizedCrop
 import org.fossify.gallery.next.editor.centeredCropForAspect
@@ -98,6 +108,21 @@ fun ImageEditorScreen(
     val scope = rememberCoroutineScope()
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
     var draft by remember { mutableStateOf<List<BrushPoint>>(emptyList()) }
+    var coverage by remember { mutableStateOf<Bitmap?>(null) }
+    val coverageRef = remember { arrayOf<Bitmap?>(null) }
+    fun replaceCoverage(next: Bitmap?) {
+        val old = coverageRef[0]
+        coverageRef[0] = next
+        coverage = next
+        if (old != null && old !== next && !old.isRecycled) old.recycle()
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            coverageRef[0]?.let { bitmap ->
+                if (!bitmap.isRecycled) bitmap.recycle()
+            }
+        }
+    }
     var confirmOverwrite by remember { mutableStateOf(false) }
     var widthText by remember { mutableStateOf("") }
     var heightText by remember { mutableStateOf("") }
@@ -237,12 +262,24 @@ fun ImageEditorScreen(
                             CropOverlay(fitted = fitted, crop = model.crop)
                         }
                         if (model.tool == EditorTool.Draw && draft.isNotEmpty()) {
-                            DraftStroke(
-                                points = draft,
-                                fitted = fitted,
-                                color = Color(model.brushColor),
-                                width = model.brushWidth * fitted.scale,
-                            )
+                            if (brushDraftUsesColor(model.brushMode)) {
+                                DraftStroke(
+                                    points = draft,
+                                    fitted = fitted,
+                                    color = Color(model.brushColor),
+                                    width = model.brushWidth * fitted.scale,
+                                )
+                            } else {
+                                val effect = coverage
+                                if (effect != null && !effect.isRecycled) {
+                                    CoverageDraftStroke(
+                                        points = draft,
+                                        fitted = fitted,
+                                        coverage = effect,
+                                        width = model.brushWidth * fitted.scale,
+                                    )
+                                }
+                            }
                         }
                         if (model.tool == EditorTool.Draw) {
                             Box(
@@ -268,6 +305,15 @@ fun ImageEditorScreen(
                                                     shown.height,
                                                 )
                                                 draft = listOfNotNull(point)
+                                                if (!brushDraftUsesColor(model.brushMode) && !shown.isRecycled) {
+                                                    replaceCoverage(
+                                                        brushCoverageBitmap(
+                                                            shown,
+                                                            model.brushMode,
+                                                            model.brushWidth,
+                                                        ),
+                                                    )
+                                                }
                                             },
                                             onDrag = { change, _ ->
                                                 val point = viewToImage(
@@ -283,9 +329,13 @@ fun ImageEditorScreen(
                                             onDragEnd = {
                                                 val points = draft
                                                 draft = emptyList()
+                                                replaceCoverage(null)
                                                 if (points.isNotEmpty()) model.addStroke(points)
                                             },
-                                            onDragCancel = { draft = emptyList() },
+                                            onDragCancel = {
+                                                draft = emptyList()
+                                                replaceCoverage(null)
+                                            },
                                         )
                                     },
                             )
@@ -744,6 +794,44 @@ private fun CropOverlay(
             size = Size((right - left).coerceAtLeast(0f), (bottom - top).coerceAtLeast(0f)),
             style = Stroke(width = 2.dp.toPx()),
         )
+    }
+}
+
+@Composable
+private fun CoverageDraftStroke(
+    points: List<BrushPoint>,
+    fitted: org.fossify.gallery.next.editor.FittedImage,
+    coverage: Bitmap,
+    width: Float,
+) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        if (points.isEmpty() || coverage.isRecycled) return@Canvas
+        drawIntoCanvas { composeCanvas ->
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+                strokeWidth = width.coerceAtLeast(1f)
+                val shader = BitmapShader(coverage, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                val matrix = Matrix()
+                matrix.setScale(fitted.scale, fitted.scale)
+                matrix.postTranslate(fitted.offsetX, fitted.offsetY)
+                shader.setLocalMatrix(matrix)
+                this.shader = shader
+            }
+            val path = android.graphics.Path()
+            val (startX, startY) = imageToView(points[0], fitted)
+            path.moveTo(startX, startY)
+            if (points.size == 1) {
+                path.lineTo(startX + 0.01f, startY)
+            } else {
+                for (index in 1 until points.size) {
+                    val (x, y) = imageToView(points[index], fitted)
+                    path.lineTo(x, y)
+                }
+            }
+            composeCanvas.nativeCanvas.drawPath(path, paint)
+        }
     }
 }
 

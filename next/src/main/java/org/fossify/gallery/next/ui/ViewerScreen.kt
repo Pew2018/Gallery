@@ -128,7 +128,6 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
-import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -149,13 +148,11 @@ import org.fossify.gallery.next.viewer.DETAILS_SHEET_SETTLE_MS
 import org.fossify.gallery.next.viewer.DecodeKind
 import org.fossify.gallery.next.viewer.MediaDetails
 import org.fossify.gallery.next.viewer.ViewerOffset
-import org.fossify.gallery.next.viewer.ViewerPose
 import org.fossify.gallery.next.viewer.ViewerSession
 import org.fossify.gallery.next.viewer.ViewerViewModel
 import org.fossify.gallery.next.viewer.VIDEO_SPEED_CHOICES
 import org.fossify.gallery.next.viewer.applyCutoutPreference
 import org.fossify.gallery.next.viewer.beginHold2x
-import org.fossify.gallery.next.viewer.CELL_CORNER_DP
 import org.fossify.gallery.next.viewer.ZOOM_ANIM_MS
 import org.fossify.gallery.next.viewer.ZOOM_SETTLE_SCALE
 import org.fossify.gallery.next.viewer.DISMISS_FAST_VELOCITY_DP
@@ -190,7 +187,6 @@ import org.fossify.gallery.next.viewer.holdPlaybackSpeed
 import org.fossify.gallery.next.viewer.loadMediaDetails
 import org.fossify.gallery.next.viewer.offsetAfterZoomAbout
 import org.fossify.gallery.next.viewer.onScreenRect
-import org.fossify.gallery.next.viewer.pinchDismissChrome
 import org.fossify.gallery.next.viewer.pointerSpan
 import org.fossify.gallery.next.viewer.FastSettleBezier
 import org.fossify.gallery.next.viewer.SlowSettleBezier
@@ -238,7 +234,6 @@ fun ViewerScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var sheetFraction by remember { mutableFloatStateOf(0f) }
     var dismiss by remember { mutableStateOf(DismissDrag.Zero) }
-    var pinchDismissProgress by remember { mutableFloatStateOf(0f) }
     var transitionSettled by remember { mutableStateOf(true) }
     var fitReady by remember { mutableStateOf(false) }
     var liveScrim by remember { mutableFloatStateOf(1f) }
@@ -272,7 +267,6 @@ fun ViewerScreen(
         if (closing) return
         closing = true
         dismiss = DismissDrag.Zero
-        pinchDismissProgress = 0f
         onClose()
     }
     BackHandler(enabled = !closing) {
@@ -454,8 +448,7 @@ fun ViewerScreen(
             fitHolder[0] = target
         }
         val gestureFit = fitNow.takeIf { it.width > 1f && it.height > 1f }
-        val swipeP = if (closing) 0f else dismissProgress(dismiss.x, dismiss.y, dismissRangePx)
-        val dismissP = max(swipeP, if (closing) 0f else pinchDismissProgress)
+        val dismissP = if (closing) 0f else dismissProgress(dismiss.x, dismiss.y, dismissRangePx)
         val liveSwipePose = if (!closing && dismiss.active && gestureFit != null) {
             dismissPose(gestureFit, dismiss.x, dismiss.y, dismissRangePx)
         } else {
@@ -509,7 +502,7 @@ fun ViewerScreen(
                     },
                 ),
             userScrollEnabled = !pageZoomed && sheetFraction < 0.05f && !closing &&
-                transitionSettled && !dismiss.active && pinchDismissProgress <= 0f,
+                transitionSettled && !dismiss.active,
             key = { session.ids[it] },
             beyondViewportPageCount = 1,
         ) { page ->
@@ -578,9 +571,6 @@ fun ViewerScreen(
                     onFitDrag = { dx, dy ->
                         if (isCurrent) applyDismissDrag(dx, dy, viewportH)
                     },
-                    onPinchDismissProgress = { progress ->
-                        if (isCurrent) pinchDismissProgress = progress
-                    },
                     onCommitDismiss = ::commitDismiss,
                     onFitDragEnd = ::settleVerticalDrag,
                     onFitDragCancel = {
@@ -599,7 +589,6 @@ fun ViewerScreen(
                                 }
                             }
                             dismiss = DismissDrag.Zero
-                            pinchDismissProgress = 0f
                             sheetFraction = settleSheetTarget(0f, sheetFraction)
                         }
                     },
@@ -943,7 +932,6 @@ private fun ImagePage(
     onZoomedChanged: (Boolean) -> Unit,
     onToggleChrome: () -> Unit,
     onFitDrag: (Float, Float) -> Unit,
-    onPinchDismissProgress: (Float) -> Unit,
     onCommitDismiss: (ViewerRect, Float, Float, Float) -> Unit,
     onFitDragEnd: (Float) -> Unit,
     onFitDragCancel: () -> Unit,
@@ -1014,6 +1002,10 @@ private fun ImagePage(
         }
     }
 
+    fun animateSettledPose(targetScale: Float, target: ViewerOffset) {
+        animateZoom(targetScale, target, ZOOM_ANIM_MS, ZoomDecelerateEasing)
+    }
+
     fun pageFocal(page: Offset, box: ViewerRect, zoom: Float, panX: Float, panY: Float): Offset {
         val cx = box.centerX + panX
         val cy = box.centerY + panY
@@ -1068,7 +1060,7 @@ private fun ImagePage(
             viewWidthPx = photoRect.width,
             viewHeightPx = photoRect.height,
         )
-        animateZoom(target, clamped, ZOOM_ANIM_MS, ZoomDecelerateEasing)
+        animateSettledPose(target, clamped)
     }
 
     Box(
@@ -1136,6 +1128,7 @@ private fun ImagePage(
                     val origin = down.position
                     var mode = ViewerGestureMode.Undecided
                     var zooming = false
+                    var blockedTap = false
                     var verticalDrag = false
                     var handedToPager = false
                     var movedPastSlop = false
@@ -1165,8 +1158,7 @@ private fun ImagePage(
                                 slopPx = slop,
                                 dx = 0f,
                                 dy = 0f,
-                                zoomed = startedZoomed,
-                                allowClose = prefs.allowSwipeDownClose,
+                                zoomed = liveScale > ZOOM_SETTLE_SCALE,
                                 swipeInProgress = mode == ViewerGestureMode.SwipeDismiss ||
                                     gesturePose.dismiss.active,
                             )
@@ -1184,6 +1176,7 @@ private fun ImagePage(
                                 continue
                             }
                             if (classified == ViewerGestureMode.Ignore) {
+                                blockedTap = true
                                 event.changes.forEach { change ->
                                     if (change.positionChanged()) change.consume()
                                 }
@@ -1201,13 +1194,7 @@ private fun ImagePage(
                             val zoomChange = if (lastSpan > 0.01f) span / lastSpan else 1f
                             lastSpan = span
                             val centroid = event.calculateCentroid()
-                            if (classified == ViewerGestureMode.PinchDismiss) {
-                                zooming = true
-                                val next = stepScale(liveScale, zoomChange)
-                                applyPinchScale(next, centroid, box)
-                                onPinchDismissProgress(1f - pinchDismissChrome(liveScale))
-                                pushZoom()
-                            } else if (classified == ViewerGestureMode.Zoom) {
+                            if (classified == ViewerGestureMode.Zoom) {
                                 zooming = true
                                 val next = stepScale(liveScale, zoomChange)
                                 applyPinchScale(next, centroid, box)
@@ -1259,8 +1246,7 @@ private fun ImagePage(
                                     slopPx = slop,
                                     dx = dx,
                                     dy = dy,
-                                    zoomed = startedZoomed,
-                                    allowClose = prefs.allowSwipeDownClose,
+                                    zoomed = liveScale > ZOOM_SETTLE_SCALE,
                                     swipeInProgress = false,
                                 )
                                 when (classified) {
@@ -1292,7 +1278,7 @@ private fun ImagePage(
                                 now - lastTapTime <= doubleTapTimeout &&
                                 (origin - lastTap).getDistance() < slop * 2
                             val tapRelease = classifyZoomRelease(
-                                pinch = zooming,
+                                pinch = zooming || blockedTap,
                                 moved = movedPastSlop,
                                 handedToPager = handedToPager,
                                 verticalDrag = verticalDrag,
@@ -1309,7 +1295,7 @@ private fun ImagePage(
                                     ZoomRelease.Reset -> {
                                         pendingTap?.cancel()
                                         pendingTap = null
-                                        animateZoom(1f, ViewerOffset.Zero, ZOOM_ANIM_MS, ZoomDecelerateEasing)
+                                        animateSettledPose(1f, ViewerOffset.Zero)
                                     }
                                     ZoomRelease.ZoomAbout -> {
                                         pendingTap?.cancel()
@@ -1340,7 +1326,7 @@ private fun ImagePage(
                                             viewWidthPx = box.width,
                                             viewHeightPx = box.height,
                                         )
-                                        animateZoom(target, clamped, ZOOM_ANIM_MS, ZoomDecelerateEasing)
+                                        animateSettledPose(target, clamped)
                                     }
                                     ZoomRelease.ArmTap -> {
                                         lastTapTime = now
@@ -1358,18 +1344,13 @@ private fun ImagePage(
                             }
                             val velocity = tracker.calculateVelocity()
                             val speed = hypot(velocity.x, velocity.y)
-                            val pinchDismissing = mode == ViewerGestureMode.PinchDismiss
                             val swipeDismissing = mode == ViewerGestureMode.SwipeDismiss ||
                                 gesturePose.dismiss.active
-                            val progress = if (pinchDismissing) {
-                                1f - pinchDismissChrome(liveScale)
-                            } else {
-                                dismissProgress(
-                                    gesturePose.dismiss.x,
-                                    gesturePose.dismiss.y,
-                                    gesturePose.rangePx,
-                                )
-                            }
+                            val progress = dismissProgress(
+                                gesturePose.dismiss.x,
+                                gesturePose.dismiss.y,
+                                gesturePose.rangePx,
+                            )
                             when (
                                 classifyViewerRelease(
                                     scale = liveScale,
@@ -1377,7 +1358,7 @@ private fun ImagePage(
                                     velocityPxPerSec = speed,
                                     minFlingVelocityPxPerSec = minFling,
                                     dismissProgress = progress,
-                                    dismissActive = pinchDismissing || swipeDismissing,
+                                    dismissActive = swipeDismissing,
                                 )
                             ) {
                                 ViewerReleaseAction.Fling -> {
@@ -1417,42 +1398,17 @@ private fun ImagePage(
                                     animateZoom(liveScale, end, PAN_CLAMP_MS, ZoomDecelerateEasing)
                                 }
                                 ViewerReleaseAction.RestoreToFit -> {
-                                    onPinchDismissProgress(0f)
-                                    animateZoom(1f, ViewerOffset.Zero, ZOOM_ANIM_MS, ZoomDecelerateEasing)
+                                    animateSettledPose(1f, ViewerOffset.Zero)
                                 }
                                 ViewerReleaseAction.DismissToCell -> {
-                                    val pose = if (pinchDismissing) {
-                                        ViewerPose(
-                                            translationX = liveX,
-                                            translationY = liveY,
-                                            scale = liveScale,
-                                            cornerRadiusDp = CELL_CORNER_DP * progress,
-                                            scrimAlpha = (1f - progress).coerceIn(0f, 1f),
-                                            photoRect = box,
-                                        )
-                                    } else {
-                                        null
-                                    }
                                     onCommitDismiss(
-                                        pose?.onScreenRect() ?: gesturePose.rect,
-                                        pose?.cornerRadiusDp ?: clipRadiusDp,
-                                        pose?.scrimAlpha ?: (1f - progress).coerceIn(0f, 1f),
+                                        gesturePose.rect,
+                                        clipRadiusDp,
+                                        (1f - progress).coerceIn(0f, 1f),
                                         speed,
                                     )
                                 }
-                                ViewerReleaseAction.RestoreDismiss -> {
-                                    if (pinchDismissing) {
-                                        onPinchDismissProgress(0f)
-                                        animateZoom(
-                                            1f,
-                                            ViewerOffset.Zero,
-                                            DISMISS_SETTLE_MS,
-                                            SlowDismissEasing,
-                                        )
-                                    } else {
-                                        onFitDragEnd(speed)
-                                    }
-                                }
+                                ViewerReleaseAction.RestoreDismiss -> onFitDragEnd(speed)
                                 ViewerReleaseAction.None -> {
                                     if (verticalDrag) onFitDragEnd(speed)
                                 }
