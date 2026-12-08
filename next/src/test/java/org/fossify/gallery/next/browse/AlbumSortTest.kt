@@ -83,10 +83,10 @@ class AlbumSortTest {
     }
 
     @Test
-    fun presentAlbumsUsesCoverOverrideWhenPresent() {
+    fun presentAlbumsUsesAutomaticCoverAndPinned() {
         val snapshot = IndexSnapshot(
             generation = 1,
-            folders = listOf(Folder("/sdcard/A", "A", 2, "/sdcard/A/1.jpg", 30)),
+            folders = listOf(Folder("/sdcard/A", "A", 2, "/sdcard/A/2.jpg", 30)),
             items = listOf(
                 media("/sdcard/A/1.jpg", "/sdcard/A", 10, 1),
                 media("/sdcard/A/2.jpg", "/sdcard/A", 30, 2),
@@ -96,30 +96,13 @@ class AlbumSortTest {
             scannedAt = 1,
         )
         val records = mapOf(
-            "/sdcard/A" to FolderUserRecord(coverOverride = "/sdcard/A/1.jpg", pinned = true),
+            "/sdcard/A" to FolderUserRecord(pinned = true),
         )
         val presented = presentAlbums(snapshot, records, AlbumSortMode.Name, false, 0)
         assertEquals(1, presented.size)
-        assertEquals("/sdcard/A/1.jpg", presented[0].coverPath)
+        assertEquals("/sdcard/A/2.jpg", presented[0].coverPath)
         assertTrue(presented[0].pinned)
         assertEquals(3L, presented[0].sizeBytes)
-    }
-
-    @Test
-    fun presentAlbumsFallsBackWhenOverrideMissing() {
-        val snapshot = IndexSnapshot(
-            generation = 1,
-            folders = listOf(Folder("/sdcard/A", "A", 1, "/sdcard/A/2.jpg", 30)),
-            items = listOf(media("/sdcard/A/2.jpg", "/sdcard/A", 30, 2)),
-            accessLevel = AccessLevel.Media,
-            complete = true,
-            scannedAt = 1,
-        )
-        val records = mapOf(
-            "/sdcard/A" to FolderUserRecord(coverOverride = "/sdcard/A/gone.jpg"),
-        )
-        val presented = presentAlbums(snapshot, records, AlbumSortMode.Name, false, 0)
-        assertEquals("/sdcard/A/2.jpg", presented[0].coverPath)
     }
 
     @Test

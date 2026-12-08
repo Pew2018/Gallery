@@ -2,14 +2,11 @@ package org.fossify.gallery.next
 
 import android.app.WallpaperManager
 import android.appwidget.AppWidgetManager
-import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.database.ContentObserver
-import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -120,8 +117,6 @@ import org.fossify.gallery.next.ui.resolveNavigateUp
 import org.fossify.gallery.next.browse.HomeNavSlot
 import org.fossify.gallery.next.media.AndroidMediaStoreQuery
 import org.fossify.gallery.next.media.extensionOf
-import org.fossify.gallery.next.system.ACTION_OPEN_CAMERA
-import org.fossify.gallery.next.system.CAMERA_LAUNCH_ACTIONS
 import org.fossify.gallery.next.system.EXTRA_FOLDER_PATH
 import org.fossify.gallery.next.system.FOLDER_WIDGET_PREFS
 import org.fossify.gallery.next.system.FolderWidgetProvider
@@ -232,8 +227,6 @@ class NextActivity : FragmentActivity() {
     private var viewRequest by mutableStateOf(0)
     private var widgetId by mutableStateOf(AppWidgetManager.INVALID_APPWIDGET_ID)
     private var widgetShowName by mutableStateOf(true)
-    private var openCameraOnStart = false
-
     private val mainHandler = Handler(Looper.getMainLooper())
     private val debouncedRefresh = Runnable {
         if (access.level.canReadOrdinaryMedia) {
@@ -365,7 +358,7 @@ class NextActivity : FragmentActivity() {
         applyIncomingIntent(intent)
         restoreEditorSession(savedInstanceState)
         if (isFinishing) return
-        publishCameraShortcut()
+        clearDynamicShortcuts()
         // Start hydrate/scan before first composition so the albums gate clears sooner.
         warmStartAndRefresh()
         setContent {
@@ -437,9 +430,6 @@ class NextActivity : FragmentActivity() {
                     recycleRoot = recycleRootPath,
                     recycleLabel = getString(R.string.recycle_bin),
                 )
-            }
-            val folderItems = remember(library) {
-                library.items.groupBy { it.folderPath }
             }
             val resolvedFavorites = remember(
                 library,
@@ -553,7 +543,6 @@ class NextActivity : FragmentActivity() {
                             itemsById = itemsById,
                             prefs = viewerPrefs,
                             onEdit = { item ->
-                                viewerViewModel.stopSlideshow()
                                 editorNonce += 1
                                 editorSession = EditorSession(
                                     path = item.id,
@@ -802,7 +791,6 @@ class NextActivity : FragmentActivity() {
                     destination = layerDestination,
                     showBottomBar = false,
                     albums = albums,
-                    folderItems = folderItems,
                     albumPrefs = albumPrefs,
                     contentPrefs = layerPrefs,
                     contentBrowse = layerBrowse,
@@ -827,9 +815,6 @@ class NextActivity : FragmentActivity() {
                     onRefresh = { repository.refresh() },
                     onTogglePin = { album ->
                         folderUserStore.setPinned(album.path, !album.pinned)
-                    },
-                    onSetCover = { album, cover ->
-                        folderUserStore.setCoverOverride(album.path, cover)
                     },
                     onMoveCustom = { album, delta ->
                         ensureCustomOrders(albums.map { it.path })
@@ -1108,7 +1093,6 @@ class NextActivity : FragmentActivity() {
                         itemsById = itemsById,
                         prefs = viewerPrefs,
                         onEdit = { item ->
-                            viewerViewModel.stopSlideshow()
                             editorNonce += 1
                             editorSession = EditorSession(
                                 path = item.id,
@@ -1238,10 +1222,6 @@ class NextActivity : FragmentActivity() {
             }
             }
         }
-        if (openCameraOnStart) {
-            openCameraOnStart = false
-            openCamera()
-        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -1260,10 +1240,6 @@ class NextActivity : FragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         applyIncomingIntent(intent)
-        if (openCameraOnStart) {
-            openCameraOnStart = false
-            openCamera()
-        }
     }
 
     override fun onResume() {
@@ -1386,11 +1362,6 @@ class NextActivity : FragmentActivity() {
                         history = listOf(GalleryDestination.Albums),
                     )
                 }
-            }
-            SystemIntentKind.OpenCamera -> {
-                editorSession = null
-                surface = SystemSurface.Home
-                openCameraOnStart = true
             }
             SystemIntentKind.None -> Unit
         }
@@ -1567,17 +1538,6 @@ class NextActivity : FragmentActivity() {
         }
     }
 
-    private fun openCamera() {
-        for (action in CAMERA_LAUNCH_ACTIONS) {
-            try {
-                startActivity(Intent(action))
-                return
-            } catch (_: ActivityNotFoundException) {
-                continue
-            }
-        }
-        Toast.makeText(this, getString(R.string.system_camera_unavailable), Toast.LENGTH_SHORT).show()
-    }
 
     private fun bindWidget(folderPath: String) {
         val id = widgetId
@@ -1600,19 +1560,10 @@ class NextActivity : FragmentActivity() {
         finish()
     }
 
-    private fun publishCameraShortcut() {
+    private fun clearDynamicShortcuts() {
         try {
             val manager = getSystemService(ShortcutManager::class.java) ?: return
-            val shortcut = ShortcutInfo.Builder(this, "open_camera")
-                .setShortLabel(getString(R.string.system_open_camera))
-                .setIcon(Icon.createWithResource(this, R.mipmap.ic_launcher))
-                .setIntent(
-                    Intent(this, NextActivity::class.java).apply {
-                        action = ACTION_OPEN_CAMERA
-                    },
-                )
-                .build()
-            manager.dynamicShortcuts = listOf(shortcut)
+            manager.removeAllDynamicShortcuts()
         } catch (_: Exception) {
             // Some launchers reject shortcut updates.
         }

@@ -13,7 +13,6 @@ import java.io.File
 import org.fossify.gallery.next.NextActivity
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.index.FileSnapshotCache
-import org.fossify.gallery.next.userdata.FileFolderUserStore
 
 class FolderWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(
@@ -116,11 +115,9 @@ internal fun updateWidget(context: Context, manager: AppWidgetManager, widgetId:
 
 private fun lookupCover(context: Context, folderPath: String): String? {
     val snapshot = FileSnapshotCache(File(context.filesDir, "index")).read()
-    val override = FileFolderUserStore(File(context.filesDir, "userdata")).record(folderPath).coverOverride
     val auto = snapshot?.folders?.find { it.path == folderPath }?.coverPath
     return widgetCoverPath(
         folderPath = folderPath,
-        coverOverride = override,
         snapshotCover = auto,
         fileExists = { path -> File(path).isFile },
     )

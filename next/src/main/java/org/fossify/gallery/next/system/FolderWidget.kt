@@ -84,15 +84,10 @@ fun folderDisplayName(path: String): String {
 
 fun widgetCoverPath(
     folderPath: String,
-    coverOverride: String?,
     snapshotCover: String?,
     fileExists: (String) -> Boolean,
 ): String? {
-    val folder = normalizeAbsolutePath(folderPath)
-    val override = coverOverride?.let { runCatching { normalizeAbsolutePath(it) }.getOrNull() }
-    if (override != null && (override == folder || override.startsWith("$folder/")) && fileExists(override)) {
-        return override
-    }
+    normalizeAbsolutePath(folderPath)
     val auto = snapshotCover?.let { runCatching { normalizeAbsolutePath(it) }.getOrNull() }
     if (auto != null && fileExists(auto)) return auto
     return null

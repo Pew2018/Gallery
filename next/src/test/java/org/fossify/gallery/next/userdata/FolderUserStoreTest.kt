@@ -19,19 +19,32 @@ class FolderUserStoreTest {
     val temp = TemporaryFolder()
 
     @Test
-    fun pinAndCoverSurviveReload() {
+    fun pinAndCustomOrderSurviveReload() {
         val dir = temp.newFolder("userdata")
         val store = FileFolderUserStore(dir)
         store.setPinned("/sdcard/A", true)
-        store.setCoverOverride("/sdcard/A", "/sdcard/A/1.jpg")
         store.setCustomOrders(listOf("/sdcard/B", "/sdcard/A"))
 
         val reloaded = FileFolderUserStore(dir)
         val a = reloaded.record("/sdcard/A")
         assertTrue(a.pinned)
-        assertEquals("/sdcard/A/1.jpg", a.coverOverride)
         assertEquals(1, a.customOrder)
         assertEquals(0, reloaded.record("/sdcard/B").customOrder)
+    }
+
+    @Test
+    fun legacyCoverOverrideInJsonIsIgnored() {
+        val dir = temp.newFolder("userdata-cover")
+        File(dir, FileFolderUserStore.FILE_NAME).writeText(
+            """
+            {"schemaVersion":1,"folders":{"/sdcard/A":{"pinned":true,"customOrder":null,"coverOverride":"/sdcard/A/1.jpg"}},"hiddenPaths":[],"excludedPrefixes":[]}
+            """.trimIndent(),
+        )
+        val store = FileFolderUserStore(dir)
+        assertTrue(store.record("/sdcard/A").pinned)
+        store.setPinned("/sdcard/A", true)
+        val rewritten = File(dir, FileFolderUserStore.FILE_NAME).readText()
+        assertFalse(rewritten.contains("coverOverride"))
     }
 
     @Test
@@ -83,7 +96,6 @@ class FolderUserStoreTest {
         val dir = temp.newFolder("userdata2")
         val store = FileFolderUserStore(dir)
         store.setPinned("/sdcard/Old", true)
-        store.setCoverOverride("/sdcard/Old", "/sdcard/Old/1.jpg")
         store.setHidden(listOf("/sdcard/Old/secret.jpg"), hidden = true)
         store.setExcluded(listOf("/sdcard/Skip"), excluded = true)
 
@@ -91,13 +103,11 @@ class FolderUserStoreTest {
             mapOf(
                 "/sdcard/Old" to "/sdcard/New",
                 "/sdcard/Old/secret.jpg" to "/sdcard/New/secret.jpg",
-                "/sdcard/Old/1.jpg" to "/sdcard/New/1.jpg",
             ),
         )
 
         val reloaded = FileFolderUserStore(dir)
         assertTrue(reloaded.record("/sdcard/New").pinned)
-        assertEquals("/sdcard/New/1.jpg", reloaded.record("/sdcard/New").coverOverride)
         assertTrue(reloaded.isHidden("/sdcard/New/secret.jpg"))
         assertEquals(listOf("/sdcard/Skip"), reloaded.state.value.excludedPrefixes)
         assertFalse(reloaded.record("/sdcard/Old").pinned)

@@ -36,8 +36,6 @@
     <string name="album_sort_custom">自定义</string>
     <string name="album_pin">置顶</string>
     <string name="album_unpin">取消置顶</string>
-    <string name="album_choose_cover">选择封面</string>
-    <string name="album_reset_cover">恢复自动封面</string>
     <string name="album_move_up">上移</string>
     <string name="album_move_down">下移</string>
     <string name="album_cancel">取消</string>
@@ -76,8 +74,6 @@
     <string name="kind_svg">SVG</string>
     <string name="kind_portrait">人像</string>
     <string name="viewer_details">详情</string>
-    <string name="viewer_slideshow">幻灯片</string>
-    <string name="viewer_stop_slideshow">停止幻灯片</string>
     <string name="viewer_one_to_one">1:1</string>
     <string name="viewer_rotate">旋转</string>
     <string name="viewer_play">播放</string>
@@ -255,8 +251,6 @@
     <string name="security_excluded_empty">没有排除前缀</string>
     <string name="security_excluded_remove">取消排除</string>
     <string name="security_excluded_unlock">解锁排除项</string>
-    <string name="system_open_camera">相机</string>
-    <string name="system_camera_unavailable">无法打开相机</string>
     <string name="system_pick_hint">点按一项，把该文件返回给调用方</string>
     <string name="system_wallpaper_hint">点按一张图片，设为壁纸</string>
     <string name="system_wallpaper_failed">无法设置壁纸</string>
@@ -369,19 +363,6 @@
     <string name="settings_viewer_video_loop">视频循环</string>
     <string name="settings_viewer_video_muted">视频静音</string>
     <string name="viewer_video_speed">%1$.1fx</string>
-    <string name="settings_section_slideshow">幻灯片</string>
-    <string name="settings_slideshow_interval">切换间隔</string>
-    <string name="settings_slideshow_interval_sec">%1$d 秒</string>
-    <string name="settings_slideshow_include_video">包含视频</string>
-    <string name="settings_slideshow_include_gif">包含 GIF</string>
-    <string name="settings_slideshow_random">随机顺序</string>
-    <string name="settings_slideshow_reverse">倒放</string>
-    <string name="settings_slideshow_loop">循环</string>
-    <string name="settings_slideshow_animation">切换动画</string>
-    <string name="settings_slideshow_anim_none">无动画</string>
-    <string name="settings_slideshow_anim_slide">滑动</string>
-    <string name="settings_slideshow_anim_fade">淡入淡出</string>
-    <string name="settings_slideshow_anim_ken_burns">缓慢缩放（Ken Burns）</string>
     <string name="settings_section_cache">缓存</string>
     <string name="settings_clear_thumbs">清除缩略图缓存</string>
     <string name="settings_thumbs_empty">没有缩略图缓存</string>

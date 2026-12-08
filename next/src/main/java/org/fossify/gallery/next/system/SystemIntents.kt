@@ -23,16 +23,7 @@ const val ACTION_REVIEW_SECURE = "android.provider.action.REVIEW_SECURE"
 const val ACTION_APPLICATION_PREFERENCES = "android.intent.action.APPLICATION_PREFERENCES"
 const val ACTION_APPWIDGET_CONFIGURE = "android.appwidget.action.APPWIDGET_CONFIGURE"
 const val ACTION_OPEN_FOLDER = "org.fossify.gallery.next.OPEN_FOLDER"
-const val ACTION_OPEN_CAMERA = "org.fossify.gallery.next.OPEN_CAMERA"
 const val EXTRA_FOLDER_PATH = "org.fossify.gallery.next.extra.FOLDER_PATH"
-const val ACTION_STILL_IMAGE_CAMERA = "android.media.action.STILL_IMAGE_CAMERA"
-const val ACTION_IMAGE_CAPTURE = "android.media.action.IMAGE_CAPTURE"
-
-/** Outgoing camera intents, tried in order. */
-val CAMERA_LAUNCH_ACTIONS: List<String> = listOf(
-    ACTION_STILL_IMAGE_CAMERA,
-    ACTION_IMAGE_CAPTURE,
-)
 
 enum class SystemIntentKind {
     None,
@@ -46,7 +37,6 @@ enum class SystemIntentKind {
     AppSettings,
     WidgetConfigure,
     OpenFolder,
-    OpenCamera,
 }
 
 fun classifySystemIntent(action: String?): SystemIntentKind = when (action) {
@@ -60,7 +50,6 @@ fun classifySystemIntent(action: String?): SystemIntentKind = when (action) {
     ACTION_APPLICATION_PREFERENCES -> SystemIntentKind.AppSettings
     ACTION_APPWIDGET_CONFIGURE -> SystemIntentKind.WidgetConfigure
     ACTION_OPEN_FOLDER -> SystemIntentKind.OpenFolder
-    ACTION_OPEN_CAMERA -> SystemIntentKind.OpenCamera
     else -> SystemIntentKind.None
 }
 

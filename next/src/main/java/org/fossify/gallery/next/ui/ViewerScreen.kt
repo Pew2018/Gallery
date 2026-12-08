@@ -58,7 +58,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Slideshow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
@@ -94,7 +93,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
@@ -154,7 +152,6 @@ import org.fossify.gallery.next.viewer.ViewerOffset
 import org.fossify.gallery.next.viewer.ViewerPose
 import org.fossify.gallery.next.viewer.ViewerSession
 import org.fossify.gallery.next.viewer.ViewerViewModel
-import org.fossify.gallery.next.viewer.SlideshowAnimation
 import org.fossify.gallery.next.viewer.VIDEO_SPEED_CHOICES
 import org.fossify.gallery.next.viewer.applyCutoutPreference
 import org.fossify.gallery.next.viewer.beginHold2x
@@ -178,11 +175,6 @@ import org.fossify.gallery.next.viewer.classifyViewerRelease
 import org.fossify.gallery.next.viewer.classifyZoomRelease
 import org.fossify.gallery.next.viewer.computeOneToOneScale
 import org.fossify.gallery.next.viewer.decelerate
-import org.fossify.gallery.next.viewer.accelerateDecelerate
-import org.fossify.gallery.next.viewer.PROGRAMMATIC_PAGE_MS
-import org.fossify.gallery.next.viewer.KEN_BURNS_MS
-import org.fossify.gallery.next.viewer.kenBurnsScale
-import org.fossify.gallery.next.viewer.kenBurnsPivot
 import org.fossify.gallery.next.viewer.decodeKindFor
 import org.fossify.gallery.next.viewer.dismissPose
 import org.fossify.gallery.next.viewer.dismissProgress
@@ -231,7 +223,6 @@ fun ViewerScreen(
     val activity = context as? android.app.Activity
     val scope = rememberCoroutineScope()
     val rotations by viewModel.rotations.collectAsStateWithLifecycle()
-    val slideshowActive by viewModel.isSlideshowActive.collectAsStateWithLifecycle()
     val pagerState = rememberPagerState(
         initialPage = session.index,
         pageCount = { session.ids.size },
@@ -240,7 +231,6 @@ fun ViewerScreen(
     var detailsError by remember { mutableStateOf(false) }
     var mapUnavailable by remember { mutableStateOf(false) }
     var pageZoomed by remember { mutableStateOf(false) }
-    var slideshowDrivenPageChange by remember { mutableStateOf(false) }
     var oneToOneTick by remember { mutableIntStateOf(0) }
     var chromeVisible by remember { mutableStateOf(true) }
     var closing by remember { mutableStateOf(false) }
@@ -268,9 +258,6 @@ fun ViewerScreen(
     fun photoAspect(size: IntSize, fallback: ViewerRect): Float {
         if (size.width > 0 && size.height > 0) return size.width.toFloat() / size.height.toFloat()
         return fallback.aspect.takeIf { it > 0.01f } ?: 1f
-    }
-    LaunchedEffect(slideshowActive) {
-        if (slideshowActive) chromeVisible = false
     }
     LaunchedEffect(pagerState, session.ids, transitionSettled) {
         snapshotFlow {
@@ -302,66 +289,6 @@ fun ViewerScreen(
     LaunchedEffect(pagerState.currentPage) {
         viewModel.setIndex(pagerState.currentPage)
         pageZoomed = false
-        if (slideshowDrivenPageChange) {
-            slideshowDrivenPageChange = false
-        } else if (slideshowActive) {
-            // User swiped to another page — stop the slideshow.
-            viewModel.stopSlideshow()
-        }
-    }
-
-    var slideshowFadeAlpha by remember { mutableFloatStateOf(1f) }
-
-    // Ken Burns：连续三角波推进（10s 一轮），只在幻灯片 KenBurns 模式下运行
-    var kenBurnsProgress by remember { mutableFloatStateOf(0f) }
-    var kenBurnsSeed by remember { mutableIntStateOf(0) }
-    LaunchedEffect(slideshowActive, prefs.slideshow.animation) {
-        if (!slideshowActive || prefs.slideshow.animation != SlideshowAnimation.KenBurns) {
-            kenBurnsProgress = 0f
-            return@LaunchedEffect
-        }
-        val startNanos = withFrameNanos { it }
-        while (true) {
-            val elapsedMs = (withFrameNanos { it } - startNanos) / 1_000_000f
-            kenBurnsProgress = (elapsedMs % KEN_BURNS_MS) / KEN_BURNS_MS
-        }
-    }
-    // 每次换页重新掷焦点，避免整轮幻灯片用同一个 pivot
-    LaunchedEffect(slideshowActive, pagerState.currentPage) {
-        if (slideshowActive) kenBurnsSeed = kotlin.random.Random.nextInt()
-    }
-    val kenBurnsActive = slideshowActive &&
-        prefs.slideshow.animation == SlideshowAnimation.KenBurns &&
-        !pageZoomed && !closing
-
-    LaunchedEffect(slideshowActive, prefs.slideshow) {
-        if (!slideshowActive) {
-            slideshowFadeAlpha = 1f
-            return@LaunchedEffect
-        }
-        while (true) {
-            delay(prefs.slideshow.intervalMs.coerceIn(1_000L, 60_000L))
-            val advanced = viewModel.advanceSlideshow(itemsById, prefs.slideshow)
-            if (!advanced) break
-            val next = viewModel.session.value?.index ?: break
-            slideshowDrivenPageChange = true
-            when (prefs.slideshow.animation) {
-                SlideshowAnimation.None -> pagerState.scrollToPage(next)
-                // 文档 §11.1：程序化翻页 600ms + AccelerateDecelerate（不是 pager 默认 spring）
-                SlideshowAnimation.Slide,
-                SlideshowAnimation.KenBurns,
-                -> pagerState.animateScrollToPage(
-                    page = next,
-                    animationSpec = tween(PROGRAMMATIC_PAGE_MS, easing = AccelerateDecelerateEasing),
-                )
-                SlideshowAnimation.Fade -> {
-                    slideshowFadeAlpha = 0f
-                    delay(160)
-                    pagerState.scrollToPage(next)
-                    slideshowFadeAlpha = 1f
-                }
-            }
-        }
     }
 
     DisposableEffect(prefs.orientation, pagerState.currentPage, session.ids) {
@@ -567,7 +494,7 @@ fun ViewerScreen(
                 )
             }
         }
-        val pagerMoving = slideshowFadeAlpha < 0.999f || abs(sheetFraction) > 0.001f
+        val pagerMoving = abs(sheetFraction) > 0.001f
         HorizontalPager(
             state = pagerState,
             modifier = Modifier
@@ -575,7 +502,6 @@ fun ViewerScreen(
                 .then(
                     if (pagerMoving) {
                         Modifier.graphicsLayer {
-                            alpha = slideshowFadeAlpha
                             translationY = -sheetFraction * viewportH / 2f
                         }
                     } else {
@@ -596,20 +522,6 @@ fun ViewerScreen(
                 .then(
                     if (pageAlpha < 0.999f) {
                         Modifier.graphicsLayer { alpha = pageAlpha }
-                    } else {
-                        Modifier
-                    },
-                )
-                .then(
-                    // Ken Burns 只作用于当前页；用 graphicsLayer 驱动，避免每帧重组
-                    if (isCurrent && kenBurnsActive) {
-                        val (px, py) = kenBurnsPivot(kenBurnsSeed)
-                        Modifier.graphicsLayer {
-                            val s = kenBurnsScale(kenBurnsProgress)
-                            scaleX = s
-                            scaleY = s
-                            transformOrigin = TransformOrigin(px, py)
-                        }
                     } else {
                         Modifier
                     },
@@ -761,21 +673,6 @@ fun ViewerScreen(
                             val onClick: () -> Unit,
                         )
                         val actions = buildList {
-                            add(
-                                ViewerMenuAction(
-                                    label = stringResource(
-                                        if (slideshowActive) {
-                                            R.string.viewer_stop_slideshow
-                                        } else {
-                                            R.string.viewer_slideshow
-                                        },
-                                    ),
-                                ) {
-                                    menuOpen = false
-                                    if (slideshowActive) viewModel.stopSlideshow()
-                                    else viewModel.startSlideshow(prefs.slideshow)
-                                },
-                            )
                             if (prefs.allowOneToOne) {
                                 add(
                                     ViewerMenuAction(label = stringResource(R.string.viewer_one_to_one)) {
@@ -2123,7 +2020,6 @@ private val SlowDismissEasing = CubicBezierEasing(
 )
 
 /** 程序化翻页曲线（文档 §11.1）。 */
-private val AccelerateDecelerateEasing = Easing { accelerateDecelerate(it) }
 
 @Composable
 private fun ViewerAction(

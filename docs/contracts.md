@@ -61,7 +61,7 @@ data class Folder(
 )
 ```
 
-`count`、自动封面、`modifiedAt` 由扫描写入；封面覆盖、置顶、自定义顺序属于用户数据，**不写进扫描结果**（阶段 3）。
+`count`、自动封面、`modifiedAt` 由扫描写入；置顶、自定义顺序属于用户数据，**不写进扫描结果**（阶段 3）。
 
 ## IndexSnapshot
 
@@ -131,11 +131,11 @@ data class IndexSnapshot(
 
 ## 相册首页偏好（阶段 3）
 
-- 用户表字段：`pinned`、`customOrder`、`coverOverride`。主键为规范化文件夹路径。
+- 用户表字段：`pinned`、`customOrder`。主键为规范化文件夹路径。旧 JSON 里的 `coverOverride` 忽略且不再写出。
 - 扫描只更新 `Folder` 的 `count` / 自动 `coverPath` / `modifiedAt`；展示时在内存合并用户表，**不写回** `IndexSnapshot`。
 - 排序模式：`Name`、`NameNumeric`、`Path`、`PathNumeric`、`Size`、`DateModified`、`DateTaken`、`Count`、`Random`、`Custom`。
 - 置顶组永远在前；`DateTaken` / `Custom` 的空值永远在组内最后（倒序也不提前）。
-- 自动封面：该文件夹 `modifiedAt` 最新的媒体；有仍指向该夹内媒体的 `coverOverride` 时用覆盖值。
+- 自动封面：该文件夹 `modifiedAt` 最新的媒体；不提供自选封面覆盖。
 
 ## 内容网格（阶段 4）
 
@@ -153,7 +153,7 @@ data class IndexSnapshot(
 
 回收站保留原相对路径以便恢复；默认删除进回收站；回收站里的文件不出现在普通文件夹与「全部」。
 相对路径规则：`{primary}/DCIM/a.jpg` → `{recycleRoot}/DCIM/a.jpg`；冲突时文件名追加 ` (n)`。相册列表末尾追加合成「回收站」项。
-隐藏路径与排除前缀存在 `filesDir/userdata/folders.json`（同 schemaVersion=1 的 `hiddenPaths` / `excludedPrefixes`）；排除在下一次 `scanIndex` 经 `excludedPrefixes` 生效。路径变更后 `remapPaths` 更新置顶/封面/隐藏/排除键。
+隐藏路径与排除前缀存在 `filesDir/userdata/folders.json`（同 schemaVersion=1 的 `hiddenPaths` / `excludedPrefixes`）；排除在下一次 `scanIndex` 经 `excludedPrefixes` 生效。路径变更后 `remapPaths` 更新置顶/隐藏/排除键。
 
 ## 收藏与照片配置（阶段 7）
 
@@ -196,8 +196,8 @@ data class IndexSnapshot(
 - `SET_WALLPAPER` / `ATTACH_DATA`：意图里已经带了文件就直接设为壁纸，否则进入只选图片的选择模式。
 - `EDIT` / `CROP` 打开图片编辑器。行为见下一节。视频不修改文件。
 - `APPLICATION_PREFERENCES` 打开应用设置。这一页可以导出和导入备份，也可以打开安全锁和系统权限页。
-- 打开相机先发 `android.media.action.STILL_IMAGE_CAMERA`，没有相机再试 `IMAGE_CAPTURE`。
-- 桌面小部件绑定一个文件夹。封面优先用户封面覆盖，否则用当前快照的自动封面。目录不存在时显示空状态。点击打开该文件夹。
+- 不提供 `OPEN_CAMERA` 入口，也不发布动态「相机」快捷方式。
+- 桌面小部件绑定一个文件夹。封面只用当前快照的自动封面。目录不存在时显示空状态。点击打开该文件夹。
 - 启动图标只有一个自适应图标。API 33 及以上提供 monochrome 层，由系统按动态颜色着色。不提供彩色启动图标别名。
 
 ## 备份与设置（阶段 11）

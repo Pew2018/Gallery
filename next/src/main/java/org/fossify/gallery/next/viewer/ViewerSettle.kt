@@ -1,8 +1,6 @@
 package org.fossify.gallery.next.viewer
 
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
 
 data class BezierControls(
     val x1: Float,
@@ -22,51 +20,6 @@ fun decelerate(t: Float): Float {
     val p = t.coerceIn(0f, 1f)
     val inv = 1f - p
     return 1f - inv * inv
-}
-
-/** Programmatic page flip duration, ms (doc §11.1). */
-const val PROGRAMMATIC_PAGE_MS = 600
-
-/**
- * AccelerateDecelerateInterpolator: `cos((t+1)·π) / 2 + 0.5`.
- *
- * Starts at rest, peaks in velocity at the midpoint, ends at rest — no overshoot,
- * which is what separates it from the pager's default spring (that spring bounces
- * slightly at the end). Values: t=0 → 0, t=0.5 → 0.5, t=0.75 → 0.8536, t=1 → 1.
- * Note the midpoint is 0.5, not 1: the curve is symmetric about the centre, so
- * position half-way equals progress half-way while speed is at maximum.
- */
-fun accelerateDecelerate(t: Float): Float {
-    val p = t.coerceIn(0f, 1f)
-    return (cos((p + 1f) * PI.toFloat()) / 2f + 0.5f).coerceIn(0f, 1f)
-}
-
-/** Ken Burns 单轮时长，ms（文档 §11.1）。 */
-const val KEN_BURNS_MS = 10_000
-
-/** Ken Burns 最大放大系数（1.0 ↔ 1.1）。 */
-const val KEN_BURNS_MAX_SCALE = 1.1f
-
-/**
- * Ken Burns 单帧缩放：前半程 1.0 → 1.1，后半程 1.1 → 1.0，
- * 三角波经 [accelerateDecelerate] 平滑两端，形成缓慢推近再拉远。
- */
-fun kenBurnsScale(t: Float): Float {
-    val p = t.coerceIn(0f, 1f)
-    val tri = if (p <= 0.5f) p * 2f else (1f - p) * 2f
-    return 1f + (KEN_BURNS_MAX_SCALE - 1f) * accelerateDecelerate(tri)
-}
-
-/**
- * 以 [seed] 决定 pivot（归一化 0..1 的 x/y）。
- * 同 seed 结果稳定，避免每帧重组时 pivot 跳动；不同 seed 得到不同焦点。
- */
-fun kenBurnsPivot(seed: Int): Pair<Float, Float> {
-    val random = kotlin.random.Random(seed)
-    // 收敛到中间 60% 区域，避免焦点贴边导致画面露出空边
-    val x = 0.2f + random.nextFloat() * 0.6f
-    val y = 0.2f + random.nextFloat() * 0.6f
-    return x to y
 }
 
 fun useFastSettle(velocityPxPerSec: Float, thresholdPxPerSec: Float): Boolean =

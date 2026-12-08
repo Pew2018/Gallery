@@ -404,6 +404,24 @@
 
 ---
 
+## D027 去掉自选封面、相机快捷入口与幻灯片
+
+**背景**：产品裁剪。相册自选封面、动态「相机」快捷方式 / `OPEN_CAMERA`、以及查看器幻灯片不再需要；旧覆盖值还会干扰自动封面。
+
+**决定**：
+1. `FolderUserRecord` 去掉 `coverOverride`；相册长按菜单与选择对话框删除；展示与小部件只读扫描自动封面（`modifiedAt` 最新媒体）。旧 JSON 里的 `coverOverride` 因 `ignoreUnknownKeys` 被忽略，下次写入不再带出。
+2. 删除 `OPEN_CAMERA` intent-filter、动态快捷方式发布与打开系统相机代码；启动时 `removeAllDynamicShortcuts()`，清掉已发布的「相机」。
+3. 删除幻灯片入口、设置、`SlideshowConfig` / 步进逻辑、Ken Burns 相关工具与偏好键读写。
+
+**代价**：
+- 契约相对阶段 3/5/10 原文收窄（见 `docs/contracts.md` 同步更新）。
+- DataStore 里残留的 `slide_*` 键保留但不读；用户表里旧 `coverOverride` 字段被忽略。
+- 已固定到启动器的「相机」快捷方式需依赖动态快捷方式清理；个别启动器缓存可能延迟消失。
+
+**回滚**：从本提交前恢复封面覆盖字段与读写、相机入口、幻灯片会话与设置。
+
+---
+
 ## D007 待确认事项
 
 1. **如何合并 `main`（仍待用户明确要求）**：本分支没有 `app/`，直接合并会删除 `main` 上的 `app/`。可选：合并前从 `main` 恢复 `app/`；或只发版 `:next`、旧 `app/` 留在 `main` 历史。

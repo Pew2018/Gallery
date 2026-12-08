@@ -64,7 +64,6 @@ import org.fossify.gallery.next.ShellInfo
 import org.fossify.gallery.next.browse.AlbumLayout
 import org.fossify.gallery.next.browse.AlbumSortMode
 import org.fossify.gallery.next.browse.PresentedAlbum
-import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.userdata.AlbumHomePrefs
 import org.fossify.gallery.next.viewer.THUMB_CORNER_DP
 
@@ -72,7 +71,6 @@ import org.fossify.gallery.next.viewer.THUMB_CORNER_DP
 @Composable
 fun FolderListHome(
     albums: List<PresentedAlbum>,
-    folderItems: Map<String, List<MediaItem>>,
     prefs: AlbumHomePrefs,
     scanning: Boolean,
     /** False until hydrate/scan publishes a real index (avoids recycle-bin-only flash). */
@@ -82,7 +80,6 @@ fun FolderListHome(
     onRefresh: () -> Unit,
     onOpenAllFilesSettings: () -> Unit,
     onTogglePin: (PresentedAlbum) -> Unit,
-    onSetCover: (PresentedAlbum, String?) -> Unit,
     onMoveCustom: (PresentedAlbum, Int) -> Unit,
     onSetLayout: (AlbumLayout) -> Unit,
     onSetSort: (AlbumSortMode) -> Unit,
@@ -109,7 +106,6 @@ fun FolderListHome(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val columns = if (isLandscape) prefs.columnsLandscape else prefs.columnsPortrait
     var menuAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
-    var coverPicker by remember { mutableStateOf<PresentedAlbum?>(null) }
     var pendingDeleteAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
     var folderDestAction by remember { mutableStateOf<String?>(null) } // copy | move
     var folderDestAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
@@ -304,24 +300,6 @@ fun FolderListHome(
                                 if (album.pinned) R.string.album_unpin else R.string.album_pin,
                             ),
                         )
-                    }
-                    TextButton(
-                        onClick = {
-                            menuAlbum = null
-                            coverPicker = album
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(text = stringResource(R.string.album_choose_cover))
-                    }
-                    TextButton(
-                        onClick = {
-                            menuAlbum = null
-                            onSetCover(album, null)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(text = stringResource(R.string.album_reset_cover))
                     }
                     if (prefs.sort == AlbumSortMode.Custom) {
                         TextButton(
@@ -543,38 +521,6 @@ fun FolderListHome(
             },
             confirmButton = {
                 TextButton(onClick = { propertiesAlbum = null }) {
-                    Text(text = stringResource(R.string.album_cancel))
-                }
-            },
-        )
-    }
-
-    coverPicker?.let { album ->
-        val candidates = folderItems[album.path].orEmpty()
-        AlertDialog(
-            onDismissRequest = { coverPicker = null },
-            title = { Text(text = stringResource(R.string.album_choose_cover)) },
-            text = {
-                LazyColumn {
-                    items(candidates, key = { it.id }) { item ->
-                        TextButton(
-                            onClick = {
-                                coverPicker = null
-                                onSetCover(album, item.id)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                text = item.displayName,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { coverPicker = null }) {
                     Text(text = stringResource(R.string.album_cancel))
                 }
             },

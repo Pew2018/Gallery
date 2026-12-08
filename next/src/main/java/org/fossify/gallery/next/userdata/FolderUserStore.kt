@@ -14,7 +14,6 @@ const val FOLDER_USER_SCHEMA_VERSION = 1
 data class FolderUserRecord(
     val pinned: Boolean = false,
     val customOrder: Int? = null,
-    val coverOverride: String? = null,
 )
 
 @Serializable
@@ -36,7 +35,6 @@ interface FolderUserStore {
     val records: StateFlow<Map<String, FolderUserRecord>>
     fun record(path: String): FolderUserRecord
     fun setPinned(path: String, pinned: Boolean)
-    fun setCoverOverride(path: String, coverPath: String?)
     fun setCustomOrders(orderedPaths: List<String>)
     fun moveCustom(path: String, delta: Int)
     fun setHidden(paths: Collection<String>, hidden: Boolean)
@@ -63,11 +61,6 @@ class FileFolderUserStore(
 
     override fun setPinned(path: String, pinned: Boolean) {
         updateFolder(normalizeAbsolutePath(path)) { it.copy(pinned = pinned) }
-    }
-
-    override fun setCoverOverride(path: String, coverPath: String?) {
-        val normalizedCover = coverPath?.let { normalizeAbsolutePath(it) }
-        updateFolder(normalizeAbsolutePath(path)) { it.copy(coverOverride = normalizedCover) }
     }
 
     override fun setCustomOrders(orderedPaths: List<String>) {
@@ -149,15 +142,13 @@ class FileFolderUserStore(
         val folders = LinkedHashMap<String, FolderUserRecord>()
         for ((path, record) in current.folders) {
             val newPath = rewritePath(path, normalized)
-            val newCover = record.coverOverride?.let { rewritePath(it, normalized) }
             val merged = folders[newPath]
             folders[newPath] = if (merged == null) {
-                record.copy(coverOverride = newCover)
+                record
             } else {
                 merged.copy(
                     pinned = merged.pinned || record.pinned,
                     customOrder = merged.customOrder ?: record.customOrder,
-                    coverOverride = merged.coverOverride ?: newCover,
                 )
             }
         }
@@ -271,11 +262,6 @@ class MemoryFolderUserStore(
         updateFolder(normalizeAbsolutePath(path)) { it.copy(pinned = pinned) }
     }
 
-    override fun setCoverOverride(path: String, coverPath: String?) {
-        val normalizedCover = coverPath?.let { normalizeAbsolutePath(it) }
-        updateFolder(normalizeAbsolutePath(path)) { it.copy(coverOverride = normalizedCover) }
-    }
-
     override fun setCustomOrders(orderedPaths: List<String>) {
         val current = mutableState.value
         val folders = current.folders.toMutableMap()
@@ -346,8 +332,7 @@ class MemoryFolderUserStore(
         val folders = LinkedHashMap<String, FolderUserRecord>()
         for ((path, record) in current.folders) {
             val newPath = rewritePath(path, normalized)
-            val newCover = record.coverOverride?.let { rewritePath(it, normalized) }
-            folders[newPath] = record.copy(coverOverride = newCover)
+            folders[newPath] = record
         }
         publish(
             FolderUserState(

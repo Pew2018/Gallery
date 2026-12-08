@@ -32,7 +32,6 @@ import org.fossify.gallery.next.browse.toggleNavSlot
 import org.fossify.gallery.next.userdata.AppLanguage
 import org.fossify.gallery.next.userdata.DateFormatStyle
 import org.fossify.gallery.next.userdata.ViewerPrefs
-import org.fossify.gallery.next.viewer.SlideshowAnimation
 
 @Composable
 fun SettingsScreen(
@@ -331,109 +330,6 @@ private fun SettingsBody(
                 label = stringResource(R.string.settings_viewer_video_muted),
                 checked = viewerPrefs.videoMuted,
                 onCheckedChange = { onViewerPrefs(viewerPrefs.copy(videoMuted = it)) },
-            )
-            SectionTitle(stringResource(R.string.settings_section_slideshow))
-            Text(
-                text = stringResource(R.string.settings_slideshow_interval),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(bottom = 4.dp),
-            )
-            listOf(2_000L, 3_000L, 5_000L, 10_000L).forEach { ms ->
-                ChoiceRow(
-                    label = stringResource(R.string.settings_slideshow_interval_sec, (ms / 1000).toInt()),
-                    selected = viewerPrefs.slideshow.intervalMs == ms,
-                    onClick = {
-                        onViewerPrefs(
-                            viewerPrefs.copy(slideshow = viewerPrefs.slideshow.copy(intervalMs = ms)),
-                        )
-                    },
-                )
-            }
-            SwitchRow(
-                label = stringResource(R.string.settings_slideshow_include_video),
-                checked = viewerPrefs.slideshow.includeVideo,
-                onCheckedChange = {
-                    onViewerPrefs(
-                        viewerPrefs.copy(slideshow = viewerPrefs.slideshow.copy(includeVideo = it)),
-                    )
-                },
-            )
-            SwitchRow(
-                label = stringResource(R.string.settings_slideshow_include_gif),
-                checked = viewerPrefs.slideshow.includeGif,
-                onCheckedChange = {
-                    onViewerPrefs(
-                        viewerPrefs.copy(slideshow = viewerPrefs.slideshow.copy(includeGif = it)),
-                    )
-                },
-            )
-            SwitchRow(
-                label = stringResource(R.string.settings_slideshow_random),
-                checked = viewerPrefs.slideshow.random,
-                onCheckedChange = {
-                    onViewerPrefs(
-                        viewerPrefs.copy(slideshow = viewerPrefs.slideshow.copy(random = it)),
-                    )
-                },
-            )
-            SwitchRow(
-                label = stringResource(R.string.settings_slideshow_reverse),
-                checked = viewerPrefs.slideshow.reverse,
-                onCheckedChange = {
-                    onViewerPrefs(
-                        viewerPrefs.copy(slideshow = viewerPrefs.slideshow.copy(reverse = it)),
-                    )
-                },
-            )
-            SwitchRow(
-                label = stringResource(R.string.settings_slideshow_loop),
-                checked = viewerPrefs.slideshow.loop,
-                onCheckedChange = {
-                    onViewerPrefs(
-                        viewerPrefs.copy(slideshow = viewerPrefs.slideshow.copy(loop = it)),
-                    )
-                },
-            )
-            Text(
-                text = stringResource(R.string.settings_slideshow_animation),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
-            )
-            ChoiceRow(
-                label = stringResource(R.string.settings_slideshow_anim_none),
-                selected = viewerPrefs.slideshow.animation == SlideshowAnimation.None,
-                onClick = {
-                    onViewerPrefs(
-                        viewerPrefs.copy(slideshow = viewerPrefs.slideshow.copy(animation = SlideshowAnimation.None)),
-                    )
-                },
-            )
-            ChoiceRow(
-                label = stringResource(R.string.settings_slideshow_anim_slide),
-                selected = viewerPrefs.slideshow.animation == SlideshowAnimation.Slide,
-                onClick = {
-                    onViewerPrefs(
-                        viewerPrefs.copy(slideshow = viewerPrefs.slideshow.copy(animation = SlideshowAnimation.Slide)),
-                    )
-                },
-            )
-            ChoiceRow(
-                label = stringResource(R.string.settings_slideshow_anim_fade),
-                selected = viewerPrefs.slideshow.animation == SlideshowAnimation.Fade,
-                onClick = {
-                    onViewerPrefs(
-                        viewerPrefs.copy(slideshow = viewerPrefs.slideshow.copy(animation = SlideshowAnimation.Fade)),
-                    )
-                },
-            )
-            ChoiceRow(
-                label = stringResource(R.string.settings_slideshow_anim_ken_burns),
-                selected = viewerPrefs.slideshow.animation == SlideshowAnimation.KenBurns,
-                onClick = {
-                    onViewerPrefs(
-                        viewerPrefs.copy(slideshow = viewerPrefs.slideshow.copy(animation = SlideshowAnimation.KenBurns)),
-                    )
-                },
             )
             SectionTitle(stringResource(R.string.settings_section_cache))
             Button(onClick = onClearThumbs, modifier = Modifier.fillMaxWidth()) {

@@ -21,9 +21,9 @@ next/
 | `index` | `MediaItem`/`Folder`/`IndexSnapshot`、路径规范化、`.nomedia` 判断 | 阶段 2.1 |
 | `media` | MediaStore 查询、mime → kind、人像判定 | 阶段 2.2 |
 | `files` | 文件系统直读、变更入口、回收站 | 阶段 2.3 / 6 |
-| `userdata` | 用户表（置顶、顺序、封面、隐藏、排除、收藏、照片配置）、DataStore | 阶段 3 / 7 |
+| `userdata` | 用户表（置顶、顺序、隐藏、排除、收藏、照片配置）、DataStore | 阶段 3 / 7 |
 | `browse` | 相册/内容展示纯函数（排序、过滤、分组、搜索） | 阶段 3 / 4 / 8 |
-| `viewer` | 查看器会话、幻灯片步进、解码路由、详情读取 | 阶段 5 |
+| `viewer` | 查看器会话、解码路由、详情读取 | 阶段 5 |
 | `security` | 六把锁、进程内解锁、显示前过滤 | 阶段 9 |
 | `system` | 外部意图分类、路径解析、文件夹小部件 | 阶段 10 |
 | `backup` | 备份 zip 的打包与解析、临时目录恢复、诊断 zip、加载优先级 | 阶段 11 |
@@ -57,7 +57,7 @@ sources: MediaStore · 文件系统      userdata: 用户表 · DataStore
 4. **界面**：只读当前快照。排序、分组、列数、列表/网格是用户偏好，另存，不写进扫描结果。
 5. **搜索**：对当前快照里与「全部」相同可见性的媒体，按显示名做不区分大小写的包含匹配。不写搜索库。删除仍走 `applyChange`，结果用修补后的快照重算。
 6. **锁**：读完快照之后、显示之前过滤。隐藏锁未解锁时隐藏项仍不显示；解锁后 5 分钟内显示层把隐藏路径当空集，快照里的条目还在。排除锁不把已排除路径扫回快照，只拦住查看和修改排除列表。应用锁挡住整个首页，删除锁拦住 `Delete*` 变更，收藏锁和照片锁挡住对应目的地。六把锁都关闭时，这些过滤是恒等的。
-7. **系统入口**：`VIEW` / 相机回看把一条路径交给查看器，会话里只有这个 id。`PICK` / `GET_CONTENT` 在同一份快照上选择，结果经 FileProvider 返回。`EDIT` / `CROP` 以及查看器里的「编辑」打开图片编辑器；视频只显示「无法编辑视频」。编辑器读写的是这个文件，不另建索引。保存后 `refresh` 让快照跟上。文件夹小部件读同一份快照缓存和用户封面覆盖，不另建索引。
+7. **系统入口**：`VIEW` / 相机回看把一条路径交给查看器，会话里只有这个 id。`PICK` / `GET_CONTENT` 在同一份快照上选择，结果经 FileProvider 返回。`EDIT` / `CROP` 以及查看器里的「编辑」打开图片编辑器；视频只显示「无法编辑视频」。编辑器读写的是这个文件，不另建索引。保存后 `refresh` 让快照跟上。文件夹小部件读同一份快照缓存的自动封面，不另建索引。
 8. **备份**：设置页导出上述用户表和三份偏好的 JSON。恢复先在临时目录写齐并重新校验，成功后才替换；回调失败会把原文件拷回。不打开旧应用的 `gallery.db`。加载优先级只走阶段 2 的 `scanIndex`。
 
 ## 存储
@@ -67,7 +67,7 @@ sources: MediaStore · 文件系统      userdata: 用户表 · DataStore
 | 扫描结果 | 内存快照；上一份 `complete` 另存 `filesDir/index/last_snapshot.json` 供冷启动先展示再重扫（D010） | 2.x |
 | 相册首页视图偏好 | DataStore `album_home`（布局、竖/横列数、排序、方向、随机种子） | 3 |
 | 内容网格视图偏好 | DataStore `content_view`（按文件夹键；`__all__`、`__favorites__`、`photo:{id}`、`__search__`） | 4 / 7 / 8 |
-| 置顶、自定义顺序、封面覆盖 | `filesDir/userdata/folders.json`（schemaVersion=1），扫描不读 | 3 |
+| 置顶、自定义顺序 | `filesDir/userdata/folders.json`（schemaVersion=1），扫描不读 | 3 |
 | 隐藏、排除 | `filesDir/userdata/folders.json` 的 `hiddenPaths` / `excludedPrefixes` | 6 |
 | 收藏 | `filesDir/userdata/favorites.json`（schemaVersion=1，文件与文件夹路径） | 7 |
 | 照片配置 | `filesDir/userdata/photo_configs.json`（schemaVersion=1，只存来源，展示时用当前快照过滤） | 7 |
@@ -77,7 +77,7 @@ sources: MediaStore · 文件系统      userdata: 用户表 · DataStore
 | 备份包 | zip：`album_home.json`、`content_view.json`、`viewer.json`、`folders.json`、`favorites.json`、`photo_configs.json`、`locks.json`、`app_settings.json`。不含 `gallery.db` | 11 |
 | 缩略图缓存 | `filesDir/thumbs`。目录不存在时清除为空操作 | 11 |
 | 诊断包 | zip：`versions.txt` 与 `logs/` 下的日志文件。不含 `gallery.db` | 11 |
-| 查看器手势 / 幻灯片 / 播放设置 | DataStore `viewer` | 5 |
+| 查看器手势 / 播放设置 | DataStore `viewer` | 5 |
 | 查看器会话顺序与视频进度 | 进程内 ViewModel（旋转保留，不进索引缓存） | 5 |
 | 回收站 | `Android/media/org.fossify.gallery.next/recycle` | 6 |
 

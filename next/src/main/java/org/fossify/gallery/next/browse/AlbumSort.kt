@@ -1,8 +1,6 @@
 package org.fossify.gallery.next.browse
 
-import org.fossify.gallery.next.index.Folder
 import org.fossify.gallery.next.index.IndexSnapshot
-import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.userdata.FolderUserRecord
 import java.util.Random
 import kotlin.math.sign
@@ -71,12 +69,11 @@ fun presentAlbums(
         }
         if (isPathHidden(folder.path, hiddenPaths)) return@mapNotNull null
         val record = records[folder.path] ?: FolderUserRecord()
-        val cover = resolveCover(folder, record, visibleItems)
         PresentedAlbum(
             path = folder.path,
             name = folder.name,
             count = folder.count,
-            coverPath = cover,
+            coverPath = folder.coverPath,
             modifiedAt = folder.modifiedAt,
             sizeBytes = sizeByFolder[folder.path] ?: 0L,
             takenAt = takenByFolder[folder.path],
@@ -110,18 +107,6 @@ fun isPathHidden(path: String, hiddenPaths: Set<String>): Boolean {
     val normalized = org.fossify.gallery.next.index.normalizeAbsolutePath(path)
     if (normalized in hiddenPaths) return true
     return hiddenPaths.any { normalized == it || normalized.startsWith("$it/") }
-}
-
-fun resolveCover(
-    folder: Folder,
-    record: FolderUserRecord,
-    items: List<MediaItem>,
-): String? {
-    val override = record.coverOverride
-    if (override != null && items.any { it.id == override && it.folderPath == folder.path }) {
-        return override
-    }
-    return folder.coverPath
 }
 
 fun sortAlbums(

@@ -44,7 +44,6 @@ fun AccessHome(
     access: AccessSnapshot,
     destination: GalleryDestination,
     albums: List<PresentedAlbum>,
-    folderItems: Map<String, List<MediaItem>>,
     albumPrefs: AlbumHomePrefs,
     contentPrefs: ContentViewPrefs,
     contentBrowse: ContentBrowseResult,
@@ -60,7 +59,6 @@ fun AccessHome(
     onOpenAppSettings: () -> Unit,
     onRefresh: () -> Unit,
     onTogglePin: (PresentedAlbum) -> Unit,
-    onSetCover: (PresentedAlbum, String?) -> Unit,
     onMoveCustom: (PresentedAlbum, Int) -> Unit,
     onSetAlbumLayout: (AlbumLayout) -> Unit,
     onSetAlbumSort: (AlbumSortMode) -> Unit,
@@ -176,7 +174,6 @@ fun AccessHome(
                     when (destination) {
                         GalleryDestination.Albums -> FolderListHome(
                             albums = albums,
-                            folderItems = folderItems,
                             prefs = albumPrefs,
                             scanning = scanning,
                             indexReady = indexReady,
@@ -185,7 +182,6 @@ fun AccessHome(
                             onRefresh = onRefresh,
                             onOpenAllFilesSettings = onOpenAllFilesSettings,
                             onTogglePin = onTogglePin,
-                            onSetCover = onSetCover,
                             onMoveCustom = onMoveCustom,
                             onSetLayout = onSetAlbumLayout,
                             onSetSort = onSetAlbumSort,

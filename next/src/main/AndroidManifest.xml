@@ -159,10 +159,6 @@
                 <action android:name="org.fossify.gallery.next.OPEN_FOLDER" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-            <intent-filter>
-                <action android:name="org.fossify.gallery.next.OPEN_CAMERA" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
         </activity>
 
         <receiver

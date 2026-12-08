@@ -29,7 +29,7 @@ class SystemIntentTest {
         assertEquals(SystemIntentKind.AppSettings, classifySystemIntent(ACTION_APPLICATION_PREFERENCES))
         assertEquals(SystemIntentKind.WidgetConfigure, classifySystemIntent(ACTION_APPWIDGET_CONFIGURE))
         assertEquals(SystemIntentKind.OpenFolder, classifySystemIntent(ACTION_OPEN_FOLDER))
-        assertEquals(SystemIntentKind.OpenCamera, classifySystemIntent(ACTION_OPEN_CAMERA))
+        assertEquals(SystemIntentKind.None, classifySystemIntent("org.fossify.gallery.next.OPEN_CAMERA"))
         assertEquals(SystemIntentKind.None, classifySystemIntent("android.intent.action.MAIN"))
         assertEquals(SystemIntentKind.None, classifySystemIntent(null))
     }
@@ -208,21 +208,19 @@ class SystemIntentTest {
         assertNull(nameless.title)
 
         assertEquals(
-            "/storage/emulated/0/DCIM/custom.jpg",
-            widgetCoverPath(
-                folderPath = "/storage/emulated/0/DCIM",
-                coverOverride = "/storage/emulated/0/DCIM/custom.jpg",
-                snapshotCover = "/storage/emulated/0/DCIM/auto.jpg",
-                fileExists = { it.endsWith("custom.jpg") },
-            ),
-        )
-        assertEquals(
             "/storage/emulated/0/DCIM/auto.jpg",
             widgetCoverPath(
                 folderPath = "/storage/emulated/0/DCIM",
-                coverOverride = "/storage/emulated/0/Other/custom.jpg",
                 snapshotCover = "/storage/emulated/0/DCIM/auto.jpg",
                 fileExists = { true },
+            ),
+        )
+        assertEquals(
+            null,
+            widgetCoverPath(
+                folderPath = "/storage/emulated/0/DCIM",
+                snapshotCover = "/storage/emulated/0/DCIM/missing.jpg",
+                fileExists = { false },
             ),
         )
         assertEquals(8, bitmapSampleSize(4000, 3000, 512))
