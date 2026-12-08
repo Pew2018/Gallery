@@ -1,16 +1,11 @@
 package org.fossify.gallery.next.ui
 
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Photo
@@ -23,7 +18,7 @@ import androidx.compose.material.icons.outlined.PhotoAlbum
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
@@ -32,10 +27,8 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -95,15 +88,11 @@ private fun navSlotIcon(slot: HomeNavSlot, selected: Boolean): ImageVector = whe
     HomeNavSlot.Photos -> if (selected) Icons.Filled.Photo else Icons.Outlined.Photo
 }
 
-/** Selected tab capsule corner; the rest uses a near-circle so the capsule
- *  morphs in instead of popping a frame after the sibling tab lands (D031). */
-private val NavSelectedCorner = 16.dp
-private val NavRestCorner = 20.dp
-
 /**
  * Home chrome: Material 3 Expressive [HorizontalFloatingToolbar] + search FAB.
- * Tuned toward Google Photos: shared frosted container color, outlined icons,
- * rounded selected chip, circular search control matching the pill.
+ * The bar is retinted toward a shared frosted surface and the search control is
+ * circular. The selected tab uses [FilledTonalIconToggleButton] with the theme's
+ * default shape and colors.
  *
  * Do not put [Modifier.fillMaxWidth] on the toolbar itself: the FAB overload
  * remeasures the icon row with `maxWidth = contentIntrinsicWidth`, which throws
@@ -153,53 +142,19 @@ fun GalleryBottomBar(
             },
             colors = colors,
         ) {
+            val navShapes = IconButtonDefaults.toggleableShapes()
             slots.forEach { slot ->
                 val label = navSlotLabel(slot)
                 val active = slot == selected
-                // Selected state morphs in with an animated container, content
-                // tint and corner instead of swapping composable types, so the
-                // bar never "pops" a frame after a sibling tab lands (D031).
-                val containerColor by animateColorAsState(
-                    targetValue = if (active) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        Color.Transparent
-                    },
-                    animationSpec = tween(200),
-                    label = "navContainer",
-                )
-                val contentColor by animateColorAsState(
-                    targetValue = if (active) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    animationSpec = tween(200),
-                    label = "navContent",
-                )
-                val corner by animateDpAsState(
-                    targetValue = if (active) NavSelectedCorner else NavRestCorner,
-                    animationSpec = tween(200),
-                    label = "navCorner",
-                )
-                FilledTonalIconButton(
-                    onClick = { onSelect(slot) },
-                    shape = RoundedCornerShape(corner),
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = containerColor,
-                        contentColor = contentColor,
-                    ),
+                FilledTonalIconToggleButton(
+                    checked = active,
+                    onCheckedChange = { onSelect(slot) },
+                    shapes = navShapes,
                 ) {
-                    Crossfade(
-                        targetState = active,
-                        animationSpec = tween(200),
-                        label = "navIcon",
-                    ) { isActive ->
-                        Icon(
-                            imageVector = navSlotIcon(slot, selected = isActive),
-                            contentDescription = label,
-                        )
-                    }
+                    Icon(
+                        imageVector = navSlotIcon(slot, selected = active),
+                        contentDescription = label,
+                    )
                 }
             }
         }
