@@ -10,12 +10,13 @@ class ViewerPinchTest {
         assertEquals(1f, stepScale(1f, 0.5f), 0f)
         // 上界 10：10*1.1=11 越界，丢弃
         assertEquals(10f, stepScale(10f, 1.1f), 0f)
-        // 下限是适应屏幕：缩到 1 可以，再小的增量整段丢弃
+        // 已经在适应屏幕：再缩小整段丢弃，不关查看器
         assertEquals(1f, stepScale(1f, 0.8f), 0f)
         assertEquals(1f, stepScale(2f, 0.5f), 0.0001f)
-        assertEquals(2f, stepScale(2f, 0.4f), 0f)
+        // 从放大跨过 1 时停在适应屏幕，而不是停在放大倍率上
+        assertEquals(1f, stepScale(2f, 0.4f), 0.0001f)
         assertEquals(8f, stepScale(4f, 2f), 0.0001f)
-        assertEquals(4f, stepScale(4f, 0.1f), 0f)
+        assertEquals(1f, stepScale(4f, 0.1f), 0.0001f)
     }
 
     @Test

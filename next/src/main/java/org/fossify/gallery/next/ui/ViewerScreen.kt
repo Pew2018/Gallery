@@ -1132,6 +1132,16 @@ private fun ImagePage(
                     var verticalDrag = false
                     var handedToPager = false
                     var movedPastSlop = false
+                    val doubleTapSlop = slop * 2f
+                    val doubleTapArmed = pendingTap != null &&
+                        down.uptimeMillis - lastTapTime <= doubleTapTimeout &&
+                        (origin - lastTap).getDistance() < doubleTapSlop
+                    var doubleTapHeld = doubleTapArmed
+                    if (doubleTapArmed) {
+                        // The first tap's chrome toggle must not run during the zoom.
+                        pendingTap?.cancel()
+                        pendingTap = null
+                    }
                     var startSpan = 0f
                     var lastSpan = 0f
                     val tracker = VelocityTracker()
@@ -1222,8 +1232,13 @@ private fun ImagePage(
                             tracker.addPointerInputChange(change)
                             val dx = change.position.x - origin.x
                             val dy = change.position.y - origin.y
+                            if (doubleTapHeld && (change.position - origin).getDistance() > doubleTapSlop) {
+                                doubleTapHeld = false
+                            }
                             val liveZoomed = liveScale > ZOOM_SETTLE_SCALE
-                            if (liveZoomed && box.width > 0f) {
+                            if (doubleTapHeld) {
+                                if (change.positionChanged()) change.consume()
+                            } else if (liveZoomed && box.width > 0f) {
                                 if (abs(dx) > slop || abs(dy) > slop) movedPastSlop = true
                                 val pan = event.calculatePan()
                                 val raw = ViewerOffset(liveX + pan.x, liveY + pan.y)
@@ -1274,14 +1289,16 @@ private fun ImagePage(
                         }
                         if (pressed.isEmpty()) {
                             val now = down.uptimeMillis
-                            val isDouble = pendingTap != null &&
-                                now - lastTapTime <= doubleTapTimeout &&
-                                (origin - lastTap).getDistance() < slop * 2
+                            val isDouble = doubleTapHeld || (
+                                pendingTap != null &&
+                                    now - lastTapTime <= doubleTapTimeout &&
+                                    (origin - lastTap).getDistance() < doubleTapSlop
+                                )
                             val tapRelease = classifyZoomRelease(
                                 pinch = zooming || blockedTap,
-                                moved = movedPastSlop,
-                                handedToPager = handedToPager,
-                                verticalDrag = verticalDrag,
+                                moved = if (doubleTapHeld) false else movedPastSlop,
+                                handedToPager = if (doubleTapHeld) false else handedToPager,
+                                verticalDrag = if (doubleTapHeld) false else verticalDrag,
                                 liveScale = liveScale,
                                 doubleTap = isDouble && box.width > 0f,
                                 allowDoubleTap = prefs.allowDoubleTap,
@@ -1362,6 +1379,10 @@ private fun ImagePage(
                                 )
                             ) {
                                 ViewerReleaseAction.Fling -> {
+                                    if (liveScale <= ZOOM_SETTLE_SCALE) {
+                                        animateSettledPose(1f, ViewerOffset.Zero)
+                                        break
+                                    }
                                     val dist = flingDistancePx(speed)
                                     val end = if (speed > 0.01f) {
                                         ViewerOffset(
@@ -1387,6 +1408,10 @@ private fun ImagePage(
                                     )
                                 }
                                 ViewerReleaseAction.ClampPan -> {
+                                    if (liveScale <= ZOOM_SETTLE_SCALE) {
+                                        animateSettledPose(1f, ViewerOffset.Zero)
+                                        break
+                                    }
                                     val end = clampPanOffset(
                                         offset = ViewerOffset(liveX, liveY),
                                         scale = liveScale,

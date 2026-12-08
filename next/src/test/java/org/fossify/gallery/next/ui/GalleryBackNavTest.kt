@@ -236,6 +236,13 @@ class GalleryBackNavTest {
         assertEquals(0.08f, predictiveScrimAlpha(1f, 1f), 0.0001f)
         assertEquals(0.04f, predictiveScrimAlpha(1f, 0.5f), 0.0001f)
         assertEquals(0f, predictiveScrimAlpha(1f, 0f), 0.0001f)
+        // Sibling tabs slide one eighth of the width and fade. No card scale.
+        assertEquals(0f, siblingTabTranslationX(0f, 800f, exitSign = 1), 0.0001f)
+        assertEquals(100f, siblingTabTranslationX(1f, 800f, exitSign = 1), 0.0001f)
+        assertEquals(-50f, siblingTabTranslationX(0.5f, 800f, exitSign = -1), 0.0001f)
+        assertEquals(1f, siblingTabAlpha(0f), 0.0001f)
+        assertEquals(0f, siblingTabAlpha(1f), 0.0001f)
+        assertEquals(0.25f, siblingTabAlpha(0.75f), 0.0001f)
     }
 
     @Test

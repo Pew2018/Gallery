@@ -66,6 +66,17 @@ internal fun primaryTabSlideSign(
 /** Flip a start/end sign for RTL so motion follows the bar, not raw +X. */
 internal fun slideSignForLayout(sign: Int, rtl: Boolean): Int = if (rtl) -sign else sign
 
+/**
+ * +1 when [from] should leave toward +X on the way to [to].
+ * Bottom-bar items are siblings: the page slides aside instead of shrinking into a card.
+ */
+internal fun siblingTabExitSign(
+    from: GalleryDestination,
+    to: GalleryDestination,
+    order: List<HomeNavSlot>,
+    rtl: Boolean = false,
+): Int = slideSignForLayout(-primaryTabSlideSign(from, to, order), rtl)
+
 internal fun destinationChangeTransform(
     initial: GalleryDestination,
     target: GalleryDestination,

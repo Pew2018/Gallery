@@ -73,6 +73,36 @@ class ShellMotionTest {
     }
 
     @Test
+    fun siblingExitSlidesTowardTheOtherSideOfTheBar() {
+        // Favorites sits to the right of Albums, so it leaves toward +X.
+        assertEquals(
+            1,
+            siblingTabExitSign(
+                GalleryDestination.Favorites,
+                GalleryDestination.Albums,
+                DEFAULT_NAV_SLOTS,
+            ),
+        )
+        assertEquals(
+            -1,
+            siblingTabExitSign(
+                GalleryDestination.Albums,
+                GalleryDestination.Favorites,
+                DEFAULT_NAV_SLOTS,
+            ),
+        )
+        assertEquals(
+            -1,
+            siblingTabExitSign(
+                GalleryDestination.Favorites,
+                GalleryDestination.Albums,
+                DEFAULT_NAV_SLOTS,
+                rtl = true,
+            ),
+        )
+    }
+
+    @Test
     fun primarySlideFollowsBarOrder() {
         val custom = listOf(HomeNavSlot.Photos, HomeNavSlot.Albums, HomeNavSlot.Favorites)
         assertEquals(

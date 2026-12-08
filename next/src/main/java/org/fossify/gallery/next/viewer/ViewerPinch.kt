@@ -4,9 +4,10 @@ const val PINCH_MIN_SCALE = 1f
 const val PINCH_MAX_SCALE = 10f
 
 /**
- * Applies a pinch increment. Values outside [[PINCH_MIN_SCALE], [PINCH_MAX_SCALE]]
- * are discarded rather than clamped. The floor is fit (1×): a pinch cannot
- * shrink the photo smaller than the screen, and it never closes the viewer.
+ * Applies a pinch increment.
+ * Growing past [max] is discarded. Shrinking through [min] stops on [min]
+ * so a pinch-out from a zoomed photo can land on fit. Already at [min],
+ * a further shrink is discarded and never closes the viewer.
  */
 fun stepScale(
     current: Float,
@@ -15,5 +16,7 @@ fun stepScale(
     max: Float = PINCH_MAX_SCALE,
 ): Float {
     val next = current * zoomChange
-    return if (next < min || next > max) current else next
+    if (next > max) return current
+    if (next < min) return if (current > min) min else current
+    return next
 }

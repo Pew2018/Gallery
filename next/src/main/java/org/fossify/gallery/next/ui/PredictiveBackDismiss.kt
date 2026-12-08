@@ -107,6 +107,23 @@ fun predictiveDismissCornerRadiusDp(progress: Float): Float =
     28f * progress.coerceIn(0f, 1f)
 
 /**
+ * How far a bottom-bar sibling slides while the edge gesture scrubs.
+ * Matches the shared-axis enter distance (one eighth of the width).
+ * [exitSign] is +1 when this page leaves toward +X.
+ */
+fun siblingTabTranslationX(progress: Float, widthPx: Float, exitSign: Int): Float {
+    val dir = if (exitSign < 0) -1f else 1f
+    return dir * widthPx / 8f * progress.coerceIn(0f, 1f)
+}
+
+/** Foreground sibling fades out with the gesture. 0 is fully visible. */
+fun siblingTabAlpha(progress: Float): Float =
+    (1f - progress.coerceIn(0f, 1f)).coerceIn(0f, 1f)
+
+/** Card is a stacked page. SiblingSlide is two bottom-bar items on one level. */
+enum class BackDismissStyle { Card, SiblingSlide }
+
+/**
  * Scrim over the page behind the card. Google Photos dims the parent by a few
  * percent while the card is lifted; the scrim must fade with the card so the
  * last frame does not pop from dimmed to bright.
@@ -169,9 +186,17 @@ private fun Modifier.predictiveDismissDraw(
     progress: Animatable<Float, AnimationVector1D>,
     alpha: Animatable<Float, AnimationVector1D>,
     fromRightEdge: () -> Boolean,
+    style: BackDismissStyle,
+    siblingExitSign: () -> Int,
 ): Modifier = graphicsLayer {
-    this.alpha = alpha.value
-    applyPredictiveDismiss(progress.value, fromRightEdge())
+    if (style == BackDismissStyle.SiblingSlide) {
+        val p = progress.value
+        this.alpha = alpha.value * siblingTabAlpha(p)
+        translationX = siblingTabTranslationX(p, size.width, siblingExitSign())
+    } else {
+        this.alpha = alpha.value
+        applyPredictiveDismiss(progress.value, fromRightEdge())
+    }
 }
 
 private fun GraphicsLayerScope.applyPredictiveDismiss(progress: Float, fromRightEdge: Boolean) {
@@ -247,6 +272,12 @@ fun PredictiveBackDismissBox(
     fadeButtonBack: Boolean = false,
     controller: HierarchicalDismissController? = null,
     /**
+     * Bottom-bar siblings slide and fade. Stacked pages keep the card
+     * (scale, rounded corners, shadow).
+     */
+    style: BackDismissStyle = BackDismissStyle.Card,
+    siblingExitSign: Int = 1,
+    /**
      * Draw the card surface here. The gallery passes false because its pages
      * already paint surface inside the movable wrapper; a full-screen surface
      * here would cover the bottom bar on primary pages.
@@ -276,9 +307,9 @@ fun PredictiveBackDismissBox(
             if (progress.value < 1f) {
                 progress.animateTo(1f, animationSpec = PredictiveBackSettle)
             }
-            // Only the gallery host binds a controller. Other callers keep the
-            // previous settle-then-snap so their sheets do not gain a new fade.
-            if (controller != null) {
+            // Sibling alpha follows progress, so the slide itself fades the page.
+            // Only the gallery card host binds a controller and fades after the settle.
+            if (style == BackDismissStyle.Card && controller != null) {
                 dismissAlpha.animateTo(0f, animationSpec = PredictiveBackFade)
             }
             settled = true
@@ -332,7 +363,7 @@ fun PredictiveBackDismissBox(
     Box(modifier = modifier.fillMaxSize()) {
         // Only the gallery card lifts off a dimmed parent; other dismiss boxes
         // keep their previous flat look.
-        val scrim = if (controller != null) {
+        val scrim = if (style == BackDismissStyle.Card && controller != null) {
             predictiveScrimAlpha(progress.value, dismissAlpha.value)
         } else {
             0f
@@ -352,7 +383,13 @@ fun PredictiveBackDismissBox(
                         // Keep the layer through settle. Dropping it when scrubbing
                         // flips false remeasures the grid at full width for one frame
                         // before onDismiss removes this box.
-                        Modifier.predictiveDismissDraw(progress, dismissAlpha) { fromRightEdge }
+                        Modifier.predictiveDismissDraw(
+                            progress,
+                            dismissAlpha,
+                            { fromRightEdge },
+                            style,
+                            { siblingExitSign },
+                        )
                     } else {
                         Modifier
                     },
@@ -430,6 +467,18 @@ fun PredictiveBackDestinationLayers(
     // so the edge gesture reveals that page instead of the home screen.
     val underlayParent = parent
     val cardExit = destination.usesCardExit()
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val siblingParent = parent?.takeIf { destination.isPrimaryTab() && it.isPrimaryTab() }
+    val dismissStyle = if (siblingParent != null) {
+        BackDismissStyle.SiblingSlide
+    } else {
+        BackDismissStyle.Card
+    }
+    val siblingExit = if (siblingParent != null) {
+        siblingTabExitSign(destination, siblingParent, navOrder, rtl)
+    } else {
+        1
+    }
     val movableKeys = (
         listOf(destination) +
             listOfNotNull(underlayParent) +
@@ -445,7 +494,6 @@ fun PredictiveBackDestinationLayers(
     }
     val chromeDestination =
         if ((scrubbing || cardExit) && parent != null) parent else destination
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     // The page we just left is still in AnimatedContent for this frame. Skip the
     // underlay until that handoff finishes so the same movable is not composed twice.
     val leaving = recentDestinations.firstOrNull()?.takeIf { it != destination }
@@ -514,6 +562,8 @@ fun PredictiveBackDestinationLayers(
                     modifier = Modifier.zIndex(1f),
                     controller = dismissController.takeIf { cardExit },
                     surfaceBackground = false,
+                    style = dismissStyle,
+                    siblingExitSign = siblingExit,
                     onDismiss = {
                         // The card is already transparent; snap so the underlay is
                         // not crossfaded onto itself.
