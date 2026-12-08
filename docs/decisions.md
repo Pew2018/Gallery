@@ -438,6 +438,28 @@
 
 ---
 
+---
+
+## D029 查看器双击居中、平移夹紧按屏幕、回 fit 归零；导航 snap 只锁一段
+
+**背景**：用 Actions 最新产物逐帧比对录屏后发现三处偏差：双击只把点击处钉在手指下（1:1 时贴边），放大后双击常常回不到精确 fit；捏合回到“看起来是适应屏幕”时仍留着 1.03–1.1× 的缩放和偏移；最左 tab 的返回过渡偶发一帧跳变。定位结论写在当次报告里，这里只记决定。
+
+**决定**：
+1. 双击改为**居中**：`offsetCenteringFocal` 把点击的内容点移到屏幕中心，再用 `clampPanOffset` 夹紧。捏合仍用 `offsetAfterZoomAbout`（内容跟在手指之间）。缩放倍率仍按 D023：1:1 明显大于 fit 时用 1:1，否则 2×。
+2. 平移夹紧的 `viewWidthPx/viewHeightPx` 改为**可见页面**（`viewSize`），不再是 fit 矩形。留白轴在图像短于屏幕时可用平移量为 0；旧算法会给出 `fit × (s − 1) / 2`，并把这个偏移保留到松手之后。
+3. 松手时只要 `scale ≤ ZOOM_SETTLE_SCALE`（1.02）且姿态不是精确 fit，就补一段 300ms 回 fit。`classifyViewerRelease` 返回 `None` 的分支也覆盖：否则 1.00–1.02 之间既捏不回去（`Ignore`）也不会回弹，成为死区。
+4. 双击时间窗从**第一次抬手**起算（`SystemClock.uptimeMillis()`），与平台 `detectTapGestures` 一致；旧实现从第一次按下起算，第一次按压的时长会吃掉 300ms 预算。
+5. `PredictiveBackDestinationLayers` 的 `snapEnds` 只在“目的地仍等于它锁存的目标”时有效；`destination` 一旦离开就清空。旧实现只写不清，之后同对目的地的过渡会被强制 Snap，表现为没有动画或动画末尾一跳。
+
+**代价**：
+- 双击后点击处不再停在手指下，而是移到屏幕中心；贴近图像边缘时受夹紧限制，只能尽量靠中。
+- 1:1 仍按**文件**尺寸计算，而查看器解码上限是 2048（`DecodedMedia`）。本录屏里 3456×5184 的图双击目标 6×，实际是 1.7× 上采样，仍然偏软。这不属于本次三问题的根因，留作后续单独处理（要么按解码尺寸算 1:1，要么放宽解码上限）。
+- 详情面板上滑到 100% 全屏（`settleSheetTarget` 可返回 1）与下滑关闭时背景层先透明，本次未动。
+
+**回滚**：恢复 `offsetAfterZoomAbout` 作为双击目标、恢复四处 `clampPanOffset/rubberBandPanOffset` 的 `box` 尺寸、删除 `None` 分支的回 fit、`lastTapTime = now`，并移除 `snapEnds` 的清理 SideEffect。
+
+---
+
 ## D007 待确认事项
 
 1. **如何合并 `main`（仍待用户明确要求）**：本分支没有 `app/`，直接合并会删除 `main` 上的 `app/`。可选：合并前从 `main` 恢复 `app/`；或只发版 `:next`、旧 `app/` 留在 `main` 历史。

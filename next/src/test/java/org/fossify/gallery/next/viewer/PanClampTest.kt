@@ -258,4 +258,46 @@ class PanClampTest {
             ),
         )
     }
+
+    @Test
+    fun doubleTapCentersTheTappedDetail() {
+        // 600×800 fitted rect, tap at its top-left corner, 2× target:
+        // the corner must end up at the centre, i.e. shift by half the box × scale.
+        val corner = offsetCenteringFocal(2f, focalX = 0f, focalY = 0f, viewWidthPx = 600f, viewHeightPx = 800f)
+        assertEquals(600f, corner.x, 0.01f)
+        assertEquals(800f, corner.y, 0.01f)
+        // A tap on the centre needs no shift.
+        val middle = offsetCenteringFocal(2f, focalX = 300f, focalY = 400f, viewWidthPx = 600f, viewHeightPx = 800f)
+        assertEquals(0f, middle.x, 0.01f)
+        assertEquals(0f, middle.y, 0.01f)
+    }
+
+    @Test
+    fun letterboxedAxisHasNoPanRoomBelowFill() {
+        // 3456×5184 portrait inside 576×1280: fitted 576×864.
+        // At 1.1× the photo is 950 px tall, still shorter than the screen,
+        // so the only correct vertical pan room is zero (not 43 px).
+        val lowZoom = clampPanOffset(
+            offset = ViewerOffset(80f, 200f),
+            scale = 1.1f,
+            imageWidthPx = 3456,
+            imageHeightPx = 5184,
+            viewWidthPx = 576f,
+            viewHeightPx = 1280f,
+        )
+        assertEquals(0f, lowZoom.y, 0.01f)
+        // Width fills the screen: 576 × 1.1 − 576 = 57.6 → ±28.8.
+        assertEquals(28.8f, lowZoom.x, 0.01f)
+        // Once the photo is taller than the screen the room is real again:
+        // (864 × 2 − 1280) / 2 = 224.
+        val highZoom = clampPanOffset(
+            offset = ViewerOffset(0f, 400f),
+            scale = 2f,
+            imageWidthPx = 3456,
+            imageHeightPx = 5184,
+            viewWidthPx = 576f,
+            viewHeightPx = 1280f,
+        )
+        assertEquals(224f, highZoom.y, 0.1f)
+    }
 }

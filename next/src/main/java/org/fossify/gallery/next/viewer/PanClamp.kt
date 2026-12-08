@@ -105,6 +105,12 @@ fun fittedImageSize(
 fun maxPanExtent(fittedPx: Float, viewPx: Float, scale: Float): Float =
     ((fittedPx * scale - viewPx) / 2f).coerceAtLeast(0f)
 
+/**
+ * Keeps the photo covering the viewport. [viewWidthPx] / [viewHeightPx] are the
+ * visible page size, not the fitted rect: on a letterboxed axis the photo may be
+ * shorter than the screen, and the only correct pan room there is zero. Passing
+ * the fitted rect instead lets a pinch leave an off-centre pose at low zoom.
+ */
 fun clampPanOffset(
     offset: ViewerOffset,
     scale: Float,
@@ -176,6 +182,30 @@ fun offsetAfterZoomAbout(
     return ViewerOffset(
         x = (focalX - cx) * scaleDelta + offset.x,
         y = (focalY - cy) * scaleDelta + offset.y,
+    )
+}
+
+/**
+ * Offset that puts the content point ([focalX], [focalY]) in the middle of the
+ * screen at [targetScale], instead of keeping it under the finger.
+ *
+ * A double-tap is about "show me this detail", so the tapped detail becomes the
+ * centre of the zoom; a pinch keeps using [offsetAfterZoomAbout] so the content
+ * stays glued between the fingers. Both take the focal in the fitted rect's
+ * local space, whose centre is the transform pivot.
+ */
+fun offsetCenteringFocal(
+    targetScale: Float,
+    focalX: Float,
+    focalY: Float,
+    viewWidthPx: Float,
+    viewHeightPx: Float,
+): ViewerOffset {
+    val cx = viewWidthPx / 2f
+    val cy = viewHeightPx / 2f
+    return ViewerOffset(
+        x = (cx - focalX) * targetScale,
+        y = (cy - focalY) * targetScale,
     )
 }
 

@@ -526,6 +526,16 @@ fun PredictiveBackDestinationLayers(
         val nextRecent = (listOf(destination) + recentDestinations).distinct().take(4)
         if (nextRecent != recentDestinations) recentDestinations = nextRecent
     }
+    // The latch only covers the segment that ends on its target. Once the user moves
+    // anywhere else it must go, otherwise the next A→B transition (e.g. back to the
+    // leftmost tab after visiting another tab) would snap with no animation at all.
+    SideEffect {
+        val latchedFrom = snapEnds[0]
+        if (latchedFrom != null && destination != snapEnds[1]) {
+            snapEnds[0] = null
+            snapEnds[1] = null
+        }
+    }
     // Card pages reveal the parent's bar. Sibling tabs keep the leaving page's
     // icon until the gesture commits, then the new destination selects itself.
     val chromeDestination = if (cardExit && parent != null) parent else destination

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.SystemClock
 import android.view.WindowManager
 import android.widget.ImageView
 import androidx.activity.compose.BackHandler
@@ -187,6 +188,7 @@ import org.fossify.gallery.next.viewer.endHold2x
 import org.fossify.gallery.next.viewer.holdPlaybackSpeed
 import org.fossify.gallery.next.viewer.loadMediaDetails
 import org.fossify.gallery.next.viewer.offsetAfterZoomAbout
+import org.fossify.gallery.next.viewer.offsetCenteringFocal
 import org.fossify.gallery.next.viewer.onScreenRect
 import org.fossify.gallery.next.viewer.pointerSpan
 import org.fossify.gallery.next.viewer.FastSettleBezier
@@ -973,6 +975,15 @@ private fun ImagePage(
     gesturePose.dismiss = dismiss
     gesturePose.rangePx = dismissRangePx
 
+    // Pan room is measured against the visible page, never the fitted rect: with a
+    // letterboxed axis the photo can be shorter than the screen, where the only
+    // correct pan room is zero. The fitted rect would still allow fit × (s − 1) / 2.
+    fun viewportWidth(fallback: Float): Float =
+        if (viewSize.width > 0) viewSize.width.toFloat() else fallback
+
+    fun viewportHeight(fallback: Float): Float =
+        if (viewSize.height > 0) viewSize.height.toFloat() else fallback
+
     fun animateZoom(targetScale: Float, target: ViewerOffset, durationMs: Int, easing: Easing) {
         zoomJob[0]?.cancel()
         zoomJob[0] = scope.launch {
@@ -1058,8 +1069,8 @@ private fun ImagePage(
             scale = target,
             imageWidthPx = imageSize.width,
             imageHeightPx = imageSize.height,
-            viewWidthPx = photoRect.width,
-            viewHeightPx = photoRect.height,
+            viewWidthPx = viewportWidth(photoRect.width),
+            viewHeightPx = viewportHeight(photoRect.height),
         )
         animateSettledPose(target, clamped)
     }
@@ -1220,8 +1231,8 @@ private fun ImagePage(
                                         scale = liveScale,
                                         imageWidthPx = imageSize.width,
                                         imageHeightPx = imageSize.height,
-                                        viewWidthPx = box.width,
-                                        viewHeightPx = box.height,
+                                        viewWidthPx = viewportWidth(box.width),
+                                        viewHeightPx = viewportHeight(box.height),
                                     )
                                     liveX = band.x
                                     liveY = band.y
@@ -1251,8 +1262,8 @@ private fun ImagePage(
                                     scale = liveScale,
                                     imageWidthPx = imageSize.width,
                                     imageHeightPx = imageSize.height,
-                                    viewWidthPx = box.width,
-                                    viewHeightPx = box.height,
+                                    viewWidthPx = viewportWidth(box.width),
+                                    viewHeightPx = viewportHeight(box.height),
                                 )
                                 liveX = band.x
                                 liveY = band.y
@@ -1330,27 +1341,31 @@ private fun ImagePage(
                                                 viewHeightPx = box.height,
                                             ),
                                         ).coerceIn(1f, PINCH_MAX_SCALE)
-                                        val zoomedOffset = offsetAfterZoomAbout(
-                                            currentScale = liveScale.coerceAtLeast(0.01f),
+                                        // Double-tap is "show me this detail": bring the
+                                        // tapped point to the middle, not just keep it under
+                                        // the finger (at 1:1 that parks it in a corner).
+                                        val centered = offsetCenteringFocal(
                                             targetScale = target,
-                                            offset = ViewerOffset(liveX, liveY),
                                             focalX = focal.x,
                                             focalY = focal.y,
                                             viewWidthPx = box.width,
                                             viewHeightPx = box.height,
                                         )
                                         val clamped = clampPanOffset(
-                                            offset = zoomedOffset,
+                                            offset = centered,
                                             scale = target,
                                             imageWidthPx = imageSize.width,
                                             imageHeightPx = imageSize.height,
-                                            viewWidthPx = box.width,
-                                            viewHeightPx = box.height,
+                                            viewWidthPx = viewportWidth(box.width),
+                                            viewHeightPx = viewportHeight(box.height),
                                         )
                                         animateSettledPose(target, clamped)
                                     }
                                     ZoomRelease.ArmTap -> {
-                                        lastTapTime = now
+                                        // Anchor the window at finger-up like the platform:
+                                        // the first tap's press duration must not eat into the
+                                        // 300 ms budget for the second one.
+                                        lastTapTime = SystemClock.uptimeMillis()
                                         lastTap = origin
                                         pendingTap?.cancel()
                                         pendingTap = scope.launch {
@@ -1401,8 +1416,8 @@ private fun ImagePage(
                                         scale = liveScale,
                                         imageWidthPx = imageSize.width,
                                         imageHeightPx = imageSize.height,
-                                        viewWidthPx = box.width,
-                                        viewHeightPx = box.height,
+                                        viewWidthPx = viewportWidth(box.width),
+                                        viewHeightPx = viewportHeight(box.height),
                                     )
                                     animateZoom(
                                         liveScale,
@@ -1421,8 +1436,8 @@ private fun ImagePage(
                                         scale = liveScale,
                                         imageWidthPx = imageSize.width,
                                         imageHeightPx = imageSize.height,
-                                        viewWidthPx = box.width,
-                                        viewHeightPx = box.height,
+                                        viewWidthPx = viewportWidth(box.width),
+                                        viewHeightPx = viewportHeight(box.height),
                                     )
                                     animateZoom(liveScale, end, PAN_CLAMP_MS, ZoomDecelerateEasing)
                                 }
@@ -1439,7 +1454,18 @@ private fun ImagePage(
                                 }
                                 ViewerReleaseAction.RestoreDismiss -> onFitDragEnd(speed)
                                 ViewerReleaseAction.None -> {
-                                    if (verticalDrag) onFitDragEnd(speed)
+                                    if (verticalDrag) {
+                                        onFitDragEnd(speed)
+                                    } else if (
+                                        abs(liveScale - 1f) > 0.001f ||
+                                        abs(liveX) > 0.5f ||
+                                        abs(liveY) > 0.5f
+                                    ) {
+                                        // A pinch that stopped just above fit sits below the
+                                        // reset threshold but is not at rest; the floor cannot
+                                        // shrink it further, so return it to fit here.
+                                        animateSettledPose(1f, ViewerOffset.Zero)
+                                    }
                                 }
                             }
                             break
