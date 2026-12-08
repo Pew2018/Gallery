@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -83,10 +84,12 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -301,10 +304,14 @@ fun ContentGridScreen(
                 },
                 actions = {
                     toolbarShortcuts.forEach { action ->
+                        val allFavorite = action == ContentShortcutAction.Favorite &&
+                            selectedList.isNotEmpty() &&
+                            selectedList.all { it in favoriteIds }
                         ToolIconButton(
                             icon = shortcutActionIcon(action, selectedList, favoriteIds),
                             description = shortcutActionLabel(action, selectedList, favoriteIds),
                             onClick = { invokeSelectedAction(action) },
+                            tint = if (allFavorite) MaterialTheme.colorScheme.tertiary else null,
                         )
                     }
                     if (!isRecycleBin) {
@@ -597,16 +604,35 @@ fun ContentGridScreen(
                 if (!layoutReady) {
                     Box(modifier = Modifier.fillMaxSize())
                 } else if (browse.flatItems.isEmpty()) {
-                    Text(
-                        text = emptyMessage ?: stringResource(R.string.content_empty),
-                        style = MaterialTheme.typography.bodyLarge,
+                    Column(
                         modifier = Modifier.padding(
                             start = 24.dp,
                             top = 24.dp,
                             end = 24.dp,
                             bottom = 24.dp + navInset,
                         ),
-                    )
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .background(
+                                    MaterialTheme.colorScheme.tertiaryContainer,
+                                    CircleShape,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.PhotoLibrary,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = emptyMessage ?: stringResource(R.string.content_empty),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
                 } else if (prefs.layout == AlbumLayout.List) {
                     LazyColumn(
                         state = listState,

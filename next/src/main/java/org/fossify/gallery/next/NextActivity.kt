@@ -108,6 +108,7 @@ import org.fossify.gallery.next.ui.LocalDateFormatStyle
 import org.fossify.gallery.next.ui.LocalHierarchicalDismissController
 import org.fossify.gallery.next.ui.PredictiveBackCommit
 import org.fossify.gallery.next.ui.PredictiveBackDestinationLayers
+import org.fossify.gallery.next.ui.SettingsLanding
 import org.fossify.gallery.next.ui.SettingsScreen
 import org.fossify.gallery.next.ui.GalleryBottomBar
 import org.fossify.gallery.next.ui.canNavigateUp
@@ -150,7 +151,6 @@ import org.fossify.gallery.next.ui.GalleryDestination
 import org.fossify.gallery.next.ui.LockPromptScreen
 import org.fossify.gallery.next.ui.NextTheme
 import org.fossify.gallery.next.ui.settings.ThemeManager
-import org.fossify.gallery.next.ui.SecurityRoute
 import org.fossify.gallery.next.ui.ViewerScreen
 import org.fossify.gallery.next.ui.shellTween
 import org.fossify.gallery.next.ui.WidgetConfigureScreen
@@ -264,8 +264,8 @@ class NextActivity : FragmentActivity() {
     private val securityViewModel: SecurityViewModel by viewModels()
     private lateinit var lockStore: FileLockStore
     private lateinit var biometricAuthenticator: BiometricAuthenticator
-    private var securityOpen by mutableStateOf(false)
     private var settingsOpen by mutableStateOf(false)
+    private var settingsLanding by mutableStateOf(SettingsLanding.Home)
     private var importPreview by mutableStateOf<RestorePreview?>(null)
     private var settingsMessage by mutableStateOf<String?>(null)
     private var pendingImport: ByteArray? = null
@@ -384,6 +384,8 @@ class NextActivity : FragmentActivity() {
             val scanning by repository.isScanning.collectAsState()
             val userState by folderUserStore.state.collectAsState()
             val lockState by lockStore.locks.collectAsState()
+            val lockCredential by lockStore.credential.collectAsState()
+            val showMergedNote by lockStore.showMergedNote.collectAsState()
             val unlockGen by securityViewModel.generation.collectAsState()
             var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
             val hiddenDeadline = if (unlockGen >= 0) {
@@ -495,6 +497,95 @@ class NextActivity : FragmentActivity() {
             NextTheme {
                 Box(modifier = Modifier.fillMaxSize()) {
                 run underlay@{
+                @Composable
+                fun GallerySettings(
+                    predictiveLayer: Boolean,
+                    landing: SettingsLanding,
+                    onClose: () -> Unit,
+                ) {
+                    SettingsScreen(
+                        language = appSettings.resolvedLanguage(),
+                        dateFormat = appSettings.resolvedDateFormat(),
+                        viewerPrefs = viewerPrefs,
+                        preview = importPreview,
+                        message = settingsMessage,
+                        settingsUnavailable = appSettingsUnavailable,
+                        onExport = { exportBackupLauncher.launch("gallery-backup.zip") },
+                        onImport = {
+                            importBackupLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
+                        },
+                        onConfirmRestore = ::confirmImport,
+                        onCancelRestore = {
+                            pendingImport = null
+                            importPreview = null
+                        },
+                        onLanguage = { language ->
+                            val current = appSettingsStore.state.value.resolvedLanguage()
+                            if (language != current) {
+                                appSettingsStore.setLanguage(language)
+                                recreate()
+                            }
+                        },
+                        onDateFormat = { style -> appSettingsStore.setDateFormat(style) },
+                        onViewerPrefs = { next ->
+                            lifecycleScope.launch { viewerPreferences.update { next } }
+                        },
+                        onClearThumbs = {
+                            val cleared = clearThumbnailCache(filesDir)
+                            settingsMessage = if (cleared.removedFiles == 0) {
+                                getString(R.string.settings_thumbs_empty)
+                            } else {
+                                getString(R.string.settings_thumbs_cleared, cleared.removedFiles)
+                            }
+                        },
+                        onExportDiagnostics = {
+                            exportDiagnosticsLauncher.launch("gallery-diagnostics.zip")
+                        },
+                        onOpenSystemSettings = {
+                            appSettingsUnavailable = !openApplicationSettings()
+                        },
+                        navSlots = albumPrefs.navSlots,
+                        onNavSlots = { slots ->
+                            lifecycleScope.launch { albumHomePreferences.setNavSlots(slots) }
+                        },
+                        locks = lockState,
+                        credential = lockCredential,
+                        showMergedNote = showMergedNote,
+                        excludedPrefixes = userState.excludedPrefixes,
+                        unlockedKinds = unlockedKinds,
+                        onSetCredential = { config ->
+                            val saved = lockStore.setCredential(config)
+                            if (!saved) {
+                                Toast.makeText(
+                                    this@NextActivity,
+                                    getString(R.string.security_save_failed),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                            saved
+                        },
+                        onClearCredential = { lockStore.clearCredential() },
+                        onSetEnabled = { kind, on ->
+                            if (!lockStore.setEnabled(kind, on)) {
+                                Toast.makeText(
+                                    this@NextActivity,
+                                    getString(R.string.security_save_failed),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        },
+                        onAcknowledgeMerged = { lockStore.acknowledgeMergedNote() },
+                        onGrantLock = { kind -> grant(kind) },
+                        onUnexclude = { prefix ->
+                            requestChange(MediaChange.Unexclude(listOf(prefix)))
+                        },
+                        onRequestBiometric = ::requestBiometric,
+                        onCancelBiometric = ::cancelBiometric,
+                        landing = landing,
+                        onClose = onClose,
+                        predictiveLayer = predictiveLayer,
+                    )
+                }
                 LaunchedEffect(viewRequest) {
                     val path = externalPath
                     if (viewRequest > 0 && surface == SystemSurface.ViewFile && path != null) {
@@ -605,88 +696,19 @@ class NextActivity : FragmentActivity() {
                     return@underlay
                 }
                 if (surface == SystemSurface.AppSettings) {
-                    SettingsScreen(
-                        language = appSettings.resolvedLanguage(),
-                        dateFormat = appSettings.resolvedDateFormat(),
-                        viewerPrefs = viewerPrefs,
-                        preview = importPreview,
-                        message = settingsMessage,
-                        settingsUnavailable = appSettingsUnavailable,
-                        onExport = { exportBackupLauncher.launch("gallery-backup.zip") },
-                        onImport = {
-                            importBackupLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
-                        },
-                        onConfirmRestore = ::confirmImport,
-                        onCancelRestore = {
-                            pendingImport = null
-                            importPreview = null
-                        },
-                        onLanguage = { language ->
-                            val current = appSettingsStore.state.value.resolvedLanguage()
-                            if (language != current) {
-                                appSettingsStore.setLanguage(language)
-                                recreate()
-                            }
-                        },
-                        onDateFormat = { style -> appSettingsStore.setDateFormat(style) },
-                        onViewerPrefs = { next ->
-                            lifecycleScope.launch { viewerPreferences.update { next } }
-                        },
-                        onClearThumbs = {
-                            val cleared = clearThumbnailCache(filesDir)
-                            settingsMessage = if (cleared.removedFiles == 0) {
-                                getString(R.string.settings_thumbs_empty)
-                            } else {
-                                getString(R.string.settings_thumbs_cleared, cleared.removedFiles)
-                            }
-                        },
-                        onExportDiagnostics = {
-                            exportDiagnosticsLauncher.launch("gallery-diagnostics.zip")
-                        },
-                        onOpenSecurity = { securityOpen = true },
-                        onOpenSystemSettings = {
-                            appSettingsUnavailable = !openApplicationSettings()
-                        },
-                        navSlots = albumPrefs.navSlots,
-                        onNavSlots = { slots ->
-                            lifecycleScope.launch { albumHomePreferences.setNavSlots(slots) }
-                        },
+                    GallerySettings(
+                        predictiveLayer = false,
+                        landing = SettingsLanding.Home,
                         onClose = {
                             pendingImport = null
                             importPreview = null
                             settingsMessage = null
                             finish()
                         },
-                        predictiveLayer = false,
                     )
-                    if (securityOpen) {
-                        SecurityRoute(
-                            locks = lockState,
-                            excludedPrefixes = userState.excludedPrefixes,
-                            unlockedKinds = unlockedKinds,
-                            onBack = { securityOpen = false },
-                            onSave = { kind, config ->
-                                val saved = lockStore.set(kind, config)
-                                if (!saved) {
-                                    Toast.makeText(
-                                        this@NextActivity,
-                                        getString(R.string.security_save_failed),
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                }
-                                saved
-                            },
-                            onGrant = { kind -> grant(kind) },
-                            onUnexclude = { prefix ->
-                                requestChange(MediaChange.Unexclude(listOf(prefix)))
-                            },
-                            onRequestBiometric = ::requestBiometric,
-                            onCancelBiometric = ::cancelBiometric,
-                        )
-                    }
                     return@underlay
                 }
-                if (pageGate != null && !settingsOpen && !securityOpen) {
+                if (pageGate != null && !settingsOpen) {
                     LockPromptScreen(
                         kind = pageGate,
                         config = lockState.lockOf(pageGate),
@@ -710,7 +732,6 @@ class NextActivity : FragmentActivity() {
                         session == null &&
                         editorSession == null &&
                         !settingsOpen &&
-                        !securityOpen &&
                         canNavigateUp(destination, destinationHistory, albumPrefs.navSlots, hostTab),
                     onNavigateUp = { navigateUpFromDestination() },
                     bottomBar = { chromeDestination ->
@@ -1091,8 +1112,14 @@ class NextActivity : FragmentActivity() {
                             resetToDestination(leftmostTab(navSlots))
                         }
                     },
-                    onOpenSecurity = { securityOpen = true },
-                    onOpenSettings = { settingsOpen = true },
+                    onOpenSecurity = {
+                        settingsLanding = SettingsLanding.Security
+                        settingsOpen = true
+                    },
+                    onOpenSettings = {
+                        settingsLanding = SettingsLanding.Home
+                        settingsOpen = true
+                    },
                     selectionHint = when (surface) {
                         SystemSurface.Pick -> getString(R.string.system_pick_hint)
                         SystemSurface.WallpaperPick -> getString(R.string.system_wallpaper_hint)
@@ -1142,84 +1169,15 @@ class NextActivity : FragmentActivity() {
                     exit = fadeOut(shellTween()) +
                         slideOutVertically(shellTween()) { it / 8 },
                 ) {
-                    SettingsScreen(
-                        language = appSettings.resolvedLanguage(),
-                        dateFormat = appSettings.resolvedDateFormat(),
-                        viewerPrefs = viewerPrefs,
-                        preview = importPreview,
-                        message = settingsMessage,
-                        settingsUnavailable = appSettingsUnavailable,
-                        onExport = { exportBackupLauncher.launch("gallery-backup.zip") },
-                        onImport = {
-                            importBackupLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
-                        },
-                        onConfirmRestore = ::confirmImport,
-                        onCancelRestore = {
-                            pendingImport = null
-                            importPreview = null
-                        },
-                        onLanguage = { language ->
-                            val current = appSettingsStore.state.value.resolvedLanguage()
-                            if (language != current) {
-                                appSettingsStore.setLanguage(language)
-                                recreate()
-                            }
-                        },
-                        onDateFormat = { style -> appSettingsStore.setDateFormat(style) },
-                        onViewerPrefs = { next ->
-                            lifecycleScope.launch { viewerPreferences.update { next } }
-                        },
-                        onClearThumbs = {
-                            val cleared = clearThumbnailCache(filesDir)
-                            settingsMessage = if (cleared.removedFiles == 0) {
-                                getString(R.string.settings_thumbs_empty)
-                            } else {
-                                getString(R.string.settings_thumbs_cleared, cleared.removedFiles)
-                            }
-                        },
-                        onExportDiagnostics = {
-                            exportDiagnosticsLauncher.launch("gallery-diagnostics.zip")
-                        },
-                        onOpenSecurity = { securityOpen = true },
-                        onOpenSystemSettings = {
-                            appSettingsUnavailable = !openApplicationSettings()
-                        },
-                        navSlots = albumPrefs.navSlots,
-                        onNavSlots = { slots ->
-                            lifecycleScope.launch { albumHomePreferences.setNavSlots(slots) }
-                        },
+                    GallerySettings(
+                        predictiveLayer = true,
+                        landing = settingsLanding,
                         onClose = {
                             pendingImport = null
                             importPreview = null
                             settingsMessage = null
                             settingsOpen = false
                         },
-                        predictiveLayer = true,
-                    )
-                }
-                if (securityOpen) {
-                    SecurityRoute(
-                        locks = lockState,
-                        excludedPrefixes = userState.excludedPrefixes,
-                        unlockedKinds = unlockedKinds,
-                        onBack = { securityOpen = false },
-                        onSave = { kind, config ->
-                            val saved = lockStore.set(kind, config)
-                            if (!saved) {
-                                Toast.makeText(
-                                    this@NextActivity,
-                                    getString(R.string.security_save_failed),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            }
-                            saved
-                        },
-                        onGrant = { kind -> grant(kind) },
-                        onUnexclude = { prefix ->
-                            requestChange(MediaChange.Unexclude(listOf(prefix)))
-                        },
-                        onRequestBiometric = ::requestBiometric,
-                        onCancelBiometric = ::cancelBiometric,
                     )
                 }
                 } // underlay

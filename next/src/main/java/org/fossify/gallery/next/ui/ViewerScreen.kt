@@ -645,7 +645,11 @@ fun ViewerScreen(
                         contentDescription = stringResource(
                             if (favorited) R.string.action_unfavorite else R.string.action_favorite,
                         ),
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = if (favorited) {
+                            MaterialTheme.colorScheme.tertiary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
                     )
                 }
                 Box {

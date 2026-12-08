@@ -3,7 +3,7 @@ package org.fossify.gallery.next.security
 import kotlinx.serialization.Serializable
 import org.fossify.gallery.next.files.MediaChange
 
-/** Six independent locks. Names are the JSON keys in `locks.json`. */
+/** Six locks sharing one credential. Names are the JSON keys in `locks.json`. */
 @Serializable
 enum class LockKind {
     App,
@@ -37,7 +37,10 @@ data class LockConfig(
     val biometricBackup: BackupMethod? = null,
 )
 
-const val LOCKS_SCHEMA_VERSION = 1
+const val LOCKS_SCHEMA_VERSION = 2
+
+/** Schema 1 stored a separate [LockConfig] for each [LockKind]. */
+const val LOCKS_SCHEMA_V1 = 1
 const val MIN_PIN_LENGTH = 4
 const val MAX_PIN_LENGTH = 8
 const val MIN_PATTERN_LENGTH = 4

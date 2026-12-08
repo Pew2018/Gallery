@@ -1,5 +1,6 @@
 package org.fossify.gallery.next.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -50,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -58,6 +61,24 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
+import org.fossify.gallery.next.ui.HierarchicalDismissController
+import org.fossify.gallery.next.ui.LocalHierarchicalDismissController
+
+/**
+ * Top-bar back. A present controller plays that card's settle.
+ * Falling through to [onBackClick] would remove the page in one frame.
+ * An unbound controller does not fall through either.
+ */
+internal fun dispatchSettingsUp(
+    controller: HierarchicalDismissController?,
+    onBackClick: () -> Unit,
+) {
+    if (controller != null) {
+        controller.dismiss()
+    } else {
+        onBackClick()
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -66,11 +87,12 @@ fun AppTopBar(
     onBackClick: () -> Unit,
     containerColor: Color = MaterialTheme.colorScheme.surface,
 ) {
+    val dismissController = LocalHierarchicalDismissController.current
     LargeTopAppBar(
         expandedHeight = 152.dp,
         title = { Text(text = title) },
         navigationIcon = {
-            IconButton(onClick = onBackClick) {
+            IconButton(onClick = { dispatchSettingsUp(dismissController, onBackClick) }) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = stringResource(R.string.settings_back),
@@ -121,6 +143,12 @@ fun PreferenceGroupHeader(title: String, modifier: Modifier = Modifier) {
     )
 }
 
+/** 40dp circle behind a settings-home leading icon. Omit it for a plain glyph. */
+enum class SettingsIconWell {
+    Secondary,
+    Tertiary,
+}
+
 @Composable
 private fun SettingsItemRow(
     icon: ImageVector?,
@@ -131,6 +159,7 @@ private fun SettingsItemRow(
     modifier: Modifier = Modifier,
     clickRole: Role? = null,
     toggleState: Boolean? = null,
+    iconWell: SettingsIconWell? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val titleColor = if (enabled) {
@@ -160,12 +189,20 @@ private fun SettingsItemRow(
         enabled = enabled,
         leadingContent = icon?.let { image ->
             {
-                Icon(
-                    imageVector = image,
-                    contentDescription = null,
-                    modifier = Modifier.size(24.dp),
-                    tint = if (enabled) MaterialTheme.colorScheme.primary else titleColor,
-                )
+                if (iconWell != null) {
+                    SettingsIconWellIcon(
+                        image = image,
+                        well = iconWell,
+                        enabled = enabled,
+                    )
+                } else {
+                    Icon(
+                        imageVector = image,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
+                        tint = if (enabled) MaterialTheme.colorScheme.primary else titleColor,
+                    )
+                }
             }
         },
         trailingContent = trailing,
@@ -315,6 +352,7 @@ fun SettingsMenuItem(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     subtitle: String? = null,
+    iconWell: SettingsIconWell? = null,
 ) {
     SettingsItemRow(
         icon = icon,
@@ -323,7 +361,40 @@ fun SettingsMenuItem(
         enabled = true,
         onClick = onClick,
         modifier = modifier,
+        iconWell = iconWell,
     )
+}
+
+@Composable
+private fun SettingsIconWellIcon(
+    image: ImageVector,
+    well: SettingsIconWell,
+    enabled: Boolean,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val container = when (well) {
+        SettingsIconWell.Secondary -> scheme.secondaryContainer
+        SettingsIconWell.Tertiary -> scheme.tertiaryContainer
+    }
+    val content = when (well) {
+        SettingsIconWell.Secondary -> scheme.onSecondaryContainer
+        SettingsIconWell.Tertiary -> scheme.onTertiaryContainer
+    }
+    val alpha = if (enabled) 1f else 0.38f
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(container.copy(alpha = alpha)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = image,
+            contentDescription = null,
+            modifier = Modifier.size(24.dp),
+            tint = content.copy(alpha = alpha),
+        )
+    }
 }
 
 @Composable
@@ -448,11 +519,21 @@ fun <T> SelectListDialog(
                     } else {
                         Modifier.clickable { onSelected(option) }
                     }
+                    val selectedBackground = showRadio && isSelected
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(vertical = 2.dp)
+                            .clip(MaterialTheme.shapes.large)
+                            .background(
+                                if (selectedBackground) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else {
+                                    Color.Transparent
+                                },
+                            )
                             .then(rowModifier)
-                            .padding(vertical = 12.dp, horizontal = 4.dp),
+                            .padding(vertical = 10.dp, horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (showRadio) {

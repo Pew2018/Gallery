@@ -16,31 +16,49 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Photo
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.backup.RestorePreview
+import org.fossify.gallery.next.security.LockConfig
+import org.fossify.gallery.next.security.LockKind
+import org.fossify.gallery.next.security.lockOf
 import org.fossify.gallery.next.browse.HomeNavSlot
 import org.fossify.gallery.next.browse.moveNavSlot
 import org.fossify.gallery.next.browse.toggleNavSlot
@@ -49,6 +67,7 @@ import org.fossify.gallery.next.ui.settings.AppSettingsCard
 import org.fossify.gallery.next.ui.settings.AppTopBar
 import org.fossify.gallery.next.ui.settings.NavigationBarsSpacer
 import org.fossify.gallery.next.ui.settings.PreferenceGroupHeader
+import org.fossify.gallery.next.ui.settings.SettingsIconWell
 import org.fossify.gallery.next.ui.settings.SettingsMenuItem
 import org.fossify.gallery.next.ui.settings.SettingsSwitchItem
 import org.fossify.gallery.next.ui.settings.ThemeColorsPage
@@ -65,6 +84,53 @@ private enum class SettingsPage {
     View,
     Security,
     Data,
+}
+
+/** Album lock opens on the security card. Home stays the page underneath. */
+enum class SettingsLanding {
+    Home,
+    Security,
+}
+
+private fun initialSettingsStack(landing: SettingsLanding): List<SettingsPage> = when (landing) {
+    SettingsLanding.Home -> listOf(SettingsPage.Home)
+    SettingsLanding.Security -> listOf(SettingsPage.Home, SettingsPage.Security)
+}
+
+/** Home back for the in-app layer versus the system settings activity. */
+internal enum class SettingsRootBackMode {
+    PredictiveLayer,
+    SystemCommit,
+}
+
+internal fun settingsRootBackMode(predictiveLayer: Boolean): SettingsRootBackMode =
+    if (predictiveLayer) {
+        SettingsRootBackMode.PredictiveLayer
+    } else {
+        SettingsRootBackMode.SystemCommit
+    }
+
+/**
+ * The top settings page and the page directly under it.
+ * Subpages use a card. [dismissStyle] stays [BackDismissStyle.Card]: this stack
+ * is not a row of bottom-bar siblings.
+ */
+internal data class SettingsStackSplit<T>(
+    val underlay: T?,
+    val top: T,
+    val topIsCard: Boolean,
+    val dismissStyle: BackDismissStyle,
+)
+
+internal fun <T> splitSettingsStack(stack: List<T>): SettingsStackSplit<T> {
+    require(stack.isNotEmpty()) { "settings stack" }
+    val underlay = stack.getOrNull(stack.lastIndex - 1)
+    return SettingsStackSplit(
+        underlay = underlay,
+        top = stack.last(),
+        topIsCard = underlay != null,
+        dismissStyle = BackDismissStyle.Card,
+    )
 }
 
 @Composable
@@ -84,18 +150,31 @@ fun SettingsScreen(
     onViewerPrefs: (ViewerPrefs) -> Unit,
     onClearThumbs: () -> Unit,
     onExportDiagnostics: () -> Unit,
-    onOpenSecurity: () -> Unit,
     onOpenSystemSettings: () -> Unit,
     navSlots: List<HomeNavSlot>,
     onNavSlots: (List<HomeNavSlot>) -> Unit,
+    locks: Map<LockKind, LockConfig>,
+    credential: LockConfig,
+    showMergedNote: Boolean,
+    excludedPrefixes: List<String>,
+    unlockedKinds: Set<LockKind>,
+    onSetCredential: (LockConfig) -> Boolean,
+    onClearCredential: () -> Unit,
+    onSetEnabled: (LockKind, Boolean) -> Unit,
+    onAcknowledgeMerged: () -> Unit,
+    onGrantLock: (LockKind) -> Unit,
+    onUnexclude: (String) -> Unit,
+    onRequestBiometric: BiometricRequest,
+    onCancelBiometric: () -> Unit,
+    landing: SettingsLanding = SettingsLanding.Home,
     onClose: () -> Unit,
     /** False when finishing the activity (system underlay / launcher should show). */
     predictiveLayer: Boolean = true,
 ) {
-    val stackState = remember { mutableStateOf(listOf(SettingsPage.Home)) }
+    val stackState = remember(landing) { mutableStateOf(initialSettingsStack(landing)) }
+    var unlockKind by remember { mutableStateOf<LockKind?>(null) }
     var stack by stackState
-    val page = stack.last()
-    val atRoot = stack.size == 1
+    val split = splitSettingsStack(stack)
     val back = {
         val current = stackState.value
         if (current.size <= 1) {
@@ -106,7 +185,7 @@ fun SettingsScreen(
     }
     val openPage = { next: SettingsPage ->
         val current = stackState.value
-        if (current.lastOrNull() != next) {
+        if (next !in current) {
             stackState.value = current + next
         }
     }
@@ -117,62 +196,78 @@ fun SettingsScreen(
             onDismiss = onCancelRestore,
         )
     }
-    if (predictiveLayer) {
-        PredictiveBackDismissBox(
-            enabled = preview == null && atRoot,
-            onDismiss = onClose,
-            modifier = Modifier.shellEnter(),
-            fadeButtonBack = true,
-        ) {
-            SettingsHost(
-                page = page,
-                atRoot = atRoot,
-                restoreVisible = preview != null,
-                onBack = back,
-                language = language,
-                dateFormat = dateFormat,
-                viewerPrefs = viewerPrefs,
-                message = message,
-                settingsUnavailable = settingsUnavailable,
-                onExport = onExport,
-                onImport = onImport,
-                onLanguage = onLanguage,
-                onDateFormat = onDateFormat,
-                onViewerPrefs = onViewerPrefs,
-                onClearThumbs = onClearThumbs,
-                onExportDiagnostics = onExportDiagnostics,
-                onOpenSecurity = onOpenSecurity,
-                onOpenSystemSettings = onOpenSystemSettings,
-                navSlots = navSlots,
-                onNavSlots = onNavSlots,
-                onOpenPage = openPage,
-            )
+    @Composable
+    fun Layer() {
+        SettingsHost(
+            stack = stack,
+            restoreVisible = preview != null,
+            onBack = back,
+            language = language,
+            dateFormat = dateFormat,
+            viewerPrefs = viewerPrefs,
+            message = message,
+            settingsUnavailable = settingsUnavailable,
+            onExport = onExport,
+            onImport = onImport,
+            onLanguage = onLanguage,
+            onDateFormat = onDateFormat,
+            onViewerPrefs = onViewerPrefs,
+            onClearThumbs = onClearThumbs,
+            onExportDiagnostics = onExportDiagnostics,
+            onOpenSystemSettings = onOpenSystemSettings,
+            navSlots = navSlots,
+            onNavSlots = onNavSlots,
+            onOpenPage = openPage,
+            locks = locks,
+            credential = credential,
+            showMergedNote = showMergedNote,
+            excludedPrefixes = excludedPrefixes,
+            unlockedKinds = unlockedKinds,
+            onSetCredential = onSetCredential,
+            onClearCredential = onClearCredential,
+            onSetEnabled = onSetEnabled,
+            onAcknowledgeMerged = onAcknowledgeMerged,
+            onRequestUnlock = { unlockKind = it },
+            onUnexclude = onUnexclude,
+            onRequestBiometric = onRequestBiometric,
+            onCancelBiometric = onCancelBiometric,
+        )
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        when (settingsRootBackMode(predictiveLayer)) {
+            SettingsRootBackMode.PredictiveLayer -> {
+                PredictiveBackDismissBox(
+                    enabled = preview == null && !split.topIsCard,
+                    onDismiss = onClose,
+                    modifier = Modifier.shellEnter(),
+                    fadeButtonBack = true,
+                ) {
+                    Layer()
+                }
+            }
+            SettingsRootBackMode.SystemCommit -> {
+                PredictiveBackCommit(
+                    enabled = preview == null && !split.topIsCard,
+                    onCommit = onClose,
+                )
+                Box(modifier = Modifier.fillMaxSize().shellEnter()) {
+                    Layer()
+                }
+            }
         }
-    } else {
-        PredictiveBackCommit(enabled = preview == null && atRoot, onCommit = onClose)
-        Box(modifier = Modifier.fillMaxSize().shellEnter()) {
-            SettingsHost(
-                page = page,
-                atRoot = atRoot,
-                restoreVisible = preview != null,
-                onBack = back,
-                language = language,
-                dateFormat = dateFormat,
-                viewerPrefs = viewerPrefs,
-                message = message,
-                settingsUnavailable = settingsUnavailable,
-                onExport = onExport,
-                onImport = onImport,
-                onLanguage = onLanguage,
-                onDateFormat = onDateFormat,
-                onViewerPrefs = onViewerPrefs,
-                onClearThumbs = onClearThumbs,
-                onExportDiagnostics = onExportDiagnostics,
-                onOpenSecurity = onOpenSecurity,
-                onOpenSystemSettings = onOpenSystemSettings,
-                navSlots = navSlots,
-                onNavSlots = onNavSlots,
-                onOpenPage = openPage,
+        val prompting = unlockKind
+        if (prompting != null) {
+            LockPromptScreen(
+                kind = prompting,
+                config = locks.lockOf(prompting),
+                allowCancel = true,
+                onCancel = { unlockKind = null },
+                onUnlocked = {
+                    onGrantLock(prompting)
+                    unlockKind = null
+                },
+                onRequestBiometric = onRequestBiometric,
+                onCancelBiometric = onCancelBiometric,
             )
         }
     }
@@ -180,8 +275,7 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsHost(
-    page: SettingsPage,
-    atRoot: Boolean,
+    stack: List<SettingsPage>,
     restoreVisible: Boolean,
     onBack: () -> Unit,
     language: AppLanguage,
@@ -196,43 +290,136 @@ private fun SettingsHost(
     onViewerPrefs: (ViewerPrefs) -> Unit,
     onClearThumbs: () -> Unit,
     onExportDiagnostics: () -> Unit,
-    onOpenSecurity: () -> Unit,
     onOpenSystemSettings: () -> Unit,
     navSlots: List<HomeNavSlot>,
     onNavSlots: (List<HomeNavSlot>) -> Unit,
     onOpenPage: (SettingsPage) -> Unit,
+    locks: Map<LockKind, LockConfig>,
+    credential: LockConfig,
+    showMergedNote: Boolean,
+    excludedPrefixes: List<String>,
+    unlockedKinds: Set<LockKind>,
+    onSetCredential: (LockConfig) -> Boolean,
+    onClearCredential: () -> Unit,
+    onSetEnabled: (LockKind, Boolean) -> Unit,
+    onAcknowledgeMerged: () -> Unit,
+    onRequestUnlock: (LockKind) -> Unit,
+    onUnexclude: (String) -> Unit,
+    onRequestBiometric: BiometricRequest,
+    onCancelBiometric: () -> Unit,
 ) {
-    if (!atRoot) {
-        PredictiveBackCommit(enabled = !restoreVisible, onCommit = onBack)
+    val split = splitSettingsStack(stack)
+    val cardController = remember { HierarchicalDismissController() }
+    val movables = rememberSettingsPageMovables(stack) { page, interactive ->
+        SettingsPageSurface(
+            page = page,
+            onBack = if (interactive) onBack else ({}),
+        ) { contentModifier ->
+            when (page) {
+                SettingsPage.Home -> SettingsHomePage(contentModifier, onOpenPage)
+                SettingsPage.Appearance -> AppearanceSettingsPage(
+                    language = language,
+                    dateFormat = dateFormat,
+                    onLanguage = onLanguage,
+                    onDateFormat = onDateFormat,
+                    onOpenColors = { onOpenPage(SettingsPage.ThemeColors) },
+                    modifier = contentModifier,
+                )
+                SettingsPage.ThemeColors -> ThemeColorsPage(contentModifier)
+                SettingsPage.Browse -> BrowseSettingsPage(contentModifier, navSlots, onNavSlots)
+                SettingsPage.View -> ViewSettingsPage(contentModifier, viewerPrefs, onViewerPrefs)
+                SettingsPage.Security -> SecuritySettingsContent(
+                    modifier = contentModifier,
+                    credential = credential,
+                    locks = locks,
+                    showMergedNote = showMergedNote,
+                    excludedPrefixes = excludedPrefixes,
+                    unlockedKinds = unlockedKinds,
+                    settingsUnavailable = settingsUnavailable,
+                    onSetCredential = onSetCredential,
+                    onClearCredential = onClearCredential,
+                    onSetEnabled = onSetEnabled,
+                    onAcknowledgeMerged = onAcknowledgeMerged,
+                    onRequestUnlock = onRequestUnlock,
+                    onUnexclude = onUnexclude,
+                    onOpenSystemSettings = onOpenSystemSettings,
+                    onRequestBiometric = onRequestBiometric,
+                    onCancelBiometric = onCancelBiometric,
+                )
+                SettingsPage.Data -> DataSettingsPage(
+                    contentModifier,
+                    message,
+                    onExport,
+                    onImport,
+                    onClearThumbs,
+                    onExportDiagnostics,
+                )
+            }
+        }
     }
-    SettingsPageSurface(page = page, onBack = onBack) { contentModifier ->
-        when (page) {
-            SettingsPage.Home -> SettingsHomePage(contentModifier, onOpenPage)
-            SettingsPage.Appearance -> AppearanceSettingsPage(
-                language = language,
-                dateFormat = dateFormat,
-                onLanguage = onLanguage,
-                onDateFormat = onDateFormat,
-                onOpenColors = { onOpenPage(SettingsPage.ThemeColors) },
-                modifier = contentModifier,
-            )
-            SettingsPage.ThemeColors -> ThemeColorsPage(contentModifier)
-            SettingsPage.Browse -> BrowseSettingsPage(contentModifier, navSlots, onNavSlots)
-            SettingsPage.View -> ViewSettingsPage(contentModifier, viewerPrefs, onViewerPrefs)
-            SettingsPage.Security -> SecuritySettingsPage(
-                contentModifier,
-                settingsUnavailable,
-                onOpenSecurity,
-                onOpenSystemSettings,
-            )
-            SettingsPage.Data -> DataSettingsPage(
-                contentModifier,
-                message,
-                onExport,
-                onImport,
-                onClearThumbs,
-                onExportDiagnostics,
-            )
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Every page under the top stays composed. The gesture reveals the
+        // immediate parent; deeper pages keep their place behind it.
+        stack.dropLast(1).forEach { page ->
+            key(page) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(0f)
+                        .clearAndSetSemantics { }
+                        .blockSettingsUnderlayPointers(),
+                ) {
+                    movables.getValue(page)(false)
+                }
+            }
+        }
+        if (split.topIsCard) {
+            PredictiveBackDismissBox(
+                enabled = !restoreVisible,
+                onDismiss = onBack,
+                resetKey = split.top,
+                controller = cardController,
+                style = split.dismissStyle,
+                // System back with no samples uses the same settle as the gesture.
+                fadeButtonBack = false,
+                modifier = Modifier.zIndex(1f),
+            ) {
+                CompositionLocalProvider(
+                    LocalHierarchicalDismissController provides cardController,
+                ) {
+                    movables.getValue(split.top)(true)
+                }
+            }
+        } else {
+            movables.getValue(split.top)(true)
+        }
+    }
+}
+
+@Composable
+private fun rememberSettingsPageMovables(
+    pages: List<SettingsPage>,
+    content: @Composable (SettingsPage, Boolean) -> Unit,
+): Map<SettingsPage, @Composable (Boolean) -> Unit> {
+    val latest = rememberUpdatedState(content)
+    val movables = HashMap<SettingsPage, @Composable (Boolean) -> Unit>(pages.size)
+    pages.distinct().forEach { page ->
+        key(page) {
+            movables[page] = remember(page) {
+                movableContentOf { interactive: Boolean ->
+                    latest.value(page, interactive)
+                }
+            }
+        }
+    }
+    return movables
+}
+
+private fun Modifier.blockSettingsUnderlayPointers(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            event.changes.forEach { it.consume() }
         }
     }
 }
@@ -292,30 +479,35 @@ private fun SettingsHomePage(
                     title = stringResource(R.string.title_appearance_settings),
                     subtitle = stringResource(R.string.summary_appearance_settings),
                     icon = Icons.Filled.Palette,
+                    iconWell = SettingsIconWell.Secondary,
                     onClick = { onOpen(SettingsPage.Appearance) },
                 )
                 SettingsMenuItem(
                     title = stringResource(R.string.title_browse_settings),
                     subtitle = stringResource(R.string.summary_browse_settings),
                     icon = Icons.Filled.GridView,
+                    iconWell = SettingsIconWell.Tertiary,
                     onClick = { onOpen(SettingsPage.Browse) },
                 )
                 SettingsMenuItem(
                     title = stringResource(R.string.title_view_settings),
                     subtitle = stringResource(R.string.summary_view_settings),
                     icon = Icons.Filled.Photo,
+                    iconWell = SettingsIconWell.Secondary,
                     onClick = { onOpen(SettingsPage.View) },
                 )
                 SettingsMenuItem(
                     title = stringResource(R.string.title_security_settings),
                     subtitle = stringResource(R.string.summary_security_settings),
                     icon = Icons.Filled.Lock,
+                    iconWell = SettingsIconWell.Tertiary,
                     onClick = { onOpen(SettingsPage.Security) },
                 )
                 SettingsMenuItem(
                     title = stringResource(R.string.title_data_settings),
                     subtitle = stringResource(R.string.summary_data_settings),
                     icon = Icons.Filled.Storage,
+                    iconWell = SettingsIconWell.Secondary,
                     onClick = { onOpen(SettingsPage.Data) },
                 )
             }
@@ -340,6 +532,20 @@ private fun BrowseSettingsPage(
     LazyColumn(modifier = modifier, state = scrollState) {
         item(key = "browse-slots") {
             AppSettingsCard {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GalleryNavCapsuleRow(
+                        slots = navSlots,
+                        labels = navSlots.map { navSlotLabel(it) },
+                        selected = navSlots.firstOrNull(),
+                        onSelect = {},
+                        interactive = false,
+                    )
+                }
                 PreferenceGroupHeader(title = stringResource(R.string.nav_bar_section))
                 Text(
                     text = stringResource(R.string.nav_bar_hint),
@@ -369,17 +575,23 @@ private fun BrowseSettingsPage(
                             style = MaterialTheme.typography.bodyLarge,
                         )
                         if (checked) {
-                            TextButton(
+                            IconButton(
                                 onClick = { onNavSlots(moveNavSlot(navSlots, slotIndex, -1)) },
                                 enabled = slotIndex > 0,
                             ) {
-                                Text(text = stringResource(R.string.nav_move_up))
+                                Icon(
+                                    imageVector = Icons.Filled.ArrowUpward,
+                                    contentDescription = stringResource(R.string.nav_move_up),
+                                )
                             }
-                            TextButton(
+                            IconButton(
                                 onClick = { onNavSlots(moveNavSlot(navSlots, slotIndex, 1)) },
                                 enabled = slotIndex < navSlots.lastIndex,
                             ) {
-                                Text(text = stringResource(R.string.nav_move_down))
+                                Icon(
+                                    imageVector = Icons.Filled.ArrowDownward,
+                                    contentDescription = stringResource(R.string.nav_move_down),
+                                )
                             }
                         }
                     }
@@ -489,8 +701,17 @@ private fun SettingsRadioRow(label: String, selected: Boolean, onClick: () -> Un
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .clip(MaterialTheme.shapes.large)
+            .background(
+                if (selected) {
+                    MaterialTheme.colorScheme.secondaryContainer
+                } else {
+                    Color.Transparent
+                },
+            )
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null)
@@ -517,41 +738,6 @@ private fun orientationLabel(mode: ViewerOrientationMode): String = stringResour
 )
 
 @Composable
-private fun SecuritySettingsPage(
-    modifier: Modifier,
-    settingsUnavailable: Boolean,
-    onOpenSecurity: () -> Unit,
-    onOpenSystemSettings: () -> Unit,
-) {
-    val scrollState = rememberLazyListState()
-    LazyColumn(modifier = modifier, state = scrollState) {
-        item(key = "security-rows") {
-            AppSettingsCard {
-                SettingsMenuItem(
-                    title = stringResource(R.string.settings_entry_security),
-                    icon = Icons.Filled.Lock,
-                    onClick = onOpenSecurity,
-                )
-                SettingsMenuItem(
-                    title = stringResource(R.string.settings_entry_permissions),
-                    icon = Icons.Filled.Settings,
-                    onClick = onOpenSystemSettings,
-                )
-            }
-            if (settingsUnavailable) {
-                Text(
-                    text = stringResource(R.string.access_app_settings_unavailable),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
-                )
-            }
-        }
-        item(key = "security-spacer") { NavigationBarsSpacer() }
-    }
-}
-
-@Composable
 private fun DataSettingsPage(
     modifier: Modifier,
     message: String?,
@@ -571,7 +757,7 @@ private fun DataSettingsPage(
                     Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) {
                         Text(text = stringResource(R.string.settings_export))
                     }
-                    Button(
+                    FilledTonalButton(
                         onClick = onImport,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -592,7 +778,7 @@ private fun DataSettingsPage(
         item(key = "data-cache") {
             AppSettingsCard {
                 PreferenceGroupHeader(title = stringResource(R.string.settings_section_cache))
-                Button(
+                OutlinedButton(
                     onClick = onClearThumbs,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -605,7 +791,7 @@ private fun DataSettingsPage(
         item(key = "data-diagnostics") {
             AppSettingsCard {
                 PreferenceGroupHeader(title = stringResource(R.string.settings_section_diagnostics))
-                Button(
+                TextButton(
                     onClick = onExportDiagnostics,
                     modifier = Modifier
                         .fillMaxWidth()

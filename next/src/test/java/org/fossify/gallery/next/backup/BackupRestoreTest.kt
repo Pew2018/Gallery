@@ -131,10 +131,9 @@ class BackupRestoreTest {
             ),
         )
         assertEquals("cfg-1", saved?.id)
-        FileLockStore(dir).set(
-            LockKind.Delete,
-            LockConfig(method = LockMethod.Pin, pin = "1234"),
-        )
+        val locks = FileLockStore(dir)
+        assertTrue(locks.setCredential(LockConfig(method = LockMethod.Pin, pin = "1234")))
+        assertTrue(locks.setEnabled(LockKind.Delete, true))
         val empty = emptyPreferenceDumpJson()
         val zip = buildUserBackupZip(dir, empty, empty, empty)
         val preview = previewBackup(zip)
@@ -151,7 +150,7 @@ class BackupRestoreTest {
         favorites.setFile("/sdcard/A/a.jpg", false)
         favorites.setFile("/sdcard/C/c.jpg", true)
         photos.delete("cfg-1")
-        FileLockStore(dir).set(LockKind.Delete, LockConfig())
+        FileLockStore(dir).clearCredential()
 
         val result = restoreBackup(dir, zip)
         assertTrue(result is RestoreResult.Success)
@@ -165,6 +164,42 @@ class BackupRestoreTest {
         assertTrue(favoritesAgain.isFolderFavorite("/sdcard/B"))
         assertEquals("旅行", FilePhotoConfigStore(dir).get("cfg-1")?.name)
         assertEquals(LockMethod.Pin, FileLockStore(dir).config(LockKind.Delete).method)
+        assertEquals("1234", FileLockStore(dir).credential.value.pin)
+    }
+
+    @Test
+    fun schema1LockBackupImports() {
+        val schema1 = """
+            {"schemaVersion":1,"locks":{"App":{"method":"Pin","pin":"9999"},"Delete":{"method":"Pin","pin":"1234"}}}
+        """.trimIndent()
+        val zip = rawZip(mapOf(FileLockStore.FILE_NAME to schema1.toByteArray()))
+        val preview = previewBackup(zip)
+        assertTrue(preview.includesLocks)
+        val dir = temp.newFolder("userdata")
+        val result = restoreBackup(dir, zip)
+        assertTrue(result is RestoreResult.Success)
+        val restored = File(dir, FileLockStore.FILE_NAME).readText()
+        assertTrue(restored.contains("\"schemaVersion\":1") || restored.contains("\"schemaVersion\": 1"))
+        val store = FileLockStore(dir)
+        assertEquals("9999", store.credential.value.pin)
+        assertEquals(LockMethod.Pin, store.config(LockKind.Delete).method)
+        assertEquals("9999", store.config(LockKind.Delete).pin)
+        assertEquals(LockMethod.Off, store.config(LockKind.Hidden).method)
+        assertTrue(store.showMergedNote.value)
+        val migrated = File(dir, FileLockStore.FILE_NAME).readText()
+        assertTrue(migrated.contains("\"schemaVersion\":2") || migrated.contains("\"schemaVersion\": 2"))
+    }
+
+    @Test
+    fun foreignLockSchemaBackupIsRejected() {
+        val dir = temp.newFolder("userdata")
+        val zip = rawZip(
+            mapOf(FileLockStore.FILE_NAME to """{"schemaVersion":99,"locks":{}}""".toByteArray()),
+        )
+        assertTrue(runCatching { previewBackup(zip) }.isFailure)
+        val result = restoreBackup(dir, zip)
+        assertTrue(result is RestoreResult.Failure)
+        assertFalse(File(dir, FileLockStore.FILE_NAME).exists())
     }
 
     @Test

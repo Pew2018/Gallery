@@ -245,6 +245,14 @@
     <string name="security_no_backup">这把锁没有可用的备用 PIN 或图案</string>
     <string name="security_save_failed">无法保存这把锁</string>
     <string name="security_current">当前：%1$s</string>
+    <string name="security_set_credential">设置密码</string>
+    <string name="security_change_credential">更改</string>
+    <string name="security_clear_credential">关闭密码</string>
+    <string name="security_credential_section">解锁方式</string>
+    <string name="security_switches_section">需要密码的操作</string>
+    <string name="security_merged_title">密码已合并</string>
+    <string name="security_merged_body">原先开着的锁使用了不同的密码，已合并成一套。这些锁现在共用这一套密码。</string>
+    <string name="security_merged_ack">知道了</string>
     <string name="security_reveal_hidden">临时显示隐藏项</string>
     <string name="security_hidden_off">这把锁关闭时，隐藏项保持隐藏。</string>
     <string name="security_hidden_shown">隐藏项正在临时显示，到点后恢复隐藏。</string>

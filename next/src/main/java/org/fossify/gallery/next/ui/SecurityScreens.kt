@@ -15,18 +15,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import org.fossify.gallery.next.ui.settings.AppSettingsCard
+import org.fossify.gallery.next.ui.settings.NavigationBarsSpacer
+import org.fossify.gallery.next.ui.settings.PreferenceGroupHeader
+import org.fossify.gallery.next.ui.settings.SettingsMenuItem
+import org.fossify.gallery.next.ui.settings.SettingsSwitchItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -207,188 +212,143 @@ fun LockPromptScreen(
     }
 }
 
-private enum class PromptPurpose { Edit, Disable, RevealHidden, ManageExcluded }
-
-private data class PendingPrompt(val kind: LockKind, val purpose: PromptPurpose)
-
 @Composable
-fun SecurityRoute(
+internal fun SecuritySettingsContent(
+    modifier: Modifier = Modifier,
+    credential: LockConfig,
     locks: Map<LockKind, LockConfig>,
+    showMergedNote: Boolean,
     excludedPrefixes: List<String>,
     unlockedKinds: Set<LockKind>,
-    onBack: () -> Unit,
-    onSave: (LockKind, LockConfig) -> Boolean,
-    onGrant: (LockKind) -> Unit,
+    settingsUnavailable: Boolean,
+    onSetCredential: (LockConfig) -> Boolean,
+    onClearCredential: () -> Unit,
+    onSetEnabled: (LockKind, Boolean) -> Unit,
+    onAcknowledgeMerged: () -> Unit,
+    onRequestUnlock: (LockKind) -> Unit,
     onUnexclude: (String) -> Unit,
+    onOpenSystemSettings: () -> Unit,
     onRequestBiometric: BiometricRequest,
     onCancelBiometric: () -> Unit,
 ) {
-    var editor by remember { mutableStateOf<LockKind?>(null) }
-    var prompt by remember { mutableStateOf<PendingPrompt?>(null) }
-    val pending = prompt
-    when {
-        pending != null -> {
-            LockPromptScreen(
-                kind = pending.kind,
-                config = locks.lockOf(pending.kind),
-                allowCancel = true,
-                onCancel = { prompt = null },
-                onUnlocked = {
-                    onGrant(pending.kind)
-                    prompt = null
-                    when (pending.purpose) {
-                        PromptPurpose.Edit -> editor = pending.kind
-                        PromptPurpose.Disable -> onSave(pending.kind, LockConfig())
-                        PromptPurpose.RevealHidden, PromptPurpose.ManageExcluded -> Unit
-                    }
-                },
-                onRequestBiometric = onRequestBiometric,
-                onCancelBiometric = onCancelBiometric,
-            )
-        }
-        editor != null -> {
-            val kind = editor ?: return
-            PredictiveBackDismissBox(
-                onDismiss = { editor = null },
-                modifier = Modifier.shellEnter(),
-                fadeButtonBack = true,
-            ) {
-                LockEditor(
-                    kind = kind,
-                    existing = locks.lockOf(kind),
-                    onBack = { editor = null },
-                    onSave = { config -> onSave(kind, config) },
-                    onRequestBiometric = onRequestBiometric,
-                    onCancelBiometric = onCancelBiometric,
-                )
-            }
-        }
-        else -> PredictiveBackDismissBox(
-            onDismiss = onBack,
-            modifier = Modifier.shellEnter(),
-            fadeButtonBack = true,
-        ) {
-            SecurityList(
-                locks = locks,
-                excludedPrefixes = excludedPrefixes,
-                unlockedKinds = unlockedKinds,
-                onBack = onBack,
-                onEdit = { kind ->
-                    if (locks.lockOf(kind).isEngaged && kind !in unlockedKinds) {
-                        prompt = PendingPrompt(kind, PromptPurpose.Edit)
-                    } else {
-                        editor = kind
-                    }
-                },
-                onDisable = { kind ->
-                    if (locks.lockOf(kind).isEngaged && kind !in unlockedKinds) {
-                        prompt = PendingPrompt(kind, PromptPurpose.Disable)
-                    } else {
-                        onSave(kind, LockConfig())
-                    }
-                },
-                onRevealHidden = { prompt = PendingPrompt(LockKind.Hidden, PromptPurpose.RevealHidden) },
-                onUnlockExcluded = {
-                    prompt = PendingPrompt(LockKind.ExcludedVisible, PromptPurpose.ManageExcluded)
-                },
-                onUnexclude = onUnexclude,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SecurityList(
-    locks: Map<LockKind, LockConfig>,
-    excludedPrefixes: List<String>,
-    unlockedKinds: Set<LockKind>,
-    onBack: () -> Unit,
-    onEdit: (LockKind) -> Unit,
-    onDisable: (LockKind) -> Unit,
-    onRevealHidden: () -> Unit,
-    onUnlockExcluded: () -> Unit,
-    onUnexclude: (String) -> Unit,
-) {
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.surface,
-        topBar = {
-            TopAppBar(
-                title = { Text(text = stringResource(R.string.security_title)) },
-                navigationIcon = {
-                    ToolIconButton(
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        description = stringResource(R.string.security_back),
-                        onClick = onBack,
-                    )
-                },
-            )
-        },
-    ) { padding ->
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(padding)
-            .verticalScroll(rememberScrollState()),
-    ) {
-        LockKind.entries.forEach { kind ->
-            val config = locks.lockOf(kind)
-            val engaged = config.isEngaged
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onEdit(kind) }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(text = lockKindLabel(kind), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = methodSummary(config),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(text = kindHint(kind), style = MaterialTheme.typography.bodySmall)
+    var editing by remember { mutableStateOf(false) }
+    if (showMergedNote) {
+        AlertDialog(
+            onDismissRequest = onAcknowledgeMerged,
+            title = { Text(text = stringResource(R.string.security_merged_title)) },
+            text = { Text(text = stringResource(R.string.security_merged_body)) },
+            confirmButton = {
+                TextButton(onClick = onAcknowledgeMerged) {
+                    Text(text = stringResource(R.string.security_merged_ack))
                 }
-                Switch(
-                    checked = engaged,
-                    onCheckedChange = { checked ->
-                        if (checked) onEdit(kind) else onDisable(kind)
-                    },
-                )
-            }
-            HorizontalDivider()
-        }
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            val hidden = locks.lockOf(LockKind.Hidden)
-            when {
-                !hidden.isEngaged -> {
-                    Text(
-                        text = stringResource(R.string.security_hidden_off),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                LockKind.Hidden in unlockedKinds -> {
-                    Text(
-                        text = stringResource(R.string.security_hidden_shown),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                else -> {
-                    Button(onClick = onRevealHidden, modifier = Modifier.fillMaxWidth()) {
-                        Text(text = stringResource(R.string.security_reveal_hidden))
-                    }
-                }
-            }
-        }
-        HorizontalDivider()
-        ExcludedSection(
-            locked = locks.lockOf(LockKind.ExcludedVisible).isEngaged &&
-                LockKind.ExcludedVisible !in unlockedKinds,
-            prefixes = excludedPrefixes,
-            onUnlock = onUnlockExcluded,
-            onUnexclude = onUnexclude,
+            },
         )
     }
+    if (editing) {
+        CredentialSetup(
+            modifier = modifier,
+            existing = credential,
+            onCancel = { editing = false },
+            onSave = onSetCredential,
+            onRequestBiometric = onRequestBiometric,
+            onCancelBiometric = onCancelBiometric,
+        )
+        return
+    }
+    val scrollState = rememberLazyListState()
+    val hasCredential = credential.isEngaged
+    LazyColumn(modifier = modifier, state = scrollState) {
+        item(key = "security-credential") {
+            AppSettingsCard {
+                PreferenceGroupHeader(title = stringResource(R.string.security_credential_section))
+                if (!hasCredential) {
+                    Button(
+                        onClick = { editing = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        Text(text = stringResource(R.string.security_set_credential))
+                    }
+                } else {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Text(
+                            text = methodSummary(credential),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { editing = true }) {
+                                Text(text = stringResource(R.string.security_change_credential))
+                            }
+                            TextButton(onClick = onClearCredential) {
+                                Text(text = stringResource(R.string.security_clear_credential))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item(key = "security-switches") {
+            AppSettingsCard {
+                PreferenceGroupHeader(title = stringResource(R.string.security_switches_section))
+                LockKind.entries.forEach { kind ->
+                    SettingsSwitchItem(
+                        title = lockKindLabel(kind),
+                        summary = kindHint(kind),
+                        checked = locks.lockOf(kind).isEngaged,
+                        enabled = hasCredential,
+                        onCheckedChange = { on -> onSetEnabled(kind, on) },
+                    )
+                }
+                val hidden = locks.lockOf(LockKind.Hidden)
+                if (hidden.isEngaged) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        if (LockKind.Hidden in unlockedKinds) {
+                            Text(
+                                text = stringResource(R.string.security_hidden_shown),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        } else {
+                            Button(
+                                onClick = { onRequestUnlock(LockKind.Hidden) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(text = stringResource(R.string.security_reveal_hidden))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item(key = "security-excluded") {
+            AppSettingsCard {
+                ExcludedSection(
+                    locked = locks.lockOf(LockKind.ExcludedVisible).isEngaged &&
+                        LockKind.ExcludedVisible !in unlockedKinds,
+                    prefixes = excludedPrefixes,
+                    onUnlock = { onRequestUnlock(LockKind.ExcludedVisible) },
+                    onUnexclude = onUnexclude,
+                )
+            }
+        }
+        item(key = "security-permissions") {
+            AppSettingsCard {
+                SettingsMenuItem(
+                    title = stringResource(R.string.settings_entry_permissions),
+                    icon = Icons.Filled.Settings,
+                    onClick = onOpenSystemSettings,
+                )
+            }
+            if (settingsUnavailable) {
+                Text(
+                    text = stringResource(R.string.access_app_settings_unavailable),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+                )
+            }
+        }
+        item(key = "security-spacer") { NavigationBarsSpacer() }
     }
 }
 
@@ -449,10 +409,10 @@ private fun ExcludedSection(
 private enum class EditorStage { Choose, Enter, Confirm, BiometricCheck }
 
 @Composable
-private fun LockEditor(
-    kind: LockKind,
+private fun CredentialSetup(
+    modifier: Modifier,
     existing: LockConfig,
-    onBack: () -> Unit,
+    onCancel: () -> Unit,
     onSave: (LockConfig) -> Boolean,
     onRequestBiometric: BiometricRequest,
     onCancelBiometric: () -> Unit,
@@ -460,7 +420,9 @@ private fun LockEditor(
     DisposableEffect(Unit) {
         onDispose { onCancelBiometric() }
     }
-    var method by remember { mutableStateOf(existing.method) }
+    var method by remember {
+        mutableStateOf(if (existing.isEngaged) existing.method else LockMethod.Pin)
+    }
     var backup by remember {
         mutableStateOf(existing.biometricBackup ?: BackupMethod.Pin)
     }
@@ -476,38 +438,26 @@ private fun LockEditor(
     val mismatchPattern = stringResource(R.string.security_pattern_mismatch)
     val shortPattern = stringResource(R.string.security_pattern_short)
     val cancelled = stringResource(R.string.security_biometric_cancelled)
+    val choices = listOf(LockMethod.Pin, LockMethod.Pattern, LockMethod.Biometric)
+    val patternStage = (stage == EditorStage.Enter || stage == EditorStage.Confirm) && !pinEntry
+    val scroll = rememberScrollState()
 
     fun commit(config: LockConfig) {
-        if (onSave(config)) onBack()
+        if (onSave(config)) onCancel()
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.surface,
-        topBar = {
-            TopAppBar(
-                title = { Text(text = lockKindLabel(kind)) },
-                navigationIcon = {
-                    ToolIconButton(
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        description = stringResource(R.string.security_back),
-                        onClick = onBack,
-                    )
-                },
-            )
-        },
-    ) { padding ->
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(padding)
+        modifier = modifier
+            .then(if (patternStage) Modifier else Modifier.verticalScroll(scroll))
             .padding(horizontal = 24.dp, vertical = 16.dp),
     ) {
-        Text(
-            text = stringResource(R.string.security_current, methodSummary(existing)),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Spacer(modifier = Modifier.height(12.dp))
+        if (existing.isEngaged) {
+            Text(
+                text = stringResource(R.string.security_current, methodSummary(existing)),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
         error?.let { message ->
             Text(
                 text = message,
@@ -518,7 +468,7 @@ private fun LockEditor(
         }
         when (stage) {
             EditorStage.Choose -> {
-                LockMethod.entries.forEach { option ->
+                choices.forEach { option ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -552,19 +502,17 @@ private fun LockEditor(
                 Button(
                     onClick = {
                         error = null
-                        when (method) {
-                            LockMethod.Off -> commit(LockConfig())
-                            LockMethod.Pin, LockMethod.Pattern, LockMethod.Biometric -> {
-                                firstPin = null
-                                firstPattern = null
-                                reset += 1
-                                stage = EditorStage.Enter
-                            }
-                        }
+                        firstPin = null
+                        firstPattern = null
+                        reset += 1
+                        stage = EditorStage.Enter
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(text = stringResource(R.string.security_continue))
+                }
+                TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+                    Text(text = stringResource(R.string.security_cancel))
                 }
             }
             EditorStage.Enter, EditorStage.Confirm -> {
@@ -631,6 +579,9 @@ private fun LockEditor(
                         }
                     }
                 }
+                TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+                    Text(text = stringResource(R.string.security_cancel))
+                }
             }
             EditorStage.BiometricCheck -> {
                 Text(
@@ -665,9 +616,11 @@ private fun LockEditor(
                 ) {
                     Text(text = stringResource(R.string.security_verify_biometric))
                 }
+                TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+                    Text(text = stringResource(R.string.security_cancel))
+                }
             }
         }
-    }
     }
 }
 

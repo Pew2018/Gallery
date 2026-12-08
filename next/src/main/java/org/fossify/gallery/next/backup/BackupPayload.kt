@@ -2,9 +2,9 @@ package org.fossify.gallery.next.backup
 
 import java.io.File
 import org.fossify.gallery.next.security.FileLockStore
-import org.fossify.gallery.next.security.LOCKS_SCHEMA_VERSION
 import org.fossify.gallery.next.security.LockJson
 import org.fossify.gallery.next.security.LocksEnvelope
+import org.fossify.gallery.next.security.parseLocksText
 import org.fossify.gallery.next.userdata.APP_SETTINGS_FILE_NAME
 import org.fossify.gallery.next.userdata.APP_SETTINGS_SCHEMA_VERSION
 import org.fossify.gallery.next.userdata.AppSettingsFile
@@ -186,10 +186,8 @@ private fun photoConfigCountOf(raw: ByteArray): Int {
 }
 
 private fun decodeLocks(raw: ByteArray) {
-    val envelope = decode(raw) {
-        LockJson.decodeFromString(LocksEnvelope.serializer(), it)
-    }
-    if (envelope.schemaVersion != LOCKS_SCHEMA_VERSION) {
+    // Schema 1 backups stay importable. The store migrates them on load.
+    if (parseLocksText(raw.toString(Charsets.UTF_8)) == null) {
         throw BackupCorruptException("locks schema")
     }
 }
