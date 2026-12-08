@@ -143,12 +143,6 @@ fun PreferenceGroupHeader(title: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** 40dp circle behind a settings-home leading icon. Omit it for a plain glyph. */
-enum class SettingsIconWell {
-    Secondary,
-    Tertiary,
-}
-
 @Composable
 private fun SettingsItemRow(
     icon: ImageVector?,
@@ -159,7 +153,7 @@ private fun SettingsItemRow(
     modifier: Modifier = Modifier,
     clickRole: Role? = null,
     toggleState: Boolean? = null,
-    iconWell: SettingsIconWell? = null,
+    iconWell: Boolean = false,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val titleColor = if (enabled) {
@@ -189,10 +183,9 @@ private fun SettingsItemRow(
         enabled = enabled,
         leadingContent = icon?.let { image ->
             {
-                if (iconWell != null) {
+                if (iconWell) {
                     SettingsIconWellIcon(
                         image = image,
-                        well = iconWell,
                         enabled = enabled,
                     )
                 } else {
@@ -352,7 +345,7 @@ fun SettingsMenuItem(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     subtitle: String? = null,
-    iconWell: SettingsIconWell? = null,
+    iconWell: Boolean = false,
 ) {
     SettingsItemRow(
         icon = icon,
@@ -365,21 +358,15 @@ fun SettingsMenuItem(
     )
 }
 
+/** 40dp circle. Every settings-home icon uses the same secondary container. */
 @Composable
 private fun SettingsIconWellIcon(
     image: ImageVector,
-    well: SettingsIconWell,
     enabled: Boolean,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val container = when (well) {
-        SettingsIconWell.Secondary -> scheme.secondaryContainer
-        SettingsIconWell.Tertiary -> scheme.tertiaryContainer
-    }
-    val content = when (well) {
-        SettingsIconWell.Secondary -> scheme.onSecondaryContainer
-        SettingsIconWell.Tertiary -> scheme.onTertiaryContainer
-    }
+    val container = scheme.secondaryContainer
+    val content = scheme.onSecondaryContainer
     val alpha = if (enabled) 1f else 0.38f
     Box(
         modifier = Modifier

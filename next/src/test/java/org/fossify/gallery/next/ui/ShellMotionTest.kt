@@ -48,7 +48,7 @@ class ShellMotionTest {
             ),
         )
         assertEquals(
-            ShellDestinationMotion.Snap,
+            ShellDestinationMotion.FolderEnter,
             shellDestinationMotion(
                 GalleryDestination.Albums,
                 GalleryDestination.Folder("/dcim", "DCIM"),
@@ -226,11 +226,31 @@ class ShellMotionTest {
         assertSame(EnterTransition.None, snap.targetContentEnter)
         assertSame(ExitTransition.None, snap.initialContentExit)
         assertEquals(1f, tabs.targetContentZIndex, 0.001f)
-        // Nested pages no longer push/pop in AnimatedContent.
-        assertSame(EnterTransition.None, folder.targetContentEnter)
-        assertSame(ExitTransition.None, folder.initialContentExit)
+        // Folder open uses the activity-axis pair. Close stays a snap: the dismiss
+        // layer already sought that pair, and a second exit would stack on it.
+        assertEquals(1f, folder.targetContentZIndex, 0.001f)
+        org.junit.Assert.assertNotEquals(EnterTransition.None, folder.targetContentEnter)
+        org.junit.Assert.assertNotEquals(ExitTransition.None, folder.initialContentExit)
         assertSame(EnterTransition.None, folderBack.targetContentEnter)
         assertSame(ExitTransition.None, folderBack.initialContentExit)
+    }
+
+    @Test
+    fun folderCloseSeeksTheActivityAxisPair() {
+        assertEquals(1, activityMotionSign(layoutSign = 1, fromRightEdge = false))
+        assertEquals(-1, activityMotionSign(layoutSign = 1, fromRightEdge = true))
+        assertEquals(-1, activityMotionSign(layoutSign = -1, fromRightEdge = false))
+        // 4% of the width, alpha 1 → 0.92. Underlay starts 1% the other way at 0.96.
+        assertEquals(0f, activityChildTranslationX(0f, 1000f, exitSign = 1), 0.001f)
+        assertEquals(40f, activityChildTranslationX(1f, 1000f, exitSign = 1), 0.001f)
+        assertEquals(-40f, activityChildTranslationX(1f, 1000f, exitSign = -1), 0.001f)
+        assertEquals(1f, activityChildAlpha(0f), 0.001f)
+        assertEquals(0.92f, activityChildAlpha(1f), 0.001f)
+        assertEquals(-10f, activityUnderlayTranslationX(0f, 1000f, exitSign = 1), 0.001f)
+        assertEquals(0f, activityUnderlayTranslationX(1f, 1000f, exitSign = 1), 0.001f)
+        assertEquals(5f, activityUnderlayTranslationX(0.5f, 1000f, exitSign = -1), 0.001f)
+        assertEquals(0.96f, activityUnderlayAlpha(0f), 0.001f)
+        assertEquals(1f, activityUnderlayAlpha(1f), 0.001f)
     }
 
     @Test

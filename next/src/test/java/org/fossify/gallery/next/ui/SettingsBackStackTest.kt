@@ -21,13 +21,13 @@ class SettingsBackStackTest {
     }
 
     @Test
-    fun eachSubpageIsACardOverHome() {
+    fun eachSubpageShiftsOverHome() {
         listOf("Appearance", "Browse", "View", "Security", "Data").forEach { page ->
             val split = splitSettingsStack(listOf("Home", page))
             assertEquals(page, split.top)
             assertEquals("Home", split.underlay)
             assertTrue(split.topIsCard)
-            assertEquals(BackDismissStyle.Card, split.dismissStyle)
+            assertEquals(BackDismissStyle.ActivityShift, split.dismissStyle)
         }
     }
 
@@ -37,7 +37,7 @@ class SettingsBackStackTest {
         assertEquals("ThemeColors", colors.top)
         assertEquals("Appearance", colors.underlay)
         assertTrue(colors.topIsCard)
-        assertEquals(BackDismissStyle.Card, colors.dismissStyle)
+        assertEquals(BackDismissStyle.ActivityShift, colors.dismissStyle)
 
         val appearance = splitSettingsStack(listOf("Home", "Appearance"))
         assertEquals("Appearance", appearance.top)
@@ -58,7 +58,12 @@ class SettingsBackStackTest {
             listOf("Home", "Appearance", "ThemeColors"),
         )
         stacks.forEach { stack ->
-            assertEquals(BackDismissStyle.Card, splitSettingsStack(stack).dismissStyle)
+            val style = splitSettingsStack(stack).dismissStyle
+            if (stack.size == 1) {
+                assertEquals(BackDismissStyle.Card, style)
+            } else {
+                assertEquals(BackDismissStyle.ActivityShift, style)
+            }
         }
     }
 

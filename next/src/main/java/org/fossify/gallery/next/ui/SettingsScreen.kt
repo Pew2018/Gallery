@@ -35,11 +35,17 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -47,7 +53,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -67,7 +77,6 @@ import org.fossify.gallery.next.ui.settings.AppSettingsCard
 import org.fossify.gallery.next.ui.settings.AppTopBar
 import org.fossify.gallery.next.ui.settings.NavigationBarsSpacer
 import org.fossify.gallery.next.ui.settings.PreferenceGroupHeader
-import org.fossify.gallery.next.ui.settings.SettingsIconWell
 import org.fossify.gallery.next.ui.settings.SettingsMenuItem
 import org.fossify.gallery.next.ui.settings.SettingsSwitchItem
 import org.fossify.gallery.next.ui.settings.ThemeColorsPage
@@ -112,8 +121,7 @@ internal fun settingsRootBackMode(predictiveLayer: Boolean): SettingsRootBackMod
 
 /**
  * The top settings page and the page directly under it.
- * Subpages use a card. [dismissStyle] stays [BackDismissStyle.Card]: this stack
- * is not a row of bottom-bar siblings.
+ * Subpages use the activity-axis shift. Home is not a shifted layer.
  */
 internal data class SettingsStackSplit<T>(
     val underlay: T?,
@@ -125,11 +133,12 @@ internal data class SettingsStackSplit<T>(
 internal fun <T> splitSettingsStack(stack: List<T>): SettingsStackSplit<T> {
     require(stack.isNotEmpty()) { "settings stack" }
     val underlay = stack.getOrNull(stack.lastIndex - 1)
+    val shifted = underlay != null
     return SettingsStackSplit(
         underlay = underlay,
         top = stack.last(),
-        topIsCard = underlay != null,
-        dismissStyle = BackDismissStyle.Card,
+        topIsCard = shifted,
+        dismissStyle = if (shifted) BackDismissStyle.ActivityShift else BackDismissStyle.Card,
     )
 }
 
@@ -310,6 +319,28 @@ private fun SettingsHost(
 ) {
     val split = splitSettingsStack(stack)
     val cardController = remember { HierarchicalDismissController() }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val layoutSign = slideSignForLayout(1, rtl)
+    var fromRightEdge by remember(split.top) { mutableStateOf(false) }
+    val exitSign = activityMotionSign(layoutSign, fromRightEdge)
+    // SideEffect writes the size after this frame, so a push still sees the old depth.
+    var previousSize by remember { mutableIntStateOf(0) }
+    val openedForward = stack.size > previousSize
+    SideEffect { previousSize = stack.size }
+    val shift = remember(split.top) {
+        Animatable(if (openedForward && split.topIsCard) 1f else 0f)
+    }
+    LaunchedEffect(split.top) {
+        if (!split.topIsCard || shift.value <= 0f) return@LaunchedEffect
+        // A back gesture snapTo cancels this. The effect does not restart, so the
+        // finger keeps the clock from here.
+        shift.animateTo(
+            0f,
+            tween(durationMillis = ACTIVITY_ENTER_MS, easing = FastOutSlowInEasing),
+        )
+    }
+    // Read in composition so the open and the gesture both redraw the shift.
+    val shiftProgress = shift.value
     val movables = rememberSettingsPageMovables(stack) { page, interactive ->
         SettingsPageSurface(
             page = page,
@@ -357,15 +388,30 @@ private fun SettingsHost(
             }
         }
     }
-    Box(modifier = Modifier.fillMaxSize()) {
-        // Every page under the top stays composed. The gesture reveals the
-        // immediate parent; deeper pages keep their place behind it.
+    Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
+        // Every page under the top stays composed. Only the immediate parent
+        // shifts with the activity-axis pair; deeper pages stay put behind it.
+        val shiftParent = split.underlay
         stack.dropLast(1).forEach { page ->
             key(page) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .zIndex(0f)
+                        .then(
+                            if (page == shiftParent) {
+                                Modifier.graphicsLayer {
+                                    translationX = activityUnderlayTranslationX(
+                                        shiftProgress,
+                                        size.width,
+                                        exitSign,
+                                    )
+                                    alpha = activityUnderlayAlpha(shiftProgress)
+                                }
+                            } else {
+                                Modifier
+                            },
+                        )
                         .clearAndSetSemantics { }
                         .blockSettingsUnderlayPointers(),
                 ) {
@@ -380,9 +426,21 @@ private fun SettingsHost(
                 resetKey = split.top,
                 controller = cardController,
                 style = split.dismissStyle,
+                layoutSign = layoutSign,
+                onFromRightEdge = { fromRightEdge = it },
+                sharedProgress = shift,
+                // The shift is drawn on this modifier so the open animation and the
+                // gesture share one clock. The box would draw it a second time.
+                drawTransform = false,
                 // System back with no samples uses the same settle as the gesture.
                 fadeButtonBack = false,
-                modifier = Modifier.zIndex(1f),
+                modifier = Modifier
+                    .zIndex(1f)
+                    .graphicsLayer {
+                        if (shiftProgress <= 0f) return@graphicsLayer
+                        translationX = activityChildTranslationX(shiftProgress, size.width, exitSign)
+                        alpha = activityChildAlpha(shiftProgress)
+                    },
             ) {
                 CompositionLocalProvider(
                     LocalHierarchicalDismissController provides cardController,
@@ -479,35 +537,35 @@ private fun SettingsHomePage(
                     title = stringResource(R.string.title_appearance_settings),
                     subtitle = stringResource(R.string.summary_appearance_settings),
                     icon = Icons.Filled.Palette,
-                    iconWell = SettingsIconWell.Secondary,
+                    iconWell = true,
                     onClick = { onOpen(SettingsPage.Appearance) },
                 )
                 SettingsMenuItem(
                     title = stringResource(R.string.title_browse_settings),
                     subtitle = stringResource(R.string.summary_browse_settings),
                     icon = Icons.Filled.GridView,
-                    iconWell = SettingsIconWell.Tertiary,
+                    iconWell = true,
                     onClick = { onOpen(SettingsPage.Browse) },
                 )
                 SettingsMenuItem(
                     title = stringResource(R.string.title_view_settings),
                     subtitle = stringResource(R.string.summary_view_settings),
                     icon = Icons.Filled.Photo,
-                    iconWell = SettingsIconWell.Secondary,
+                    iconWell = true,
                     onClick = { onOpen(SettingsPage.View) },
                 )
                 SettingsMenuItem(
                     title = stringResource(R.string.title_security_settings),
                     subtitle = stringResource(R.string.summary_security_settings),
                     icon = Icons.Filled.Lock,
-                    iconWell = SettingsIconWell.Tertiary,
+                    iconWell = true,
                     onClick = { onOpen(SettingsPage.Security) },
                 )
                 SettingsMenuItem(
                     title = stringResource(R.string.title_data_settings),
                     subtitle = stringResource(R.string.summary_data_settings),
                     icon = Icons.Filled.Storage,
-                    iconWell = SettingsIconWell.Secondary,
+                    iconWell = true,
                     onClick = { onOpen(SettingsPage.Data) },
                 )
             }

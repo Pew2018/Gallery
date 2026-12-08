@@ -891,9 +891,9 @@ class NextActivity : FragmentActivity() {
                     },
                     onNavigateUp = {
                         if (layerInteractive) {
-                            // D026: the up arrow must play the same card settle +
-                            // fade as the system back gesture. Fall back to the
-                            // direct navigation if the card layer is not composed.
+                            // The up arrow plays the same exit as the gesture. Folders
+                            // seek the activity-axis pair; other stacked pages settle
+                            // the card. Fall back when that layer is not composed.
                             if (cardDismiss?.dismiss() != true) navigateUpFromDestination()
                         }
                     },

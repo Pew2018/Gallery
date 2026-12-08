@@ -21,6 +21,18 @@ import org.fossify.gallery.next.browse.HomeNavSlot
 /** Shared clock for the bottom bar, tab pages, search, and overlay enter. */
 internal const val SHELL_MOTION_MS = 250
 
+/**
+ * Folder open/close, copied from MaterialNG `m3e_activity_enter` / `m3e_activity_exit`.
+ * Incoming page: 220ms, 4% of width, alpha 0.92 → 1.
+ * Page underneath: 180ms, 1% of width the other way, alpha 1 → 0.96.
+ */
+internal const val ACTIVITY_ENTER_MS = 220
+internal const val ACTIVITY_EXIT_MS = 180
+internal const val ACTIVITY_ENTER_FRACTION = 0.04f
+internal const val ACTIVITY_EXIT_FRACTION = 0.01f
+internal const val ACTIVITY_ENTER_ALPHA = 0.92f
+internal const val ACTIVITY_EXIT_ALPHA = 0.96f
+
 internal fun <T> shellTween(): FiniteAnimationSpec<T> =
     tween(durationMillis = SHELL_MOTION_MS, easing = FastOutSlowInEasing)
 
@@ -29,6 +41,8 @@ internal enum class ShellDestinationMotion {
     SearchEnter,
     SearchLeave,
     PrimarySharedAxis,
+    /** Open a folder with the activity-axis pair. Close is the dismiss layer, not this. */
+    FolderEnter,
 }
 
 internal fun shellDestinationMotion(
@@ -52,8 +66,10 @@ internal fun shellDestinationMotion(
             target !is GalleryDestination.PhotoConfigView &&
             (initial.isBarSibling(emptyList()) || target.isBarSibling(emptyList())) ->
             ShellDestinationMotion.PrimarySharedAxis
-        // Folder / nested pages: no AnimatedContent push-pop. Predictive back still
-        // scrubs the foreground over the real parent underlay; commit/button back snap.
+        target is GalleryDestination.Folder -> ShellDestinationMotion.FolderEnter
+        // Close and other nested pages snap here. A folder's close is the dismiss
+        // layer seeking the same activity-axis pair; a second AnimatedContent exit
+        // would play on top of that.
         else -> ShellDestinationMotion.Snap
     }
 }
@@ -126,7 +142,63 @@ internal fun destinationChangeTransform(
             exitFraction = 10,
             incomingOnTop = true,
         )
+        ShellDestinationMotion.FolderEnter -> activityAxisEnter(
+            sign = slideSignForLayout(1, rtl),
+        )
     }
+}
+
+/**
+ * +1 when the folder leaves toward +X (the reverse of entering from +X).
+ * A right-edge back gesture leaves the other way.
+ */
+internal fun activityMotionSign(layoutSign: Int, fromRightEdge: Boolean): Int =
+    if (fromRightEdge) -layoutSign else layoutSign
+
+/** Closing folder translation. At progress 1 it sits 4% off its resting place. */
+internal fun activityChildTranslationX(progress: Float, widthPx: Float, exitSign: Int): Float {
+    val dir = if (exitSign < 0) -1f else 1f
+    return dir * widthPx * ACTIVITY_ENTER_FRACTION * progress.coerceIn(0f, 1f)
+}
+
+/**
+ * Page under the closing folder. At progress 0 it sits 1% toward the opposite
+ * side; at progress 1 it has arrived.
+ */
+internal fun activityUnderlayTranslationX(progress: Float, widthPx: Float, exitSign: Int): Float {
+    val dir = if (exitSign < 0) -1f else 1f
+    return -dir * widthPx * ACTIVITY_EXIT_FRACTION * (1f - progress.coerceIn(0f, 1f))
+}
+
+/** Closing folder alpha: 1 → 0.92. */
+internal fun activityChildAlpha(progress: Float): Float {
+    val p = progress.coerceIn(0f, 1f)
+    return 1f + (ACTIVITY_ENTER_ALPHA - 1f) * p
+}
+
+/** Revealed page alpha: 0.96 → 1. */
+internal fun activityUnderlayAlpha(progress: Float): Float {
+    val p = progress.coerceIn(0f, 1f)
+    return ACTIVITY_EXIT_ALPHA + (1f - ACTIVITY_EXIT_ALPHA) * p
+}
+
+private fun activityAxisEnter(sign: Int): ContentTransform {
+    val enterOffset = tween<IntOffset>(durationMillis = ACTIVITY_ENTER_MS, easing = FastOutSlowInEasing)
+    val exitOffset = tween<IntOffset>(durationMillis = ACTIVITY_EXIT_MS, easing = FastOutSlowInEasing)
+    val enterFade = tween<Float>(durationMillis = ACTIVITY_ENTER_MS, easing = FastOutSlowInEasing)
+    val exitFade = tween<Float>(durationMillis = ACTIVITY_EXIT_MS, easing = FastOutSlowInEasing)
+    return ContentTransform(
+        targetContentEnter = fadeIn(enterFade, initialAlpha = ACTIVITY_ENTER_ALPHA) +
+            slideInHorizontally(enterOffset) { width ->
+                (sign * width * ACTIVITY_ENTER_FRACTION).toInt()
+            },
+        initialContentExit = fadeOut(exitFade, targetAlpha = ACTIVITY_EXIT_ALPHA) +
+            slideOutHorizontally(exitOffset) { width ->
+                (-sign * width * ACTIVITY_EXIT_FRACTION).toInt()
+            },
+        targetContentZIndex = 1f,
+        sizeTransform = null,
+    )
 }
 
 /**

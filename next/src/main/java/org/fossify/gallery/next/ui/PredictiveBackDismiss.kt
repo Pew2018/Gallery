@@ -130,8 +130,13 @@ fun siblingUnderlayTranslationX(progress: Float, widthPx: Float, exitSign: Int):
 /** Sibling pages stay opaque. A fade on top of the slide reads as a second animation. */
 fun siblingTabAlpha(@Suppress("UNUSED_PARAMETER") progress: Float): Float = 1f
 
-/** Card is a stacked page. SiblingSlide is two bottom-bar items on one level. */
-enum class BackDismissStyle { Card, SiblingSlide }
+/**
+ * Card is a stacked page (scale, corners, fade).
+ * SiblingSlide is two bottom-bar items on one level.
+ * ActivityShift is the MaterialNG activity pair, sought by the gesture.
+ * Folders and settings subpages use it.
+ */
+enum class BackDismissStyle { Card, SiblingSlide, ActivityShift }
 
 /**
  * Scrim over the page behind the card. Google Photos dims the parent by a few
@@ -198,14 +203,24 @@ private fun Modifier.predictiveDismissDraw(
     fromRightEdge: () -> Boolean,
     style: BackDismissStyle,
     siblingExitSign: () -> Int,
+    layoutSign: () -> Int,
 ): Modifier = graphicsLayer {
-    if (style == BackDismissStyle.SiblingSlide) {
-        val p = progress.value
-        this.alpha = alpha.value * siblingTabAlpha(p)
-        translationX = siblingTabTranslationX(p, size.width, siblingExitSign())
-    } else {
-        this.alpha = alpha.value
-        applyPredictiveDismiss(progress.value, fromRightEdge())
+    when (style) {
+        BackDismissStyle.SiblingSlide -> {
+            val p = progress.value
+            this.alpha = alpha.value * siblingTabAlpha(p)
+            translationX = siblingTabTranslationX(p, size.width, siblingExitSign())
+        }
+        BackDismissStyle.ActivityShift -> {
+            val p = progress.value.coerceIn(0f, 1f)
+            val sign = activityMotionSign(layoutSign(), fromRightEdge())
+            this.alpha = alpha.value * activityChildAlpha(p)
+            translationX = activityChildTranslationX(p, size.width, sign)
+        }
+        BackDismissStyle.Card -> {
+            this.alpha = alpha.value
+            applyPredictiveDismiss(progress.value, fromRightEdge())
+        }
     }
 }
 
@@ -283,13 +298,21 @@ fun PredictiveBackDismissBox(
     controller: HierarchicalDismissController? = null,
     /**
      * Bottom-bar siblings slide a full width together. Stacked pages keep the card
-     * (scale, rounded corners, shadow).
+     * (scale, rounded corners, shadow). Folders seek the activity-axis pair.
      */
     style: BackDismissStyle = BackDismissStyle.Card,
     siblingExitSign: Int = 1,
+    /** +1 when the page entered from +X. Right-edge back flips the close. */
+    layoutSign: Int = 1,
+    onFromRightEdge: (Boolean) -> Unit = {},
     /**
-     * Shared with the page underneath so both siblings translate from one clock.
-     * Null keeps a private clock (sheets, editor, settings).
+     * False when the caller draws [BackDismissStyle.ActivityShift] itself, so the
+     * open animation and the gesture do not each apply the translation.
+     */
+    drawTransform: Boolean = true,
+    /**
+     * Shared with the page underneath so both layers translate from one clock.
+     * Null keeps a private clock (sheets, editor, settings home).
      */
     sharedProgress: Animatable<Float, AnimationVector1D>? = null,
     /** True from the start of the back callback until it returns, so disabling the handler cannot cancel the commit. */
@@ -323,10 +346,14 @@ fun PredictiveBackDismissBox(
         setScrubbing(true)
         try {
             if (progress.value < 1f) {
-                progress.animateTo(1f, animationSpec = PredictiveBackSettle)
+                val settle = if (style == BackDismissStyle.ActivityShift) {
+                    tween<Float>(durationMillis = ACTIVITY_ENTER_MS, easing = FastOutSlowInEasing)
+                } else {
+                    PredictiveBackSettle
+                }
+                progress.animateTo(1f, animationSpec = settle)
             }
-            // Sibling alpha follows progress, so the slide itself fades the page.
-            // Only the gallery card host binds a controller and fades after the settle.
+            // Sibling and folder alpha follow progress. Only the card fades after the settle.
             if (style == BackDismissStyle.Card && controller != null) {
                 dismissAlpha.animateTo(0f, animationSpec = PredictiveBackFade)
             }
@@ -348,7 +375,11 @@ fun PredictiveBackDismissBox(
             var gestured = false
             events.collect { event ->
                 gestured = true
-                fromRightEdge = event.swipeEdge == BackEventCompat.EDGE_RIGHT
+                val edge = event.swipeEdge == BackEventCompat.EDGE_RIGHT
+                if (fromRightEdge != edge) {
+                    fromRightEdge = edge
+                    onFromRightEdge(edge)
+                }
                 val next = event.progress.coerceIn(0f, 1f)
                 progress.snapTo(next)
                 dismissAlpha.snapTo(1f)
@@ -403,7 +434,7 @@ fun PredictiveBackDismissBox(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
-                    if (active) {
+                    if (active && drawTransform) {
                         // Keep the layer through settle. Dropping it when scrubbing
                         // flips false remeasures the grid at full width for one frame
                         // before onDismiss removes this box.
@@ -413,6 +444,7 @@ fun PredictiveBackDismissBox(
                             { fromRightEdge },
                             style,
                             { siblingExitSign },
+                            { layoutSign },
                         )
                     } else {
                         Modifier
@@ -517,11 +549,13 @@ fun PredictiveBackDestinationLayers(
     val siblingParent = parent?.takeIf {
         destination.isBarSibling(history) && it.isBarSibling(emptyList())
     }
-    val dismissStyle = if (siblingParent != null) {
-        BackDismissStyle.SiblingSlide
-    } else {
-        BackDismissStyle.Card
+    val dismissStyle = when {
+        siblingParent != null -> BackDismissStyle.SiblingSlide
+        destination is GalleryDestination.Folder -> BackDismissStyle.ActivityShift
+        else -> BackDismissStyle.Card
     }
+    var fromRightEdge by remember(destination) { mutableStateOf(false) }
+    val activitySign = activityMotionSign(slideSignForLayout(1, rtl), fromRightEdge)
     val siblingExit = if (siblingParent != null) {
         siblingTabExitSign(destination, siblingParent, navOrder, rtl)
     } else {
@@ -616,12 +650,20 @@ fun PredictiveBackDestinationLayers(
                     // page; it must not take taps until the gesture actually reveals it.
                     blockTouches = cardExit || scrubbing || destination.isBarSibling(history),
                     modifier = Modifier.graphicsLayer {
-                        if (dismissStyle == BackDismissStyle.SiblingSlide) {
-                            translationX = siblingUnderlayTranslationX(
-                                siblingProgress.value,
-                                size.width,
-                                siblingExit,
-                            )
+                        when (dismissStyle) {
+                            BackDismissStyle.SiblingSlide -> {
+                                translationX = siblingUnderlayTranslationX(
+                                    siblingProgress.value,
+                                    size.width,
+                                    siblingExit,
+                                )
+                            }
+                            BackDismissStyle.ActivityShift -> {
+                                val p = siblingProgress.value
+                                translationX = activityUnderlayTranslationX(p, size.width, activitySign)
+                                alpha = activityUnderlayAlpha(p)
+                            }
+                            BackDismissStyle.Card -> Unit
                         }
                     },
                     content = { interactive ->
@@ -642,6 +684,8 @@ fun PredictiveBackDestinationLayers(
                     surfaceBackground = false,
                     style = dismissStyle,
                     siblingExitSign = siblingExit,
+                    layoutSign = slideSignForLayout(1, rtl),
+                    onFromRightEdge = { fromRightEdge = it },
                     sharedProgress = siblingProgress,
                     onOwnsBack = { ownsBack = it },
                     onDismiss = {
