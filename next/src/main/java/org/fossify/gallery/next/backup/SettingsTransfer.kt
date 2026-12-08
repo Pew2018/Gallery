@@ -1,0 +1,293 @@
+package org.fossify.gallery.next.backup
+
+import kotlinx.serialization.Serializable
+import org.fossify.gallery.next.browse.AlbumSortMode
+import org.fossify.gallery.next.browse.ContentSortMode
+import org.fossify.gallery.next.browse.HomeNavSlot
+import org.fossify.gallery.next.browse.DEFAULT_NAV_SLOTS
+import org.fossify.gallery.next.browse.defaultAlbumSortDescending
+import org.fossify.gallery.next.browse.sanitizeNavSlots
+import org.fossify.gallery.next.ui.settings.ThemeColorUtils
+import org.fossify.gallery.next.userdata.APP_SETTINGS_SCHEMA_VERSION
+import org.fossify.gallery.next.userdata.AppLanguage
+import org.fossify.gallery.next.userdata.AppSettingsFile
+import org.fossify.gallery.next.userdata.DATE_FORMAT_DMY
+import org.fossify.gallery.next.userdata.DATE_FORMAT_MDY
+import org.fossify.gallery.next.userdata.DATE_FORMAT_SYSTEM
+import org.fossify.gallery.next.userdata.DATE_FORMAT_YMD
+import org.fossify.gallery.next.userdata.LANGUAGE_AUTO
+import org.fossify.gallery.next.userdata.LANGUAGE_LEGACY_SYSTEM
+import org.fossify.gallery.next.userdata.LANGUAGE_LEGACY_ZH
+import org.fossify.gallery.next.userdata.THEME_ACCENT_DEFAULT
+import org.fossify.gallery.next.userdata.THEME_SOURCE_MONET
+import org.fossify.gallery.next.userdata.UI_MODE_DARK
+import org.fossify.gallery.next.userdata.UI_MODE_FOLLOW_SYSTEM
+import org.fossify.gallery.next.userdata.UI_MODE_LIGHT
+import org.fossify.gallery.next.userdata.ViewerOrientationMode
+import org.fossify.gallery.next.userdata.ViewerPrefs
+import org.fossify.gallery.next.userdata.normalized
+
+private val UI_MODES = setOf(UI_MODE_FOLLOW_SYSTEM, UI_MODE_LIGHT, UI_MODE_DARK)
+private val DATE_FORMATS = setOf(DATE_FORMAT_SYSTEM, DATE_FORMAT_YMD, DATE_FORMAT_DMY, DATE_FORMAT_MDY)
+
+@Serializable
+data class AppearanceTransfer(
+    val format: String = FORMAT_SETTINGS_APPEARANCE,
+    val version: Int = TRANSFER_VERSION,
+    val uiModeNight: String = UI_MODE_FOLLOW_SYSTEM,
+    val themeColorSource: String = THEME_SOURCE_MONET,
+    val themePaletteStyle: String = ThemeColorUtils.DEFAULT_STYLE,
+    val customAccentHex: String = THEME_ACCENT_DEFAULT,
+    val language: String = LANGUAGE_AUTO,
+    val dateFormat: String = DATE_FORMAT_SYSTEM,
+)
+
+@Serializable
+data class BrowseTransfer(
+    val format: String = FORMAT_SETTINGS_BROWSE,
+    val version: Int = TRANSFER_VERSION,
+    val navSlots: List<String> = DEFAULT_NAV_SLOTS.map { it.name },
+    val albumSort: String = AlbumSortMode.Name.name,
+    val albumSortDescending: Boolean = false,
+)
+
+@Serializable
+data class ContentSortLocation(
+    val key: String,
+    val sort: String,
+    val sortDescending: Boolean,
+)
+
+@Serializable
+data class ContentSortTransfer(
+    val format: String = FORMAT_SETTINGS_CONTENT_SORT,
+    val version: Int = TRANSFER_VERSION,
+    val locations: List<ContentSortLocation> = emptyList(),
+)
+
+@Serializable
+data class ViewerTransfer(
+    val format: String = FORMAT_SETTINGS_VIEWER,
+    val version: Int = TRANSFER_VERSION,
+    val allowZoom: Boolean = true,
+    val allowDoubleTap: Boolean = true,
+    val allowOneToOne: Boolean = true,
+    val allowRotate: Boolean = true,
+    val allowSwipeDownClose: Boolean = true,
+    val orientation: String = ViewerOrientationMode.FollowSystem.name,
+    val maxBrightness: Boolean = false,
+    val keepScreenOn: Boolean = false,
+    val showInCutout: Boolean = false,
+    val useSystemVideoPlayer: Boolean = false,
+    val videoAutostart: Boolean = true,
+    val videoLoop: Boolean = false,
+    val videoMuted: Boolean = false,
+)
+
+@Serializable
+data class DiagnosticsTransfer(
+    val format: String = FORMAT_SETTINGS_DIAGNOSTICS,
+    val version: Int = TRANSFER_VERSION,
+    val enabled: Boolean = true,
+)
+
+fun encodeAppearanceTransfer(settings: AppSettingsFile): ByteArray {
+    val n = settings.normalized()
+    val payload = AppearanceTransfer(
+        uiModeNight = n.uiModeNight,
+        themeColorSource = n.themeColorSource,
+        themePaletteStyle = n.themePaletteStyle,
+        customAccentHex = n.customAccentHex,
+        language = n.language,
+        dateFormat = n.dateFormat,
+    )
+    return encode(payload, AppearanceTransfer.serializer())
+}
+
+fun decodeAppearanceTransfer(bytes: ByteArray): AppearanceTransfer {
+    val decoded = decode(bytes, AppearanceTransfer.serializer())
+    if (decoded.format != FORMAT_SETTINGS_APPEARANCE) {
+        throw BackupCorruptException("appearance format")
+    }
+    if (decoded.version != TRANSFER_VERSION) {
+        throw BackupCorruptException("appearance version")
+    }
+    if (decoded.uiModeNight !in UI_MODES) throw BackupCorruptException("appearance uiMode")
+    if (ThemeColorUtils.restoreSavedSource(decoded.themeColorSource) == null) {
+        throw BackupCorruptException("appearance theme source")
+    }
+    if (!ThemeColorUtils.isValidPaletteStyle(decoded.themePaletteStyle)) {
+        throw BackupCorruptException("appearance palette")
+    }
+    if (ThemeColorUtils.normalizeAccentHex(decoded.customAccentHex) == null) {
+        throw BackupCorruptException("appearance accent")
+    }
+    val language = when (decoded.language) {
+        LANGUAGE_LEGACY_SYSTEM -> LANGUAGE_AUTO
+        LANGUAGE_LEGACY_ZH -> AppLanguage.ZhHans.code
+        else -> decoded.language
+    }
+    if (AppLanguage.entries.none { it.code == language }) {
+        throw BackupCorruptException("appearance language")
+    }
+    if (decoded.dateFormat !in DATE_FORMATS) throw BackupCorruptException("appearance dateFormat")
+    return decoded.copy(language = language)
+}
+
+fun appearanceToAppSettings(transfer: AppearanceTransfer, base: AppSettingsFile): AppSettingsFile =
+    base.copy(
+        schemaVersion = APP_SETTINGS_SCHEMA_VERSION,
+        uiModeNight = transfer.uiModeNight,
+        themeColorSource = transfer.themeColorSource,
+        themePaletteStyle = transfer.themePaletteStyle,
+        customAccentHex = transfer.customAccentHex,
+        language = transfer.language,
+        dateFormat = transfer.dateFormat,
+        diagnosticsEnabled = base.diagnosticsEnabled,
+        loadPriority = base.loadPriority,
+    ).normalized()
+
+fun encodeBrowseTransfer(
+    navSlots: List<HomeNavSlot>,
+    albumSort: AlbumSortMode,
+    albumSortDescending: Boolean,
+): ByteArray {
+    val slots = sanitizeNavSlots(navSlots.map { it.name })
+    val payload = BrowseTransfer(
+        navSlots = slots.map { it.name },
+        albumSort = albumSort.name,
+        albumSortDescending = albumSortDescending,
+    )
+    return encode(payload, BrowseTransfer.serializer())
+}
+
+fun decodeBrowseTransfer(bytes: ByteArray): BrowseTransfer {
+    val decoded = decode(bytes, BrowseTransfer.serializer())
+    if (decoded.format != FORMAT_SETTINGS_BROWSE) {
+        throw BackupCorruptException("browse format")
+    }
+    if (decoded.version != TRANSFER_VERSION) {
+        throw BackupCorruptException("browse version")
+    }
+    val slots = sanitizeNavSlots(decoded.navSlots)
+    if (slots.size !in 2..4) throw BackupCorruptException("browse navSlots")
+    runCatching { AlbumSortMode.valueOf(decoded.albumSort) }
+        .getOrElse { throw BackupCorruptException("browse albumSort") }
+    return decoded.copy(navSlots = slots.map { it.name })
+}
+
+fun browseNavSlots(transfer: BrowseTransfer): List<HomeNavSlot> =
+    sanitizeNavSlots(transfer.navSlots)
+
+fun browseAlbumSort(transfer: BrowseTransfer): Pair<AlbumSortMode, Boolean> {
+    val sort = AlbumSortMode.valueOf(transfer.albumSort)
+    val descending = when (sort) {
+        AlbumSortMode.Random, AlbumSortMode.Custom -> defaultAlbumSortDescending(sort)
+        else -> transfer.albumSortDescending
+    }
+    return sort to descending
+}
+
+fun encodeContentSortTransfer(locations: List<ContentSortLocation>): ByteArray {
+    val payload = ContentSortTransfer(locations = locations.sortedBy { it.key })
+    return encode(payload, ContentSortTransfer.serializer())
+}
+
+fun decodeContentSortTransfer(bytes: ByteArray): ContentSortTransfer {
+    val decoded = decode(bytes, ContentSortTransfer.serializer())
+    if (decoded.format != FORMAT_SETTINGS_CONTENT_SORT) {
+        throw BackupCorruptException("content sort format")
+    }
+    if (decoded.version != TRANSFER_VERSION) {
+        throw BackupCorruptException("content sort version")
+    }
+    val out = linkedMapOf<String, ContentSortLocation>()
+    for (loc in decoded.locations) {
+        if (loc.key.isBlank()) throw BackupCorruptException("content sort key")
+        runCatching { ContentSortMode.valueOf(loc.sort) }
+            .getOrElse { throw BackupCorruptException("content sort mode") }
+        out[loc.key] = loc
+    }
+    return ContentSortTransfer(locations = out.values.toList())
+}
+
+fun encodeViewerTransfer(prefs: ViewerPrefs): ByteArray {
+    val payload = ViewerTransfer(
+        allowZoom = prefs.allowZoom,
+        allowDoubleTap = prefs.allowDoubleTap,
+        allowOneToOne = prefs.allowOneToOne,
+        allowRotate = prefs.allowRotate,
+        allowSwipeDownClose = prefs.allowSwipeDownClose,
+        orientation = prefs.orientation.name,
+        maxBrightness = prefs.maxBrightness,
+        keepScreenOn = prefs.keepScreenOn,
+        showInCutout = prefs.showInCutout,
+        useSystemVideoPlayer = prefs.useSystemVideoPlayer,
+        videoAutostart = prefs.videoAutostart,
+        videoLoop = prefs.videoLoop,
+        videoMuted = prefs.videoMuted,
+    )
+    return encode(payload, ViewerTransfer.serializer())
+}
+
+fun decodeViewerTransfer(bytes: ByteArray): ViewerPrefs {
+    val decoded = decode(bytes, ViewerTransfer.serializer())
+    if (decoded.format != FORMAT_SETTINGS_VIEWER) {
+        throw BackupCorruptException("viewer format")
+    }
+    if (decoded.version != TRANSFER_VERSION) {
+        throw BackupCorruptException("viewer version")
+    }
+    val orientation = runCatching { ViewerOrientationMode.valueOf(decoded.orientation) }
+        .getOrElse { throw BackupCorruptException("viewer orientation") }
+    return ViewerPrefs(
+        allowZoom = decoded.allowZoom,
+        allowDoubleTap = decoded.allowDoubleTap,
+        allowOneToOne = decoded.allowOneToOne,
+        allowRotate = decoded.allowRotate,
+        allowSwipeDownClose = decoded.allowSwipeDownClose,
+        orientation = orientation,
+        maxBrightness = decoded.maxBrightness,
+        keepScreenOn = decoded.keepScreenOn,
+        showInCutout = decoded.showInCutout,
+        useSystemVideoPlayer = decoded.useSystemVideoPlayer,
+        videoAutostart = decoded.videoAutostart,
+        videoLoop = decoded.videoLoop,
+        videoMuted = decoded.videoMuted,
+    )
+}
+
+fun encodeDiagnosticsTransfer(enabled: Boolean): ByteArray =
+    encode(DiagnosticsTransfer(enabled = enabled), DiagnosticsTransfer.serializer())
+
+fun decodeDiagnosticsTransfer(bytes: ByteArray): Boolean {
+    val decoded = decode(bytes, DiagnosticsTransfer.serializer())
+    if (decoded.format != FORMAT_SETTINGS_DIAGNOSTICS) {
+        throw BackupCorruptException("diagnostics format")
+    }
+    if (decoded.version != TRANSFER_VERSION) {
+        throw BackupCorruptException("diagnostics version")
+    }
+    return decoded.enabled
+}
+
+private fun <T> encode(value: T, serializer: kotlinx.serialization.SerializationStrategy<T>): ByteArray =
+    TransferJson.encodeToString(serializer, value).toByteArray(Charsets.UTF_8)
+
+private fun <T> decode(bytes: ByteArray, deserializer: kotlinx.serialization.DeserializationStrategy<T>): T {
+    return try {
+        TransferJson.decodeFromString(deserializer, bytes.toString(Charsets.UTF_8))
+    } catch (e: BackupCorruptException) {
+        throw e
+    } catch (e: Exception) {
+        throw BackupCorruptException(e.message ?: "settings json")
+    }
+}
+
+/** Kept for callers that only need the encoded nav string. */
+fun contentSortDescendingOrDefault(sort: ContentSortMode, descending: Boolean): Boolean =
+    if (sort == ContentSortMode.Random) false else descending
+
+fun contentSortModeOrThrow(name: String): ContentSortMode =
+    runCatching { ContentSortMode.valueOf(name) }
+        .getOrElse { throw BackupCorruptException("content sort mode") }

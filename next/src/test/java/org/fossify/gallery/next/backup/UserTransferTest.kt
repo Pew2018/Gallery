@@ -1,0 +1,255 @@
+package org.fossify.gallery.next.backup
+
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.runBlocking
+import org.fossify.gallery.next.browse.AlbumSortMode
+import org.fossify.gallery.next.browse.DEFAULT_NAV_SLOTS
+import org.fossify.gallery.next.browse.HomeNavSlot
+import org.fossify.gallery.next.userdata.AppSettingsFile
+import org.fossify.gallery.next.userdata.FavoriteFolderAdded
+import org.fossify.gallery.next.userdata.FileFavoriteStore
+import org.fossify.gallery.next.userdata.UI_MODE_DARK
+import org.fossify.gallery.next.userdata.ViewerPrefs
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class UserTransferTest {
+
+    @get:Rule
+    val temp = TemporaryFolder()
+
+    @Test
+    fun favoriteMediaTxtRoundTrip() {
+        val paths = listOf(
+            "/storage/emulated/0/HINr2q3aAAAzaq8.jpeg",
+            "/storage/emulated/0/HKAwG13awAAzi2d.jpeg",
+        )
+        val bytes = encodeFavoriteMedia(paths)
+        val text = bytes.toString(Charsets.UTF_8)
+        assertTrue(text.contains(paths[0]))
+        assertEquals(paths, decodeFavoriteMedia(bytes))
+        assertEquals(paths, decodeFavoriteMedia("$text\n\n".toByteArray()))
+    }
+
+    @Test
+    fun favoriteFoldersJsonMatchesSampleShape() {
+        val folders = listOf(
+            FavoriteFolderEntry("/storage/emulated/0/DCIM/Camera", 1795185011943),
+            FavoriteFolderEntry("/storage/emulated/0/Pictures/screenshots", 1795185019724),
+        )
+        val bytes = encodeFavoriteFolders(folders)
+        val decoded = decodeFavoriteFolders(bytes)
+        assertEquals(folders, decoded)
+        val json = bytes.toString(Charsets.UTF_8)
+        assertTrue(json.contains("\"format\":\"fossify-gallery-favorite-folders\""))
+        assertTrue(json.contains("\"version\":1"))
+    }
+
+    @Test
+    fun badFavoriteFoldersLeavesStoreUntouched() {
+        val dir = temp.newFolder("userdata")
+        val store = FileFavoriteStore(dir)
+        store.setFile("/sdcard/a.jpg", true)
+        store.setFolder("/sdcard/DCIM", true)
+        val beforeFiles = store.state.value.files
+        val beforeFolders = store.state.value.folders
+
+        val result = runBlocking {
+            applyTransferEntries(
+                mapOf(ENTRY_FAVORITE_FOLDERS to """{"format":"nope","version":1,"folders":[]}""".toByteArray()),
+            ) { kind, bytes ->
+                if (kind == TransferKind.FavoriteFolders) {
+                    store.replaceFolders(
+                        decodeFavoriteFolders(bytes).map {
+                            FavoriteFolderAdded(it.path, it.addedAt)
+                        },
+                    )
+                }
+            }
+        }
+        assertTrue(result is TransferApplyResult.Failure)
+        assertEquals(beforeFiles, FileFavoriteStore(dir).state.value.files)
+        assertEquals(beforeFolders, FileFavoriteStore(dir).state.value.folders)
+    }
+
+    @Test
+    fun zipRoundTripExportsIndependentFiles() {
+        val snapshot = TransferSnapshot(
+            favoriteMedia = listOf("/sdcard/a.jpg", "/sdcard/b.jpg"),
+            favoriteFolders = listOf(FavoriteFolderEntry("/sdcard/DCIM", 100L)),
+            appearance = AppSettingsFile(uiModeNight = UI_MODE_DARK, language = "zh-rCN"),
+            navSlots = listOf(HomeNavSlot.Albums, HomeNavSlot.Favorites),
+            albumSort = AlbumSortMode.DateModified,
+            albumSortDescending = true,
+            contentSort = listOf(
+                ContentSortLocation("__all__", "DateTaken", true),
+            ),
+            viewer = ViewerPrefs(allowZoom = false, videoMuted = true),
+            diagnosticsEnabled = false,
+        )
+        val zip = buildTransferZip(snapshot)
+        val entries = readZip(zip)
+        assertEquals(ALLOWED_TRANSFER_ENTRIES, entries.keys)
+        assertEquals(snapshot.favoriteMedia, decodeFavoriteMedia(entries.getValue(ENTRY_FAVORITE_MEDIA)))
+        assertEquals(1, decodeFavoriteFolders(entries.getValue(ENTRY_FAVORITE_FOLDERS)).size)
+        assertEquals(UI_MODE_DARK, decodeAppearanceTransfer(entries.getValue(ENTRY_SETTINGS_APPEARANCE)).uiModeNight)
+        assertEquals(
+            listOf(HomeNavSlot.Albums, HomeNavSlot.Favorites),
+            browseNavSlots(decodeBrowseTransfer(entries.getValue(ENTRY_SETTINGS_BROWSE))),
+        )
+        assertEquals(1, decodeContentSortTransfer(entries.getValue(ENTRY_SETTINGS_CONTENT_SORT)).locations.size)
+        assertFalse(decodeViewerTransfer(entries.getValue(ENTRY_SETTINGS_VIEWER)).allowZoom)
+        assertFalse(decodeDiagnosticsTransfer(entries.getValue(ENTRY_SETTINGS_DIAGNOSTICS)))
+    }
+
+    @Test
+    fun singleKindExportDoesNotPackZip() {
+        val snapshot = TransferSnapshot(
+            favoriteMedia = listOf("/sdcard/only.jpg"),
+            navSlots = DEFAULT_NAV_SLOTS,
+        )
+        val bytes = encodeKind(TransferKind.FavoriteMedia, snapshot)
+        assertFalse(bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte())
+        assertEquals(listOf("/sdcard/only.jpg"), decodeFavoriteMedia(bytes))
+    }
+
+    @Test
+    fun importZipAppliesValidAndSkipsCorruptKind() {
+        val dir = temp.newFolder("userdata")
+        val store = FileFavoriteStore(dir)
+        store.setFile("/sdcard/keep.jpg", true)
+        store.replaceFolders(listOf(FavoriteFolderAdded("/sdcard/keep-folder", 1L)))
+
+        val goodMedia = encodeFavoriteMedia(listOf("/sdcard/new.jpg"))
+        val badFolders = """{"format":"fossify-gallery-favorite-folders","version":99,"folders":[]}""".toByteArray()
+        val zip = buildNamedZip(
+            mapOf(
+                ENTRY_FAVORITE_MEDIA to goodMedia,
+                ENTRY_FAVORITE_FOLDERS to badFolders,
+            ),
+        )
+        val parsed = parseTransferZip(zip)
+        assertEquals(setOf(TransferKind.FavoriteMedia), parsed.preview.kinds)
+        assertTrue(parsed.entries.containsKey(ENTRY_FAVORITE_FOLDERS))
+
+        val result = runBlocking {
+            applyTransferEntries(parsed.entries) { kind, bytes ->
+                when (kind) {
+                    TransferKind.FavoriteMedia -> store.replaceFiles(decodeFavoriteMedia(bytes))
+                    TransferKind.FavoriteFolders -> store.replaceFolders(
+                        decodeFavoriteFolders(bytes).map { FavoriteFolderAdded(it.path, it.addedAt) },
+                    )
+                    else -> Unit
+                }
+            }
+        }
+        assertTrue(result is TransferApplyResult.Success)
+        val success = result as TransferApplyResult.Success
+        assertEquals(setOf(TransferKind.FavoriteMedia), success.applied)
+        assertTrue(success.skipped.containsKey(TransferKind.FavoriteFolders))
+        val again = FileFavoriteStore(dir)
+        assertEquals(setOf("/sdcard/new.jpg"), again.state.value.files)
+        assertEquals(setOf("/sdcard/keep-folder"), again.state.value.folders)
+    }
+
+    @Test
+    fun corruptSingleFileDoesNotApply() {
+        val dir = temp.newFolder("userdata")
+        val store = FileFavoriteStore(dir)
+        store.setFile("/sdcard/a.jpg", true)
+        val result = runBlocking {
+            applyTransferEntries(
+                mapOf(ENTRY_FAVORITE_MEDIA to "not-a-path\n".toByteArray()),
+            ) { _, bytes ->
+                store.replaceFiles(decodeFavoriteMedia(bytes))
+            }
+        }
+        assertTrue(result is TransferApplyResult.Failure)
+        assertEquals(setOf("/sdcard/a.jpg"), FileFavoriteStore(dir).state.value.files)
+    }
+
+    @Test
+    fun zipIgnoresUnknownEntriesAndRejectsLegacyDb() {
+        val media = encodeFavoriteMedia(listOf("/sdcard/a.jpg"))
+        val ok = rawZip(
+            mapOf(
+                ENTRY_FAVORITE_MEDIA to media,
+                "readme.txt" to "hi".toByteArray(),
+            ),
+        )
+        val preview = previewTransfer(ok)
+        assertEquals(setOf(TransferKind.FavoriteMedia), preview.kinds)
+        assertEquals(1, preview.favoriteMediaCount)
+
+        val poisoned = rawZip(
+            mapOf(
+                ENTRY_FAVORITE_MEDIA to media,
+                LEGACY_DATABASE_NAME to byteArrayOf(1, 2, 3),
+            ),
+        )
+        assertTrue(runCatching { previewTransfer(poisoned) }.isFailure)
+    }
+
+    @Test
+    fun clearThumbnailCacheStillIndependent() {
+        val files = temp.newFolder("files")
+        val user = File(files, "userdata").also { it.mkdirs() }
+        File(user, "favorites.json").writeText("keep")
+        assertEquals(0, clearThumbnailCache(files).removedFiles)
+        assertTrue(File(user, "favorites.json").isFile)
+
+        val thumbs = File(files, THUMB_CACHE_DIR_NAME).also { it.mkdirs() }
+        File(thumbs, "a.jpg").writeBytes(byteArrayOf(1))
+        assertEquals(1, clearThumbnailCache(files).removedFiles)
+        assertFalse(thumbs.exists())
+        assertEquals("keep", File(user, "favorites.json").readText())
+    }
+
+    @Test
+    fun diagnosticsZipSkipsLegacyDatabase() {
+        val logs = temp.newFolder("logs")
+        File(logs, "app.txt").writeText("hello")
+        File(logs, LEGACY_DATABASE_NAME).writeBytes(byteArrayOf(7, 7, 7))
+        val zip = buildDiagnosticsZip(mapOf("versionName" to "0.1.0"), logs)
+        val entries = readZip(zip)
+        assertTrue(entries.keys.none { isForbiddenBackupName(it) })
+        assertEquals("hello", entries.getValue("logs/app.txt").toString(Charsets.UTF_8))
+        assertTrue(entries.getValue("versions.txt").toString(Charsets.UTF_8).contains("versionName=0.1.0"))
+        assertTrue(entries.values.none { it.contentEquals(byteArrayOf(7, 7, 7)) })
+    }
+
+    private fun readZip(bytes: ByteArray): Map<String, ByteArray> {
+        val scratch = File.createTempFile("xfer", ".zip", temp.root)
+        scratch.writeBytes(bytes)
+        return ZipFile(scratch).use { zip ->
+            val out = linkedMapOf<String, ByteArray>()
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                if (entry.isDirectory) continue
+                out[entry.name] = zip.getInputStream(entry).use { it.readBytes() }
+            }
+            out
+        }
+    }
+
+    private fun rawZip(entries: Map<String, ByteArray>): ByteArray {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            for ((name, bytes) in entries) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        return out.toByteArray()
+    }
+}

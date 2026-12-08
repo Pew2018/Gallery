@@ -544,6 +544,22 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 
 ---
 
+## D035 导入导出改为按类别独立文件
+
+**背景**：外部阶段 6 要求收藏媒体、收藏文件夹和各项设置既能单独导入导出，也能打进同一个 zip。旧阶段 11 的整包（`folders.json` / `favorites.json` / `photo_configs.json` / `locks.json` + DataStore 转储）不再作为用户看到的格式。收藏媒体样例是一行一个绝对路径的纯文本；收藏文件夹样例是 `fossify-gallery-favorite-folders` JSON。设置类没有样例，按主题/语言/底栏/排序/查看器/诊断开关自定字段并在导入时校验。
+
+**决定**：
+1. 用户条目：`favorite-media.txt`、`favorite-folders.json`、`settings-appearance.json`、`settings-browse.json`、`settings-content-sort.json`、`settings-viewer.json`、`settings-diagnostics.json`。统一 zip 只是这些文件的容器。
+2. 导入按类独立校验与写入；坏文件跳过该类，其它类仍可应用。不导入照片配置、隐藏、排除、锁。
+3. `favorites.json` 增加可选 `favorite_folder_added_at` 以便文件夹导出带回 `addedAt`。`app_settings.json` 增加 `diagnosticsEnabled`。
+4. 数据页提供「导出全部」「单独导出…」「导入」，以及诊断开关。
+
+**代价**：旧整包 zip 不能再直接导入；需要用户按新格式重新导出。
+
+**回滚**：恢复 `buildUserBackupZip` / `restoreBackup` 与旧设置按钮文案。
+
+---
+
 ## D007 待确认事项
 
 1. **如何合并 `main`（仍待用户明确要求）**：本分支没有 `app/`，直接合并会删除 `main` 上的 `app/`。可选：合并前从 `main` 恢复 `app/`；或只发版 `:next`、旧 `app/` 留在 `main` 历史。

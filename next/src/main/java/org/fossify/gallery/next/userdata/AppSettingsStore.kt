@@ -81,6 +81,7 @@ data class AppSettingsFile(
     val themeColorSource: String = THEME_SOURCE_MONET,
     val themePaletteStyle: String = ThemeColorUtils.DEFAULT_STYLE,
     val customAccentHex: String = THEME_ACCENT_DEFAULT,
+    val diagnosticsEnabled: Boolean = true,
 )
 
 fun AppSettingsFile.resolvedLanguage(): AppLanguage = when (language) {
@@ -109,6 +110,7 @@ fun AppSettingsFile.normalized(): AppSettingsFile = copy(
     themePaletteStyle = themePaletteStyle.takeIf(ThemeColorUtils::isValidPaletteStyle)
         ?: ThemeColorUtils.DEFAULT_STYLE,
     customAccentHex = ThemeColorUtils.normalizeAccentHex(customAccentHex) ?: THEME_ACCENT_DEFAULT,
+    diagnosticsEnabled = diagnosticsEnabled,
 )
 
 class FileAppSettingsStore(
@@ -149,6 +151,16 @@ class FileAppSettingsStore(
             DateFormatStyle.Mdy -> DATE_FORMAT_MDY
         }
         update { it.copy(dateFormat = stored) }
+    }
+
+    fun setDiagnosticsEnabled(enabled: Boolean) {
+        update { it.copy(diagnosticsEnabled = enabled) }
+    }
+
+    fun replace(settings: AppSettingsFile) {
+        val next = settings.normalized()
+        write(next)
+        mutable.value = next
     }
 
     fun reload() {

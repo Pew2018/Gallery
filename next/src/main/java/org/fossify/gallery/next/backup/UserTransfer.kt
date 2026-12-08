@@ -1,0 +1,297 @@
+package org.fossify.gallery.next.backup
+
+import java.io.File
+import org.fossify.gallery.next.browse.AlbumSortMode
+import org.fossify.gallery.next.browse.HomeNavSlot
+import org.fossify.gallery.next.userdata.AppSettingsFile
+import org.fossify.gallery.next.userdata.FavoriteFolderAdded
+import org.fossify.gallery.next.userdata.ViewerPrefs
+
+enum class TransferKind(val entryName: String) {
+    FavoriteMedia(ENTRY_FAVORITE_MEDIA),
+    FavoriteFolders(ENTRY_FAVORITE_FOLDERS),
+    Appearance(ENTRY_SETTINGS_APPEARANCE),
+    Browse(ENTRY_SETTINGS_BROWSE),
+    ContentSort(ENTRY_SETTINGS_CONTENT_SORT),
+    Viewer(ENTRY_SETTINGS_VIEWER),
+    Diagnostics(ENTRY_SETTINGS_DIAGNOSTICS),
+    ;
+
+    companion object {
+        fun fromEntryName(name: String): TransferKind? =
+            entries.find { it.entryName == name }
+    }
+}
+
+data class TransferSnapshot(
+    val favoriteMedia: List<String> = emptyList(),
+    val favoriteFolders: List<FavoriteFolderEntry> = emptyList(),
+    val appearance: AppSettingsFile = AppSettingsFile(),
+    val navSlots: List<HomeNavSlot> = emptyList(),
+    val albumSort: AlbumSortMode = AlbumSortMode.Name,
+    val albumSortDescending: Boolean = false,
+    val contentSort: List<ContentSortLocation> = emptyList(),
+    val viewer: ViewerPrefs = ViewerPrefs(),
+    val diagnosticsEnabled: Boolean = true,
+)
+
+data class TransferPreview(
+    val kinds: Set<TransferKind>,
+    val favoriteMediaCount: Int? = null,
+    val favoriteFolderCount: Int? = null,
+    val includesAppearance: Boolean = false,
+    val includesBrowse: Boolean = false,
+    val includesContentSort: Boolean = false,
+    val contentSortLocations: Int? = null,
+    val includesViewer: Boolean = false,
+    val includesDiagnostics: Boolean = false,
+)
+
+data class ParsedTransfer(
+    val preview: TransferPreview,
+    /** Validated entry bytes keyed by [TransferKind.entryName]. */
+    val entries: Map<String, ByteArray>,
+)
+
+sealed class TransferApplyResult {
+    data class Success(
+        val applied: Set<TransferKind>,
+        val skipped: Map<TransferKind, String> = emptyMap(),
+    ) : TransferApplyResult()
+
+    data class Failure(val reason: String) : TransferApplyResult()
+}
+
+fun buildTransferZip(snapshot: TransferSnapshot, kinds: Set<TransferKind> = TransferKind.entries.toSet()): ByteArray {
+    require(kinds.isNotEmpty()) { "empty transfer" }
+    val entries = linkedMapOf<String, ByteArray>()
+    for (kind in TransferKind.entries) {
+        if (kind !in kinds) continue
+        entries[kind.entryName] = encodeKind(kind, snapshot)
+    }
+    return buildTransferPackage(entries)
+}
+
+fun encodeKind(kind: TransferKind, snapshot: TransferSnapshot): ByteArray = when (kind) {
+    TransferKind.FavoriteMedia -> encodeFavoriteMedia(snapshot.favoriteMedia)
+    TransferKind.FavoriteFolders -> encodeFavoriteFolders(snapshot.favoriteFolders)
+    TransferKind.Appearance -> encodeAppearanceTransfer(snapshot.appearance)
+    TransferKind.Browse -> encodeBrowseTransfer(
+        snapshot.navSlots,
+        snapshot.albumSort,
+        snapshot.albumSortDescending,
+    )
+    TransferKind.ContentSort -> encodeContentSortTransfer(snapshot.contentSort)
+    TransferKind.Viewer -> encodeViewerTransfer(snapshot.viewer)
+    TransferKind.Diagnostics -> encodeDiagnosticsTransfer(snapshot.diagnosticsEnabled)
+}
+
+fun buildTransferPackage(entries: Map<String, ByteArray>): ByteArray {
+    for (name in entries.keys) {
+        if (isForbiddenBackupName(name) || !isSafeZipEntryName(name) || name !in ALLOWED_TRANSFER_ENTRIES) {
+            throw IllegalArgumentException(name)
+        }
+    }
+    return buildNamedZip(entries)
+}
+
+fun parseTransferBytes(bytes: ByteArray, suggestedName: String? = null): ParsedTransfer {
+    if (looksLikeZip(bytes)) {
+        return parseTransferZip(bytes)
+    }
+    val kind = detectSingleKind(bytes, suggestedName)
+        ?: throw BackupCorruptException("unrecognized transfer")
+    // Keep raw bytes; applyTransferEntries validates. Preview needs a valid decode.
+    validateEntry(kind, bytes)
+    return ParsedTransfer(
+        preview = previewOf(mapOf(kind to bytes)),
+        entries = mapOf(kind.entryName to bytes),
+    )
+}
+
+fun previewTransfer(bytes: ByteArray, suggestedName: String? = null): TransferPreview =
+    parseTransferBytes(bytes, suggestedName).preview
+
+fun parseTransferZip(bytes: ByteArray): ParsedTransfer {
+    val raw = parseTransferZipEntries(bytes)
+    if (raw.isEmpty()) throw BackupCorruptException("empty zip")
+    val previewable = linkedMapOf<TransferKind, ByteArray>()
+    for ((name, entryBytes) in raw) {
+        val kind = TransferKind.fromEntryName(name) ?: continue
+        if (runCatching { validateEntry(kind, entryBytes) }.isSuccess) {
+            previewable[kind] = entryBytes
+        }
+    }
+    if (previewable.isEmpty() && raw.keys.none { TransferKind.fromEntryName(it) != null }) {
+        throw BackupCorruptException("no transfer entries")
+    }
+    if (previewable.isEmpty()) {
+        throw BackupCorruptException("no valid transfer entries")
+    }
+    return ParsedTransfer(
+        preview = previewOf(previewable),
+        // Pass every recognized entry through; apply skips corrupt ones individually.
+        entries = raw.filterKeys { TransferKind.fromEntryName(it) != null },
+    )
+}
+
+/**
+ * Applies each validated entry independently. A bad entry in [rawEntries] is skipped
+ * (existing data for that kind stays). Returns [TransferApplyResult.Failure] only when
+ * nothing could be applied.
+ */
+suspend fun applyTransferEntries(
+    rawEntries: Map<String, ByteArray>,
+    apply: suspend (TransferKind, ByteArray) -> Unit,
+): TransferApplyResult {
+    if (rawEntries.isEmpty()) return TransferApplyResult.Failure("empty")
+    val applied = linkedSetOf<TransferKind>()
+    val skipped = linkedMapOf<TransferKind, String>()
+    for (kind in TransferKind.entries) {
+        val bytes = rawEntries[kind.entryName] ?: continue
+        try {
+            val validated = validateEntry(kind, bytes)
+            apply(kind, validated)
+            applied.add(kind)
+        } catch (e: Exception) {
+            skipped[kind] = e.message ?: "corrupt"
+        }
+    }
+    if (applied.isEmpty()) {
+        return TransferApplyResult.Failure(skipped.values.firstOrNull() ?: "nothing applied")
+    }
+    return TransferApplyResult.Success(applied = applied, skipped = skipped)
+}
+
+fun favoriteFoldersFromStore(folders: Collection<FavoriteFolderAdded>): List<FavoriteFolderEntry> =
+    folders.map { FavoriteFolderEntry(path = it.path, addedAt = it.addedAt) }
+
+fun detectSingleKind(bytes: ByteArray, suggestedName: String?): TransferKind? {
+    val leaf = suggestedName
+        ?.substringAfterLast('/')
+        ?.substringAfterLast('\\')
+        ?.lowercase()
+    if (leaf != null) {
+        TransferKind.entries.find { it.entryName.equals(leaf, ignoreCase = true) }?.let { return it }
+        when {
+            leaf.endsWith(".txt") -> return TransferKind.FavoriteMedia
+            leaf.endsWith(".json") -> {
+                sniffJsonKind(bytes)?.let { return it }
+            }
+        }
+    }
+    if (looksLikeFavoriteMediaText(bytes)) return TransferKind.FavoriteMedia
+    return sniffJsonKind(bytes)
+}
+
+private fun sniffJsonKind(bytes: ByteArray): TransferKind? {
+    val text = runCatching { bytes.toString(Charsets.UTF_8).trimStart() }.getOrNull() ?: return null
+    if (!text.startsWith("{")) return null
+    return when {
+        text.contains("\"format\":\"$FORMAT_FAVORITE_FOLDERS\"") ||
+            text.contains("\"format\": \"$FORMAT_FAVORITE_FOLDERS\"") -> TransferKind.FavoriteFolders
+        text.contains("\"format\":\"$FORMAT_SETTINGS_APPEARANCE\"") ||
+            text.contains("\"format\": \"$FORMAT_SETTINGS_APPEARANCE\"") -> TransferKind.Appearance
+        text.contains("\"format\":\"$FORMAT_SETTINGS_BROWSE\"") ||
+            text.contains("\"format\": \"$FORMAT_SETTINGS_BROWSE\"") -> TransferKind.Browse
+        text.contains("\"format\":\"$FORMAT_SETTINGS_CONTENT_SORT\"") ||
+            text.contains("\"format\": \"$FORMAT_SETTINGS_CONTENT_SORT\"") -> TransferKind.ContentSort
+        text.contains("\"format\":\"$FORMAT_SETTINGS_VIEWER\"") ||
+            text.contains("\"format\": \"$FORMAT_SETTINGS_VIEWER\"") -> TransferKind.Viewer
+        text.contains("\"format\":\"$FORMAT_SETTINGS_DIAGNOSTICS\"") ||
+            text.contains("\"format\": \"$FORMAT_SETTINGS_DIAGNOSTICS\"") -> TransferKind.Diagnostics
+        else -> null
+    }
+}
+
+private fun looksLikeFavoriteMediaText(bytes: ByteArray): Boolean {
+    val text = runCatching { bytes.toString(Charsets.UTF_8) }.getOrNull() ?: return false
+    val lines = text.split('\n', '\r').map { it.trim() }.filter { it.isNotEmpty() }
+    if (lines.isEmpty()) return true
+    return lines.all { it.startsWith("/") }
+}
+
+private fun looksLikeZip(bytes: ByteArray): Boolean =
+    bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()
+
+internal fun validateEntry(kind: TransferKind, bytes: ByteArray): ByteArray {
+    when (kind) {
+        TransferKind.FavoriteMedia -> decodeFavoriteMedia(bytes)
+        TransferKind.FavoriteFolders -> decodeFavoriteFolders(bytes)
+        TransferKind.Appearance -> decodeAppearanceTransfer(bytes)
+        TransferKind.Browse -> decodeBrowseTransfer(bytes)
+        TransferKind.ContentSort -> decodeContentSortTransfer(bytes)
+        TransferKind.Viewer -> decodeViewerTransfer(bytes)
+        TransferKind.Diagnostics -> decodeDiagnosticsTransfer(bytes)
+    }
+    return bytes
+}
+
+private fun previewOf(validated: Map<TransferKind, ByteArray>): TransferPreview {
+    var mediaCount: Int? = null
+    var folderCount: Int? = null
+    var contentLocations: Int? = null
+    var appearance = false
+    var browse = false
+    var content = false
+    var viewer = false
+    var diagnostics = false
+    for ((kind, bytes) in validated) {
+        when (kind) {
+            TransferKind.FavoriteMedia -> mediaCount = decodeFavoriteMedia(bytes).size
+            TransferKind.FavoriteFolders -> folderCount = decodeFavoriteFolders(bytes).size
+            TransferKind.Appearance -> appearance = true
+            TransferKind.Browse -> browse = true
+            TransferKind.ContentSort -> {
+                content = true
+                contentLocations = decodeContentSortTransfer(bytes).locations.size
+            }
+            TransferKind.Viewer -> viewer = true
+            TransferKind.Diagnostics -> diagnostics = true
+        }
+    }
+    return TransferPreview(
+        kinds = validated.keys,
+        favoriteMediaCount = mediaCount,
+        favoriteFolderCount = folderCount,
+        includesAppearance = appearance,
+        includesBrowse = browse,
+        includesContentSort = content,
+        contentSortLocations = contentLocations,
+        includesViewer = viewer,
+        includesDiagnostics = diagnostics,
+    )
+}
+
+fun parseTransferZipEntries(bytes: ByteArray): Map<String, ByteArray> {
+    if (!looksLikeZip(bytes)) throw BackupCorruptException("not a zip")
+    val scratch = File.createTempFile("gallery-transfer", ".zip")
+    try {
+        scratch.writeBytes(bytes)
+        java.util.zip.ZipFile(scratch).use { zip ->
+            val out = linkedMapOf<String, ByteArray>()
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                if (entry.isDirectory) continue
+                val name = entry.name
+                if (isForbiddenBackupName(name)) {
+                    throw BackupCorruptException("forbidden entry")
+                }
+                if (!isSafeZipEntryName(name)) {
+                    throw BackupCorruptException("unsafe entry")
+                }
+                // Ignore unknown names so older/extra files do not block restore.
+                if (name !in ALLOWED_TRANSFER_ENTRIES) continue
+                out[name] = zip.getInputStream(entry).use { it.readBytes() }
+            }
+            return out
+        }
+    } catch (e: BackupCorruptException) {
+        throw e
+    } catch (e: Exception) {
+        throw BackupCorruptException(e.message ?: "corrupt zip")
+    } finally {
+        scratch.delete()
+    }
+}

@@ -16,12 +16,24 @@ internal data class FavoritesEnvelope(
     val schemaVersion: Int = FAVORITES_SCHEMA_VERSION,
     @SerialName("favorite_file") val favoriteFile: List<String> = emptyList(),
     @SerialName("favorite_folder") val favoriteFolder: List<String> = emptyList(),
+    /** Optional path → addedAt (ms). Missing keys fall back to 0 on export. */
+    @SerialName("favorite_folder_added_at")
+    val favoriteFolderAddedAt: Map<String, Long> = emptyMap(),
+)
+
+data class FavoriteFolderAdded(
+    val path: String,
+    val addedAt: Long,
 )
 
 data class FavoriteState(
     val files: Set<String> = emptySet(),
     val folders: Set<String> = emptySet(),
-)
+    val folderAddedAt: Map<String, Long> = emptyMap(),
+) {
+    fun folderEntries(): List<FavoriteFolderAdded> =
+        folders.map { path -> FavoriteFolderAdded(path, folderAddedAt[path] ?: 0L) }
+}
 
 interface FavoriteStore {
     val state: StateFlow<FavoriteState>
@@ -29,6 +41,8 @@ interface FavoriteStore {
     fun setFolder(path: String, favorite: Boolean)
     fun isFileFavorite(path: String): Boolean
     fun isFolderFavorite(path: String): Boolean
+    fun replaceFiles(paths: Collection<String>)
+    fun replaceFolders(folders: Collection<FavoriteFolderAdded>)
     fun remapPaths(remap: Map<String, String>)
 }
 
@@ -52,8 +66,15 @@ class FileFavoriteStore(
         val key = normalizeAbsolutePath(path)
         val current = mutable.value
         val next = current.folders.toMutableSet()
-        if (favorite) next.add(key) else next.remove(key)
-        persist(current.copy(folders = next))
+        val addedAt = current.folderAddedAt.toMutableMap()
+        if (favorite) {
+            next.add(key)
+            addedAt.putIfAbsent(key, System.currentTimeMillis())
+        } else {
+            next.remove(key)
+            addedAt.remove(key)
+        }
+        persist(current.copy(folders = next, folderAddedAt = addedAt))
     }
 
     override fun isFileFavorite(path: String): Boolean =
@@ -61,6 +82,24 @@ class FileFavoriteStore(
 
     override fun isFolderFavorite(path: String): Boolean =
         normalizeAbsolutePath(path) in mutable.value.folders
+
+    override fun replaceFiles(paths: Collection<String>) {
+        val next = paths.mapTo(LinkedHashSet()) { normalizeAbsolutePath(it) }
+            .filterTo(LinkedHashSet()) { it.isNotEmpty() && it.startsWith("/") }
+        persist(mutable.value.copy(files = next))
+    }
+
+    override fun replaceFolders(folders: Collection<FavoriteFolderAdded>) {
+        val nextFolders = linkedSetOf<String>()
+        val nextAdded = linkedMapOf<String, Long>()
+        for (entry in folders) {
+            val key = normalizeAbsolutePath(entry.path)
+            if (key.isEmpty() || !key.startsWith("/")) continue
+            nextFolders.add(key)
+            nextAdded.putIfAbsent(key, entry.addedAt.coerceAtLeast(0L))
+        }
+        persist(mutable.value.copy(folders = nextFolders, folderAddedAt = nextAdded))
+    }
 
     fun reload() {
         mutable.value = load()
@@ -71,10 +110,18 @@ class FileFavoriteStore(
         val normalized = remap.mapKeys { normalizeAbsolutePath(it.key) }
             .mapValues { normalizeAbsolutePath(it.value) }
         val current = mutable.value
+        val folders = linkedSetOf<String>()
+        val addedAt = linkedMapOf<String, Long>()
+        for (path in current.folders) {
+            val rewritten = rewritePath(path, normalized)
+            folders.add(rewritten)
+            addedAt[rewritten] = current.folderAddedAt[path] ?: 0L
+        }
         persist(
             FavoriteState(
                 files = current.files.mapTo(LinkedHashSet()) { rewritePath(it, normalized) },
-                folders = current.folders.mapTo(LinkedHashSet()) { rewritePath(it, normalized) },
+                folders = folders,
+                folderAddedAt = addedAt,
             ),
         )
     }
@@ -98,6 +145,9 @@ class FileFavoriteStore(
                 schemaVersion = FAVORITES_SCHEMA_VERSION,
                 favoriteFile = state.files.toList().sorted(),
                 favoriteFolder = state.folders.toList().sorted(),
+                favoriteFolderAddedAt = state.folders.associateWith { path ->
+                    state.folderAddedAt[path] ?: 0L
+                },
             ),
         )
         val tmp = File(directory, "$FILE_NAME.tmp")
@@ -115,9 +165,16 @@ class FileFavoriteStore(
             if (envelope.schemaVersion != FAVORITES_SCHEMA_VERSION) {
                 FavoriteState()
             } else {
+                val folders = envelope.favoriteFolder.mapTo(LinkedHashSet()) { normalizeAbsolutePath(it) }
+                val addedAt = linkedMapOf<String, Long>()
+                for ((raw, at) in envelope.favoriteFolderAddedAt) {
+                    val path = normalizeAbsolutePath(raw)
+                    if (path in folders) addedAt[path] = at.coerceAtLeast(0L)
+                }
                 FavoriteState(
                     files = envelope.favoriteFile.mapTo(LinkedHashSet()) { normalizeAbsolutePath(it) },
-                    folders = envelope.favoriteFolder.mapTo(LinkedHashSet()) { normalizeAbsolutePath(it) },
+                    folders = folders,
+                    folderAddedAt = addedAt,
                 )
             }
         } catch (_: Exception) {
@@ -137,6 +194,7 @@ class MemoryFavoriteStore(
         FavoriteState(
             files = initial.files.mapTo(LinkedHashSet()) { normalizeAbsolutePath(it) },
             folders = initial.folders.mapTo(LinkedHashSet()) { normalizeAbsolutePath(it) },
+            folderAddedAt = initial.folderAddedAt.mapKeys { normalizeAbsolutePath(it.key) },
         ),
     )
     override val state: StateFlow<FavoriteState> = mutable.asStateFlow()
@@ -151,13 +209,38 @@ class MemoryFavoriteStore(
     override fun setFolder(path: String, favorite: Boolean) {
         val key = normalizeAbsolutePath(path)
         val next = mutable.value.folders.toMutableSet()
-        if (favorite) next.add(key) else next.remove(key)
-        mutable.value = mutable.value.copy(folders = next)
+        val addedAt = mutable.value.folderAddedAt.toMutableMap()
+        if (favorite) {
+            next.add(key)
+            addedAt.putIfAbsent(key, System.currentTimeMillis())
+        } else {
+            next.remove(key)
+            addedAt.remove(key)
+        }
+        mutable.value = mutable.value.copy(folders = next, folderAddedAt = addedAt)
     }
 
     override fun isFileFavorite(path: String) = normalizeAbsolutePath(path) in mutable.value.files
 
     override fun isFolderFavorite(path: String) = normalizeAbsolutePath(path) in mutable.value.folders
+
+    override fun replaceFiles(paths: Collection<String>) {
+        val next = paths.mapTo(LinkedHashSet()) { normalizeAbsolutePath(it) }
+            .filterTo(LinkedHashSet()) { it.isNotEmpty() && it.startsWith("/") }
+        mutable.value = mutable.value.copy(files = next)
+    }
+
+    override fun replaceFolders(folders: Collection<FavoriteFolderAdded>) {
+        val nextFolders = linkedSetOf<String>()
+        val nextAdded = linkedMapOf<String, Long>()
+        for (entry in folders) {
+            val key = normalizeAbsolutePath(entry.path)
+            if (key.isEmpty() || !key.startsWith("/")) continue
+            nextFolders.add(key)
+            nextAdded.putIfAbsent(key, entry.addedAt.coerceAtLeast(0L))
+        }
+        mutable.value = mutable.value.copy(folders = nextFolders, folderAddedAt = nextAdded)
+    }
 
     override fun remapPaths(remap: Map<String, String>) {
         if (remap.isEmpty()) return
@@ -173,9 +256,17 @@ class MemoryFavoriteStore(
             return path
         }
         val current = mutable.value
+        val folders = linkedSetOf<String>()
+        val addedAt = linkedMapOf<String, Long>()
+        for (path in current.folders) {
+            val rewritten = rewrite(path)
+            folders.add(rewritten)
+            addedAt[rewritten] = current.folderAddedAt[path] ?: 0L
+        }
         mutable.value = FavoriteState(
             files = current.files.mapTo(LinkedHashSet(), ::rewrite),
-            folders = current.folders.mapTo(LinkedHashSet(), ::rewrite),
+            folders = folders,
+            folderAddedAt = addedAt,
         )
     }
 }

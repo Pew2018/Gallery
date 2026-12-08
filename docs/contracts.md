@@ -129,8 +129,9 @@ data class IndexSnapshot(
 | 主题色源 | `themeColorSource`：`monet`、`custom` 或预设 id（见 ThemeColorUtils 目录） | D034 |
 | 调色板风格 | `themePaletteStyle`：`tonal_spot`、`vibrant`、`expressive`、`rainbow`、`fruit_salad`、`neutral` | D034 |
 | 自定义强调色 | `customAccentHex`：`#RRGGBB` | D034 |
+| 诊断开关 | `diagnosticsEnabled`：布尔；关闭后不再继续记录诊断 | D035 |
 | 加载优先级 | `loadPriority`：只有 `phase2` | 阶段 11 |
-| 备份条目 | `album_home.json`、`content_view.json`、`viewer.json`、`folders.json`、`favorites.json`、`photo_configs.json`、`locks.json`、`app_settings.json` | 阶段 11 |
+| 用户导入导出条目 | `favorite-media.txt`、`favorite-folders.json`、`settings-appearance.json`、`settings-browse.json`、`settings-content-sort.json`、`settings-viewer.json`、`settings-diagnostics.json`（可单独导入导出，或打进同一 zip） | D035 |
 | 缩略图缓存 | `filesDir/thumbs` | 阶段 11 |
 
 ## 相册首页偏好（阶段 3）
@@ -163,7 +164,7 @@ data class IndexSnapshot(
 
 ## 收藏与照片配置（阶段 7）
 
-- `favorites.json`（schemaVersion=1）只存 `favorite_file` 与 `favorite_folder` 路径列表。主键是规范化绝对路径。
+- `favorites.json`（schemaVersion=1）存 `favorite_file` 与 `favorite_folder` 路径列表，以及可选的 `favorite_folder_added_at`（路径 → 毫秒时间戳，供导出收藏文件夹用）。主键是规范化绝对路径。
 - `photo_configs.json`（schemaVersion=1）只存配置 id、名称和来源（`Folder` 的路径，或 `FavoritedFiles`）。不存媒体 id 列表。来源可标 `protected`。
 - 收藏页和照片页用当前 `IndexSnapshot` 过滤：`resolveFavorites` / `resolvePhotoConfig`。来源文件夹不在快照里时配置仍保留，该来源标为不可用。同一媒体被多个来源命中时按 id 去重。
 - `resolvePhotoConfig(..., photoConfigsUnlocked=)`：当 `LockKind.PhotoConfigs` 为 `Off` 或本进程已解锁时，`protected` 来源按普通来源解析媒体；锁已配置且未解锁时，这些来源为 `Protected` 且不贡献媒体，配置本身不删。
@@ -201,19 +202,21 @@ data class IndexSnapshot(
 - `PICK` / `GET_CONTENT` 进入选择模式。点按一项后 `setResult` 的 data 是 FileProvider Uri（authority `${applicationId}.fileprovider`），并授予调用方读权限。
 - `SET_WALLPAPER` / `ATTACH_DATA`：意图里已经带了文件就直接设为壁纸，否则进入只选图片的选择模式。
 - `EDIT` / `CROP` 打开图片编辑器。行为见下一节。视频不修改文件。
-- `APPLICATION_PREFERENCES` 打开应用设置。这一页可以导出和导入备份，也可以打开安全锁和系统权限页。
+- `APPLICATION_PREFERENCES` 打开应用设置。这一页可以按类别导入导出收藏与设置（或打成一个 zip），也可以打开安全锁和系统权限页。
 - 不提供 `OPEN_CAMERA` 入口，也不发布动态「相机」快捷方式。
 - 桌面小部件绑定一个文件夹。封面只用当前快照的自动封面。目录不存在时显示空状态。点击打开该文件夹。
 - 启动图标只有一个自适应图标。API 33 及以上提供 monochrome 层，由系统按动态颜色着色。不提供彩色启动图标别名。
 
-## 备份与设置（阶段 11）
+## 备份与设置（阶段 11 / D035）
 
-- 备份 zip 只包含契约表里的八个条目。相册首页、内容网格、查看器是已知键的 JSON（DataStore 转储），不是 protobuf 文件。
-- 不读取、不写入、不打包旧应用的 `gallery.db`。条目名等于 `gallery.db`（不区分大小写，取最后一段）时，整包拒绝恢复。
-- 恢复前先给出计数：文件夹记录、文件收藏、文件夹收藏、照片配置，以及三份偏好的键数量。安全锁和应用设置只标记是否包含。
-- 恢复先把将要写入的文件放到临时目录并重新校验。全部成功才替换 `filesDir/userdata` 里对应的文件。偏好写回 DataStore 若失败，用户表从替换前的副本拷回。损坏的 zip 不改文件夹记录数量。
+- 用户可见的导入导出是契约表里的七个独立文件。统一导出是一个 zip，里面就是这些文件，不另做整包格式。旧的 `folders.json` / `favorites.json` / `photo_configs.json` / `locks.json` 整包不再作为用户导入导出格式。
+- `favorite-media.txt`：纯文本，一行一个绝对路径，空行忽略。导入后这些路径成为收藏的文件，不删除路径指向的照片。
+- `favorite-folders.json`：`format`=`fossify-gallery-favorite-folders`，`version`=1，`folders[{path,addedAt}]`。
+- 设置类 JSON 各自带 `format` / `version`；导入时校验，坏文件不覆盖该类。照片配置、隐藏、排除、六处锁不在这些文件里。
+- 导入 zip 等于按里面的文件逐类导入；只导入其中一个文件时，其他类保持不动。导入前预览有效类别的数量。
+- 不读取、不写入、不打包旧应用的 `gallery.db`。条目名等于 `gallery.db`（不区分大小写，取最后一段）时，整包拒绝。
 - `app_settings.json` 的 `loadPriority` 读出来永远是 `phase2`，扫描入口仍是 `scanIndex`。另外两档会改变阶段 2 的结果，因此不提供（D013）。
-- 语言按 `AppLanguage` 十一码写入；旧备份里的 `zh` / `system` 读入时迁到 `zh-rCN` / `auto`。日期格式只影响界面上的时间文字，不改分组键和快照字段。主题字段缺失时用默认：跟随系统深浅色、壁纸色（`monet`）、`expressive`、`#D97197`。
+- 语言按 `AppLanguage` 十一码写入；旧值里的 `zh` / `system` 读入时迁到 `zh-rCN` / `auto`。日期格式只影响界面上的时间文字，不改分组键和快照字段。主题字段缺失时用默认：跟随系统深浅色、壁纸色（`monet`）、`expressive`、`#D97197`。
 - 清除缩略图缓存只删除 `filesDir/thumbs` 这个目录。它不存在，或该路径不是目录时，什么都不做。
 - 诊断 zip 含 `versions.txt` 和 `logs/` 下的日志。日志目录里的 `gallery.db` 不打包。
 

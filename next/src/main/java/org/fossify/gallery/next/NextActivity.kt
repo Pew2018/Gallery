@@ -48,8 +48,8 @@ import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.fossify.gallery.next.access.AccessLevel
 import org.fossify.gallery.next.access.AccessSnapshot
@@ -58,22 +58,34 @@ import org.fossify.gallery.next.access.openAllFilesSettings
 import org.fossify.gallery.next.access.openApplicationSettings
 import org.fossify.gallery.next.access.permissionsToRequest
 import org.fossify.gallery.next.access.readAccessSnapshot
-import org.fossify.gallery.next.backup.ENTRY_ALBUM_HOME
-import org.fossify.gallery.next.backup.ENTRY_CONTENT_VIEW
-import org.fossify.gallery.next.backup.ENTRY_VIEWER
-import org.fossify.gallery.next.backup.RestorePreview
-import org.fossify.gallery.next.backup.RestoreResult
+import org.fossify.gallery.next.backup.TransferApplyResult
+import org.fossify.gallery.next.backup.TransferKind
+import org.fossify.gallery.next.backup.TransferPreview
+import org.fossify.gallery.next.backup.TransferSnapshot
+import org.fossify.gallery.next.backup.appearanceToAppSettings
+import org.fossify.gallery.next.backup.applyTransferEntries
 import org.fossify.gallery.next.backup.buildDiagnosticsZip
-import org.fossify.gallery.next.backup.buildUserBackupZip
+import org.fossify.gallery.next.backup.buildTransferZip
+import org.fossify.gallery.next.backup.browseAlbumSort
+import org.fossify.gallery.next.backup.browseNavSlots
 import org.fossify.gallery.next.backup.clearThumbnailCache
-import org.fossify.gallery.next.backup.exportPreferenceDump
-import org.fossify.gallery.next.backup.exportPreferenceJson
-import org.fossify.gallery.next.backup.importPreferenceDump
+import org.fossify.gallery.next.backup.decodeAppearanceTransfer
+import org.fossify.gallery.next.backup.decodeBrowseTransfer
+import org.fossify.gallery.next.backup.decodeContentSortTransfer
+import org.fossify.gallery.next.backup.decodeDiagnosticsTransfer
+import org.fossify.gallery.next.backup.decodeFavoriteFolders
+import org.fossify.gallery.next.backup.decodeFavoriteMedia
+import org.fossify.gallery.next.backup.decodeViewerTransfer
+import org.fossify.gallery.next.backup.encodeKind
+import org.fossify.gallery.next.backup.exportContentSortLocations
+import org.fossify.gallery.next.backup.favoriteFoldersFromStore
+import org.fossify.gallery.next.backup.importContentSortLocations
 import org.fossify.gallery.next.backup.loadPriorityFromStored
-import org.fossify.gallery.next.backup.previewBackup
-import org.fossify.gallery.next.backup.restoreBackup
+import org.fossify.gallery.next.backup.parseTransferBytes
+import org.fossify.gallery.next.backup.previewTransfer
 import org.fossify.gallery.next.backup.scanForLoadPriority
 import org.fossify.gallery.next.backup.wrapAppLanguage
+import org.fossify.gallery.next.userdata.FavoriteFolderAdded
 import org.fossify.gallery.next.browse.ALL_CONTENT_KEY
 import org.fossify.gallery.next.browse.DEFAULT_NAV_SLOTS
 import org.fossify.gallery.next.browse.AlbumSortMode
@@ -266,9 +278,11 @@ class NextActivity : FragmentActivity() {
     private lateinit var biometricAuthenticator: BiometricAuthenticator
     private var settingsOpen by mutableStateOf(false)
     private var settingsLanding by mutableStateOf(SettingsLanding.Home)
-    private var importPreview by mutableStateOf<RestorePreview?>(null)
+    private var importPreview by mutableStateOf<TransferPreview?>(null)
     private var settingsMessage by mutableStateOf<String?>(null)
     private var pendingImport: ByteArray? = null
+    private var pendingImportName: String? = null
+    private var pendingExportKind: TransferKind? = null
     private var actionGate by mutableStateOf<LockKind?>(null)
     private var pendingChange by mutableStateOf<MediaChange?>(null)
     private lateinit var userDir: File
@@ -282,10 +296,26 @@ class NextActivity : FragmentActivity() {
         warmStartAndRefresh()
     }
 
-    private val exportBackupLauncher = registerForActivityResult(
+    private val exportZipLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip"),
     ) { uri ->
-        if (uri != null) writeBackupTo(uri)
+        if (uri != null) writeTransferTo(uri, kinds = TransferKind.entries.toSet())
+    }
+
+    private val exportTextLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        val kind = pendingExportKind
+        pendingExportKind = null
+        if (uri != null && kind != null) writeTransferTo(uri, kinds = setOf(kind))
+    }
+
+    private val exportJsonLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        val kind = pendingExportKind
+        pendingExportKind = null
+        if (uri != null && kind != null) writeTransferTo(uri, kinds = setOf(kind))
     }
 
     private val importBackupLauncher = registerForActivityResult(
@@ -510,13 +540,23 @@ class NextActivity : FragmentActivity() {
                         preview = importPreview,
                         message = settingsMessage,
                         settingsUnavailable = appSettingsUnavailable,
-                        onExport = { exportBackupLauncher.launch("gallery-backup.zip") },
+                        diagnosticsEnabled = appSettings.diagnosticsEnabled,
+                        onExportAll = { exportZipLauncher.launch("gallery-transfer.zip") },
+                        onExportKind = ::launchExportKind,
                         onImport = {
-                            importBackupLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
+                            importBackupLauncher.launch(
+                                arrayOf(
+                                    "application/zip",
+                                    "application/json",
+                                    "text/plain",
+                                    "application/octet-stream",
+                                ),
+                            )
                         },
                         onConfirmRestore = ::confirmImport,
                         onCancelRestore = {
                             pendingImport = null
+                            pendingImportName = null
                             importPreview = null
                         },
                         onLanguage = { language ->
@@ -529,6 +569,9 @@ class NextActivity : FragmentActivity() {
                         onDateFormat = { style -> appSettingsStore.setDateFormat(style) },
                         onViewerPrefs = { next ->
                             lifecycleScope.launch { viewerPreferences.update { next } }
+                        },
+                        onDiagnosticsEnabled = { enabled ->
+                            appSettingsStore.setDiagnosticsEnabled(enabled)
                         },
                         onClearThumbs = {
                             val cleared = clearThumbnailCache(filesDir)
@@ -1635,16 +1678,41 @@ class NextActivity : FragmentActivity() {
         folderUserStore.setCustomOrders(ordered)
     }
 
-    private fun writeBackupTo(uri: android.net.Uri) {
+    private fun launchExportKind(kind: TransferKind) {
+        pendingExportKind = kind
+        when (kind) {
+            TransferKind.FavoriteMedia -> exportTextLauncher.launch(kind.entryName)
+            else -> exportJsonLauncher.launch(kind.entryName)
+        }
+    }
+
+    private suspend fun currentTransferSnapshot(): TransferSnapshot {
+        val album = albumHomePreferences.prefs.first()
+        val viewer = viewerPreferences.prefs.first()
+        val favorites = favoriteStore.state.value
+        return TransferSnapshot(
+            favoriteMedia = favorites.files.toList(),
+            favoriteFolders = favoriteFoldersFromStore(favorites.folderEntries()),
+            appearance = appSettingsStore.state.value,
+            navSlots = album.navSlots,
+            albumSort = album.sort,
+            albumSortDescending = album.sortDescending,
+            contentSort = contentViewDataStore.exportContentSortLocations(),
+            viewer = viewer,
+            diagnosticsEnabled = appSettingsStore.state.value.diagnosticsEnabled,
+        )
+    }
+
+    private fun writeTransferTo(uri: android.net.Uri, kinds: Set<TransferKind>) {
         lifecycleScope.launch {
             try {
                 val bytes = withContext(Dispatchers.IO) {
-                    buildUserBackupZip(
-                        userDir = userDir,
-                        albumHomeJson = albumHomeDataStore.exportPreferenceJson(),
-                        contentViewJson = contentViewDataStore.exportPreferenceJson(),
-                        viewerJson = viewerDataStore.exportPreferenceJson(),
-                    )
+                    val snapshot = currentTransferSnapshot()
+                    if (kinds.size == 1) {
+                        encodeKind(kinds.first(), snapshot)
+                    } else {
+                        buildTransferZip(snapshot, kinds)
+                    }
                 }
                 withContext(Dispatchers.IO) {
                     contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
@@ -1660,16 +1728,19 @@ class NextActivity : FragmentActivity() {
     private fun readImport(uri: android.net.Uri) {
         lifecycleScope.launch {
             try {
+                val name = uri.lastPathSegment
                 val bytes = withContext(Dispatchers.IO) {
                     contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: throw IllegalStateException("no stream")
                 }
-                val preview = withContext(Dispatchers.IO) { previewBackup(bytes) }
+                val preview = withContext(Dispatchers.IO) { previewTransfer(bytes, name) }
                 pendingImport = bytes
+                pendingImportName = name
                 importPreview = preview
                 settingsMessage = null
             } catch (_: Exception) {
                 pendingImport = null
+                pendingImportName = null
                 importPreview = null
                 settingsMessage = getString(R.string.settings_import_unreadable)
             }
@@ -1678,40 +1749,71 @@ class NextActivity : FragmentActivity() {
 
     private fun confirmImport() {
         val bytes = pendingImport ?: return
+        val name = pendingImportName
         pendingImport = null
+        pendingImportName = null
         importPreview = null
         val languageBefore = appSettingsStore.state.value.resolvedLanguage()
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
-                val previousAlbum = albumHomeDataStore.exportPreferenceDump()
-                val previousContent = contentViewDataStore.exportPreferenceDump()
-                val previousViewer = viewerDataStore.exportPreferenceDump()
-                restoreBackup(userDir, bytes) { dumps ->
-                    runBlocking {
-                        try {
-                            dumps[ENTRY_ALBUM_HOME]?.let { albumHomeDataStore.importPreferenceDump(it) }
-                            dumps[ENTRY_CONTENT_VIEW]?.let { contentViewDataStore.importPreferenceDump(it) }
-                            dumps[ENTRY_VIEWER]?.let { viewerDataStore.importPreferenceDump(it) }
-                        } catch (e: Exception) {
-                            albumHomeDataStore.importPreferenceDump(previousAlbum)
-                            contentViewDataStore.importPreferenceDump(previousContent)
-                            viewerDataStore.importPreferenceDump(previousViewer)
-                            throw e
-                        }
-                    }
+                val parsed = parseTransferBytes(bytes, name)
+                applyTransferEntries(parsed.entries) { kind, entryBytes ->
+                    applyTransferKind(kind, entryBytes)
                 }
             }
             reloadUserStores()
-            settingsMessage = if (result is RestoreResult.Success) {
-                getString(R.string.settings_restore_done)
-            } else {
-                getString(R.string.settings_restore_failed)
+            settingsMessage = when (result) {
+                is TransferApplyResult.Success -> {
+                    if (result.skipped.isEmpty()) {
+                        getString(R.string.settings_restore_done)
+                    } else {
+                        getString(R.string.settings_restore_partial)
+                    }
+                }
+                is TransferApplyResult.Failure -> getString(R.string.settings_restore_failed)
             }
             if (
-                result is RestoreResult.Success &&
+                result is TransferApplyResult.Success &&
                 appSettingsStore.state.value.resolvedLanguage() != languageBefore
             ) {
                 recreate()
+            }
+        }
+    }
+
+    private suspend fun applyTransferKind(kind: TransferKind, bytes: ByteArray) {
+        when (kind) {
+            TransferKind.FavoriteMedia -> {
+                favoriteStore.replaceFiles(decodeFavoriteMedia(bytes))
+            }
+            TransferKind.FavoriteFolders -> {
+                val folders = decodeFavoriteFolders(bytes).map {
+                    FavoriteFolderAdded(path = it.path, addedAt = it.addedAt)
+                }
+                favoriteStore.replaceFolders(folders)
+            }
+            TransferKind.Appearance -> {
+                val transfer = decodeAppearanceTransfer(bytes)
+                val next = appearanceToAppSettings(transfer, appSettingsStore.state.value)
+                appSettingsStore.replace(next)
+            }
+            TransferKind.Browse -> {
+                val transfer = decodeBrowseTransfer(bytes)
+                val slots = browseNavSlots(transfer)
+                val (sort, descending) = browseAlbumSort(transfer)
+                albumHomePreferences.setNavSlots(slots)
+                albumHomePreferences.setSort(sort, descending)
+            }
+            TransferKind.ContentSort -> {
+                val transfer = decodeContentSortTransfer(bytes)
+                contentViewDataStore.importContentSortLocations(transfer.locations)
+            }
+            TransferKind.Viewer -> {
+                val prefs = decodeViewerTransfer(bytes)
+                viewerPreferences.update { prefs }
+            }
+            TransferKind.Diagnostics -> {
+                appSettingsStore.setDiagnosticsEnabled(decodeDiagnosticsTransfer(bytes))
             }
         }
     }

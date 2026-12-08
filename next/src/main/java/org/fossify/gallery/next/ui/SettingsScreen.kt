@@ -65,7 +65,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import org.fossify.gallery.next.R
-import org.fossify.gallery.next.backup.RestorePreview
+import org.fossify.gallery.next.backup.TransferKind
+import org.fossify.gallery.next.backup.TransferPreview
 import org.fossify.gallery.next.security.LockConfig
 import org.fossify.gallery.next.security.LockKind
 import org.fossify.gallery.next.security.lockOf
@@ -147,16 +148,19 @@ fun SettingsScreen(
     language: AppLanguage,
     dateFormat: DateFormatStyle,
     viewerPrefs: ViewerPrefs,
-    preview: RestorePreview?,
+    preview: TransferPreview?,
     message: String?,
     settingsUnavailable: Boolean,
-    onExport: () -> Unit,
+    diagnosticsEnabled: Boolean,
+    onExportAll: () -> Unit,
+    onExportKind: (TransferKind) -> Unit,
     onImport: () -> Unit,
     onConfirmRestore: () -> Unit,
     onCancelRestore: () -> Unit,
     onLanguage: (AppLanguage) -> Unit,
     onDateFormat: (DateFormatStyle) -> Unit,
     onViewerPrefs: (ViewerPrefs) -> Unit,
+    onDiagnosticsEnabled: (Boolean) -> Unit,
     onClearThumbs: () -> Unit,
     onExportDiagnostics: () -> Unit,
     onOpenSystemSettings: () -> Unit,
@@ -216,11 +220,14 @@ fun SettingsScreen(
             viewerPrefs = viewerPrefs,
             message = message,
             settingsUnavailable = settingsUnavailable,
-            onExport = onExport,
+            diagnosticsEnabled = diagnosticsEnabled,
+            onExportAll = onExportAll,
+            onExportKind = onExportKind,
             onImport = onImport,
             onLanguage = onLanguage,
             onDateFormat = onDateFormat,
             onViewerPrefs = onViewerPrefs,
+            onDiagnosticsEnabled = onDiagnosticsEnabled,
             onClearThumbs = onClearThumbs,
             onExportDiagnostics = onExportDiagnostics,
             onOpenSystemSettings = onOpenSystemSettings,
@@ -292,11 +299,14 @@ private fun SettingsHost(
     viewerPrefs: ViewerPrefs,
     message: String?,
     settingsUnavailable: Boolean,
-    onExport: () -> Unit,
+    diagnosticsEnabled: Boolean,
+    onExportAll: () -> Unit,
+    onExportKind: (TransferKind) -> Unit,
     onImport: () -> Unit,
     onLanguage: (AppLanguage) -> Unit,
     onDateFormat: (DateFormatStyle) -> Unit,
     onViewerPrefs: (ViewerPrefs) -> Unit,
+    onDiagnosticsEnabled: (Boolean) -> Unit,
     onClearThumbs: () -> Unit,
     onExportDiagnostics: () -> Unit,
     onOpenSystemSettings: () -> Unit,
@@ -380,8 +390,11 @@ private fun SettingsHost(
                 SettingsPage.Data -> DataSettingsPage(
                     contentModifier,
                     message,
-                    onExport,
+                    diagnosticsEnabled,
+                    onExportAll,
+                    onExportKind,
                     onImport,
+                    onDiagnosticsEnabled,
                     onClearThumbs,
                     onExportDiagnostics,
                 )
@@ -799,12 +812,25 @@ private fun orientationLabel(mode: ViewerOrientationMode): String = stringResour
 private fun DataSettingsPage(
     modifier: Modifier,
     message: String?,
-    onExport: () -> Unit,
+    diagnosticsEnabled: Boolean,
+    onExportAll: () -> Unit,
+    onExportKind: (TransferKind) -> Unit,
     onImport: () -> Unit,
+    onDiagnosticsEnabled: (Boolean) -> Unit,
     onClearThumbs: () -> Unit,
     onExportDiagnostics: () -> Unit,
 ) {
+    var showExportKinds by remember { mutableStateOf(false) }
     val scrollState = rememberLazyListState()
+    if (showExportKinds) {
+        ExportKindDialog(
+            onPick = {
+                showExportKinds = false
+                onExportKind(it)
+            },
+            onDismiss = { showExportKinds = false },
+        )
+    }
     LazyColumn(modifier = modifier, state = scrollState) {
         item(key = "data-backup") {
             AppSettingsCard {
@@ -812,10 +838,18 @@ private fun DataSettingsPage(
                 Column(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
-                    Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) {
-                        Text(text = stringResource(R.string.settings_export))
+                    Button(onClick = onExportAll, modifier = Modifier.fillMaxWidth()) {
+                        Text(text = stringResource(R.string.settings_export_all))
                     }
                     FilledTonalButton(
+                        onClick = { showExportKinds = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                    ) {
+                        Text(text = stringResource(R.string.settings_export_pick))
+                    }
+                    OutlinedButton(
                         onClick = onImport,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -849,6 +883,11 @@ private fun DataSettingsPage(
         item(key = "data-diagnostics") {
             AppSettingsCard {
                 PreferenceGroupHeader(title = stringResource(R.string.settings_section_diagnostics))
+                SettingsSwitchItem(
+                    title = stringResource(R.string.settings_diagnostics_enabled),
+                    checked = diagnosticsEnabled,
+                    onCheckedChange = onDiagnosticsEnabled,
+                )
                 TextButton(
                     onClick = onExportDiagnostics,
                     modifier = Modifier
@@ -864,8 +903,50 @@ private fun DataSettingsPage(
 }
 
 @Composable
+private fun ExportKindDialog(
+    onPick: (TransferKind) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.settings_export_kind_title)) },
+        text = {
+            Column {
+                TransferKind.entries.forEach { kind ->
+                    TextButton(
+                        onClick = { onPick(kind) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(text = transferKindLabel(kind))
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun transferKindLabel(kind: TransferKind): String = stringResource(
+    when (kind) {
+        TransferKind.FavoriteMedia -> R.string.settings_export_favorite_media
+        TransferKind.FavoriteFolders -> R.string.settings_export_favorite_folders
+        TransferKind.Appearance -> R.string.settings_export_appearance
+        TransferKind.Browse -> R.string.settings_export_browse
+        TransferKind.ContentSort -> R.string.settings_export_content_sort
+        TransferKind.Viewer -> R.string.settings_export_viewer
+        TransferKind.Diagnostics -> R.string.settings_export_diagnostics_pref
+    },
+)
+
+@Composable
 private fun RestorePreviewDialog(
-    preview: RestorePreview,
+    preview: TransferPreview,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -875,32 +956,26 @@ private fun RestorePreviewDialog(
         text = {
             Column {
                 Text(text = stringResource(R.string.settings_restore_body))
-                preview.folderCount?.let {
-                    Text(text = stringResource(R.string.settings_count_folders, it))
-                }
-                preview.fileFavoriteCount?.let {
+                preview.favoriteMediaCount?.let {
                     Text(text = stringResource(R.string.settings_count_file_favorites, it))
                 }
-                preview.folderFavoriteCount?.let {
+                preview.favoriteFolderCount?.let {
                     Text(text = stringResource(R.string.settings_count_folder_favorites, it))
                 }
-                preview.photoConfigCount?.let {
-                    Text(text = stringResource(R.string.settings_count_photos, it))
+                if (preview.includesAppearance) {
+                    Text(text = stringResource(R.string.settings_count_appearance))
                 }
-                preview.albumHomeKeys?.let {
-                    Text(text = stringResource(R.string.settings_count_album_home, it))
+                if (preview.includesBrowse) {
+                    Text(text = stringResource(R.string.settings_count_browse))
                 }
-                preview.contentViewKeys?.let {
-                    Text(text = stringResource(R.string.settings_count_content, it))
+                preview.contentSortLocations?.let {
+                    Text(text = stringResource(R.string.settings_count_content_sort, it))
                 }
-                preview.viewerKeys?.let {
-                    Text(text = stringResource(R.string.settings_count_viewer, it))
+                if (preview.includesViewer) {
+                    Text(text = stringResource(R.string.settings_count_viewer))
                 }
-                if (preview.includesLocks) {
-                    Text(text = stringResource(R.string.settings_count_locks))
-                }
-                if (preview.includesAppSettings) {
-                    Text(text = stringResource(R.string.settings_count_app_settings))
+                if (preview.includesDiagnostics) {
+                    Text(text = stringResource(R.string.settings_count_diagnostics))
                 }
             }
         },
