@@ -14,12 +14,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import org.fossify.gallery.next.ui.settings.ThemeColorUtils
 
 const val APP_SETTINGS_SCHEMA_VERSION = 1
 const val APP_SETTINGS_FILE_NAME = "app_settings.json"
 
-const val LANGUAGE_SYSTEM = "system"
-const val LANGUAGE_ZH = "zh"
+/** Written value. Legacy files may still say [LANGUAGE_LEGACY_SYSTEM]. */
+const val LANGUAGE_AUTO = "auto"
+const val LANGUAGE_LEGACY_SYSTEM = "system"
+const val LANGUAGE_LEGACY_ZH = "zh"
 
 const val DATE_FORMAT_SYSTEM = "system"
 const val DATE_FORMAT_YMD = "ymd"
@@ -29,20 +32,62 @@ const val DATE_FORMAT_MDY = "mdy"
 /** Only shipped load tier. Other stored values are read back as this one. */
 const val LOAD_PRIORITY_PHASE2 = "phase2"
 
-enum class AppLanguage { FollowSystem, Zh }
+/** `0` follow system, `1` light, `2` dark. */
+const val UI_MODE_FOLLOW_SYSTEM = "0"
+const val UI_MODE_LIGHT = "1"
+const val UI_MODE_DARK = "2"
+
+const val THEME_SOURCE_MONET = "monet"
+const val THEME_ACCENT_DEFAULT = "#D97197"
+
+private val UI_MODES = setOf(UI_MODE_FOLLOW_SYSTEM, UI_MODE_LIGHT, UI_MODE_DARK)
+
+/**
+ * Eleven in-app languages. [code] is what `app_settings.json` stores
+ * (MaterialNG codes). [languageTag] is the BCP-47 tag applied to the context.
+ */
+enum class AppLanguage(val code: String, val languageTag: String) {
+    FollowSystem("auto", ""),
+    English("en", "en"),
+    ZhHans("zh-rCN", "zh-CN"),
+    ZhHant("zh-rTW", "zh-TW"),
+    Vietnamese("vi", "vi"),
+    Russian("ru", "ru"),
+    Persian("fa", "fa"),
+    Arabic("ar", "ar"),
+    Azerbaijani("az", "az"),
+    Bangla("bn", "bn"),
+    Bakhtiari("bqi-rIR", "bqi-IR"),
+    ;
+
+    val locale: Locale?
+        get() = languageTag.takeIf { it.isNotEmpty() }?.let(Locale::forLanguageTag)
+
+    companion object {
+        fun fromCode(code: String): AppLanguage =
+            entries.find { it.code == code } ?: FollowSystem
+    }
+}
 
 enum class DateFormatStyle { System, Ymd, Dmy, Mdy }
 
 @Serializable
 data class AppSettingsFile(
     val schemaVersion: Int = APP_SETTINGS_SCHEMA_VERSION,
-    val language: String = LANGUAGE_SYSTEM,
+    val language: String = LANGUAGE_AUTO,
     val dateFormat: String = DATE_FORMAT_SYSTEM,
     val loadPriority: String = LOAD_PRIORITY_PHASE2,
+    val uiModeNight: String = UI_MODE_FOLLOW_SYSTEM,
+    val themeColorSource: String = THEME_SOURCE_MONET,
+    val themePaletteStyle: String = ThemeColorUtils.DEFAULT_STYLE,
+    val customAccentHex: String = THEME_ACCENT_DEFAULT,
 )
 
-fun AppSettingsFile.resolvedLanguage(): AppLanguage =
-    if (language == LANGUAGE_ZH) AppLanguage.Zh else AppLanguage.FollowSystem
+fun AppSettingsFile.resolvedLanguage(): AppLanguage = when (language) {
+    LANGUAGE_LEGACY_SYSTEM, LANGUAGE_AUTO -> AppLanguage.FollowSystem
+    LANGUAGE_LEGACY_ZH -> AppLanguage.ZhHans
+    else -> AppLanguage.fromCode(language)
+}
 
 fun AppSettingsFile.resolvedDateFormat(): DateFormatStyle = when (dateFormat) {
     DATE_FORMAT_YMD -> DateFormatStyle.Ymd
@@ -53,12 +98,17 @@ fun AppSettingsFile.resolvedDateFormat(): DateFormatStyle = when (dateFormat) {
 
 fun AppSettingsFile.normalized(): AppSettingsFile = copy(
     schemaVersion = APP_SETTINGS_SCHEMA_VERSION,
-    language = if (language == LANGUAGE_ZH) LANGUAGE_ZH else LANGUAGE_SYSTEM,
+    language = resolvedLanguage().code,
     dateFormat = when (dateFormat) {
         DATE_FORMAT_YMD, DATE_FORMAT_DMY, DATE_FORMAT_MDY -> dateFormat
         else -> DATE_FORMAT_SYSTEM
     },
     loadPriority = LOAD_PRIORITY_PHASE2,
+    uiModeNight = if (uiModeNight in UI_MODES) uiModeNight else UI_MODE_FOLLOW_SYSTEM,
+    themeColorSource = ThemeColorUtils.restoreSavedSource(themeColorSource) ?: THEME_SOURCE_MONET,
+    themePaletteStyle = themePaletteStyle.takeIf(ThemeColorUtils::isValidPaletteStyle)
+        ?: ThemeColorUtils.DEFAULT_STYLE,
+    customAccentHex = ThemeColorUtils.normalizeAccentHex(customAccentHex) ?: THEME_ACCENT_DEFAULT,
 )
 
 class FileAppSettingsStore(
@@ -70,9 +120,25 @@ class FileAppSettingsStore(
     val state: StateFlow<AppSettingsFile> = mutable.asStateFlow()
 
     fun setLanguage(language: AppLanguage) {
-        update {
-            it.copy(language = if (language == AppLanguage.Zh) LANGUAGE_ZH else LANGUAGE_SYSTEM)
-        }
+        update { it.copy(language = language.code) }
+    }
+
+    fun setUiModeNight(mode: String) {
+        update { it.copy(uiModeNight = mode) }
+    }
+
+    fun setThemeColorSource(source: String) {
+        update { it.copy(themeColorSource = source) }
+    }
+
+    fun setThemePaletteStyle(style: String) {
+        update { it.copy(themePaletteStyle = style) }
+    }
+
+    fun setCustomAccentHex(hex: String): Boolean {
+        val normalized = ThemeColorUtils.normalizeAccentHex(hex) ?: return false
+        update { it.copy(customAccentHex = normalized) }
+        return true
     }
 
     fun setDateFormat(style: DateFormatStyle) {

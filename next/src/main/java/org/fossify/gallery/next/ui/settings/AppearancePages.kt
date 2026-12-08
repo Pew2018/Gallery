@@ -1,0 +1,665 @@
+package org.fossify.gallery.next.ui.settings
+
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.materialkolor.PaletteStyle
+import org.fossify.gallery.next.R
+import org.fossify.gallery.next.userdata.AppLanguage
+import org.fossify.gallery.next.userdata.DATE_FORMAT_DMY
+import org.fossify.gallery.next.userdata.DATE_FORMAT_MDY
+import org.fossify.gallery.next.userdata.DATE_FORMAT_SYSTEM
+import org.fossify.gallery.next.userdata.DATE_FORMAT_YMD
+import org.fossify.gallery.next.userdata.DateFormatStyle
+
+@Composable
+fun AppearanceSettingsPage(
+    language: AppLanguage,
+    dateFormat: DateFormatStyle,
+    onLanguage: (AppLanguage) -> Unit,
+    onDateFormat: (DateFormatStyle) -> Unit,
+    onOpenColors: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val themeColorSource by ThemeManager.colorSource.collectAsStateWithLifecycle()
+    val paletteStyleId by ThemeManager.paletteStyleId.collectAsStateWithLifecycle()
+    val uiModeNight by ThemeManager.themeMode.collectAsStateWithLifecycle()
+
+    val languageEntries = stringArrayResource(R.array.language_select).toList()
+    val languageValues = stringArrayResource(R.array.language_select_value).toList()
+    val uiModeNightEntries = stringArrayResource(R.array.ui_mode_night).toList()
+    val uiModeNightValues = stringArrayResource(R.array.ui_mode_night_value).toList()
+    val dateEntries = listOf(
+        stringResource(R.string.settings_date_system),
+        stringResource(R.string.settings_date_ymd),
+        stringResource(R.string.settings_date_dmy),
+        stringResource(R.string.settings_date_mdy),
+    )
+    val dateValues = listOf(DATE_FORMAT_SYSTEM, DATE_FORMAT_YMD, DATE_FORMAT_DMY, DATE_FORMAT_MDY)
+
+    val scrollState = rememberLazyListState()
+    LazyColumn(modifier = modifier, state = scrollState) {
+        item(key = "appearance-group-theme") {
+            AppSettingsCard {
+                PreferenceGroupHeader(title = stringResource(R.string.appearance_group_theme))
+                ThemeCurrentPreview(themeColorSource, onOpenColors)
+            }
+        }
+        item(key = "appearance-group-style") {
+            AppSettingsCard {
+                PreferenceGroupHeader(title = stringResource(R.string.theme_style_heading))
+                ThemeStyleGrid(
+                    selectedId = paletteStyleId,
+                    onSelect = ThemeManager::setPaletteStyle,
+                )
+                if (themeColorSource == ThemeManager.COLOR_SOURCE_MONET) {
+                    Text(
+                        text = stringResource(R.string.theme_style_monet_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+        item(key = "appearance-group-dark-mode") {
+            AppSettingsCard {
+                PreferenceGroupHeader(title = stringResource(R.string.title_pref_ui_mode_night))
+                ThemeModeGrid(
+                    entries = uiModeNightEntries,
+                    values = uiModeNightValues,
+                    selectedValue = uiModeNight,
+                    onSelect = ThemeManager::setThemeMode,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+        item(key = "appearance-group-display") {
+            AppSettingsCard {
+                PreferenceGroupHeader(title = stringResource(R.string.appearance_group_display))
+                SettingsListItem(
+                    title = stringResource(R.string.title_language),
+                    entries = languageEntries,
+                    values = languageValues,
+                    selectedValue = language.code,
+                    showNavigationChevron = true,
+                    onSelected = { onLanguage(AppLanguage.fromCode(it)) },
+                )
+                SettingsListItem(
+                    title = stringResource(R.string.settings_section_date),
+                    entries = dateEntries,
+                    values = dateValues,
+                    selectedValue = dateFormatCode(dateFormat),
+                    showNavigationChevron = true,
+                    onSelected = { onDateFormat(dateFormatStyle(it)) },
+                )
+            }
+        }
+        item(key = "appearance-navigationbarsspacer") {
+            NavigationBarsSpacer()
+        }
+    }
+}
+
+/**
+ * Actual active scheme preview; this updates immediately when the user changes
+ * seed, algorithm, wallpaper, or light/dark mode.
+ */
+@Composable
+private fun ThemeCurrentPreview(source: String, onOpenColors: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val openLabel = stringResource(R.string.theme_choose_colors_action)
+    val label = when (source) {
+        ThemeManager.COLOR_SOURCE_MONET -> stringResource(R.string.theme_color_monet)
+        ThemeManager.COLOR_SOURCE_CUSTOM -> stringResource(R.string.theme_color_custom)
+        else -> ThemeColorUtils.preset(source)?.let { stringResource(it.nameRes) }
+            ?: stringResource(R.string.theme_color_monet)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .testTag("theme-library-entry")
+            .clip(MaterialTheme.shapes.extraLarge)
+            .background(scheme.surfaceContainerHigh)
+            .clickable(onClickLabel = openLabel, role = Role.Button, onClick = onOpenColors)
+            .padding(horizontal = 16.dp, vertical = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = label,
+                color = scheme.onSurface,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = openLabel,
+                style = MaterialTheme.typography.labelLarge,
+                color = scheme.primary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Row(
+            modifier = Modifier.clearAndSetSemantics { },
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            listOf(scheme.primary, scheme.secondaryContainer, scheme.tertiaryContainer).forEach { color ->
+                Box(
+                    modifier = Modifier
+                        .size(width = 20.dp, height = 28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(color),
+                )
+            }
+        }
+        Icon(
+            imageVector = Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = scheme.primary,
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+@Composable
+fun ThemeColorsPage(modifier: Modifier = Modifier) {
+    val source by ThemeManager.colorSource.collectAsStateWithLifecycle()
+    val customAccentHex by ThemeManager.customAccentHex.collectAsStateWithLifecycle()
+    val paletteStyleId by ThemeManager.paletteStyleId.collectAsStateWithLifecycle()
+    val style = ThemeColorUtils.paletteStyleFor(paletteStyleId)
+    val dark = LocalDarkTheme.current
+    val context = LocalContext.current
+    var accentError by remember { mutableStateOf(false) }
+    val wallpaperScheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        ThemeColorUtils.generateColorScheme(ThemeColorUtils.DEFAULT_SOURCE, dark, style)
+    }
+    val scrollState = rememberLazyListState()
+    LazyColumn(modifier = modifier, state = scrollState) {
+        item(key = "wallpaper") {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                WallpaperThemeCard(
+                    selected = source == ThemeManager.COLOR_SOURCE_MONET,
+                    preview = wallpaperScheme,
+                    onSelect = { ThemeManager.setColorSource(ThemeManager.COLOR_SOURCE_MONET) },
+                )
+            }
+        }
+        listOf(
+            ThemeFamily.SWEET to R.string.theme_category_sweet,
+            ThemeFamily.NATURE to R.string.theme_category_nature,
+            ThemeFamily.DREAM to R.string.theme_category_dream,
+        ).forEach { (family, titleRes) ->
+            item(key = "heading-${family.name}") {
+                ThemeSectionHeading(stringResource(titleRes))
+            }
+            item(key = "grid-${family.name}") {
+                ThemePresetGrid(
+                    presets = ThemeColorUtils.presets.filter { it.family == family },
+                    selectedSource = source,
+                    style = style,
+                    dark = dark,
+                    onSelect = ThemeManager::setColorSource,
+                )
+            }
+        }
+        item(key = "heading-pride") {
+            ThemeSectionHeading(stringResource(R.string.theme_category_pride))
+        }
+        item(key = "grid-pride") {
+            ThemePresetGrid(
+                presets = ThemeColorUtils.presets.filter { it.family == ThemeFamily.PRIDE },
+                selectedSource = source,
+                style = style,
+                dark = dark,
+                onSelect = ThemeManager::setColorSource,
+                isPride = true,
+            )
+        }
+        item(key = "custom") {
+            Column(modifier = Modifier.padding(top = 16.dp)) {
+                ThemeSectionHeading(stringResource(R.string.theme_custom_heading))
+                val customPreview = remember(customAccentHex, style, dark) {
+                    ThemeColorUtils.generateColorScheme(
+                        ThemeManager.COLOR_SOURCE_CUSTOM,
+                        dark,
+                        style,
+                        ThemeColorUtils.parseAccentHex(customAccentHex),
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clip(MaterialTheme.shapes.large)
+                        .background(
+                            if (source == ThemeManager.COLOR_SOURCE_CUSTOM) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                        )
+                        .selectable(
+                            selected = source == ThemeManager.COLOR_SOURCE_CUSTOM,
+                            role = Role.RadioButton,
+                            onClick = { ThemeManager.setColorSource(ThemeManager.COLOR_SOURCE_CUSTOM) },
+                        )
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.theme_color_custom),
+                        modifier = Modifier.weight(1f),
+                    )
+                    ThemeRolePreview(
+                        customPreview.primary,
+                        customPreview.secondaryContainer,
+                        customPreview.tertiaryContainer,
+                    )
+                    if (source == ThemeManager.COLOR_SOURCE_CUSTOM) SelectionMark()
+                }
+                if (source == ThemeManager.COLOR_SOURCE_CUSTOM) {
+                    SettingsEditItem(
+                        title = stringResource(R.string.title_custom_accent_hex),
+                        value = customAccentHex,
+                        onValueChanged = { value ->
+                            accentError = !ThemeManager.setCustomAccentHex(value)
+                        },
+                    )
+                    if (accentError) {
+                        Text(
+                            text = stringResource(R.string.error_invalid_accent_hex),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+        }
+        item(key = "theme-colors-bottom") { NavigationBarsSpacer() }
+    }
+}
+
+@Composable
+private fun ThemeSectionHeading(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp),
+    )
+}
+
+@Composable
+private fun WallpaperThemeCard(
+    selected: Boolean,
+    preview: androidx.compose.material3.ColorScheme,
+    onSelect: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.extraLarge)
+            .background(if (selected) scheme.secondaryContainer else scheme.surfaceContainerLow)
+            .selectable(
+                selected = selected,
+                enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                role = Role.RadioButton,
+                onClick = onSelect,
+            )
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(R.string.theme_color_monet),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+            )
+            if (selected) SelectionMark()
+        }
+        ThemeRolePreview(preview.primary, preview.secondaryContainer, preview.tertiaryContainer, large = true)
+    }
+}
+
+@Composable
+private fun SelectionMark() {
+    Box(
+        modifier = Modifier
+            .size(22.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(MaterialTheme.colorScheme.primary)
+            .clearAndSetSemantics { },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(MaterialTheme.colorScheme.onPrimary),
+        )
+    }
+}
+
+@Composable
+private fun ThemeRolePreview(
+    primary: Color,
+    secondary: Color,
+    tertiary: Color,
+    large: Boolean = false,
+) {
+    Row(
+        modifier = Modifier.clearAndSetSemantics { },
+        horizontalArrangement = Arrangement.spacedBy(if (large) 8.dp else 5.dp),
+    ) {
+        listOf(primary, secondary, tertiary).forEach { color ->
+            Box(
+                Modifier
+                    .size(if (large) 38.dp else 24.dp)
+                    .clip(RoundedCornerShape(if (large) 14.dp else 9.dp))
+                    .background(color),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemeModeGrid(
+    entries: List<String>,
+    values: List<String>,
+    selectedValue: String,
+    onSelect: (String) -> Unit,
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        val columns = if (maxWidth < 360.dp || LocalDensity.current.fontScale >= 1.3f) 2 else 3
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            entries.zip(values).chunked(columns).forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    row.forEach { (label, value) ->
+                        val chosen = selectedValue == value
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(56.dp)
+                                .clip(MaterialTheme.shapes.large)
+                                .background(
+                                    if (chosen) {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    },
+                                )
+                                .selectable(
+                                    selected = chosen,
+                                    role = Role.RadioButton,
+                                    onClick = { onSelect(value) },
+                                )
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (chosen) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                maxLines = 2,
+                                modifier = Modifier.weight(1f),
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (chosen) SelectionMark()
+                        }
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeStyleGrid(selectedId: String, onSelect: (String) -> Unit) {
+    val items = ThemeColorUtils.paletteOptions
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        val columns = if (maxWidth < 360.dp || LocalDensity.current.fontScale >= 1.3f) 2 else 3
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items.chunked(columns).forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    row.forEach { option ->
+                        val chosen = selectedId == option.id
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(56.dp)
+                                .clip(MaterialTheme.shapes.large)
+                                .background(
+                                    if (chosen) {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    },
+                                )
+                                .selectable(
+                                    selected = chosen,
+                                    role = Role.RadioButton,
+                                    onClick = { onSelect(option.id) },
+                                )
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = stringResource(option.nameRes),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (chosen) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                maxLines = 2,
+                                modifier = Modifier.weight(1f),
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (chosen) SelectionMark()
+                        }
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            items.firstOrNull { it.id == selectedId }?.let { selectedOption ->
+                Text(
+                    text = stringResource(selectedOption.descriptionRes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemePresetGrid(
+    presets: List<ThemePreset>,
+    selectedSource: String,
+    style: PaletteStyle,
+    dark: Boolean,
+    onSelect: (String) -> Unit,
+    isPride: Boolean = false,
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        val columns = if (maxWidth < 320.dp || LocalDensity.current.fontScale >= 1.3f || isPride) 2 else 3
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            presets.chunked(columns).forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    row.forEach { preset ->
+                        ThemePresetTile(
+                            preset = preset,
+                            selected = selectedSource == preset.id,
+                            style = style,
+                            dark = dark,
+                            modifier = Modifier.weight(1f),
+                            onSelect = { onSelect(preset.id) },
+                        )
+                    }
+                    repeat(columns - row.size) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemePresetTile(
+    preset: ThemePreset,
+    selected: Boolean,
+    style: PaletteStyle,
+    dark: Boolean,
+    modifier: Modifier = Modifier,
+    onSelect: () -> Unit,
+) {
+    val preview = remember(preset.id, style, dark) {
+        ThemeColorUtils.generateColorScheme(preset.id, dark, style)
+    }
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier
+            .clip(MaterialTheme.shapes.large)
+            .background(if (selected) scheme.secondaryContainer else scheme.surfaceContainerLow)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (preset.family == ThemeFamily.PRIDE) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clearAndSetSemantics { },
+            ) {
+                preset.flagStripes.forEach { stripe ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(stripe.weight.toFloat())
+                            .background(Color(stripe.argb)),
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clearAndSetSemantics { },
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                listOf(preview.primary, preview.secondaryContainer, preview.tertiaryContainer).forEach { color ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(color),
+                    )
+                }
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = stringResource(preset.nameRes),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
+                modifier = Modifier.weight(1f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (selected) SelectionMark()
+        }
+    }
+}
+
+private fun dateFormatCode(style: DateFormatStyle): String = when (style) {
+    DateFormatStyle.System -> DATE_FORMAT_SYSTEM
+    DateFormatStyle.Ymd -> DATE_FORMAT_YMD
+    DateFormatStyle.Dmy -> DATE_FORMAT_DMY
+    DateFormatStyle.Mdy -> DATE_FORMAT_MDY
+}
+
+private fun dateFormatStyle(code: String): DateFormatStyle = when (code) {
+    DATE_FORMAT_YMD -> DateFormatStyle.Ymd
+    DATE_FORMAT_DMY -> DateFormatStyle.Dmy
+    DATE_FORMAT_MDY -> DateFormatStyle.Mdy
+    else -> DateFormatStyle.System
+}

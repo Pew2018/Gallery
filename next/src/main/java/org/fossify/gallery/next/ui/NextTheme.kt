@@ -1,28 +1,67 @@
 package org.fossify.gallery.next.ui
 
+import android.app.Activity
 import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.expressiveLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import org.fossify.gallery.next.ui.settings.AppTypography
+import org.fossify.gallery.next.ui.settings.LocalDarkTheme
+import org.fossify.gallery.next.ui.settings.ThemeColorUtils
+import org.fossify.gallery.next.ui.settings.ThemeManager
+import org.fossify.gallery.next.ui.settings.resolveDarkTheme
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun NextTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = resolveDarkTheme(),
     content: @Composable () -> Unit,
 ) {
+    val colorSource by ThemeManager.colorSource.collectAsState()
+    val customAccentHex by ThemeManager.customAccentHex.collectAsState()
+    val paletteStyleId by ThemeManager.paletteStyleId.collectAsState()
     val context = LocalContext.current
-    val colorScheme = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && darkTheme -> dynamicDarkColorScheme(context)
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> dynamicLightColorScheme(context)
-        darkTheme -> darkColorScheme()
-        else -> expressiveLightColorScheme()
+    val customAccentArgb = ThemeColorUtils.parseAccentHex(customAccentHex)
+    val colorScheme = if (
+        colorSource == ThemeManager.COLOR_SOURCE_MONET &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    ) {
+        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        remember(colorSource, customAccentArgb, paletteStyleId, darkTheme) {
+            ThemeColorUtils.generateColorScheme(
+                source = colorSource,
+                isDark = darkTheme,
+                style = ThemeColorUtils.paletteStyleFor(paletteStyleId),
+                customAccentArgb = customAccentArgb,
+            )
+        }
     }
-    MaterialExpressiveTheme(colorScheme = colorScheme, content = content)
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val activity = view.context as? Activity ?: return@SideEffect
+            WindowCompat.getInsetsController(activity.window, view).apply {
+                isAppearanceLightStatusBars = !darkTheme
+                isAppearanceLightNavigationBars = !darkTheme
+            }
+        }
+    }
+    CompositionLocalProvider(LocalDarkTheme provides darkTheme) {
+        MaterialExpressiveTheme(
+            colorScheme = colorScheme,
+            typography = AppTypography,
+            content = content,
+        )
+    }
 }

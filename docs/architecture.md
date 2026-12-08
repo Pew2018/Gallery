@@ -73,7 +73,8 @@ sources: MediaStore · 文件系统      userdata: 用户表 · DataStore
 | 照片配置 | `filesDir/userdata/photo_configs.json`（schemaVersion=1，只存来源，展示时用当前快照过滤） | 7 |
 | 六把锁 | `filesDir/userdata/locks.json`（schemaVersion=1，PIN / 图案 / 生物识别及备用方式） | 9 |
 | 文件夹小部件绑定 | SharedPreferences `folder_widgets`（每个小部件一条文件夹路径，可选显示名称） | 10 |
-| 语言、日期格式、加载优先级 | `filesDir/userdata/app_settings.json`（schemaVersion=1）。`loadPriority` 只有 `phase2` | 11 |
+| 语言、日期格式、加载优先级、主题 | `filesDir/userdata/app_settings.json`（schemaVersion=1）。含深浅色 / 主题色源 / 调色板 / 自定义 HEX。`loadPriority` 只有 `phase2` | 11 / D034 |
+| 设置外壳 UI | `ui/SettingsScreen.kt` + `ui/settings/`（MaterialNG 分类首页与主题页） | D034 |
 | 备份包 | zip：`album_home.json`、`content_view.json`、`viewer.json`、`folders.json`、`favorites.json`、`photo_configs.json`、`locks.json`、`app_settings.json`。不含 `gallery.db` | 11 |
 | 缩略图缓存 | `filesDir/thumbs`。目录不存在时清除为空操作 | 11 |
 | 诊断包 | zip：`versions.txt` 与 `logs/` 下的日志文件。不含 `gallery.db` | 11 |

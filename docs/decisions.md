@@ -527,6 +527,23 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 
 ---
 
+## D034 设置外壳与主题移植自 MaterialNG
+
+**背景**：设置页原先是一条纵向长列表。外部阶段 5 要求把 MaterialNG 的设置外壳和主题整套搬进相册：分类首页 + 子页、深浅色三档、壁纸/预设/自定义主题色、六种调色板风格、十一项语言；相册自己的浏览/查看/安全/数据放进同一外壳。不搬代理、DNS、路由、订阅业务页。
+
+**决定**：
+1. 设置改成首页分类（外观、浏览、查看、安全、数据）加子页；主题色单独一页。导航用设置页内的栈，不另起 Activity。
+2. 追加 `material-kolor:4.1.1`（5.0.1 要 Kotlin 2.4，本仓库仍是 2.3.10，不能升）。`ThemeManager` + `NextTheme` 立即按所选深浅色、色源、调色板重绘。壁纸色在 API 31+ 走系统动态色；否则回落预设。
+3. `app_settings.json` 仍 schemaVersion=1，新增 `uiModeNight`、`themeColorSource`、`themePaletteStyle`、`customAccentHex`。语言改为 MaterialNG 十一码（`auto` / `en` / `zh-rCN` / …）；读旧值时 `system`→`auto`、`zh`→`zh-rCN`。
+4. 日期格式放在外观「显示」组。幻灯片与自选封面不再出现。诊断清除/导出与备份导入导出放在数据页。
+5. `ThemeColorUtils` 暂放 `ui/settings`，`AppSettingsStore.normalized()` 复用其校验；这是 userdata→ui 的单向依赖，后续若要严格分层再抽到独立包。
+
+**代价**：界面文案仍以中文 `values/` 为主；选英语等语言会换 locale（日期/方向），但字符串大多仍回落到中文，直到另做翻译资源。
+
+**回滚**：恢复长列表 `SettingsScreen`、去掉主题字段与 `material-kolor`、语言回到 `system`/`zh`。
+
+---
+
 ## D007 待确认事项
 
 1. **如何合并 `main`（仍待用户明确要求）**：本分支没有 `app/`，直接合并会删除 `main` 上的 `app/`。可选：合并前从 `main` 恢复 `app/`；或只发版 `:next`、旧 `app/` 留在 `main` 历史。

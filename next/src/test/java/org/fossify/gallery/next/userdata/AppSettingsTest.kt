@@ -5,6 +5,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -105,12 +108,91 @@ class AppSettingsTest {
         )
         val store = FileAppSettingsStore(dir)
         assertEquals(LOAD_PRIORITY_PHASE2, store.state.value.loadPriority)
-        assertEquals(AppLanguage.Zh, store.state.value.resolvedLanguage())
+        assertEquals(AppLanguage.ZhHans, store.state.value.resolvedLanguage())
+        assertEquals("zh-rCN", store.state.value.language)
         assertEquals(DateFormatStyle.Ymd, store.state.value.resolvedDateFormat())
+        assertEquals(UI_MODE_FOLLOW_SYSTEM, store.state.value.uiModeNight)
+        assertEquals(THEME_SOURCE_MONET, store.state.value.themeColorSource)
+        assertEquals("expressive", store.state.value.themePaletteStyle)
+        assertEquals(THEME_ACCENT_DEFAULT, store.state.value.customAccentHex)
         store.setDateFormat(DateFormatStyle.Mdy)
         val reloaded = FileAppSettingsStore(dir)
         assertEquals(LOAD_PRIORITY_PHASE2, reloaded.state.value.loadPriority)
         assertEquals(DateFormatStyle.Mdy, reloaded.state.value.resolvedDateFormat())
-        assertEquals(AppLanguage.Zh, reloaded.state.value.resolvedLanguage())
+        assertEquals(AppLanguage.ZhHans, reloaded.state.value.resolvedLanguage())
+        assertEquals("zh-rCN", reloaded.state.value.language)
+    }
+
+    @Test
+    fun legacyLanguageCodesMigrateOnReadAndWrite() {
+        val dir = temp.newFolder("userdata-lang")
+        File(dir, APP_SETTINGS_FILE_NAME).writeText(
+            """{"schemaVersion":1,"language":"system"}""",
+        )
+        val systemStore = FileAppSettingsStore(dir)
+        assertEquals(AppLanguage.FollowSystem, systemStore.state.value.resolvedLanguage())
+        assertEquals(LANGUAGE_AUTO, systemStore.state.value.language)
+
+        File(dir, APP_SETTINGS_FILE_NAME).writeText(
+            """{"schemaVersion":1,"language":"zh","dateFormat":"system"}""",
+        )
+        val zhStore = FileAppSettingsStore(dir)
+        assertEquals(AppLanguage.ZhHans, zhStore.state.value.resolvedLanguage())
+        assertEquals("zh-rCN", zhStore.state.value.language)
+        zhStore.setDateFormat(DateFormatStyle.Ymd)
+        val text = File(dir, APP_SETTINGS_FILE_NAME).readText()
+        assertTrue(text.contains("\"language\":\"zh-rCN\""))
+        assertFalse(text.contains("\"language\":\"zh\""))
+        assertFalse(text.contains("\"language\":\"system\""))
+    }
+
+    @Test
+    fun elevenLanguageCodesRoundTrip() {
+        assertEquals(11, AppLanguage.entries.size)
+        assertEquals(LANGUAGE_AUTO, AppLanguage.FollowSystem.code)
+        assertNull(AppLanguage.FollowSystem.locale)
+        assertEquals("zh-CN", AppLanguage.ZhHans.locale?.toLanguageTag())
+        assertEquals("zh-TW", AppLanguage.ZhHant.locale?.toLanguageTag())
+        assertEquals("bqi-IR", AppLanguage.Bakhtiari.locale?.toLanguageTag())
+        assertEquals(AppLanguage.ZhHans, AppLanguage.fromCode("zh-rCN"))
+        assertEquals(AppLanguage.FollowSystem, AppLanguage.fromCode("nope"))
+
+        val dir = temp.newFolder("userdata-codes")
+        val store = FileAppSettingsStore(dir)
+        AppLanguage.entries.forEach { language ->
+            store.setLanguage(language)
+            assertEquals(language, store.state.value.resolvedLanguage())
+            assertEquals(language.code, store.state.value.language)
+        }
+        val reloaded = FileAppSettingsStore(dir)
+        assertEquals(AppLanguage.Bakhtiari, reloaded.state.value.resolvedLanguage())
+    }
+
+    @Test
+    fun themeFieldsNormalizeAndPersist() {
+        val dir = temp.newFolder("userdata-theme")
+        File(dir, APP_SETTINGS_FILE_NAME).writeText(
+            """{"schemaVersion":1,"uiModeNight":"9","themeColorSource":"rose","themePaletteStyle":"nope","customAccentHex":"pink"}""",
+        )
+        val store = FileAppSettingsStore(dir)
+        assertEquals(UI_MODE_FOLLOW_SYSTEM, store.state.value.uiModeNight)
+        assertEquals("strawberry_cream", store.state.value.themeColorSource)
+        assertEquals("expressive", store.state.value.themePaletteStyle)
+        assertEquals(THEME_ACCENT_DEFAULT, store.state.value.customAccentHex)
+
+        store.setUiModeNight(UI_MODE_DARK)
+        store.setThemeColorSource("mint_jelly")
+        store.setThemePaletteStyle("neutral")
+        store.setCustomAccentHex("#abc123")
+        val reloaded = FileAppSettingsStore(dir)
+        assertEquals(UI_MODE_DARK, reloaded.state.value.uiModeNight)
+        assertEquals("mint_jelly", reloaded.state.value.themeColorSource)
+        assertEquals("neutral", reloaded.state.value.themePaletteStyle)
+        assertEquals("#ABC123", reloaded.state.value.customAccentHex)
+
+        store.setThemeColorSource("pixel_blue")
+        assertEquals("cloudy_sky", store.state.value.themeColorSource)
+        assertFalse(store.setCustomAccentHex("not-a-color"))
+        assertEquals("#ABC123", store.state.value.customAccentHex)
     }
 }

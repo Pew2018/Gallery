@@ -123,8 +123,12 @@ data class IndexSnapshot(
 | 外部查看键 | `__external__` | 阶段 10 |
 | 文件夹小部件 | SharedPreferences `folder_widgets`（`widget.{id}.folder`、`widget.{id}.show_name`） | 阶段 10 |
 | 应用设置 | `filesDir/userdata/app_settings.json`（schemaVersion=1） | 阶段 11 |
-| 语言 | `language`：`system` 或 `zh` | 阶段 11 |
+| 语言 | `language`：`auto`、`en`、`zh-rCN`、`zh-rTW`、`vi`、`ru`、`fa`、`ar`、`az`、`bn`、`bqi-rIR`。读旧值时 `system`→`auto`，`zh`→`zh-rCN` | 阶段 11 / D034 |
 | 日期格式 | `dateFormat`：`system`、`ymd`、`dmy`、`mdy` | 阶段 11 |
+| 深浅色 | `uiModeNight`：`0` 跟随系统、`1` 浅色、`2` 深色 | D034 |
+| 主题色源 | `themeColorSource`：`monet`、`custom` 或预设 id（见 ThemeColorUtils 目录） | D034 |
+| 调色板风格 | `themePaletteStyle`：`tonal_spot`、`vibrant`、`expressive`、`rainbow`、`fruit_salad`、`neutral` | D034 |
+| 自定义强调色 | `customAccentHex`：`#RRGGBB` | D034 |
 | 加载优先级 | `loadPriority`：只有 `phase2` | 阶段 11 |
 | 备份条目 | `album_home.json`、`content_view.json`、`viewer.json`、`folders.json`、`favorites.json`、`photo_configs.json`、`locks.json`、`app_settings.json` | 阶段 11 |
 | 缩略图缓存 | `filesDir/thumbs` | 阶段 11 |
@@ -209,7 +213,7 @@ data class IndexSnapshot(
 - 恢复前先给出计数：文件夹记录、文件收藏、文件夹收藏、照片配置，以及三份偏好的键数量。安全锁和应用设置只标记是否包含。
 - 恢复先把将要写入的文件放到临时目录并重新校验。全部成功才替换 `filesDir/userdata` 里对应的文件。偏好写回 DataStore 若失败，用户表从替换前的副本拷回。损坏的 zip 不改文件夹记录数量。
 - `app_settings.json` 的 `loadPriority` 读出来永远是 `phase2`，扫描入口仍是 `scanIndex`。另外两档会改变阶段 2 的结果，因此不提供（D013）。
-- 语言 `zh` 使用简体中文；`system` 跟随系统。日期格式只影响界面上的时间文字，不改分组键和快照字段。
+- 语言按 `AppLanguage` 十一码写入；旧备份里的 `zh` / `system` 读入时迁到 `zh-rCN` / `auto`。日期格式只影响界面上的时间文字，不改分组键和快照字段。主题字段缺失时用默认：跟随系统深浅色、壁纸色（`monet`）、`expressive`、`#D97197`。
 - 清除缩略图缓存只删除 `filesDir/thumbs` 这个目录。它不存在，或该路径不是目录时，什么都不做。
 - 诊断 zip 含 `versions.txt` 和 `logs/` 下的日志。日志目录里的 `gallery.db` 不打包。
 

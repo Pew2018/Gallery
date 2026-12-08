@@ -149,6 +149,7 @@ import org.fossify.gallery.next.ui.editor.VideoEditRejectedScreen
 import org.fossify.gallery.next.ui.GalleryDestination
 import org.fossify.gallery.next.ui.LockPromptScreen
 import org.fossify.gallery.next.ui.NextTheme
+import org.fossify.gallery.next.ui.settings.ThemeManager
 import org.fossify.gallery.next.ui.SecurityRoute
 import org.fossify.gallery.next.ui.ViewerScreen
 import org.fossify.gallery.next.ui.shellTween
@@ -328,6 +329,8 @@ class NextActivity : FragmentActivity() {
         val cacheDir = File(filesDir, "index").also { it.mkdirs() }
         userDir = File(filesDir, "userdata").also { it.mkdirs() }
         appSettingsStore = FileAppSettingsStore(userDir)
+        ThemeManager.bind(appSettingsStore)
+        ThemeManager.refresh()
         folderUserStore = FileFolderUserStore(userDir)
         favoriteStore = FileFavoriteStore(userDir)
         photoConfigStore = FilePhotoConfigStore(userDir)
@@ -1797,6 +1800,7 @@ class NextActivity : FragmentActivity() {
         photoConfigStore.reload()
         lockStore.reload()
         appSettingsStore.reload()
+        ThemeManager.refresh()
     }
 
     private fun warmStartAndRefresh() {

@@ -174,6 +174,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.vectordrawable.animated)
     implementation(libs.androidx.biometric)
+    implementation(libs.material.kolor)
     implementation(libs.android.gif.drawable)
     implementation(libs.apng)
     implementation(libs.awebp)

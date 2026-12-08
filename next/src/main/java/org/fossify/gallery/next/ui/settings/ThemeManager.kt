@@ -1,0 +1,156 @@
+package org.fossify.gallery.next.ui.settings
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.fossify.gallery.next.userdata.FileAppSettingsStore
+
+/**
+ * Explicit typography scale: large top app bar and group titles read clearly heavier
+ * than body content, while list body stays at the default density.
+ */
+internal val AppTypography = Typography(
+    headlineMedium = TextStyle(
+        fontSize = 28.sp,
+        lineHeight = 36.sp,
+        fontWeight = FontWeight.Normal,
+    ),
+    headlineSmall = TextStyle(
+        fontSize = 24.sp,
+        lineHeight = 32.sp,
+        fontWeight = FontWeight.Normal,
+    ),
+    titleLarge = TextStyle(
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        fontWeight = FontWeight.Normal,
+    ),
+    titleMedium = TextStyle(
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
+        fontWeight = FontWeight.Medium,
+    ),
+    titleSmall = TextStyle(
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.Medium,
+    ),
+    bodyLarge = TextStyle(
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
+        fontWeight = FontWeight.Normal,
+    ),
+    bodyMedium = TextStyle(
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.Normal,
+    ),
+)
+
+/**
+ * In-memory theme, persisted through [FileAppSettingsStore] (not MMKV).
+ * Setters write the store and update the flows so [org.fossify.gallery.next.ui.NextTheme]
+ * recomposes immediately. [bind] is called once per activity after the store exists;
+ * [refresh] re-reads after a backup restore.
+ */
+object ThemeManager {
+    const val COLOR_SOURCE_MONET = "monet"
+    const val COLOR_SOURCE_CUSTOM = "custom"
+
+    // Source compatibility for existing callers. Saved values are migrated and
+    // these retired color options are not displayed in the redesigned picker.
+    @Deprecated("Use ThemeColorUtils.DEFAULT_SOURCE or a catalog preset ID")
+    const val COLOR_SOURCE_PIXEL_BLUE = "pixel_blue"
+    @Deprecated("Use a ThemeColorUtils catalog preset ID")
+    const val COLOR_SOURCE_MATERIAL_PURPLE = "material_purple"
+    @Deprecated("Use a ThemeColorUtils catalog preset ID")
+    const val COLOR_SOURCE_TEAL = "teal"
+    @Deprecated("Use a ThemeColorUtils catalog preset ID")
+    const val COLOR_SOURCE_ROSE = "rose"
+    @Deprecated("Use a ThemeColorUtils catalog preset ID")
+    const val COLOR_SOURCE_AMBER = "amber"
+    @Deprecated("Use a ThemeColorUtils catalog preset ID")
+    const val COLOR_SOURCE_INDIGO = "indigo"
+
+    private var store: FileAppSettingsStore? = null
+
+    private val _themeMode = MutableStateFlow("0")
+    val themeMode: StateFlow<String> = _themeMode.asStateFlow()
+
+    private val _dynamicColorEnabled = MutableStateFlow(true)
+    val dynamicColorEnabled: StateFlow<Boolean> = _dynamicColorEnabled.asStateFlow()
+
+    private val _colorSource = MutableStateFlow(COLOR_SOURCE_MONET)
+    val colorSource: StateFlow<String> = _colorSource.asStateFlow()
+
+    private val _paletteStyleId = MutableStateFlow(ThemeColorUtils.DEFAULT_STYLE)
+    val paletteStyleId: StateFlow<String> = _paletteStyleId.asStateFlow()
+
+    private val _customAccentHex = MutableStateFlow("#D97197")
+    val customAccentHex: StateFlow<String> = _customAccentHex.asStateFlow()
+
+    fun bind(store: FileAppSettingsStore) {
+        this.store = store
+        refresh()
+    }
+
+    fun setThemeMode(mode: String) {
+        if (mode !in setOf("0", "1", "2")) return
+        store?.setUiModeNight(mode)
+        _themeMode.value = mode
+    }
+
+    fun setColorSource(source: String) {
+        val resolved = ThemeColorUtils.restoreSavedSource(source) ?: return
+        store?.setThemeColorSource(resolved)
+        _dynamicColorEnabled.value = resolved == COLOR_SOURCE_MONET
+        _colorSource.value = resolved
+    }
+
+    fun setPaletteStyle(id: String) {
+        if (!ThemeColorUtils.isValidPaletteStyle(id)) return
+        store?.setThemePaletteStyle(id)
+        _paletteStyleId.value = id
+    }
+
+    fun setDynamicColorEnabled(enabled: Boolean) {
+        setColorSource(if (enabled) COLOR_SOURCE_MONET else ThemeColorUtils.DEFAULT_SOURCE)
+    }
+
+    fun setCustomAccentHex(value: String): Boolean {
+        val normalized = ThemeColorUtils.normalizeAccentHex(value) ?: return false
+        store?.setCustomAccentHex(normalized)
+        _customAccentHex.value = normalized
+        return true
+    }
+
+    fun refresh() {
+        val settings = store?.state?.value ?: return
+        _themeMode.value = settings.uiModeNight
+        _colorSource.value = settings.themeColorSource
+        _dynamicColorEnabled.value = settings.themeColorSource == COLOR_SOURCE_MONET
+        _paletteStyleId.value = settings.themePaletteStyle
+        _customAccentHex.value = settings.customAccentHex
+    }
+}
+
+@Composable
+fun resolveDarkTheme(): Boolean {
+    val mode by ThemeManager.themeMode.collectAsState()
+    return when (mode) {
+        "1" -> false
+        "2" -> true
+        else -> isSystemInDarkTheme()
+    }
+}
+
+val LocalDarkTheme = compositionLocalOf { false }
