@@ -5,6 +5,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -128,13 +129,25 @@ internal fun destinationChangeTransform(
     }
 }
 
+/**
+ * M3 shared-axis fade (D017): hold, then a quick 90 ms cross-fade, starting 50 ms
+ * after the slide. Keeping the fade far shorter than the 250 ms slide leaves the
+ * leaving page at alpha 0 for the whole tail; removing it at the end can no longer
+ * flash one frame of the old tab over the arriving one (D032).
+ */
+private fun sharedAxisFade(): FiniteAnimationSpec<Float> = tween(
+    durationMillis = 90,
+    delayMillis = 50,
+    easing = LinearEasing,
+)
+
 private fun sharedAxis(
     sign: Int,
     enterFraction: Int,
     exitFraction: Int,
     incomingOnTop: Boolean,
 ): ContentTransform {
-    val fade = shellTween<Float>()
+    val fade = sharedAxisFade()
     val slide = shellTween<IntOffset>()
     return ContentTransform(
         targetContentEnter = fadeIn(fade) + slideInHorizontally(slide) { width ->

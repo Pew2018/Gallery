@@ -494,6 +494,25 @@
 
 ---
 
+## D032 抬手动画不再被手势重启取消；tab 切换淡出提前归零（修「双击无反馈」与「旧页闪一帧」）
+
+**背景**：两个现象共用一个根因——抬手之后的那一帧有状态变化把刚启动的动画吃掉。
+
+1. **双击完全没反馈**：`awaitEachGesture` 的 `block()` 返回后调用 `awaitAllPointersUp()`，抬手时它立即返回（源码 `if (!allPointersUp())` 直接跳过等待），循环**立刻再次进入 `block()`**；而 `block()` 第一行原是 `zoomJob[0]?.cancel()`，正好取消抬手刚启动的 300ms 双击/回弹动画。捏合缩到极限时 `stepScale` 已把 scale 压到 1.0，看起来像「缩小修好了」，掩盖了动画其实从未跑完。
+2. **底栏切回最左后旧页闪一帧**：`sharedAxis` 的 fade 用了 `shellTween()`（250ms），与 250ms 滑动同长，`fadeOut` 到最后一刻才归零；`AnimatedContent` 收尾移除退出页时，旧 tab 仍带 alpha 残留（或刚布局的一帧），在新区页上闪一帧。D017 原本规定 fade 是 90ms + 50ms delay，当前实现偏离了。
+
+**决定**：
+1. `ImagePage` 的 `awaitEachGesture` 把 `zoomJob[0]?.cancel()` 从 `block()` 首行移到 `awaitFirstDown()` 之后：只有新手指真正按下才打断上一段收尾动画，抬手后的动画可以完整播放。
+2. `ShellMotion.sharedAxis` 恢复 D017 的 fade 时序：`tween(90ms, delay = 50ms, LinearEasing)`，滑动仍是 250ms `shellTween`。淡出在 140ms 完成，剩余 110ms 两页都稳定（进入页 alpha = 1、退出页 alpha = 0），收尾移除不会闪。
+
+**代价**：
+- 双击/回弹动画现在能完整播放；用户在动画期间再次按下仍会打断它（符合「新手指接管」的预期）。
+- tab 切换的交叉淡入从 250ms 缩短到 90ms（延迟 50ms 后开始），观感更接近 M3 原版：先保持、快速交叉、再纯滑动；「动画中发白」的正常样式保留。
+
+**回滚**：`zoomJob[0]?.cancel()` 移回 `awaitFirstDown` 之前；`sharedAxis` 的 fade 恢复 `shellTween<Float>()`。
+
+---
+
 ## D007 待确认事项
 
 1. **如何合并 `main`（仍待用户明确要求）**：本分支没有 `app/`，直接合并会删除 `main` 上的 `app/`。可选：合并前从 `main` 恢复 `app/`；或只发版 `:next`、旧 `app/` 留在 `main` 历史。

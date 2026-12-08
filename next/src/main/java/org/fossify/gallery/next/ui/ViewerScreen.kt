@@ -950,9 +950,6 @@ private fun ImagePage(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val zoomJob = remember { arrayOf<Job?>(null) }
-    // Temporary on-screen tap diagnostics (交接说明 §4.4): shows why the second
-    // tap did or did not pair, and which release branch ran. Remove once ① is fixed.
-    var tapDebug by remember(item.id) { mutableStateOf("") }
     val gesturePose = remember {
         object {
             var rect: ViewerRect = ViewerRect.Zero
@@ -1096,8 +1093,12 @@ private fun ImagePage(
                 }
                 try {
                 awaitEachGesture {
-                    zoomJob[0]?.cancel()
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    // Cancel the previous settle only after a new finger is actually
+                    // down. awaitEachGesture re-enters this block the moment all
+                    // pointers go up, so cancelling first also killed the animation
+                    // the lift had just started — double-tap looked dead.
+                    zoomJob[0]?.cancel()
                     var liveScale = scale.value
                     var liveX = offsetX.value
                     var liveY = offsetY.value
@@ -1322,13 +1323,6 @@ private fun ImagePage(
                                 doubleTap = isDouble && box.width > 0f,
                                 allowDoubleTap = prefs.allowDoubleTap,
                             )
-                            // Diagnostics (交接说明 §4.4): armed/gap/dist explain why
-                            // the second tap paired or not; release which branch ran.
-                            tapDebug = "armed=$doubleTapArmed gap=${now - lastTapTime}ms " +
-                                "dist=${(origin - lastTap).getDistance().roundToInt()}px " +
-                                "release=$tapRelease scale=${(liveScale * 1000).roundToInt() / 1000f} " +
-                                "off=(${liveX.roundToInt()},${liveY.roundToInt()}) " +
-                                "rect=(${box.width.roundToInt()},${box.height.roundToInt()})"
                             if (tapRelease == ZoomRelease.Reset ||
                                 tapRelease == ZoomRelease.ZoomAbout ||
                                 tapRelease == ZoomRelease.ArmTap ||
@@ -1352,7 +1346,6 @@ private fun ImagePage(
                                                 viewHeightPx = box.height,
                                             ),
                                         ).coerceIn(1f, PINCH_MAX_SCALE)
-                                        tapDebug += " target=${(target * 1000).roundToInt() / 1000f}"
                                         // Double-tap is "show me this detail": bring the
                                         // tapped point to the middle, not just keep it under
                                         // the finger (at 1:1 that parks it in a corner).
@@ -1544,17 +1537,6 @@ private fun ImagePage(
                     )
                 }
             }
-        }
-        if (tapDebug.isNotEmpty()) {
-            Text(
-                text = tapDebug,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
-                    .padding(horizontal = 6.dp, vertical = 3.dp),
-            )
         }
     }
 }
