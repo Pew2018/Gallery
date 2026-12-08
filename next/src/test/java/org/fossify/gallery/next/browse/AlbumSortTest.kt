@@ -130,6 +130,41 @@ class AlbumSortTest {
     }
 
     @Test
+    fun directionalModesReverseAndKeepTheirAscendingOrder() {
+        val low = album("img2", "/sdcard/a", size = 1, count = 1, modified = 10, taken = 10)
+        val high = album("img10", "/sdcard/b", size = 9, count = 4, modified = 20, taken = 20)
+        val modes = listOf(
+            AlbumSortMode.Name,
+            AlbumSortMode.NameNumeric,
+            AlbumSortMode.Path,
+            AlbumSortMode.PathNumeric,
+            AlbumSortMode.Size,
+            AlbumSortMode.DateModified,
+            AlbumSortMode.DateTaken,
+            AlbumSortMode.Count,
+        )
+        for (mode in modes) {
+            val asc = sortAlbums(listOf(high, low), mode, descending = false, randomSeed = 0).map { it.path }
+            val desc = sortAlbums(listOf(high, low), mode, descending = true, randomSeed = 0).map { it.path }
+            val expectedAsc = if (mode == AlbumSortMode.Name) {
+                listOf("/sdcard/b", "/sdcard/a")
+            } else {
+                listOf("/sdcard/a", "/sdcard/b")
+            }
+            assertEquals(mode.name, expectedAsc, asc)
+            assertEquals(mode.name, expectedAsc.reversed(), desc)
+        }
+    }
+
+    @Test
+    fun randomOrderIgnoresDirection() {
+        val albums = listOf(album("a", "/a"), album("b", "/b"), album("c", "/c"))
+        val asc = sortAlbums(albums, AlbumSortMode.Random, false, 7L).map { it.path }
+        val desc = sortAlbums(albums, AlbumSortMode.Random, true, 7L).map { it.path }
+        assertEquals(asc, desc)
+    }
+
+    @Test
     fun newFoldersWithoutCustomOrderSortAfterExisting() {
         val a = album("a", "/a", customOrder = 0)
         val b = album("b", "/b", customOrder = 1)

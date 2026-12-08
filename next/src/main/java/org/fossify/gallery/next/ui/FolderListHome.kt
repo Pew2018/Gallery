@@ -64,6 +64,9 @@ import org.fossify.gallery.next.ShellInfo
 import org.fossify.gallery.next.browse.AlbumLayout
 import org.fossify.gallery.next.browse.AlbumSortMode
 import org.fossify.gallery.next.browse.PresentedAlbum
+import org.fossify.gallery.next.browse.SortDirectionDecision
+import org.fossify.gallery.next.browse.albumSortAllowsDirection
+import org.fossify.gallery.next.browse.albumSortDirectionDecision
 import org.fossify.gallery.next.userdata.AlbumHomePrefs
 import org.fossify.gallery.next.viewer.THUMB_CORNER_DP
 
@@ -82,7 +85,7 @@ fun FolderListHome(
     onTogglePin: (PresentedAlbum) -> Unit,
     onMoveCustom: (PresentedAlbum, Int) -> Unit,
     onSetLayout: (AlbumLayout) -> Unit,
-    onSetSort: (AlbumSortMode) -> Unit,
+    onSetSort: (AlbumSortMode, Boolean) -> Unit,
     onReshuffleRandom: () -> Unit,
     onSetColumnsPortrait: (Int) -> Unit,
     onSetColumnsLandscape: (Int) -> Unit,
@@ -145,24 +148,45 @@ fun FolderListHome(
                         onDismissRequest = { sortMenuOpen = false },
                     ) {
                         val modes = AlbumSortMode.entries
-                        ExpressiveMenuGroup(index = 0, count = 1) {
+                        val showDirection = albumSortAllowsDirection(prefs.sort)
+                        ExpressiveMenuGroup(index = 0, count = if (showDirection) 2 else 1) {
                             modes.forEachIndexed { index, mode ->
+                                val selected = prefs.sort == mode
                                 ExpressiveSelectableItem(
-                                    selected = prefs.sort == mode,
+                                    selected = selected,
                                     onClick = {
-                                        sortMenuOpen = false
-                                        if (mode == AlbumSortMode.Random && prefs.sort == AlbumSortMode.Random) {
-                                            onReshuffleRandom()
-                                        } else {
-                                            onSetSort(mode)
+                                        when (val decision = albumSortDirectionDecision(
+                                            prefs.sort,
+                                            prefs.sortDescending,
+                                            mode,
+                                        )) {
+                                            SortDirectionDecision.Reshuffle -> {
+                                                sortMenuOpen = false
+                                                onReshuffleRandom()
+                                            }
+                                            is SortDirectionDecision.Apply -> {
+                                                if (!albumSortAllowsDirection(mode)) sortMenuOpen = false
+                                                onSetSort(mode, decision.descending)
+                                            }
                                         }
                                     },
-                                    text = sortLabel(mode),
+                                    text = sortModeLabel(
+                                        base = sortLabel(mode),
+                                        selected = selected,
+                                        allowsDirection = albumSortAllowsDirection(mode),
+                                        descending = prefs.sortDescending,
+                                    ),
                                     icon = albumSortIcon(mode),
                                     index = index,
                                     count = modes.size,
                                 )
                             }
+                        }
+                        if (showDirection) {
+                            SortDirectionMenuGroup(
+                                descending = prefs.sortDescending,
+                                onDirection = { descending -> onSetSort(prefs.sort, descending) },
+                            )
                         }
                     }
                 }

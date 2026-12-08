@@ -135,6 +135,9 @@ import org.fossify.gallery.next.browse.scrubPrefetchLimit
 import org.fossify.gallery.next.browse.lazySlots
 import org.fossify.gallery.next.viewer.THUMB_CORNER_DP
 import org.fossify.gallery.next.browse.ContentSortMode
+import org.fossify.gallery.next.browse.SortDirectionDecision
+import org.fossify.gallery.next.browse.contentSortAllowsDirection
+import org.fossify.gallery.next.browse.contentSortDirectionDecision
 import org.fossify.gallery.next.browse.DEFAULT_CONTENT_SHORTCUTS
 import org.fossify.gallery.next.browse.DEFAULT_RECYCLE_SHORTCUTS
 import org.fossify.gallery.next.browse.MAX_CONTENT_SHORTCUTS
@@ -159,7 +162,7 @@ fun ContentGridScreen(
     onToggleSelect: (String) -> Unit,
     onEnterSelect: (String) -> Unit,
     onClearSelection: () -> Unit,
-    onSetSort: (ContentSortMode) -> Unit,
+    onSetSort: (ContentSortMode, Boolean) -> Unit,
     onReshuffleRandom: () -> Unit,
     onSetGroup: (ContentGroupMode) -> Unit,
     onToggleReverseGroups: () -> Unit = {},
@@ -412,24 +415,45 @@ fun ContentGridScreen(
                         onDismissRequest = { sortOpen = false },
                     ) {
                         val modes = ContentSortMode.entries
-                        ExpressiveMenuGroup(index = 0, count = 1) {
+                        val showDirection = contentSortAllowsDirection(prefs.sort)
+                        ExpressiveMenuGroup(index = 0, count = if (showDirection) 2 else 1) {
                             modes.forEachIndexed { index, mode ->
+                                val selected = prefs.sort == mode
                                 ExpressiveSelectableItem(
-                                    selected = prefs.sort == mode,
+                                    selected = selected,
                                     onClick = {
-                                        sortOpen = false
-                                        if (mode == ContentSortMode.Random && prefs.sort == ContentSortMode.Random) {
-                                            onReshuffleRandom()
-                                        } else {
-                                            onSetSort(mode)
+                                        when (val decision = contentSortDirectionDecision(
+                                            prefs.sort,
+                                            prefs.sortDescending,
+                                            mode,
+                                        )) {
+                                            SortDirectionDecision.Reshuffle -> {
+                                                sortOpen = false
+                                                onReshuffleRandom()
+                                            }
+                                            is SortDirectionDecision.Apply -> {
+                                                if (!contentSortAllowsDirection(mode)) sortOpen = false
+                                                onSetSort(mode, decision.descending)
+                                            }
                                         }
                                     },
-                                    text = contentSortLabel(mode),
+                                    text = sortModeLabel(
+                                        base = contentSortLabel(mode),
+                                        selected = selected,
+                                        allowsDirection = contentSortAllowsDirection(mode),
+                                        descending = prefs.sortDescending,
+                                    ),
                                     icon = contentSortIcon(mode),
                                     index = index,
                                     count = modes.size,
                                 )
                             }
+                        }
+                        if (showDirection) {
+                            SortDirectionMenuGroup(
+                                descending = prefs.sortDescending,
+                                onDirection = { descending -> onSetSort(prefs.sort, descending) },
+                            )
                         }
                     }
                 }

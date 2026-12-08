@@ -77,7 +77,6 @@ import org.fossify.gallery.next.backup.wrapAppLanguage
 import org.fossify.gallery.next.browse.ALL_CONTENT_KEY
 import org.fossify.gallery.next.browse.DEFAULT_NAV_SLOTS
 import org.fossify.gallery.next.browse.AlbumSortMode
-import org.fossify.gallery.next.browse.ContentSortMode
 import org.fossify.gallery.next.browse.ContentBrowseResult
 import org.fossify.gallery.next.browse.browseContent
 import org.fossify.gallery.next.browse.itemsForDestination
@@ -169,7 +168,6 @@ import org.fossify.gallery.next.userdata.FilePhotoConfigStore
 import org.fossify.gallery.next.userdata.PhotoConfig
 import org.fossify.gallery.next.userdata.ViewerPreferences
 import org.fossify.gallery.next.userdata.ViewerPrefs
-import org.fossify.gallery.next.userdata.defaultDescending
 import org.fossify.gallery.next.viewer.ViewerViewModel
 
 private val ComponentActivity.albumHomeDataStore by preferencesDataStore(
@@ -832,12 +830,12 @@ class NextActivity : FragmentActivity() {
                     onSetAlbumLayout = { layout ->
                         lifecycleScope.launch { albumHomePreferences.setLayout(layout) }
                     },
-                    onSetAlbumSort = { mode ->
+                    onSetAlbumSort = { mode, descending ->
                         lifecycleScope.launch {
                             if (mode == AlbumSortMode.Custom) {
                                 ensureCustomOrders(albums.map { it.path })
                             }
-                            albumHomePreferences.setSort(mode, defaultDescending(mode))
+                            albumHomePreferences.setSort(mode, descending)
                         }
                     },
                     onReshuffleAlbumRandom = {
@@ -883,17 +881,10 @@ class NextActivity : FragmentActivity() {
                         selectedIds = selectedIds + id
                     },
                     onClearSelection = { selectedIds = emptySet() },
-                    onSetContentSort = { mode ->
+                    onSetContentSort = { mode, descending ->
                         val key = layerKey ?: return@AccessHome
                         lifecycleScope.launch {
-                            val desc = when (mode) {
-                                ContentSortMode.Size,
-                                ContentSortMode.DateModified,
-                                ContentSortMode.DateTaken,
-                                -> true
-                                else -> false
-                            }
-                            contentViewPreferences.setSort(key, mode, desc)
+                            contentViewPreferences.setSort(key, mode, descending)
                         }
                     },
                     onReshuffleContentRandom = {

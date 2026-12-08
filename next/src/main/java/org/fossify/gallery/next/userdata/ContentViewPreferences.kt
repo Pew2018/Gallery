@@ -16,6 +16,7 @@ import org.fossify.gallery.next.browse.AlbumLayout
 import org.fossify.gallery.next.browse.ContentGroupMode
 import org.fossify.gallery.next.browse.ContentShortcutAction
 import org.fossify.gallery.next.browse.ContentSortMode
+import org.fossify.gallery.next.browse.defaultContentSortDescending
 import org.fossify.gallery.next.browse.DEFAULT_CONTENT_SHORTCUTS
 import org.fossify.gallery.next.browse.encodeContentShortcuts
 import org.fossify.gallery.next.browse.isSyntheticContentKey
@@ -178,7 +179,7 @@ fun Preferences.toContentViewPrefs(encodedKey: String): ContentViewPrefs {
     }
     return ContentViewPrefs(
         sort = sort,
-        sortDescending = this[bk("sort_desc")] ?: (sort != ContentSortMode.Name && sort != ContentSortMode.Path && sort != ContentSortMode.NameNumeric && sort != ContentSortMode.PathNumeric),
+        sortDescending = this[bk("sort_desc")] ?: defaultContentSortDescending(sort),
         randomSeed = this[lk("seed")] ?: 0L,
         groupMode = group,
         reverseGroups = this[bk("group_rev")] ?: false,

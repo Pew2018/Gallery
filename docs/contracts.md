@@ -134,6 +134,7 @@ data class IndexSnapshot(
 - 用户表字段：`pinned`、`customOrder`。主键为规范化文件夹路径。旧 JSON 里的 `coverOverride` 忽略且不再写出。
 - 扫描只更新 `Folder` 的 `count` / 自动 `coverPath` / `modifiedAt`；展示时在内存合并用户表，**不写回** `IndexSnapshot`。
 - 排序模式：`Name`、`NameNumeric`、`Path`、`PathNumeric`、`Size`、`DateModified`、`DateTaken`、`Count`、`Random`、`Custom`。
+- 除 `Random`、`Custom` 外，菜单可选正序或倒序，写入 `sort_descending`。再点当前项在两个方向之间切换。默认倒序：`Size`、`DateModified`、`DateTaken`、`Count`；默认正序：`Name`、`NameNumeric`、`Path`、`PathNumeric`。再点 `Random` 只更换随机种子。`Custom` 不保存方向，顺序靠上移下移。`DateModified` 的菜单文案是「修改时间」，没有单独的添加日期字段。
 - 置顶组永远在前；`DateTaken` / `Custom` 的空值永远在组内最后（倒序也不提前）。
 - 自动封面：该文件夹 `modifiedAt` 最新的媒体；不提供自选封面覆盖。
 
@@ -141,7 +142,8 @@ data class IndexSnapshot(
 
 - 目的地：相册首页、单个文件夹、全部内容（`__all__`）。打开文件夹时只取 `item.folderPath == path` 的直接文件。
 - 过滤 / 排序 / 分组是纯函数；多选 `Set<id>` 只活在内存，不写 DataStore / 用户表 / 快照。
-- 每个文件夹键单独记住排序、分组、布局、列数、显示文件名、过滤种类、快捷动作。
+- 每个文件夹键单独记住排序、方向、分组、布局、列数、显示文件名、过滤种类、快捷动作。方向键是已有的 `${encodeFolderKey}_sort_desc`，换文件夹不串。
+- 内容网格排序没有 `Count` 和 `Custom`。除 `Random` 外可选正序或倒序；再点当前项切换方向。默认倒序：`Size`、`DateModified`、`DateTaken`；名称和路径（含数字序）默认正序。再点 `Random` 只更换该位置的随机种子。`DateModified` 仍显示「修改时间」。
 - 快捷动作 DataStore 后缀为 `shortcuts`（完整键 `${encodeFolderKey}_shortcuts`），值为逗号分隔的 `ContentShortcutAction` 名，最多 **5** 个；未知名丢弃；超过 5 个不得保存。默认：`Share,Delete,Copy,Move,Favorite`。回收站键未配置时展示 `Restore,Delete`。
 
 ## 查看器（阶段 5）

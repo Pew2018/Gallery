@@ -181,7 +181,7 @@ fun FavoritesHome(
 }
 
 data class ContentGridActions(
-    val onSetSort: (org.fossify.gallery.next.browse.ContentSortMode) -> Unit = {},
+    val onSetSort: (org.fossify.gallery.next.browse.ContentSortMode, Boolean) -> Unit = { _, _ -> },
     val onReshuffleRandom: () -> Unit = {},
     val onSetGroup: (org.fossify.gallery.next.browse.ContentGroupMode) -> Unit = {},
     val onToggleReverseGroups: () -> Unit = {},

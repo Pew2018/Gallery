@@ -34,6 +34,9 @@
     <string name="album_sort_count">数量</string>
     <string name="album_sort_random">随机</string>
     <string name="album_sort_custom">自定义</string>
+    <string name="sort_ascending">正序</string>
+    <string name="sort_descending">倒序</string>
+    <string name="sort_choice_with_direction">%1$s · %2$s</string>
     <string name="album_pin">置顶</string>
     <string name="album_unpin">取消置顶</string>
     <string name="album_move_up">上移</string>

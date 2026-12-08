@@ -148,6 +148,59 @@ class ContentBrowseTest {
     }
 
     @Test
+    fun directionalModesReverseAndKeepTheirAscendingOrder() {
+        val low = media(
+            id = "/sdcard/a/img2.jpg",
+            folder = "/sdcard/a",
+            kind = MediaKind.Image,
+            modified = 10,
+            taken = 10,
+            size = 1,
+            displayName = "img2.jpg",
+        )
+        val high = media(
+            id = "/sdcard/b/img10.jpg",
+            folder = "/sdcard/b",
+            kind = MediaKind.Image,
+            modified = 20,
+            taken = 20,
+            size = 9,
+            displayName = "img10.jpg",
+        )
+        val modes = listOf(
+            ContentSortMode.Name,
+            ContentSortMode.NameNumeric,
+            ContentSortMode.Path,
+            ContentSortMode.PathNumeric,
+            ContentSortMode.Size,
+            ContentSortMode.DateModified,
+            ContentSortMode.DateTaken,
+        )
+        for (mode in modes) {
+            val asc = sortMediaItems(listOf(high, low), mode, descending = false, randomSeed = 0).map { it.id }
+            val desc = sortMediaItems(listOf(high, low), mode, descending = true, randomSeed = 0).map { it.id }
+            val expectedAsc = if (mode == ContentSortMode.Name) {
+                listOf("/sdcard/b/img10.jpg", "/sdcard/a/img2.jpg")
+            } else {
+                listOf("/sdcard/a/img2.jpg", "/sdcard/b/img10.jpg")
+            }
+            assertEquals(mode.name, expectedAsc, asc)
+            assertEquals(mode.name, expectedAsc.reversed(), desc)
+        }
+    }
+
+    @Test
+    fun takenNullStaysLastInBothDirections() {
+        val early = media("/a/1.jpg", "/a", MediaKind.Image, taken = 10)
+        val late = media("/a/2.jpg", "/a", MediaKind.Image, taken = 30)
+        val unknown = media("/a/3.jpg", "/a", MediaKind.Image, taken = null)
+        val asc = sortMediaItems(listOf(unknown, late, early), ContentSortMode.DateTaken, false, 0)
+        val desc = sortMediaItems(listOf(unknown, late, early), ContentSortMode.DateTaken, true, 0)
+        assertEquals(listOf("/a/1.jpg", "/a/2.jpg", "/a/3.jpg"), asc.map { it.id })
+        assertEquals(listOf("/a/2.jpg", "/a/1.jpg", "/a/3.jpg"), desc.map { it.id })
+    }
+
+    @Test
     fun scopedPhotoConfigUsesTheSameSortAsAFolder() {
         val items = listOf(
             media("/y/b.jpg", "/y", MediaKind.Image, modified = 2, taken = 20),
@@ -184,13 +237,15 @@ class ContentBrowseTest {
         kind: MediaKind,
         modified: Long = 0,
         taken: Long? = null,
+        size: Long = 1L,
+        displayName: String = id.substringAfterLast('/'),
     ) = MediaItem(
         id = id,
-        displayName = id.substringAfterLast('/'),
+        displayName = displayName,
         folderPath = folder,
         mime = "image/jpeg",
         kind = kind,
-        sizeBytes = 1L,
+        sizeBytes = size,
         modifiedAt = modified,
         takenAt = taken,
         durationMs = if (kind == MediaKind.Video) 1000L else null,

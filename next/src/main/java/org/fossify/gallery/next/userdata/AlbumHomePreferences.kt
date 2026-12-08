@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.fossify.gallery.next.browse.AlbumLayout
 import org.fossify.gallery.next.browse.AlbumSortMode
+import org.fossify.gallery.next.browse.defaultAlbumSortDescending
 import org.fossify.gallery.next.browse.DEFAULT_NAV_SLOTS
 import org.fossify.gallery.next.browse.HomeNavSlot
 import org.fossify.gallery.next.browse.encodeNavSlots
@@ -110,14 +111,7 @@ fun Preferences.toAlbumHomePrefs(): AlbumHomePrefs {
     )
 }
 
-fun defaultDescending(sort: AlbumSortMode): Boolean = when (sort) {
-    AlbumSortMode.Size,
-    AlbumSortMode.DateModified,
-    AlbumSortMode.DateTaken,
-    AlbumSortMode.Count,
-    -> true
-    else -> false
-}
+fun defaultDescending(sort: AlbumSortMode): Boolean = defaultAlbumSortDescending(sort)
 
 fun MutablePreferences.applyAlbumHomePrefs(prefs: AlbumHomePrefs) {
     this[AlbumHomePreferences.KEY_LAYOUT] = prefs.layout.name
