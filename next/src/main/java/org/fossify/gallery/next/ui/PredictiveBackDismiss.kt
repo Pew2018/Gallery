@@ -538,7 +538,16 @@ fun PredictiveBackDestinationLayers(
     }
     // Card pages reveal the parent's bar. Sibling tabs keep the leaving page's
     // icon until the gesture commits, then the new destination selects itself.
-    val chromeDestination = if (cardExit && parent != null) parent else destination
+    // For a sibling-slide back, switch the bar's selection to the revealed tab
+    // as soon as the gesture starts so the capsule morphs in sync with the page
+    // instead of popping after the page has landed (D031).
+    val chromeDestination = if (cardExit && parent != null) {
+        parent
+    } else if (scrubbing && siblingParent != null) {
+        siblingParent
+    } else {
+        destination
+    }
     // The page we just left is still in AnimatedContent for this frame. Skip the
     // underlay until that handoff finishes so the same movable is not composed twice.
     val leaving = recentDestinations.firstOrNull()?.takeIf { it != destination }

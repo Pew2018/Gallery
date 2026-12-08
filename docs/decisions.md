@@ -477,6 +477,23 @@
 
 ---
 
+## D031 底栏选中态改为插值过渡，同级返回手势开始就切换（修「动画结束后闪一下」）
+
+**背景**：从底栏其它 tab 用返回手势切回最左 Albums 时，页面 SiblingSlide 滑动到位后，底栏选中胶囊在落位后 1–2 帧才「啪」地跳到最左、图标颜色同时翻转。定位：`chromeDestination = if (cardExit && parent != null) parent else destination`，同级 tab（`cardExit=false`）只跟 `destination` 走；返回手势 scrub 期间 `destination` 不变，`onDismiss()` 提交（等 160ms settle）后才变，底栏选中态在这一刻才切换。而 `GalleryChrome` 里选中/未选中是 `FilledTonalIconButton` vs `IconButton` 两种 composable，无任何过渡，硬切造成「啪地跳」。
+
+**决定**：
+1. `GalleryChrome` 统一为同一个 `FilledTonalIconButton`，容器色（透明↔secondaryContainer）、内容色、圆角（20dp↔16dp）用 `animateColorAsState` / `animateDpAsState`（200ms），图标 filled/outlined 用 `Crossfade`（200ms）。消除 composable 类型切换导致的重新测量与硬切。
+2. `PredictiveBackDestinationLayers` 的 `chromeDestination` 在 `scrubbing && siblingParent != null` 时提前取 `siblingParent`（同级 tab 返回的目标），让胶囊在手势开始就与页面同一段运动渐变，而不是提交后才切。
+
+**代价**：
+- 未选中项从 `IconButton` 改为 `FilledTonalIconButton`（透明容器），ripple/尺寸略有差异，视觉上接近原状（圆形无容器）。
+- 返回手势 scrub 一开始底栏就切到目标 tab；若手势中途取消（`scrubbing` 回 false），`chromeDestination` 回到 `destination`（仍是旧 tab），胶囊渐变回旧 tab，与手势回弹一致，不闪。
+- 点底栏场景（非 scrub）行为不变：`destination` 点击即变，胶囊 200ms 渐变与页面 sharedAxis（250ms）同步。
+
+**回滚**：`GalleryChrome` 恢复 `if (active) FilledTonalIconButton else IconButton`；`chromeDestination` 恢复 `if (cardExit && parent != null) parent else destination`。
+
+---
+
 ## D007 待确认事项
 
 1. **如何合并 `main`（仍待用户明确要求）**：本分支没有 `app/`，直接合并会删除 `main` 上的 `app/`。可选：合并前从 `main` 恢复 `app/`；或只发版 `:next`、旧 `app/` 留在 `main` 历史。
