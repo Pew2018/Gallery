@@ -412,6 +412,8 @@ fun PredictiveBackDestinationLayers(
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
     navOrder: List<HomeNavSlot> = DEFAULT_NAV_SLOTS,
+    /** Bottom-bar item that opened this branch, used when [history] is empty. */
+    hostTab: GalleryDestination? = null,
     bottomBar: (@Composable (chromeDestination: GalleryDestination) -> Unit)? = null,
     content: @Composable (destination: GalleryDestination, interactive: Boolean) -> Unit,
 ) {
@@ -420,11 +422,13 @@ fun PredictiveBackDestinationLayers(
     // Hierarchical crossfade after the snap was already consumed.
     val pendingSnap = remember { booleanArrayOf(false) }
     var recentDestinations by remember { mutableStateOf(listOf(destination)) }
-    val parent = remember(destination, history) {
-        resolveNavigateUp(destination, history)?.first
+    val parent = remember(destination, history, navOrder, hostTab) {
+        resolveNavigateUp(destination, history, navOrder, hostTab)?.first
     }
-    // Primary bottom-nav roots finish the activity; do not keep a parent under them.
-    val underlayParent = if (destination.isPrimaryTab()) null else parent
+    // The leftmost tab is the only page with no parent: system back leaves the app.
+    // Every other page, including a non-leftmost tab, keeps its back target underneath
+    // so the edge gesture reveals that page instead of the home screen.
+    val underlayParent = parent
     val cardExit = destination.usesCardExit()
     val movableKeys = (
         listOf(destination) +
@@ -491,7 +495,9 @@ fun PredictiveBackDestinationLayers(
                 val underlay = revealedParent
                 PredictiveBackUnderlay(
                     destination = underlay,
-                    blockTouches = cardExit || scrubbing,
+                    // Primary tabs keep the leftmost page composed underneath an opaque
+                    // page; it must not take taps until the gesture actually reveals it.
+                    blockTouches = cardExit || scrubbing || destination.isPrimaryTab(),
                     content = { interactive ->
                         movables.getValue(underlay)(interactive)
                     },

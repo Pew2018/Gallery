@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -74,6 +75,7 @@ import org.fossify.gallery.next.backup.restoreBackup
 import org.fossify.gallery.next.backup.scanForLoadPriority
 import org.fossify.gallery.next.backup.wrapAppLanguage
 import org.fossify.gallery.next.browse.ALL_CONTENT_KEY
+import org.fossify.gallery.next.browse.DEFAULT_NAV_SLOTS
 import org.fossify.gallery.next.browse.AlbumSortMode
 import org.fossify.gallery.next.browse.ContentSortMode
 import org.fossify.gallery.next.browse.ContentBrowseResult
@@ -111,7 +113,9 @@ import org.fossify.gallery.next.ui.SettingsScreen
 import org.fossify.gallery.next.ui.GalleryBottomBar
 import org.fossify.gallery.next.ui.canNavigateUp
 import org.fossify.gallery.next.ui.historyAfterNavigate
+import org.fossify.gallery.next.ui.isPrimaryTab
 import org.fossify.gallery.next.ui.homeNavSlot
+import org.fossify.gallery.next.ui.leftmostTab
 import org.fossify.gallery.next.ui.photosTabNavigation
 import org.fossify.gallery.next.ui.resolveNavigateUp
 import org.fossify.gallery.next.browse.HomeNavSlot
@@ -216,6 +220,9 @@ class NextActivity : FragmentActivity() {
     private var appSettingsUnavailable by mutableStateOf(false)
     private var destination by mutableStateOf<GalleryDestination>(GalleryDestination.Albums)
     private var destinationHistory by mutableStateOf<List<GalleryDestination>>(emptyList())
+    /** Bottom-bar item that opened the current branch. Empty folder/search history uses this. */
+    private var hostTab by mutableStateOf<GalleryDestination>(GalleryDestination.Albums)
+    private var navSlots by mutableStateOf(DEFAULT_NAV_SLOTS)
     private var selectedIds by mutableStateOf<Set<String>>(emptySet())
     private var searchQuery by mutableStateOf("")
     private var surface by mutableStateOf(SystemSurface.Home)
@@ -417,6 +424,7 @@ class NextActivity : FragmentActivity() {
             val photoConfigs by photoConfigStore.configs.collectAsState()
             val lastOpenedPhotoConfigId by photoConfigStore.lastOpenedId.collectAsState()
             val albumPrefs by albumHomePreferences.prefs.collectAsState(initial = AlbumHomePrefs())
+            SideEffect { navSlots = albumPrefs.navSlots }
             val contentPrefsCache = remember { HashMap<String, ContentViewPrefs>() }
             val indexReady = library.isPublished()
             val albums = remember(library, userState, albumPrefs, recycleRootPath, hiddenForDisplay) {
@@ -696,12 +704,13 @@ class NextActivity : FragmentActivity() {
                     destination = destination,
                     history = destinationHistory,
                     navOrder = albumPrefs.navSlots,
+                    hostTab = hostTab,
                     enabled = selectedIds.isEmpty() &&
                         session == null &&
                         editorSession == null &&
                         !settingsOpen &&
                         !securityOpen &&
-                        canNavigateUp(destination, destinationHistory),
+                        canNavigateUp(destination, destinationHistory, albumPrefs.navSlots, hostTab),
                     onNavigateUp = { navigateUpFromDestination() },
                     bottomBar = { chromeDestination ->
                         if (
@@ -1069,7 +1078,7 @@ class NextActivity : FragmentActivity() {
                     },
                     onCloseSearch = {
                         if (!navigateUpFromDestination()) {
-                            resetToDestination(GalleryDestination.Albums)
+                            resetToDestination(leftmostTab(navSlots))
                         }
                     },
                     onOpenSecurity = { securityOpen = true },
@@ -1394,12 +1403,21 @@ class NextActivity : FragmentActivity() {
         destinationHistory = historyAfterNavigate(destination, next, destinationHistory)
         destination = next
         if (clearSelection) selectedIds = emptySet()
+        syncHostTab()
     }
 
     private fun resetToDestination(next: GalleryDestination, history: List<GalleryDestination> = emptyList()) {
         destinationHistory = history
         destination = next
         selectedIds = emptySet()
+        syncHostTab()
+    }
+
+    /** Remember the bottom-bar item that owns this branch, even if history is later empty. */
+    private fun syncHostTab() {
+        hostTab = destinationHistory.lastOrNull { it.isPrimaryTab() }
+            ?: destination.takeIf { it.isPrimaryTab() }
+            ?: hostTab
     }
 
     /** Bottom-bar Photos: restore last config, or open the list to switch. */
@@ -1427,6 +1445,7 @@ class NextActivity : FragmentActivity() {
             GalleryDestination.Photos
         }
         selectedIds = emptySet()
+        syncHostTab()
     }
 
     private fun navigateUpFromDestination(): Boolean {
@@ -1434,10 +1453,16 @@ class NextActivity : FragmentActivity() {
             cancelPhotoEdit()
             return true
         }
-        val resolved = resolveNavigateUp(destination, destinationHistory) ?: return false
+        val resolved = resolveNavigateUp(
+            destination,
+            destinationHistory,
+            navSlots,
+            hostTab,
+        ) ?: return false
         destination = resolved.first
         destinationHistory = resolved.second
         selectedIds = emptySet()
+        syncHostTab()
         return true
     }
 

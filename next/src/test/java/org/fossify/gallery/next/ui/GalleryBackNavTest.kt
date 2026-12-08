@@ -1,5 +1,7 @@
 package org.fossify.gallery.next.ui
 
+import org.fossify.gallery.next.browse.DEFAULT_NAV_SLOTS
+import org.fossify.gallery.next.browse.HomeNavSlot
 import org.fossify.gallery.next.userdata.PhotoConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,23 +22,51 @@ class GalleryBackNavTest {
     }
 
     @Test
-    fun fallbackParentsMatchProductMap() {
-        assertNull(GalleryDestination.Albums.fallbackParent())
-        assertNull(GalleryDestination.AllContent.fallbackParent())
-        assertNull(GalleryDestination.Favorites.fallbackParent())
-        assertNull(GalleryDestination.Photos.fallbackParent())
-        assertEquals(GalleryDestination.Albums, GalleryDestination.Search.fallbackParent())
+    fun leftmostTabFollowsSavedOrder() {
+        assertEquals(GalleryDestination.Albums, leftmostTab(DEFAULT_NAV_SLOTS))
+        assertTrue(GalleryDestination.Albums.isLeftmostTab())
+        assertFalse(GalleryDestination.AllContent.isLeftmostTab())
+        assertFalse(GalleryDestination.Search.isLeftmostTab())
+        val favoritesFirst = listOf(HomeNavSlot.Favorites, HomeNavSlot.Photos)
+        assertEquals(GalleryDestination.Favorites, leftmostTab(favoritesFirst))
+        assertTrue(GalleryDestination.Favorites.isLeftmostTab(favoritesFirst))
+        assertFalse(GalleryDestination.Albums.isLeftmostTab(favoritesFirst))
+    }
+
+    @Test
+    fun emptyHistoryNestedPagesReturnToOpenerNotAlwaysAlbums() {
+        val folder = GalleryDestination.Folder("/dcim", "DCIM")
         assertEquals(
-            GalleryDestination.Albums,
-            GalleryDestination.Folder("/dcim", "DCIM").fallbackParent(),
+            GalleryDestination.AllContent to emptyList<GalleryDestination>(),
+            resolveNavigateUp(
+                folder,
+                emptyList(),
+                hostTab = GalleryDestination.AllContent,
+            ),
         )
         assertEquals(
-            GalleryDestination.Photos,
-            GalleryDestination.PhotoConfigView("1", "Trip").fallbackParent(),
+            GalleryDestination.Favorites to emptyList<GalleryDestination>(),
+            resolveNavigateUp(
+                folder,
+                emptyList(),
+                hostTab = GalleryDestination.Favorites,
+            ),
         )
         assertEquals(
-            GalleryDestination.Photos,
-            GalleryDestination.PhotoConfigEdit(null).fallbackParent(),
+            GalleryDestination.Favorites to emptyList<GalleryDestination>(),
+            resolveNavigateUp(
+                GalleryDestination.Search,
+                emptyList(),
+                hostTab = GalleryDestination.Favorites,
+            ),
+        )
+        assertEquals(
+            GalleryDestination.Photos to emptyList<GalleryDestination>(),
+            resolveNavigateUp(GalleryDestination.PhotoConfigView("1", "Trip"), emptyList()),
+        )
+        assertEquals(
+            GalleryDestination.Photos to emptyList<GalleryDestination>(),
+            resolveNavigateUp(GalleryDestination.PhotoConfigEdit(null), emptyList()),
         )
     }
 
@@ -51,11 +81,20 @@ class GalleryBackNavTest {
     }
 
     @Test
-    fun emptyHistoryPrimaryTabsFinishAndNestedUseFallback() {
+    fun onlyLeftmostTabFinishesOtherTabsMoveThere() {
         assertNull(resolveNavigateUp(GalleryDestination.Albums, emptyList()))
-        assertNull(resolveNavigateUp(GalleryDestination.AllContent, emptyList()))
-        assertNull(resolveNavigateUp(GalleryDestination.Favorites, emptyList()))
-        assertNull(resolveNavigateUp(GalleryDestination.Photos, emptyList()))
+        assertEquals(
+            GalleryDestination.Albums to emptyList<GalleryDestination>(),
+            resolveNavigateUp(GalleryDestination.AllContent, emptyList()),
+        )
+        assertEquals(
+            GalleryDestination.Albums to emptyList<GalleryDestination>(),
+            resolveNavigateUp(GalleryDestination.Favorites, emptyList()),
+        )
+        assertEquals(
+            GalleryDestination.Albums to emptyList<GalleryDestination>(),
+            resolveNavigateUp(GalleryDestination.Photos, emptyList()),
+        )
         assertEquals(
             GalleryDestination.Albums to emptyList<GalleryDestination>(),
             resolveNavigateUp(GalleryDestination.Search, emptyList()),
@@ -64,6 +103,37 @@ class GalleryBackNavTest {
             GalleryDestination.Photos to emptyList<GalleryDestination>(),
             resolveNavigateUp(GalleryDestination.PhotoConfigView("x", "X"), emptyList()),
         )
+        val favoritesFirst = listOf(HomeNavSlot.Favorites, HomeNavSlot.All, HomeNavSlot.Photos)
+        assertNull(resolveNavigateUp(GalleryDestination.Favorites, emptyList(), favoritesFirst))
+        assertEquals(
+            GalleryDestination.Favorites to emptyList<GalleryDestination>(),
+            resolveNavigateUp(GalleryDestination.AllContent, emptyList(), favoritesFirst),
+        )
+        assertEquals(
+            GalleryDestination.Favorites to emptyList<GalleryDestination>(),
+            resolveNavigateUp(GalleryDestination.Photos, emptyList(), favoritesFirst),
+        )
+    }
+
+    @Test
+    fun folderOpenedFromAllReturnsThereThenLeftmostThenHome() {
+        val folder = GalleryDestination.Folder("/dcim", "DCIM")
+        val afterFolder = historyAfterNavigate(
+            from = GalleryDestination.AllContent,
+            to = folder,
+            history = emptyList(),
+        )
+        assertEquals(
+            GalleryDestination.AllContent to emptyList<GalleryDestination>(),
+            resolveNavigateUp(folder, afterFolder),
+        )
+        assertEquals(
+            GalleryDestination.Albums to emptyList<GalleryDestination>(),
+            resolveNavigateUp(GalleryDestination.AllContent, emptyList()),
+        )
+        assertNull(resolveNavigateUp(GalleryDestination.Albums, emptyList()))
+        assertFalse(canNavigateUp(GalleryDestination.Albums, emptyList()))
+        assertTrue(canNavigateUp(GalleryDestination.AllContent, emptyList()))
     }
 
     @Test
@@ -138,11 +208,14 @@ class GalleryBackNavTest {
     @Test
     fun canNavigateUpMatchesResolve() {
         assertFalse(canNavigateUp(GalleryDestination.Albums, emptyList()))
-        assertFalse(canNavigateUp(GalleryDestination.Favorites, emptyList()))
-        assertFalse(canNavigateUp(GalleryDestination.AllContent, emptyList()))
-        assertFalse(canNavigateUp(GalleryDestination.Photos, emptyList()))
+        assertTrue(canNavigateUp(GalleryDestination.Favorites, emptyList()))
+        assertTrue(canNavigateUp(GalleryDestination.AllContent, emptyList()))
+        assertTrue(canNavigateUp(GalleryDestination.Photos, emptyList()))
         assertTrue(canNavigateUp(GalleryDestination.Search, emptyList()))
         assertTrue(canNavigateUp(GalleryDestination.Folder("/a", "A"), emptyList()))
+        val favoritesFirst = listOf(HomeNavSlot.Favorites, HomeNavSlot.Albums)
+        assertFalse(canNavigateUp(GalleryDestination.Favorites, emptyList(), favoritesFirst))
+        assertTrue(canNavigateUp(GalleryDestination.Albums, emptyList(), favoritesFirst))
     }
 
     @Test

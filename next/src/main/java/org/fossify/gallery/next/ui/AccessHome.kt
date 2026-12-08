@@ -325,7 +325,8 @@ fun AccessHome(
                             }
                             val key = destination.contentKey!!
                             val isRecycle = recycleRoot != null && key == recycleRoot
-                            // AllContent is a primary tab root — no up arrow (system back finishes).
+                            // Primary tabs have no up arrow. System back moves to the leftmost tab,
+                            // and only that tab leaves the app.
                             val showUp = destination is GalleryDestination.Folder ||
                                 destination is GalleryDestination.PhotoConfigView
                             ContentGridScreen(
