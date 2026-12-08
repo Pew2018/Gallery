@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -100,10 +101,27 @@ fun navSlotLabel(slot: HomeNavSlot): String = stringResource(
  */
 private val NavBarElevation = 3.dp
 
-/** Official short-navigation indicator. The preview paints this; the live item owns its own. */
-private val NavIndicatorWidth = 56.dp
+/**
+ * Real laid-out width of an icon-only [ShortNavigationBarItem] (material3 1.5.0).
+ * [NavigationBarVerticalItemTokens.ActiveIndicatorWidth] is 56dp: icon 24 plus
+ * 16dp of indicator padding on each side. The toolbar sizes itself from
+ * maxIntrinsicWidth, and that pass ignores the indicator's fixed constraints,
+ * so each item reports 48dp and the last slot is clipped. Pinning the width
+ * makes the intrinsic match the layout.
+ */
+internal val NavSlotWidth = 56.dp
+private val NavIndicatorWidth = NavSlotWidth
 private val NavIndicatorHeight = 32.dp
 private val NavIconSize = 24.dp
+
+/** Horizontal padding inside [HorizontalFloatingToolbar], each side. */
+internal val NavToolbarHorizontalPadding = 8.dp
+
+/** Capsule width for [slotCount] slots, including the toolbar's horizontal padding. */
+internal fun galleryNavToolbarWidth(slotCount: Int): Dp {
+    require(slotCount >= 0) { "slotCount" }
+    return NavSlotWidth * slotCount + NavToolbarHorizontalPadding * 2
+}
 
 /** Outlined at rest, filled when selected. The indicator animation is separate. */
 private fun navSlotIcon(slot: HomeNavSlot, selected: Boolean): ImageVector = when (slot) {
@@ -121,6 +139,7 @@ private fun navSlotIcon(slot: HomeNavSlot, selected: Boolean): ImageVector = whe
  * Do not put [Modifier.fillMaxWidth] on the toolbar itself: the FAB overload
  * remeasures the icon row with `maxWidth = contentIntrinsicWidth`, which throws
  * when `fillMaxWidth` has already forced `minWidth == maxWidth == screen`.
+ * Each slot is [NavSlotWidth] so the intrinsic width matches the 56dp indicator.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -150,7 +169,7 @@ fun GalleryBottomBar(
         HorizontalFloatingToolbar(
             expanded = true,
             expandedShadowElevation = NavBarElevation,
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            contentPadding = PaddingValues(horizontal = NavToolbarHorizontalPadding, vertical = 0.dp),
             floatingActionButton = {
                 FloatingToolbarDefaults.StandardFloatingActionButton(
                     onClick = onSearch,
@@ -167,7 +186,9 @@ fun GalleryBottomBar(
             colors = colors,
         ) {
             Row(
-                modifier = Modifier.selectableGroup(),
+                modifier = Modifier
+                    .width(NavSlotWidth * slots.size)
+                    .selectableGroup(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 slots.forEach { slot ->
@@ -176,6 +197,7 @@ fun GalleryBottomBar(
                         ShortNavigationBarItem(
                             selected = active,
                             onClick = { onSelect(slot) },
+                            modifier = Modifier.width(NavSlotWidth),
                             icon = {
                                 Icon(
                                     imageVector = navSlotIcon(slot, selected = active),

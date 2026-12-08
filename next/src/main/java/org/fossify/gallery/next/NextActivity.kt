@@ -22,8 +22,7 @@ import androidx.activity.enableEdgeToEdge
 import android.graphics.Color as AndroidColor
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -164,7 +163,6 @@ import org.fossify.gallery.next.ui.LockPromptScreen
 import org.fossify.gallery.next.ui.NextTheme
 import org.fossify.gallery.next.ui.settings.ThemeManager
 import org.fossify.gallery.next.ui.ViewerScreen
-import org.fossify.gallery.next.ui.shellTween
 import org.fossify.gallery.next.ui.WidgetConfigureScreen
 import org.fossify.gallery.next.ui.protectingLock
 import org.fossify.gallery.next.userdata.FileAppSettingsStore
@@ -1209,8 +1207,9 @@ class NextActivity : FragmentActivity() {
                 AnimatedVisibility(
                     visible = settingsOpen,
                     enter = EnterTransition.None,
-                    exit = fadeOut(shellTween()) +
-                        slideOutVertically(shellTween()) { it / 8 },
+                    // The overlay draws the activity-axis enter and the predictive
+                    // surface itself. A second vertical exit would play after that.
+                    exit = ExitTransition.None,
                 ) {
                     GallerySettings(
                         predictiveLayer = true,

@@ -184,6 +184,7 @@ fun SettingsScreen(
     /** False when finishing the activity (system underlay / launcher should show). */
     predictiveLayer: Boolean = true,
 ) {
+    val homeDismiss = remember { HierarchicalDismissController() }
     val stackState = remember(landing) { mutableStateOf(initialSettingsStack(landing)) }
     var unlockKind by remember { mutableStateOf<LockKind?>(null) }
     var stack by stackState
@@ -255,10 +256,20 @@ fun SettingsScreen(
                 PredictiveBackDismissBox(
                     enabled = preview == null && !split.topIsCard,
                     onDismiss = onClose,
-                    modifier = Modifier.shellEnter(),
-                    fadeButtonBack = true,
+                    // Activity open: 4% and alpha 0.92. The system activity does this
+                    // itself; this overlay has to draw it.
+                    modifier = Modifier.activityAxisEnter(),
+                    controller = homeDismiss,
+                    // Toolbar back and a button press use the 4% pair. A finger
+                    // seek switches to the centered surface inside the box.
+                    style = BackDismissStyle.ActivityShift,
+                    fadeButtonBack = false,
                 ) {
-                    Layer()
+                    CompositionLocalProvider(
+                        LocalHierarchicalDismissController provides homeDismiss,
+                    ) {
+                        Layer()
+                    }
                 }
             }
             SettingsRootBackMode.SystemCommit -> {
@@ -266,7 +277,8 @@ fun SettingsScreen(
                     enabled = preview == null && !split.topIsCard,
                     onCommit = onClose,
                 )
-                Box(modifier = Modifier.fillMaxSize().shellEnter()) {
+                // The real activity transition is the enter. A second fade would stack on it.
+                Box(modifier = Modifier.fillMaxSize()) {
                     Layer()
                 }
             }
@@ -333,6 +345,8 @@ private fun SettingsHost(
     val layoutSign = slideSignForLayout(1, rtl)
     var fromRightEdge by remember(split.top) { mutableStateOf(false) }
     val exitSign = activityMotionSign(layoutSign, fromRightEdge)
+    var gestureSeek by remember(split.top) { mutableStateOf(false) }
+    val gestureFade = remember(split.top) { Animatable(1f) }
     // SideEffect writes the size after this frame, so a push still sees the old depth.
     var previousSize by remember { mutableIntStateOf(0) }
     val openedForward = stack.size > previousSize
@@ -412,7 +426,7 @@ private fun SettingsHost(
                         .fillMaxSize()
                         .zIndex(0f)
                         .then(
-                            if (page == shiftParent) {
+                            if (page == shiftParent && !gestureSeek) {
                                 Modifier.graphicsLayer {
                                     translationX = activityUnderlayTranslationX(
                                         shiftProgress,
@@ -442,17 +456,23 @@ private fun SettingsHost(
                 layoutSign = layoutSign,
                 onFromRightEdge = { fromRightEdge = it },
                 sharedProgress = shift,
-                // The shift is drawn on this modifier so the open animation and the
-                // gesture share one clock. The box would draw it a second time.
+                sharedAlpha = gestureFade,
+                onGestureSeek = { gestureSeek = it },
+                // Open, toolbar back, and the finger seek share [shift]. This layer
+                // draws them so the box does not apply the translation a second time.
                 drawTransform = false,
-                // System back with no samples uses the same settle as the gesture.
                 fadeButtonBack = false,
                 modifier = Modifier
                     .zIndex(1f)
                     .graphicsLayer {
-                        if (shiftProgress <= 0f) return@graphicsLayer
-                        translationX = activityChildTranslationX(shiftProgress, size.width, exitSign)
-                        alpha = activityChildAlpha(shiftProgress)
+                        if (shiftProgress <= 0f && !gestureSeek) return@graphicsLayer
+                        applyActivityShiftFrame(
+                            progress = shiftProgress,
+                            fade = gestureFade.value,
+                            gestureSeek = gestureSeek,
+                            fromRightEdge = fromRightEdge,
+                            exitSign = exitSign,
+                        )
                     },
             ) {
                 CompositionLocalProvider(

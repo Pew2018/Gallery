@@ -240,7 +240,7 @@ class ShellMotionTest {
         assertEquals(1, activityMotionSign(layoutSign = 1, fromRightEdge = false))
         assertEquals(-1, activityMotionSign(layoutSign = 1, fromRightEdge = true))
         assertEquals(-1, activityMotionSign(layoutSign = -1, fromRightEdge = false))
-        // 4% of the width, alpha 1 → 0.92. Underlay starts 1% the other way at 0.96.
+        // Toolbar back is 4% of the width, alpha 1 → 0.92. Underlay starts 1% the other way at 0.96.
         assertEquals(0f, activityChildTranslationX(0f, 1000f, exitSign = 1), 0.001f)
         assertEquals(40f, activityChildTranslationX(1f, 1000f, exitSign = 1), 0.001f)
         assertEquals(-40f, activityChildTranslationX(1f, 1000f, exitSign = -1), 0.001f)
@@ -251,6 +251,19 @@ class ShellMotionTest {
         assertEquals(5f, activityUnderlayTranslationX(0.5f, 1000f, exitSign = -1), 0.001f)
         assertEquals(0.96f, activityUnderlayAlpha(0f), 0.001f)
         assertEquals(1f, activityUnderlayAlpha(1f), 0.001f)
+    }
+
+    @Test
+    fun fingerSeekIsACenteredSurfaceNotTheActivityShift() {
+        assertEquals(1f, predictiveSurfaceScale(0f), 0.001f)
+        assertEquals(0.95f, predictiveSurfaceScale(0.5f), 0.001f)
+        assertEquals(0.90f, predictiveSurfaceScale(1f), 0.001f)
+        assertEquals(0f, predictiveSurfaceCornerDp(0f), 0.001f)
+        assertEquals(28f, predictiveSurfaceCornerDp(1f), 0.001f)
+        // Held MaterialNG frames are symmetric. The 4% pair stays on the toolbar back.
+        assertEquals(0f, predictiveSurfaceTranslationX(1f, 1000f, fromRightEdge = false), 0.001f)
+        assertEquals(0f, predictiveSurfaceTranslationX(1f, 1000f, fromRightEdge = true), 0.001f)
+        assertEquals(40f, activityChildTranslationX(1f, 1000f, exitSign = 1), 0.001f)
     }
 
     @Test

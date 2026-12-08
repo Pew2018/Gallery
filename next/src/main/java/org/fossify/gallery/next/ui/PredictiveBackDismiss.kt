@@ -131,10 +131,11 @@ fun siblingUnderlayTranslationX(progress: Float, widthPx: Float, exitSign: Int):
 fun siblingTabAlpha(@Suppress("UNUSED_PARAMETER") progress: Float): Float = 1f
 
 /**
- * Card is a stacked page (scale, corners, fade).
+ * Card is a stacked page (scale, corners, fade) for photo-config edit (D026).
  * SiblingSlide is two bottom-bar items on one level.
- * ActivityShift is the MaterialNG activity pair, sought by the gesture.
- * Folders and settings subpages use it.
+ * ActivityShift is the MaterialNG activity pair for a tap or the toolbar back.
+ * While a finger is down the same style seeks the centered 0.90 surface (D036).
+ * Folders and settings pages use it.
  */
 enum class BackDismissStyle { Card, SiblingSlide, ActivityShift }
 
@@ -150,6 +151,31 @@ private val PredictiveBackSettle = tween<Float>(durationMillis = 160, easing = L
 
 /** Card fade after the settle; Google Photos takes about 180 ms. */
 private val PredictiveBackFade = tween<Float>(durationMillis = 180, easing = FastOutSlowInEasing)
+
+/**
+ * Settings-home enter. Same pair as a MaterialNG activity open: 4% along X and
+ * alpha 0.92 → 1 over [ACTIVITY_ENTER_MS]. The layer is removed once it settles.
+ */
+@Composable
+fun Modifier.activityAxisEnter(): Modifier {
+    val progress = remember { Animatable(0f) }
+    var finished by remember { mutableStateOf(false) }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val sign = slideSignForLayout(1, rtl)
+    LaunchedEffect(Unit) {
+        progress.animateTo(
+            1f,
+            animationSpec = tween(durationMillis = ACTIVITY_ENTER_MS, easing = FastOutSlowInEasing),
+        )
+        finished = true
+    }
+    if (finished) return this
+    return graphicsLayer {
+        val remaining = 1f - progress.value
+        translationX = activityChildTranslationX(remaining, size.width, sign)
+        alpha = activityChildAlpha(remaining)
+    }
+}
 
 /**
  * One-shot fade and short rise used when an overlay first appears.
@@ -204,6 +230,7 @@ private fun Modifier.predictiveDismissDraw(
     style: BackDismissStyle,
     siblingExitSign: () -> Int,
     layoutSign: () -> Int,
+    gestureSeek: () -> Boolean,
 ): Modifier = graphicsLayer {
     when (style) {
         BackDismissStyle.SiblingSlide -> {
@@ -211,16 +238,47 @@ private fun Modifier.predictiveDismissDraw(
             this.alpha = alpha.value * siblingTabAlpha(p)
             translationX = siblingTabTranslationX(p, size.width, siblingExitSign())
         }
-        BackDismissStyle.ActivityShift -> {
-            val p = progress.value.coerceIn(0f, 1f)
-            val sign = activityMotionSign(layoutSign(), fromRightEdge())
-            this.alpha = alpha.value * activityChildAlpha(p)
-            translationX = activityChildTranslationX(p, size.width, sign)
-        }
+        BackDismissStyle.ActivityShift -> applyActivityShiftFrame(
+            progress = progress.value,
+            fade = alpha.value,
+            gestureSeek = gestureSeek(),
+            fromRightEdge = fromRightEdge(),
+            exitSign = activityMotionSign(layoutSign(), fromRightEdge()),
+        )
         BackDismissStyle.Card -> {
             this.alpha = alpha.value
             applyPredictiveDismiss(progress.value, fromRightEdge())
         }
+    }
+}
+
+/**
+ * Tap and toolbar back slide 4%. A finger seek scales to 0.90 about the center,
+ * rounds the corners, and fades only after the finger lifts (D036).
+ */
+internal fun GraphicsLayerScope.applyActivityShiftFrame(
+    progress: Float,
+    fade: Float,
+    gestureSeek: Boolean,
+    fromRightEdge: Boolean,
+    exitSign: Int,
+) {
+    val p = progress.coerceIn(0f, 1f)
+    if (gestureSeek) {
+        this.alpha = fade.coerceIn(0f, 1f)
+        val scale = predictiveSurfaceScale(p)
+        scaleX = scale
+        scaleY = scale
+        translationX = predictiveSurfaceTranslationX(p, size.width, fromRightEdge)
+        val radius = predictiveSurfaceCornerDp(p)
+        if (radius > 0.5f) {
+            shape = RoundedCornerShape(radius.dp)
+            clip = true
+        }
+        shadowElevation = 8.dp.toPx() * p
+    } else if (p > 0f) {
+        this.alpha = fade.coerceIn(0f, 1f) * activityChildAlpha(p)
+        translationX = activityChildTranslationX(p, size.width, exitSign)
     }
 }
 
@@ -297,8 +355,9 @@ fun PredictiveBackDismissBox(
     fadeButtonBack: Boolean = false,
     controller: HierarchicalDismissController? = null,
     /**
-     * Bottom-bar siblings slide a full width together. Stacked pages keep the card
-     * (scale, rounded corners, shadow). Folders seek the activity-axis pair.
+     * Bottom-bar siblings slide a full width together. Photo-config edit keeps the
+     * card. Folders and settings use the activity pair for a tap, and the centered
+     * surface while a finger is down.
      */
     style: BackDismissStyle = BackDismissStyle.Card,
     siblingExitSign: Int = 1,
@@ -315,6 +374,10 @@ fun PredictiveBackDismissBox(
      * Null keeps a private clock (sheets, editor, settings home).
      */
     sharedProgress: Animatable<Float, AnimationVector1D>? = null,
+    /** Fade clock for a caller that draws [BackDismissStyle.ActivityShift] itself. */
+    sharedAlpha: Animatable<Float, AnimationVector1D>? = null,
+    /** True while a finger seek owns the transform, including the release fade. */
+    onGestureSeek: (Boolean) -> Unit = {},
     /** True from the start of the back callback until it returns, so disabling the handler cannot cancel the commit. */
     onOwnsBack: (Boolean) -> Unit = {},
     /**
@@ -327,11 +390,13 @@ fun PredictiveBackDismissBox(
 ) {
     val ownedProgress = remember(resetKey) { Animatable(0f) }
     val progress = sharedProgress ?: ownedProgress
-    val dismissAlpha = remember(resetKey) { Animatable(1f) }
+    val ownedAlpha = remember(resetKey) { Animatable(1f) }
+    val dismissAlpha = sharedAlpha ?: ownedAlpha
     var fromRightEdge by remember(resetKey) { mutableStateOf(false) }
     var scrubbing by remember(resetKey) { mutableStateOf(false) }
     var settled by remember(resetKey) { mutableStateOf(false) }
     var dismissing by remember(resetKey) { mutableStateOf(false) }
+    var gestureSeek by remember(resetKey) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun setScrubbing(next: Boolean) {
@@ -340,21 +405,30 @@ fun PredictiveBackDismissBox(
         onScrubbing(next)
     }
 
+    fun setGestureSeek(next: Boolean) {
+        if (gestureSeek == next) return
+        gestureSeek = next
+        onGestureSeek(next)
+    }
+
     suspend fun commitDismiss() {
         if (settled || dismissing) return
         dismissing = true
         setScrubbing(true)
         try {
             if (progress.value < 1f) {
-                val settle = if (style == BackDismissStyle.ActivityShift) {
+                val settle = if (style == BackDismissStyle.ActivityShift && !gestureSeek) {
                     tween<Float>(durationMillis = ACTIVITY_ENTER_MS, easing = FastOutSlowInEasing)
                 } else {
                     PredictiveBackSettle
                 }
                 progress.animateTo(1f, animationSpec = settle)
             }
-            // Sibling and folder alpha follow progress. Only the card fades after the settle.
-            if (style == BackDismissStyle.Card && controller != null) {
+            // Finger release fades the held surface. Toolbar back keeps the 4% pair.
+            // The photo-config card still fades after its settle (D026).
+            val fadeRelease = (gestureSeek && style == BackDismissStyle.ActivityShift) ||
+                (style == BackDismissStyle.Card && controller != null)
+            if (fadeRelease) {
                 dismissAlpha.animateTo(0f, animationSpec = PredictiveBackFade)
             }
             settled = true
@@ -381,12 +455,13 @@ fun PredictiveBackDismissBox(
                     onFromRightEdge(edge)
                 }
                 val next = event.progress.coerceIn(0f, 1f)
+                setGestureSeek(true)
                 progress.snapTo(next)
                 dismissAlpha.snapTo(1f)
                 setScrubbing(next > 0.001f)
             }
             if (gestured) {
-                // Gesture commit: keep the held card, settle to 90%, then fade.
+                // Gesture commit: hold the surface, finish at scale 0.90, then fade.
                 commitDismiss()
             } else if (fadeButtonBack) {
                 setScrubbing(true)
@@ -406,6 +481,7 @@ fun PredictiveBackDismissBox(
                         launch { dismissAlpha.animateTo(1f, animationSpec = PredictiveBackSettle) }
                     }
                     setScrubbing(false)
+                    setGestureSeek(false)
                 }
             }
             throw e
@@ -445,6 +521,7 @@ fun PredictiveBackDismissBox(
                             style,
                             { siblingExitSign },
                             { layoutSign },
+                            { gestureSeek },
                         )
                     } else {
                         Modifier
@@ -555,6 +632,7 @@ fun PredictiveBackDestinationLayers(
         else -> BackDismissStyle.Card
     }
     var fromRightEdge by remember(destination) { mutableStateOf(false) }
+    var gestureSeek by remember(destination) { mutableStateOf(false) }
     val activitySign = activityMotionSign(slideSignForLayout(1, rtl), fromRightEdge)
     val siblingExit = if (siblingParent != null) {
         siblingTabExitSign(destination, siblingParent, navOrder, rtl)
@@ -650,6 +728,11 @@ fun PredictiveBackDestinationLayers(
                     // page; it must not take taps until the gesture actually reveals it.
                     blockTouches = cardExit || scrubbing || destination.isBarSibling(history),
                     modifier = Modifier.graphicsLayer {
+                        // The finger reveals the parent in place. The 1% activity
+                        // offset belongs to the tap and the toolbar back only.
+                        if (gestureSeek && dismissStyle == BackDismissStyle.ActivityShift) {
+                            return@graphicsLayer
+                        }
                         when (dismissStyle) {
                             BackDismissStyle.SiblingSlide -> {
                                 translationX = siblingUnderlayTranslationX(
@@ -687,6 +770,7 @@ fun PredictiveBackDestinationLayers(
                     layoutSign = slideSignForLayout(1, rtl),
                     onFromRightEdge = { fromRightEdge = it },
                     sharedProgress = siblingProgress,
+                    onGestureSeek = { gestureSeek = it },
                     onOwnsBack = { ownsBack = it },
                     onDismiss = {
                         // Snap this segment only. Later recompositions of the same

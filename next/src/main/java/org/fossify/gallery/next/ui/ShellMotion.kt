@@ -155,7 +155,10 @@ internal fun destinationChangeTransform(
 internal fun activityMotionSign(layoutSign: Int, fromRightEdge: Boolean): Int =
     if (fromRightEdge) -layoutSign else layoutSign
 
-/** Closing folder translation. At progress 1 it sits 4% off its resting place. */
+/**
+ * Toolbar-back and tap close. At progress 1 the page sits 4% off its resting place.
+ * A finger seek does not use this; that pose is [predictiveSurfaceScale].
+ */
 internal fun activityChildTranslationX(progress: Float, widthPx: Float, exitSign: Int): Float {
     val dir = if (exitSign < 0) -1f else 1f
     return dir * widthPx * ACTIVITY_ENTER_FRACTION * progress.coerceIn(0f, 1f)
@@ -180,6 +183,31 @@ internal fun activityChildAlpha(progress: Float): Float {
 internal fun activityUnderlayAlpha(progress: Float): Float {
     val p = progress.coerceIn(0f, 1f)
     return ACTIVITY_EXIT_ALPHA + (1f - ACTIVITY_EXIT_ALPHA) * p
+}
+
+/**
+ * Predictive-back surface while a finger is down, measured on MaterialNG.
+ * At progress 1 the foreground is scale 0.90 and centered (about 5% visible on
+ * each side) with a 28dp corner. The held frames are symmetric, so there is no
+ * extra translation. Tap and toolbar back stay on the 4% activity pair.
+ */
+internal const val PREDICTIVE_SURFACE_SCALE_AT_END = 0.90f
+internal const val PREDICTIVE_SURFACE_CORNER_DP = 28f
+internal const val PREDICTIVE_SURFACE_SHIFT_FRACTION = 0f
+
+internal fun predictiveSurfaceScale(progress: Float): Float =
+    1f - (1f - PREDICTIVE_SURFACE_SCALE_AT_END) * progress.coerceIn(0f, 1f)
+
+internal fun predictiveSurfaceCornerDp(progress: Float): Float =
+    PREDICTIVE_SURFACE_CORNER_DP * progress.coerceIn(0f, 1f)
+
+internal fun predictiveSurfaceTranslationX(
+    progress: Float,
+    widthPx: Float,
+    fromRightEdge: Boolean,
+): Float {
+    val dir = if (fromRightEdge) -1f else 1f
+    return dir * widthPx * PREDICTIVE_SURFACE_SHIFT_FRACTION * progress.coerceIn(0f, 1f)
 }
 
 private fun activityAxisEnter(sign: Int): ContentTransform {
