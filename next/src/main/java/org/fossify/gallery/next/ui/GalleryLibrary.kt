@@ -170,7 +170,7 @@ internal fun GalleryLibrary(
     }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
     var searchQuery by remember { mutableStateOf("") }
-    var localNameQueries by remember { mutableStateOf(mapOf<String, String>()) }
+    var localNameQueries by remember { mutableStateOf(LibrarySession.nameQueries()) }
     var actionGate by remember { mutableStateOf<LockKind?>(null) }
     var pendingChange by remember { mutableStateOf<MediaChange?>(null) }
 
@@ -183,14 +183,12 @@ internal fun GalleryLibrary(
         destinationHistory = history
         destination = next
         selectedIds = emptySet()
-        localNameQueries = emptyMap()
         syncHostTab()
     }
     fun navigateTo(next: GalleryDestination, clearSelection: Boolean = true) {
         destinationHistory = historyAfterNavigate(destination, next, destinationHistory)
         destination = next
         if (clearSelection) selectedIds = emptySet()
-        localNameQueries = emptyMap()
         syncHostTab()
     }
     fun navigateUpFromDestination(): Boolean {
@@ -198,12 +196,14 @@ internal fun GalleryLibrary(
         destination = resolved.first
         destinationHistory = resolved.second
         selectedIds = emptySet()
-        localNameQueries = emptyMap()
         syncHostTab()
         return true
     }
     fun openFolder(path: String, name: String) {
         activity.launchHierarchical(FolderActivity.intent(activity, path, name))
+        // Search sits on the tab activity. Finishing it leaves the folder above
+        // that activity, so back from the folder does not return to search.
+        if (mode is LibraryMode.Search) activity.finish()
     }
     LaunchedEffect(revealPhotoConfigNonce) {
         if (revealPhotoConfigNonce == 0 || mode !is LibraryMode.Tabs) return@LaunchedEffect
@@ -561,15 +561,10 @@ internal fun GalleryLibrary(
                         GalleryDestination.Favorites -> resolvedFavorites.files
                         is GalleryDestination.PhotoConfigView ->
                             resolvedPhotoById[layerDestination.id]?.items ?: emptyList()
-                        GalleryDestination.Search -> preparedSearchItems(
-                            items = library.items,
-                            query = searchQuery,
-                            recycleRoot = runtime.recycleRootPath,
-                            hiddenPaths = hiddenForDisplay,
-                        )
                         else -> null
                     }
-                    val deferBrowse = libraryDefersBrowse(mode, layerDestination, searchQuery)
+                    val skipBrowse = layerDestination == GalleryDestination.Search
+                    val deferBrowse = libraryDefersBrowse(mode, layerDestination)
                     val nameQuery = if (layerDestination.supportsLocalNameSearch()) {
                         localNameQueries[layerKey].orEmpty()
                     } else {
@@ -584,9 +579,10 @@ internal fun GalleryLibrary(
                         layerScoped,
                         hiddenForDisplay,
                         deferBrowse,
+                        skipBrowse,
                         nameQuery,
                     ) {
-                        if (deferBrowse || layerKey == null) {
+                        if (deferBrowse || layerKey == null || skipBrowse) {
                             EmptyBrowse
                         } else {
                             browseContent(
@@ -629,7 +625,9 @@ internal fun GalleryLibrary(
                         layerPrefsState,
                         nameQuery,
                     ) {
-                        if (!deferBrowse || layerKey == null || layerPrefsState == null) return@LaunchedEffect
+                        if (skipBrowse || !deferBrowse || layerKey == null || layerPrefsState == null) {
+                            return@LaunchedEffect
+                        }
                         val prefs = layerPrefs
                         val scoped = layerScoped
                         val key = layerKey
@@ -659,6 +657,7 @@ internal fun GalleryLibrary(
                     AccessHome(
                         access = access,
                         destination = layerDestination,
+                        pageActive = layerInteractive,
                         showBottomBar = false,
                         albums = albums,
                         albumPrefs = albumPrefs,
@@ -955,6 +954,7 @@ internal fun GalleryLibrary(
                             val key = layerKey ?: return@AccessHome
                             if (!layerDestination.supportsLocalNameSearch()) return@AccessHome
                             if (localNameQueries[key].orEmpty() == next) return@AccessHome
+                            LibrarySession.setNameQuery(key, next)
                             localNameQueries = if (next.isEmpty()) {
                                 localNameQueries - key
                             } else {

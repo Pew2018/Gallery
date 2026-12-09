@@ -138,6 +138,7 @@
     <string name="folder_search_hint">此文件夹中的文件</string>
     <string name="favorites_search_hint">收藏的文件</string>
     <string name="album_search_empty">没有匹配的文件夹</string>
+    <string name="search_folders_prompt">输入文件夹名称</string>
     <string name="action_empty_recycle_confirm">确定清空回收站？此操作不可恢复。</string>
     <string name="action_rename_label">新文件名</string>
     <string name="action_resize_label">最大边长（像素）</string>
@@ -184,11 +185,9 @@
     <string name="action_favorite">收藏</string>
     <string name="action_unfavorite">取消收藏</string>
     <string name="search_open">搜索</string>
-    <string name="search_title">搜索</string>
     <string name="search_hint">文件名</string>
     <string name="search_back">返回</string>
     <string name="search_clear">清除</string>
-    <string name="search_empty_hint">输入文件名搜索</string>
     <string name="search_empty_none">没有匹配的文件名</string>
     <string name="security_open">安全</string>
     <string name="security_title">安全锁</string>

@@ -5,8 +5,9 @@ import android.content.Intent
 import org.fossify.gallery.next.ui.LibraryMode
 
 /**
- * Search as its own window. The query, the viewer, and a selection stay here.
- * Back finishes and reveals the tab that opened the search.
+ * Folder-name search as its own window.
+ * Back finishes and reveals the tab that opened it. Opening a folder finishes
+ * this window after starting that folder, so the folder sits on the tab activity.
  */
 class SearchActivity : StandaloneLibraryActivity() {
     internal override fun libraryMode(): LibraryMode = LibraryMode.Search

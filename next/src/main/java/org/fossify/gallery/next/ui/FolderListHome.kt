@@ -60,7 +60,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.ShellInfo
-import org.fossify.gallery.next.browse.filterAlbumsByName
 import org.fossify.gallery.next.browse.AlbumLayout
 import org.fossify.gallery.next.browse.AlbumSortMode
 import org.fossify.gallery.next.browse.PresentedAlbum
@@ -115,8 +114,6 @@ fun FolderListHome(
     var propertiesAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
     var sortMenuOpen by remember { mutableStateOf(false) }
     var viewMenuOpen by remember { mutableStateOf(false) }
-    var nameQuery by remember { mutableStateOf("") }
-    val shownAlbums = remember(albums, nameQuery) { filterAlbumsByName(albums, nameQuery) }
     val navInset = floatingNavBottomInset()
     // Ephemeral: cold start / process death must open at top; warm resume keeps scroll.
     val listState = rememberEphemeralLazyListState(placeKey = "albums#list")
@@ -235,11 +232,6 @@ fun FolderListHome(
                 )
                 },
             )
-            NameSearchField(
-                query = nameQuery,
-                onQueryChange = { nameQuery = it },
-                hint = stringResource(R.string.album_search_hint),
-            )
             if (scanning) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
@@ -259,13 +251,6 @@ fun FolderListHome(
                             onOpenAllFilesSettings = onOpenAllFilesSettings,
                         )
                     }
-                    nameQuery.isNotBlank() && shownAlbums.isEmpty() -> {
-                        Text(
-                            text = stringResource(R.string.album_search_empty),
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(24.dp),
-                        )
-                    }
                     prefs.layout == AlbumLayout.List -> {
                         LazyColumn(
                             state = listState,
@@ -278,7 +263,7 @@ fun FolderListHome(
                             ),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            items(shownAlbums, key = { it.path }) { album ->
+                            items(albums, key = { it.path }) { album ->
                                 AlbumListRow(
                                     album = album,
                                     onClick = { onOpenFolder(album) },
@@ -301,7 +286,7 @@ fun FolderListHome(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            items(shownAlbums, key = { it.path }) { album ->
+                            items(albums, key = { it.path }) { album ->
                                 AlbumGridCell(
                                     album = album,
                                     onClick = { onOpenFolder(album) },
@@ -562,7 +547,7 @@ fun FolderListHome(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AlbumListRow(
+internal fun AlbumListRow(
     album: PresentedAlbum,
     onClick: () -> Unit,
     onLongClick: () -> Unit,

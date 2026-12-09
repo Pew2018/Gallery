@@ -16,6 +16,7 @@ internal object LibrarySession {
     private val contentPrefs = HashMap<String, ContentViewPrefs>()
     private val listPlaces = HashMap<String, Pair<Int, Int>>()
     private val gridPlaces = HashMap<String, Pair<Int, Int>>()
+    private val nameQueries = HashMap<String, String>()
 
     fun contentPrefs(key: String): ContentViewPrefs? = contentPrefs[key]
 
@@ -33,5 +34,14 @@ internal object LibrarySession {
 
     fun saveGridPlace(key: String, index: Int, offset: Int) {
         gridPlaces[key] = index to offset
+    }
+
+    /** File-name filters keyed by content page. Empty after process death. */
+    fun nameQueries(): Map<String, String> = HashMap(nameQueries)
+
+    fun nameQuery(key: String): String = nameQueries[key].orEmpty()
+
+    fun setNameQuery(key: String, value: String) {
+        if (value.isEmpty()) nameQueries.remove(key) else nameQueries[key] = value
     }
 }

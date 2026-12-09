@@ -172,10 +172,12 @@ data class IndexSnapshot(
 
 ## 搜索（阶段 8）
 
-- 目的地 `GalleryDestination.Search`，内容键 `__search__`。它是合成键，`encodeFolderKey` / `isSyntheticContentKey` / `directSubfolderKey` 都不把它当文件夹路径。
-- `searchMedia(items, query)` 对 `displayName` 做不区分大小写的包含匹配。空白查询没有结果。不建搜索库、不写磁盘。调用方传入当前 `IndexSnapshot` 里与「全部」相同可见性的媒体（不含回收站与隐藏项）。
-- 结果交给阶段 4 的 `browseContent`（`scopedOverride`）。网格可打开查看器。显示文件名开关记在 `content_view` 的 `__search__` 键上。
-- 删除仍走 `MediaRepository.applyChange`。快照修补后用新的 `items` 再过滤，结果与新快照一致。
+两套搜索，互不代替。
+
+- **页内文件名**：文件夹（含回收站）、收藏的文件、照片配置正在浏览的网格、「全部」。顶栏最右侧是搜索图标。点按后这一条顶栏换成返回、无描边输入框和清除；筛选、排序、视图先让开。匹配规则是 `searchMedia`：对当前这一屏的 `displayName` 做不区分大小写的包含匹配。空白查询不过滤，仍显示这一屏。没有命中时网格是空的。排序、分组、类型筛选作用在筛完的结果上。查询按内容键记在进程内（`LibrarySession`），离开再回来仍展开搜索框；进程结束清空。系统返回或顶栏返回先收起搜索并清空这次输入。多选时顶栏换成多选栏，筛选继续有效；取消多选后，还有关键字就回到搜索框。
+- **文件夹名**：底栏搜索圆钮打开独立的 `SearchActivity`（`GalleryDestination.Search`）。空白查询不列出文件夹。有输入后用 `filterAlbumsByName` 过滤主页同一份、同一排序的相册列表（主页有回收站时这里也能搜到），结果是相册行。点一个文件夹会先打开它再结束搜索页，返回落到打开搜索前的那一页，而不是搜索页。
+- `__search__` 仍是合成键，`encodeFolderKey` / `isSyntheticContentKey` / `directSubfolderKey` 都不把它当文件夹路径。搜索页不再用它做全库文件网格。
+- 不建搜索库、不写磁盘。删除仍走 `MediaRepository.applyChange`。快照修补后页内结果用新快照重算。
 
 ## 六处锁（阶段 9）
 

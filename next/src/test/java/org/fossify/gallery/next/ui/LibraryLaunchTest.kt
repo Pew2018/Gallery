@@ -10,30 +10,30 @@ class LibraryLaunchTest {
     @Test
     fun folderAndEditorSkipTheHomeLibraryDerive() {
         val folder = LibraryMode.Folder("/sdcard/Camera", "Camera")
-        assertTrue(libraryDefersBrowse(folder, GalleryDestination.Folder("/sdcard/Camera", "Camera"), ""))
+        assertTrue(libraryDefersBrowse(folder, GalleryDestination.Folder("/sdcard/Camera", "Camera")))
         assertFalse(libraryDerivesAlbums(folder, SystemSurface.Home))
         assertFalse(libraryDerivesFavorites(folder))
         assertFalse(libraryDerivesPhotoConfigs(folder))
 
         val editor = LibraryMode.PhotoConfigEditor(null)
-        assertFalse(libraryDefersBrowse(editor, GalleryDestination.PhotoConfigEdit(null), ""))
+        assertFalse(libraryDefersBrowse(editor, GalleryDestination.PhotoConfigEdit(null)))
         assertFalse(libraryDerivesAlbums(editor, SystemSurface.Home))
         assertFalse(libraryDerivesFavorites(editor))
         assertFalse(libraryDerivesPhotoConfigs(editor))
     }
 
     @Test
-    fun searchScansOnlyAfterAQuery() {
-        assertFalse(libraryDefersBrowse(LibraryMode.Search, GalleryDestination.Search, "  "))
-        assertTrue(libraryDefersBrowse(LibraryMode.Search, GalleryDestination.Search, "cat"))
-        assertTrue(
-            preparedSearchItems(
-                items = emptyList(),
-                query = " ",
-                recycleRoot = null,
-                hiddenPaths = emptySet(),
-            ).isEmpty(),
-        )
+    fun searchListsFoldersWithoutScanningMedia() {
+        assertTrue(libraryDerivesAlbums(LibraryMode.Search, SystemSurface.Home))
+        assertFalse(libraryDerivesFavorites(LibraryMode.Search))
+        assertFalse(libraryDefersBrowse(LibraryMode.Search, GalleryDestination.Search))
+        assertFalse(GalleryDestination.Search.supportsLocalNameSearch())
+        assertTrue(GalleryDestination.AllContent.supportsLocalNameSearch())
+        assertTrue(GalleryDestination.Favorites.supportsLocalNameSearch())
+        assertTrue(GalleryDestination.Folder("/sdcard/Camera", "Camera").supportsLocalNameSearch())
+        assertTrue(GalleryDestination.PhotoConfigView("id", "Trip").supportsLocalNameSearch())
+        assertFalse(GalleryDestination.Albums.supportsLocalNameSearch())
+        assertFalse(GalleryDestination.Photos.supportsLocalNameSearch())
     }
 
     @Test
@@ -44,7 +44,7 @@ class LibraryLaunchTest {
         assertTrue(libraryDerivesPhotoConfigs(tabs))
         assertTrue(libraryDerivesPhotoConfigs(LibraryMode.PhotoConfigs))
         assertFalse(
-            libraryDefersBrowse(tabs, GalleryDestination.Folder("/sdcard/Camera", "Camera"), "cat"),
+            libraryDefersBrowse(tabs, GalleryDestination.Folder("/sdcard/Camera", "Camera")),
         )
     }
 
@@ -55,5 +55,15 @@ class LibraryLaunchTest {
         LibrarySession.saveGridPlace("launch-test-grid", 9, 3)
         assertEquals(4 to 12, LibrarySession.listPlace("launch-test-list"))
         assertEquals(9 to 3, LibrarySession.gridPlace("launch-test-grid"))
+    }
+
+    @Test
+    fun nameQueryStaysForTheProcessAndClearsWhenEmpty() {
+        LibrarySession.setNameQuery("launch-test-query", "cat")
+        assertEquals("cat", LibrarySession.nameQuery("launch-test-query"))
+        assertEquals("cat", LibrarySession.nameQueries()["launch-test-query"])
+        LibrarySession.setNameQuery("launch-test-query", "")
+        assertEquals("", LibrarySession.nameQuery("launch-test-query"))
+        assertFalse(LibrarySession.nameQueries().containsKey("launch-test-query"))
     }
 }

@@ -30,6 +30,7 @@ import org.fossify.gallery.next.userdata.ContentViewPrefs
 
 @Composable
 fun FavoritesHome(
+    pageActive: Boolean = true,
     resolved: ResolvedFavorites,
     browse: ContentBrowseResult,
     prefs: ContentViewPrefs,
@@ -131,6 +132,7 @@ fun FavoritesHome(
                         nameQuery = nameQuery,
                         onNameQueryChange = onNameQueryChange,
                         localSearchHint = stringResource(R.string.favorites_search_hint),
+                        pageActive = pageActive,
                         layoutReady = contentLayoutReady,
                     )
                 }

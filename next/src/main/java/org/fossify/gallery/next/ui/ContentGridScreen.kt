@@ -26,6 +26,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -80,6 +88,7 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Checkbox
@@ -101,7 +110,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
@@ -198,6 +213,8 @@ fun ContentGridScreen(
     nameQuery: String = "",
     onNameQueryChange: (String) -> Unit = {},
     localSearchHint: String = "",
+    /** False when this grid is only the page underneath the current one. */
+    pageActive: Boolean = true,
     showTitleRow: Boolean = true,
     layoutReady: Boolean = true,
     onShowPhotoConfigs: (() -> Unit)? = null,
@@ -238,6 +255,31 @@ fun ContentGridScreen(
     }
     val selecting = selectedIds.isNotEmpty()
     val selectedList = selectedIds.toList()
+    val keyboard = LocalSoftwareKeyboardController.current
+    var searchOpen by remember(folderKey) { mutableStateOf(localSearch && nameQuery.isNotEmpty()) }
+    var focusSearch by remember(folderKey) { mutableStateOf(false) }
+    LaunchedEffect(nameQuery) {
+        if (nameQuery.isNotEmpty()) searchOpen = true
+    }
+    LaunchedEffect(selecting) {
+        if (selecting && nameQuery.isEmpty()) searchOpen = false
+    }
+    LaunchedEffect(pageActive) {
+        if (!pageActive) keyboard?.hide()
+    }
+    fun closeFileSearch() {
+        searchOpen = false
+        focusSearch = false
+        keyboard?.hide()
+        if (nameQuery.isNotEmpty()) onNameQueryChange("")
+    }
+    // Inside the page, so this callback is registered after the destination's
+    // predictive-back handler and runs first. The page stays put.
+    PredictiveBackCommit(
+        enabled = pageActive && localSearch && searchOpen && !selecting,
+        onCommit = { closeFileSearch() },
+    )
+    val showFileSearch = localSearch && searchOpen && !selecting && showTitleRow
     val toolbarShortcuts = effectiveContentShortcuts(prefs.shortcuts, isRecycleBin)
     fun invokeSelectedAction(action: ContentShortcutAction) {
         runShortcutAction(
@@ -363,7 +405,17 @@ fun ContentGridScreen(
                 },
             )
             }
-            if (!selecting && showTitleRow) {
+            if (showFileSearch) {
+            FileSearchTopBar(
+                query = nameQuery,
+                onQueryChange = onNameQueryChange,
+                hint = localSearchHint,
+                requestFocus = focusSearch && pageActive,
+                onFocused = { focusSearch = false },
+                onClose = { closeFileSearch() },
+            )
+            }
+            if (!selecting && showTitleRow && !showFileSearch) {
             TopAppBar(
                 windowInsets = GridBarInsets,
                 navigationIcon = {
@@ -586,15 +638,18 @@ fun ContentGridScreen(
                         Text(text = stringResource(R.string.action_empty_recycle))
                     }
                 }
+                if (localSearch) {
+                    ToolIconButton(
+                        icon = Icons.Outlined.Search,
+                        description = stringResource(R.string.search_open),
+                        onClick = {
+                            searchOpen = true
+                            focusSearch = true
+                        },
+                    )
+                }
                 },
             )
-            }
-            if (localSearch && !selecting) {
-                NameSearchField(
-                    query = nameQuery,
-                    onQueryChange = onNameQueryChange,
-                    hint = localSearchHint,
-                )
             }
             if (scanning) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -1451,6 +1506,84 @@ private fun BadgeChip(text: String) {
 }
 
 private val GridBarInsets = WindowInsets(0, 0, 0, 0)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FileSearchTopBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    hint: String,
+    requestFocus: Boolean,
+    onFocused: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val textFieldState = rememberTextFieldState(initialText = query)
+    LaunchedEffect(requestFocus) {
+        if (!requestFocus) return@LaunchedEffect
+        focusRequester.requestFocus()
+        keyboard?.show()
+        onFocused()
+    }
+    LaunchedEffect(query) {
+        val current = textFieldState.text.toString()
+        if (current != query) textFieldState.setTextAndPlaceCursorAtEnd(query)
+    }
+    LaunchedEffect(textFieldState) {
+        snapshotFlow { textFieldState.text.toString() }.collect { typed ->
+            if (typed != query) onQueryChange(typed)
+        }
+    }
+    TopAppBar(
+        windowInsets = GridBarInsets,
+        navigationIcon = {
+            ToolIconButton(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                description = stringResource(R.string.search_back),
+                onClick = onClose,
+            )
+        },
+        title = {
+            BasicTextField(
+                state = textFieldState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester),
+                textStyle = MaterialTheme.typography.titleLarge.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                onKeyboardAction = KeyboardActionHandler { _ -> keyboard?.hide() },
+                lineLimits = TextFieldLineLimits.SingleLine,
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                decorator = TextFieldDecorator { inner ->
+                    Box {
+                        if (textFieldState.text.isEmpty()) {
+                            Text(
+                                text = hint,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        inner()
+                    }
+                },
+            )
+        },
+        actions = {
+            if (textFieldState.text.isNotEmpty()) {
+                ToolIconButton(
+                    icon = Icons.Filled.Close,
+                    description = stringResource(R.string.search_clear),
+                    onClick = { textFieldState.clearText() },
+                )
+            }
+        },
+    )
+}
 
 private fun formatDuration(ms: Long): String {
     val totalSec = ms / 1000
