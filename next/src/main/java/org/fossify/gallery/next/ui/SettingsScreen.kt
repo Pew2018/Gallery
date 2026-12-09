@@ -2,6 +2,7 @@ package org.fossify.gallery.next.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -25,7 +27,9 @@ import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,6 +39,8 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -53,6 +59,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -61,7 +70,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import org.fossify.gallery.next.R
-import org.fossify.gallery.next.backup.TransferKind
+import org.fossify.gallery.next.backup.TransferPickCategory
 import org.fossify.gallery.next.backup.TransferPreview
 import org.fossify.gallery.next.security.LockConfig
 import org.fossify.gallery.next.security.LockKind
@@ -119,11 +128,13 @@ fun SettingsScreen(
     viewerPrefs: ViewerPrefs,
     preview: TransferPreview?,
     message: String?,
+    cacheMessage: String?,
     settingsUnavailable: Boolean,
     diagnosticsEnabled: Boolean,
     onExportAll: () -> Unit,
-    onExportKind: (TransferKind) -> Unit,
+    onExportCategory: (TransferPickCategory) -> Unit,
     onImport: () -> Unit,
+    onImportCategory: (TransferPickCategory) -> Unit,
     onConfirmRestore: () -> Unit,
     onCancelRestore: () -> Unit,
     onLanguage: (AppLanguage) -> Unit,
@@ -202,10 +213,12 @@ fun SettingsScreen(
                 SettingsPage.Data -> DataSettingsPage(
                     contentModifier,
                     message,
+                    cacheMessage,
                     diagnosticsEnabled,
                     onExportAll,
-                    onExportKind,
+                    onExportCategory,
                     onImport,
+                    onImportCategory,
                     onDiagnosticsEnabled,
                     onClearThumbs,
                     onExportDiagnostics,
@@ -464,13 +477,10 @@ private fun ViewSettingsPage(
         item(key = "view-orientation") {
             AppSettingsCard {
                 PreferenceGroupHeader(title = stringResource(R.string.settings_viewer_orientation))
-                ViewerOrientationMode.entries.forEach { mode ->
-                    SettingsRadioRow(
-                        label = orientationLabel(mode),
-                        selected = viewerPrefs.orientation == mode,
-                        onClick = { onViewerPrefs(viewerPrefs.copy(orientation = mode)) },
-                    )
-                }
+                OrientationPicker(
+                    mode = viewerPrefs.orientation,
+                    onMode = { onViewerPrefs(viewerPrefs.copy(orientation = it)) },
+                )
             }
         }
         item(key = "view-video") {
@@ -499,6 +509,115 @@ private fun ViewSettingsPage(
             }
         }
         item(key = "view-spacer") { NavigationBarsSpacer() }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun OrientationPicker(
+    mode: ViewerOrientationMode,
+    onMode: (ViewerOrientationMode) -> Unit,
+) {
+    val fixedModes = listOf(
+        ViewerOrientationMode.Portrait,
+        ViewerOrientationMode.Landscape,
+        ViewerOrientationMode.ReverseLandscape,
+    )
+    val fixedSelected = mode in fixedModes
+    val primaryOptions = listOf(
+        ViewerOrientationMode.FollowSystem to stringResource(R.string.settings_viewer_orient_system),
+        ViewerOrientationMode.FollowDevice to stringResource(R.string.settings_viewer_orient_device),
+        ViewerOrientationMode.AspectRatio to stringResource(R.string.settings_viewer_orient_aspect),
+    )
+    val fixedLabel = stringResource(R.string.settings_viewer_orient_fixed)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        ) {
+            primaryOptions.take(2).forEachIndexed { index, (option, label) ->
+                val checked = mode == option
+                ToggleButton(
+                    checked = checked,
+                    onCheckedChange = { if (it) onMode(option) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { role = Role.RadioButton },
+                    shapes = if (index == 0) {
+                        ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    } else {
+                        ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    },
+                    colors = ToggleButtonDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    ),
+                ) {
+                    Text(text = label, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        ) {
+            val aspect = primaryOptions[2]
+            ToggleButton(
+                checked = mode == aspect.first,
+                onCheckedChange = { if (it) onMode(aspect.first) },
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { role = Role.RadioButton },
+                shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
+                colors = ToggleButtonDefaults.colors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                ),
+            ) {
+                Text(text = aspect.second, style = MaterialTheme.typography.labelLarge)
+            }
+            ToggleButton(
+                checked = fixedSelected,
+                onCheckedChange = {
+                    if (it) {
+                        onMode(
+                            if (fixedSelected) mode else ViewerOrientationMode.Portrait,
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { role = Role.RadioButton },
+                shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                colors = ToggleButtonDefaults.colors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                ),
+            ) {
+                Text(text = fixedLabel, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        if (fixedSelected) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+            ) {
+                fixedModes.forEach { option ->
+                    SettingsRadioRow(
+                        label = orientationLabel(option),
+                        selected = mode == option,
+                        onClick = { onMode(option) },
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -547,23 +666,37 @@ private fun orientationLabel(mode: ViewerOrientationMode): String = stringResour
 private fun DataSettingsPage(
     modifier: Modifier,
     message: String?,
+    cacheMessage: String?,
     diagnosticsEnabled: Boolean,
     onExportAll: () -> Unit,
-    onExportKind: (TransferKind) -> Unit,
+    onExportCategory: (TransferPickCategory) -> Unit,
     onImport: () -> Unit,
+    onImportCategory: (TransferPickCategory) -> Unit,
     onDiagnosticsEnabled: (Boolean) -> Unit,
     onClearThumbs: () -> Unit,
     onExportDiagnostics: () -> Unit,
 ) {
     var showExportKinds by remember { mutableStateOf(false) }
+    var showImportKinds by remember { mutableStateOf(false) }
     val scrollState = rememberLazyListState()
     if (showExportKinds) {
-        ExportKindDialog(
+        TransferCategoryDialog(
+            title = stringResource(R.string.settings_export_kind_title),
             onPick = {
                 showExportKinds = false
-                onExportKind(it)
+                onExportCategory(it)
             },
             onDismiss = { showExportKinds = false },
+        )
+    }
+    if (showImportKinds) {
+        TransferCategoryDialog(
+            title = stringResource(R.string.settings_import_kind_title),
+            onPick = {
+                showImportKinds = false
+                onImportCategory(it)
+            },
+            onDismiss = { showImportKinds = false },
         )
     }
     LazyColumn(modifier = modifier, state = scrollState) {
@@ -583,6 +716,14 @@ private fun DataSettingsPage(
                             .padding(top = 8.dp),
                     ) {
                         Text(text = stringResource(R.string.settings_export_pick))
+                    }
+                    FilledTonalButton(
+                        onClick = { showImportKinds = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                    ) {
+                        Text(text = stringResource(R.string.settings_import_pick))
                     }
                     OutlinedButton(
                         onClick = onImport,
@@ -613,6 +754,13 @@ private fun DataSettingsPage(
                 ) {
                     Text(text = stringResource(R.string.settings_clear_thumbs))
                 }
+                if (cacheMessage != null) {
+                    Text(
+                        text = cacheMessage,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                    )
+                }
             }
         }
         item(key = "data-diagnostics") {
@@ -638,21 +786,22 @@ private fun DataSettingsPage(
 }
 
 @Composable
-private fun ExportKindDialog(
-    onPick: (TransferKind) -> Unit,
+private fun TransferCategoryDialog(
+    title: String,
+    onPick: (TransferPickCategory) -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.settings_export_kind_title)) },
+        title = { Text(text = title) },
         text = {
             Column {
-                TransferKind.entries.forEach { kind ->
+                TransferPickCategory.entries.forEach { category ->
                     TextButton(
-                        onClick = { onPick(kind) },
+                        onClick = { onPick(category) },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(text = transferKindLabel(kind))
+                        Text(text = transferCategoryLabel(category))
                     }
                 }
             }
@@ -667,15 +816,11 @@ private fun ExportKindDialog(
 }
 
 @Composable
-private fun transferKindLabel(kind: TransferKind): String = stringResource(
-    when (kind) {
-        TransferKind.FavoriteMedia -> R.string.settings_export_favorite_media
-        TransferKind.FavoriteFolders -> R.string.settings_export_favorite_folders
-        TransferKind.Appearance -> R.string.settings_export_appearance
-        TransferKind.Browse -> R.string.settings_export_browse
-        TransferKind.ContentSort -> R.string.settings_export_content_sort
-        TransferKind.Viewer -> R.string.settings_export_viewer
-        TransferKind.Diagnostics -> R.string.settings_export_diagnostics_pref
+private fun transferCategoryLabel(category: TransferPickCategory): String = stringResource(
+    when (category) {
+        TransferPickCategory.FavoriteMedia -> R.string.settings_export_favorite_media
+        TransferPickCategory.FavoriteFolders -> R.string.settings_export_favorite_folders
+        TransferPickCategory.Settings -> R.string.settings_export_settings
     },
 )
 
@@ -697,20 +842,8 @@ private fun RestorePreviewDialog(
                 preview.favoriteFolderCount?.let {
                     Text(text = stringResource(R.string.settings_count_folder_favorites, it))
                 }
-                if (preview.includesAppearance) {
-                    Text(text = stringResource(R.string.settings_count_appearance))
-                }
-                if (preview.includesBrowse) {
-                    Text(text = stringResource(R.string.settings_count_browse))
-                }
-                preview.contentSortLocations?.let {
-                    Text(text = stringResource(R.string.settings_count_content_sort, it))
-                }
-                if (preview.includesViewer) {
-                    Text(text = stringResource(R.string.settings_count_viewer))
-                }
-                if (preview.includesDiagnostics) {
-                    Text(text = stringResource(R.string.settings_count_diagnostics))
+                if (preview.includesSettings) {
+                    Text(text = stringResource(R.string.settings_count_settings))
                 }
             }
         },

@@ -167,7 +167,6 @@ import org.fossify.gallery.next.viewer.ViewerRect
 import org.fossify.gallery.next.viewer.ViewerReleaseAction
 import org.fossify.gallery.next.viewer.ZoomRelease
 import org.fossify.gallery.next.viewer.centeredFitRect
-import org.fossify.gallery.next.viewer.chromeAlphaForPagerOffset
 import org.fossify.gallery.next.viewer.clampPanOffset
 import org.fossify.gallery.next.viewer.classifyViewerGesture
 import org.fossify.gallery.next.viewer.classifyViewerRelease
@@ -469,8 +468,7 @@ fun ViewerScreen(
             dismissProgress = dismissP,
             closeFade = liveScrim,
         )
-        val pagerFade = chromeAlphaForPagerOffset(pagerState.currentPageOffsetFraction)
-        val chromeInteractive = chromeVisible && !closing && pagerFade > 0.95f
+        val chromeInteractive = chromeVisible && !closing
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -537,7 +535,7 @@ fun ViewerScreen(
                     viewModel = viewModel,
                     isCurrent = isCurrent,
                     playback = isCurrent && transitionSettled && !closing && pagePose == null,
-                    chromeVisible = chromeVisible && chromeInteractive,
+                    chromeVisible = chromeInteractive,
                     onToggleChrome = ::toggleChrome,
                     flightRect = pagePose,
                     clipRadiusDp = if (isCurrent) poseCorner else 0f,
@@ -608,7 +606,8 @@ fun ViewerScreen(
             fun chromeFade(): Modifier = Modifier.graphicsLayer {
                 val dismissFade = (1f - dismissP).coerceIn(0f, 1f)
                 val latch = if (chromeVisible) 1f else 0f
-                alpha = (latch * liveScrim * pagerFade * dismissFade).coerceIn(0f, 1f)
+                // Keep chrome latched while visible across pager swipes; only content updates.
+                alpha = (latch * liveScrim * dismissFade).coerceIn(0f, 1f)
             }
             Row(
                 modifier = Modifier

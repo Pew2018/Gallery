@@ -25,8 +25,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.fossify.gallery.next.access.openApplicationSettings
+import org.fossify.gallery.next.backup.BackupCorruptException
 import org.fossify.gallery.next.backup.TransferApplyResult
 import org.fossify.gallery.next.backup.TransferKind
+import org.fossify.gallery.next.backup.TransferPickCategory
 import org.fossify.gallery.next.backup.TransferPreview
 import org.fossify.gallery.next.backup.TransferSnapshot
 import org.fossify.gallery.next.backup.appearanceToAppSettings
@@ -48,7 +50,7 @@ import org.fossify.gallery.next.backup.exportContentSortLocations
 import org.fossify.gallery.next.backup.favoriteFoldersFromStore
 import org.fossify.gallery.next.backup.importContentSortLocations
 import org.fossify.gallery.next.backup.parseTransferBytes
-import org.fossify.gallery.next.backup.previewTransfer
+import org.fossify.gallery.next.backup.scopedTo
 import org.fossify.gallery.next.backup.wrapAppLanguage
 import org.fossify.gallery.next.files.MediaChange
 import org.fossify.gallery.next.security.BiometricAuthenticator
@@ -78,9 +80,11 @@ class SettingsActivity : FragmentActivity() {
     private val securityViewModel: SecurityViewModel by viewModels()
     private var importPreview by mutableStateOf<TransferPreview?>(null)
     private var settingsMessage by mutableStateOf<String?>(null)
+    private var cacheMessage by mutableStateOf<String?>(null)
     private var pendingImport: ByteArray? = null
     private var pendingImportName: String? = null
-    private var pendingExportKind: TransferKind? = null
+    private var pendingImportScope: Set<TransferKind>? = null
+    private var pendingExportKinds: Set<TransferKind>? = null
     private var settingsUnavailable by mutableStateOf(false)
     private var actionGate by mutableStateOf<LockKind?>(null)
     private var pendingChange by mutableStateOf<MediaChange?>(null)
@@ -88,29 +92,35 @@ class SettingsActivity : FragmentActivity() {
     private val exportZipLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip"),
     ) { uri ->
-        if (uri != null) writeTransferTo(uri, kinds = TransferKind.entries.toSet())
+        val kinds = pendingExportKinds ?: TransferKind.entries.toSet()
+        pendingExportKinds = null
+        if (uri != null) writeTransferTo(uri, kinds = kinds)
     }
 
     private val exportTextLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
-        val kind = pendingExportKind
-        pendingExportKind = null
-        if (uri != null && kind != null) writeTransferTo(uri, kinds = setOf(kind))
+        val kinds = pendingExportKinds
+        pendingExportKinds = null
+        if (uri != null && kinds != null) writeTransferTo(uri, kinds = kinds)
     }
 
     private val exportJsonLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
-        val kind = pendingExportKind
-        pendingExportKind = null
-        if (uri != null && kind != null) writeTransferTo(uri, kinds = setOf(kind))
+        val kinds = pendingExportKinds
+        pendingExportKinds = null
+        if (uri != null && kinds != null) writeTransferTo(uri, kinds = kinds)
     }
 
     private val importBackupLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        if (uri != null) readImport(uri)
+        if (uri != null) {
+            readImport(uri)
+        } else {
+            pendingImportScope = null
+        }
     }
 
     private val exportDiagnosticsLauncher = registerForActivityResult(
@@ -157,24 +167,24 @@ class SettingsActivity : FragmentActivity() {
                             viewerPrefs = viewerPrefs,
                             preview = importPreview,
                             message = settingsMessage,
+                            cacheMessage = cacheMessage,
                             settingsUnavailable = settingsUnavailable,
                             diagnosticsEnabled = appSettings.diagnosticsEnabled,
-                            onExportAll = { exportZipLauncher.launch("gallery-transfer.zip") },
-                            onExportKind = ::launchExportKind,
-                            onImport = {
-                                importBackupLauncher.launch(
-                                    arrayOf(
-                                        "application/zip",
-                                        "application/json",
-                                        "text/plain",
-                                        "application/octet-stream",
-                                    ),
-                                )
+                            onExportAll = {
+                                pendingExportKinds = TransferKind.entries.toSet()
+                                exportZipLauncher.launch("gallery-transfer.zip")
                             },
+                            onExportCategory = ::launchExportCategory,
+                            onImport = {
+                                pendingImportScope = null
+                                launchImportPicker()
+                            },
+                            onImportCategory = ::launchImportCategory,
                             onConfirmRestore = ::confirmImport,
                             onCancelRestore = {
                                 pendingImport = null
                                 pendingImportName = null
+                                pendingImportScope = null
                                 importPreview = null
                             },
                             onLanguage = { language ->
@@ -193,7 +203,7 @@ class SettingsActivity : FragmentActivity() {
                             },
                             onClearThumbs = {
                                 val cleared = clearThumbnailCache(filesDir)
-                                settingsMessage = if (cleared.removedFiles == 0) {
+                                cacheMessage = if (cleared.removedFiles == 0) {
                                     getString(R.string.settings_thumbs_empty)
                                 } else {
                                     getString(R.string.settings_thumbs_cleared, cleared.removedFiles)
@@ -328,12 +338,33 @@ class SettingsActivity : FragmentActivity() {
         )
     }
 
-    private fun launchExportKind(kind: TransferKind) {
-        pendingExportKind = kind
-        when (kind) {
-            TransferKind.FavoriteMedia -> exportTextLauncher.launch(kind.entryName)
-            else -> exportJsonLauncher.launch(kind.entryName)
+    private fun launchExportCategory(category: TransferPickCategory) {
+        val kinds = category.kinds()
+        pendingExportKinds = kinds
+        when (category) {
+            TransferPickCategory.FavoriteMedia ->
+                exportTextLauncher.launch(TransferKind.FavoriteMedia.entryName)
+            TransferPickCategory.FavoriteFolders ->
+                exportJsonLauncher.launch(TransferKind.FavoriteFolders.entryName)
+            TransferPickCategory.Settings ->
+                exportZipLauncher.launch("gallery-settings.zip")
         }
+    }
+
+    private fun launchImportCategory(category: TransferPickCategory) {
+        pendingImportScope = category.kinds()
+        launchImportPicker()
+    }
+
+    private fun launchImportPicker() {
+        importBackupLauncher.launch(
+            arrayOf(
+                "application/zip",
+                "application/json",
+                "text/plain",
+                "application/octet-stream",
+            ),
+        )
     }
 
     private suspend fun currentTransferSnapshot(): TransferSnapshot {
@@ -363,7 +394,6 @@ class SettingsActivity : FragmentActivity() {
                 withContext(Dispatchers.IO) {
                     contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("no stream")
                 }
-                settingsMessage = getString(R.string.settings_export_done)
             } catch (_: Exception) {
                 settingsMessage = getString(R.string.settings_export_failed)
             }
@@ -371,6 +401,8 @@ class SettingsActivity : FragmentActivity() {
     }
 
     private fun readImport(uri: Uri) {
+        val scope = pendingImportScope
+        pendingImportScope = null
         lifecycleScope.launch {
             try {
                 val name = uri.lastPathSegment
@@ -378,14 +410,20 @@ class SettingsActivity : FragmentActivity() {
                     contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: throw IllegalStateException("no stream")
                 }
-                val preview = withContext(Dispatchers.IO) { previewTransfer(bytes, name) }
+                val parsed = withContext(Dispatchers.IO) {
+                    val full = parseTransferBytes(bytes, name)
+                    if (scope == null) full else full.scopedTo(scope)
+                        ?: throw BackupCorruptException("no matching transfer entries")
+                }
                 pendingImport = bytes
                 pendingImportName = name
-                importPreview = preview
+                pendingImportScope = scope
+                importPreview = parsed.preview
                 settingsMessage = null
             } catch (_: Exception) {
                 pendingImport = null
                 pendingImportName = null
+                pendingImportScope = null
                 importPreview = null
                 settingsMessage = getString(R.string.settings_import_unreadable)
             }
@@ -395,14 +433,18 @@ class SettingsActivity : FragmentActivity() {
     private fun confirmImport() {
         val bytes = pendingImport ?: return
         val name = pendingImportName
+        val scope = pendingImportScope
         pendingImport = null
         pendingImportName = null
+        pendingImportScope = null
         importPreview = null
         val languageBefore = runtime.appSettingsStore.state.value.resolvedLanguage()
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 val parsed = parseTransferBytes(bytes, name)
-                applyTransferEntries(parsed.entries) { kind, entryBytes ->
+                val scoped = if (scope == null) parsed else parsed.scopedTo(scope)
+                    ?: return@withContext TransferApplyResult.Failure("empty")
+                applyTransferEntries(scoped.entries) { kind, entryBytes ->
                     applyTransferKind(kind, entryBytes)
                 }
             }
@@ -472,7 +514,6 @@ class SettingsActivity : FragmentActivity() {
                 withContext(Dispatchers.IO) {
                     contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("no stream")
                 }
-                settingsMessage = getString(R.string.settings_diagnostics_done)
             } catch (_: Exception) {
                 settingsMessage = getString(R.string.settings_diagnostics_failed)
             }

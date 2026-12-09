@@ -122,6 +122,51 @@ class UserTransferTest {
     }
 
     @Test
+    fun settingsCategoryExportsOnlySettingsEntries() {
+        val snapshot = TransferSnapshot(
+            favoriteMedia = listOf("/sdcard/a.jpg"),
+            favoriteFolders = listOf(FavoriteFolderEntry("/sdcard/DCIM", 1L)),
+            appearance = AppSettingsFile(language = "zh-rCN"),
+            viewer = ViewerPrefs(allowZoom = false),
+            diagnosticsEnabled = false,
+        )
+        val zip = buildTransferZip(snapshot, TransferPickCategory.Settings.kinds())
+        val entries = readZip(zip)
+        assertEquals(SETTINGS_TRANSFER_KINDS.map { it.entryName }.toSet(), entries.keys)
+        assertTrue(previewTransfer(zip).includesSettings)
+        assertEquals(null, previewTransfer(zip).favoriteMediaCount)
+    }
+
+    @Test
+    fun scopedImportKeepsOnlyRequestedCategory() {
+        val snapshot = TransferSnapshot(
+            favoriteMedia = listOf("/sdcard/a.jpg"),
+            appearance = AppSettingsFile(language = "zh-rCN"),
+            viewer = ViewerPrefs(videoMuted = true),
+            diagnosticsEnabled = true,
+        )
+        val zip = buildTransferZip(snapshot)
+        val parsed = parseTransferBytes(zip)
+        val settingsOnly = parsed.scopedTo(TransferPickCategory.Settings.kinds())
+        assertTrue(settingsOnly != null)
+        assertTrue(settingsOnly!!.preview.includesSettings)
+        assertEquals(null, settingsOnly.preview.favoriteMediaCount)
+        assertFalse(settingsOnly.entries.containsKey(ENTRY_FAVORITE_MEDIA))
+
+        val mediaOnly = parsed.scopedTo(TransferPickCategory.FavoriteMedia.kinds())
+        assertEquals(setOf(TransferKind.FavoriteMedia), mediaOnly!!.preview.kinds)
+
+        val noFoldersZip = buildTransferZip(
+            snapshot,
+            setOf(TransferKind.FavoriteMedia) + SETTINGS_TRANSFER_KINDS,
+        )
+        assertEquals(
+            null,
+            parseTransferBytes(noFoldersZip).scopedTo(TransferPickCategory.FavoriteFolders.kinds()),
+        )
+    }
+
+    @Test
     fun importZipAppliesValidAndSkipsCorruptKind() {
         val dir = temp.newFolder("userdata")
         val store = FileFavoriteStore(dir)

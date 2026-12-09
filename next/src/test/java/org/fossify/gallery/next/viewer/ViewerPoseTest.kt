@@ -212,14 +212,6 @@ class ViewerPoseTest {
         assertTrue(shouldCommitDismiss(1f))
     }
 
-    @Test
-    fun chromeFadesAcrossPagerOffsetAndReturnsAtRest() {
-        assertEquals(1f, chromeAlphaForPagerOffset(0f), 0.0001f)
-        assertEquals(0f, chromeAlphaForPagerOffset(0.15f), 0.0001f)
-        assertEquals(0f, chromeAlphaForPagerOffset(-0.4f), 0.0001f)
-        assertEquals(0.5f, chromeAlphaForPagerOffset(0.075f), 0.02f)
-    }
-
     private fun assertRect(expected: ViewerRect, actual: ViewerRect) {
         assertEquals(expected.left, actual.left, 0.05f)
         assertEquals(expected.top, actual.top, 0.05f)

@@ -43,9 +43,6 @@ const val ZOOM_ANIM_MS = 300
 /** Near-zero-velocity pan clamp duration. */
 const val PAN_CLAMP_MS = 165
 
-/** Pager offset at which viewer chrome is fully faded. */
-const val VIEWER_CHROME_FADE_OFFSET = 0.15f
-
 /** Pinch nearer than this to 1 springs back to the resting pose. */
 const val ZOOM_SETTLE_SCALE = 1.02f
 
@@ -270,14 +267,6 @@ fun neighborPageAlpha(
     }
     val dismiss = (1f - dismissProgress).coerceIn(0f, 1f)
     return (predictive * dismiss).coerceIn(0f, 1f)
-}
-
-fun chromeAlphaForPagerOffset(
-    offsetFraction: Float,
-    fadeDistance: Float = VIEWER_CHROME_FADE_OFFSET,
-): Float {
-    val distance = fadeDistance.coerceAtLeast(0.0001f)
-    return (1f - abs(offsetFraction) / distance).coerceIn(0f, 1f)
 }
 
 fun shouldCommitSwipeDismiss(progress: Float): Boolean = shouldCommitDismiss(progress)

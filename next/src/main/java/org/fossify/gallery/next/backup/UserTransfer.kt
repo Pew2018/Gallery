@@ -23,6 +23,28 @@ enum class TransferKind(val entryName: String) {
     }
 }
 
+/** User-facing single export/import picks. Settings covers every settings TransferKind. */
+enum class TransferPickCategory {
+    FavoriteMedia,
+    FavoriteFolders,
+    Settings,
+    ;
+
+    fun kinds(): Set<TransferKind> = when (this) {
+        FavoriteMedia -> setOf(TransferKind.FavoriteMedia)
+        FavoriteFolders -> setOf(TransferKind.FavoriteFolders)
+        Settings -> SETTINGS_TRANSFER_KINDS
+    }
+}
+
+val SETTINGS_TRANSFER_KINDS: Set<TransferKind> = setOf(
+    TransferKind.Appearance,
+    TransferKind.Browse,
+    TransferKind.ContentSort,
+    TransferKind.Viewer,
+    TransferKind.Diagnostics,
+)
+
 data class TransferSnapshot(
     val favoriteMedia: List<String> = emptyList(),
     val favoriteFolders: List<FavoriteFolderEntry> = emptyList(),
@@ -45,7 +67,33 @@ data class TransferPreview(
     val contentSortLocations: Int? = null,
     val includesViewer: Boolean = false,
     val includesDiagnostics: Boolean = false,
-)
+) {
+    val includesSettings: Boolean =
+        includesAppearance ||
+            includesBrowse ||
+            includesContentSort ||
+            includesViewer ||
+            includesDiagnostics
+}
+
+/** Keeps only [scope] kinds in a parsed package; returns null when nothing remains. */
+fun ParsedTransfer.scopedTo(scope: Set<TransferKind>): ParsedTransfer? {
+    if (scope.isEmpty()) return this
+    val kept = entries.filterKeys { name ->
+        val kind = TransferKind.fromEntryName(name) ?: return@filterKeys false
+        kind in scope
+    }
+    if (kept.isEmpty()) return null
+    val validated = linkedMapOf<TransferKind, ByteArray>()
+    for ((name, bytes) in kept) {
+        val kind = TransferKind.fromEntryName(name) ?: continue
+        if (runCatching { validateEntry(kind, bytes) }.isSuccess) {
+            validated[kind] = bytes
+        }
+    }
+    if (validated.isEmpty()) return null
+    return ParsedTransfer(preview = previewOf(validated), entries = kept)
+}
 
 data class ParsedTransfer(
     val preview: TransferPreview,
