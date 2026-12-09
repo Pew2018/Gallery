@@ -132,11 +132,10 @@ fun siblingUnderlayTranslationX(progress: Float, widthPx: Float, exitSign: Int):
 fun siblingTabAlpha(@Suppress("UNUSED_PARAMETER") progress: Float): Float = 1f
 
 /**
- * Card is a stacked page (scale, corners, fade) for photo-config edit (D026).
+ * Card is a modal sheet (search, editor, lock). It may fade on commit.
  * SiblingSlide is two bottom-bar items on one level.
- * ActivityShift is the MaterialNG activity pair for a tap or the toolbar back.
- * While a finger is down the same style seeks the centered 0.90 surface (D036).
- * Folders and settings pages use it.
+ * ActivityShift is the opaque hierarchical card: folders, settings, and
+ * photo-config edit. Travel 0 is full bleed, 1 is the preview, 2 is off screen.
  */
 enum class BackDismissStyle { Card, SiblingSlide, ActivityShift }
 
@@ -153,41 +152,10 @@ private val PredictiveBackSettle = tween<Float>(durationMillis = 160, easing = L
 /** Card fade after the settle; Google Photos takes about 180 ms. */
 private val PredictiveBackFade = tween<Float>(durationMillis = 180, easing = FastOutSlowInEasing)
 
-/** Release fade. Runs after the lift has settled, so the surface is not still moving. */
-private val PredictiveReleaseFade = tween<Float>(
-    durationMillis = PREDICTIVE_RELEASE_FADE_MS,
-    easing = StandardAccelerateEasing,
+private val HierarchicalEnter = tween<Float>(
+    durationMillis = HIERARCHICAL_ENTER_MS,
+    easing = StandardDecelerateEasing,
 )
-
-private val ActivityShiftRestore = tween<Float>(
-    durationMillis = ACTIVITY_EXIT_MS,
-    easing = ActivityAxisEasing,
-)
-
-/**
- * Settings-home enter. Same pair as a MaterialNG activity open: 4% along X and
- * alpha 0.92 → 1 over [ACTIVITY_ENTER_MS]. The layer is removed once it settles.
- */
-@Composable
-fun Modifier.activityAxisEnter(): Modifier {
-    val progress = remember { Animatable(0f) }
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val sign = slideSignForLayout(1, rtl)
-    LaunchedEffect(Unit) {
-        progress.animateTo(
-            1f,
-            animationSpec = tween(durationMillis = ACTIVITY_ENTER_MS, easing = ActivityAxisEasing),
-        )
-    }
-    // Keep the layer. Dropping it when the tween ends rebuilds the page and
-    // the last sample pops back to a full-bleed frame.
-    return graphicsLayer {
-        val remaining = 1f - progress.value
-        if (remaining <= 0.001f) return@graphicsLayer
-        translationX = activityChildTranslationX(remaining, size.width, sign)
-        alpha = activityChildAlpha(remaining)
-    }
-}
 
 /**
  * One-shot fade and short rise used when an overlay first appears.
@@ -253,8 +221,7 @@ private fun Modifier.predictiveDismissDraw(
             translationX = siblingTabTranslationX(p, size.width, siblingExitSign())
         }
         BackDismissStyle.ActivityShift -> applyActivityShiftFrame(
-            progress = progress.value,
-            fade = alpha.value,
+            travel = progress.value,
             gestureSeek = gestureSeek(),
             fromRightEdge = fromRightEdge(),
             exitSign = activityMotionSign(layoutSign(), fromRightEdge()),
@@ -269,13 +236,13 @@ private fun Modifier.predictiveDismissDraw(
 }
 
 /**
- * Tap and toolbar back slide 4%. A finger seek lifts the page to the platform
- * predictive-back surface: scale 0.90, corner 28dp, and a shift that keeps an
- * 8dp margin, including a decelerated vertical drift with the finger (D036).
+ * One card pose for the finger, the toolbar, and the enter.
+ * Travel 0 is full bleed, 1 is the platform preview, 2 is off screen.
+ * A finger uses the edge it started on. Enter and toolbar back use [exitSign].
+ * The surface stays opaque; [hierarchicalAlpha] does not follow the old fade.
  */
 internal fun GraphicsLayerScope.applyActivityShiftFrame(
-    progress: Float,
-    fade: Float,
+    travel: Float,
     gestureSeek: Boolean,
     fromRightEdge: Boolean,
     exitSign: Int,
@@ -283,46 +250,31 @@ internal fun GraphicsLayerScope.applyActivityShiftFrame(
     /** Progress at which vertical drift froze. NaN while the finger still owns it. */
     verticalLock: Float = Float.NaN,
 ) {
-    val p = progress.coerceIn(0f, 1f)
-    if (gestureSeek) {
-        this.alpha = fade.coerceIn(0f, 1f)
-        val scale = predictiveSurfaceScale(p)
-        scaleX = scale
-        scaleY = scale
-        val marginPx = 8.dp.toPx()
-        translationX = predictiveDismissTranslationX(
-            progress = p,
-            widthPx = size.width,
-            fromRightEdge = fromRightEdge,
-            eightDpPx = marginPx,
-        )
-        val yProgress = if (verticalLock.isNaN()) p else verticalLock.coerceIn(0f, 1f)
-        translationY = predictiveSurfaceTranslationY(touchY, size.height, marginPx) * yProgress
-        val radius = predictiveSurfaceCornerDp(p)
-        if (radius > 0.5f) {
-            shape = RoundedCornerShape(radius.dp)
-            clip = true
-        } else {
-            clip = false
-        }
-        shadowElevation = 8.dp.toPx() * p
-    } else if (p > 0f) {
-        scaleX = 1f
-        scaleY = 1f
-        translationY = 0f
-        clip = false
-        shadowElevation = 0f
-        this.alpha = fade.coerceIn(0f, 1f) * activityChildAlpha(p)
-        translationX = activityChildTranslationX(p, size.width, exitSign)
+    val t = travel.coerceIn(0f, HIERARCHICAL_TRAVEL_END)
+    this.alpha = hierarchicalAlpha(t)
+    val scale = hierarchicalScale(t)
+    scaleX = scale
+    scaleY = scale
+    val marginPx = 8.dp.toPx()
+    val towardNegativeX = if (gestureSeek) fromRightEdge else exitSign < 0
+    translationX = hierarchicalTranslationX(
+        t = t,
+        widthPx = size.width,
+        towardNegativeX = towardNegativeX,
+        eightDpPx = marginPx,
+        marginPx = HIERARCHICAL_LEAVE_MARGIN_DP.dp.toPx(),
+    )
+    val yProgress = if (verticalLock.isNaN()) hierarchicalPeek(t) else verticalLock.coerceIn(0f, 1f)
+    translationY = predictiveSurfaceTranslationY(touchY, size.height, marginPx) * yProgress
+    val radius = hierarchicalCornerDp(t)
+    if (radius > 0.5f) {
+        shape = RoundedCornerShape(radius.dp)
+        clip = true
     } else {
-        scaleX = 1f
-        scaleY = 1f
-        translationX = 0f
-        translationY = 0f
         clip = false
-        shadowElevation = 0f
-        this.alpha = fade.coerceIn(0f, 1f)
+        shape = RoundedCornerShape(0.dp)
     }
+    shadowElevation = 8.dp.toPx() * hierarchicalEdge(t)
 }
 
 private fun GraphicsLayerScope.applyPredictiveDismiss(progress: Float, fromRightEdge: Boolean) {
@@ -378,7 +330,7 @@ fun PredictiveBackCommit(
  * The transform itself is drawn from the [Animatable] and does not recompose
  * [content] while the finger moves.
  *
- * [controller] lets the toolbar up arrow drive the same settle/fade as the
+ * [controller] lets the toolbar up arrow drive the same card exit as the
  * gesture. Without it the arrow would call the destination callback directly
  * and the page would swap in one frame.
  */
@@ -391,16 +343,15 @@ fun PredictiveBackDismissBox(
     onScrubbing: (Boolean) -> Unit = {},
     /**
      * Button back (no gesture samples) fades the layer before [onDismiss].
-     * Leave false on thumbnail grids: a fresh graphics layer can blank them,
-     * and D026 plays the card settle + fade instead.
-     * Gesture commits settle scale then fade; they do not snap.
+     * Leave false on hierarchical cards: those travel off screen instead of fading.
+     * Also leave false on thumbnail grids, where a fresh graphics layer can blank them.
      */
     fadeButtonBack: Boolean = false,
     controller: HierarchicalDismissController? = null,
     /**
-     * Bottom-bar siblings slide a full width together. Photo-config edit keeps the
-     * card. Folders and settings use the activity pair for a tap, and the lifted
-     * predictive-back surface while a finger is down.
+     * Bottom-bar siblings slide a full width together. Hierarchical pages
+     * (folders, settings, photo-config edit) use one opaque card for the finger,
+     * the toolbar, and the enter. Search and modal sheets keep [BackDismissStyle.Card].
      */
     style: BackDismissStyle = BackDismissStyle.Card,
     siblingExitSign: Int = 1,
@@ -411,8 +362,7 @@ fun PredictiveBackDismissBox(
     onTouchY: (Float) -> Unit = {},
     /**
      * Progress frozen for the vertical drift once the finger lifts.
-     * NaN while the finger is still down. Callers that draw the shift themselves
-     * read this so the card does not keep drifting during the fade.
+     * NaN while the finger is still down.
      */
     onVerticalLock: (Float) -> Unit = {},
     /**
@@ -421,11 +371,17 @@ fun PredictiveBackDismissBox(
      */
     drawTransform: Boolean = true,
     /**
-     * Shared with the page underneath so both layers translate from one clock.
+     * Shared with the caller when the enter has to start at [HIERARCHICAL_TRAVEL_END].
      * Null keeps a private clock (sheets, editor, settings home).
      */
     sharedProgress: Animatable<Float, AnimationVector1D>? = null,
-    /** Fade clock for a caller that draws [BackDismissStyle.ActivityShift] itself. */
+    /**
+     * Start value of the private clock. Hierarchical enter passes
+     * [HIERARCHICAL_TRAVEL_END] so the card begins off screen. Ignored when
+     * [sharedProgress] is set.
+     */
+    initialTravel: Float = 0f,
+    /** Fade clock for a caller that draws [BackDismissStyle.Card] itself. */
     sharedAlpha: Animatable<Float, AnimationVector1D>? = null,
     /** True while a finger seek owns the transform, including the release fade. */
     onGestureSeek: (Boolean) -> Unit = {},
@@ -439,7 +395,7 @@ fun PredictiveBackDismissBox(
     surfaceBackground: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val ownedProgress = remember(resetKey) { Animatable(0f) }
+    val ownedProgress = remember(resetKey) { Animatable(initialTravel) }
     val progress = sharedProgress ?: ownedProgress
     val ownedAlpha = remember(resetKey) { Animatable(1f) }
     val dismissAlpha = sharedAlpha ?: ownedAlpha
@@ -469,37 +425,34 @@ fun PredictiveBackDismissBox(
         onVerticalLock(next)
     }
 
+    // Enter plays travel 2 → 0. A finger snapTo cancels this and the effect does
+    // not restart, so the gesture keeps the clock.
+    LaunchedEffect(resetKey) {
+        if (style != BackDismissStyle.ActivityShift) return@LaunchedEffect
+        if (progress.value <= 0.001f) return@LaunchedEffect
+        progress.animateTo(0f, animationSpec = HierarchicalEnter)
+    }
+
     suspend fun commitDismiss() {
         if (settled || dismissing) return
         dismissing = true
         setScrubbing(true)
         try {
-            val fadeWithScale = gestureSeek && style == BackDismissStyle.ActivityShift
-            if (fadeWithScale) {
-                // Freeze the vertical drift, finish any remaining lift, then fade
-                // with the surface held still. Fading while the card is still
-                // moving is the unordered exit.
+            if (style == BackDismissStyle.ActivityShift) {
+                // Hold the vertical drift, then slide the opaque card off screen.
                 val released = progress.value
-                publishVerticalLock(released)
-                val settleMs = predictiveReleaseSettleMs(released)
-                if (settleMs > 0) {
-                    progress.animateTo(
-                        1f,
-                        tween(durationMillis = settleMs, easing = StandardDecelerateEasing),
-                    )
-                }
-                dismissAlpha.animateTo(0f, animationSpec = PredictiveReleaseFade)
+                publishVerticalLock(released.coerceIn(0f, 1f))
+                progress.animateTo(
+                    HIERARCHICAL_TRAVEL_END,
+                    tween(
+                        durationMillis = hierarchicalCommitMs(released),
+                        easing = StandardDecelerateEasing,
+                    ),
+                )
             } else {
                 if (progress.value < 1f) {
-                    val settle = if (style == BackDismissStyle.ActivityShift) {
-                        tween<Float>(durationMillis = ACTIVITY_ENTER_MS, easing = ActivityAxisEasing)
-                    } else {
-                        PredictiveBackSettle
-                    }
-                    progress.animateTo(1f, animationSpec = settle)
+                    progress.animateTo(1f, animationSpec = PredictiveBackSettle)
                 }
-                // The photo-config card still fades after its settle (D026).
-                // Toolbar back keeps the 4% pair and does not fade.
                 if (style == BackDismissStyle.Card && controller != null) {
                     dismissAlpha.animateTo(0f, animationSpec = PredictiveBackFade)
                 }
@@ -540,7 +493,6 @@ fun PredictiveBackDismissBox(
                 setScrubbing(next > 0.001f)
             }
             if (gestured) {
-                // Gesture commit: settle the lift, then fade the held surface.
                 commitDismiss()
             } else if (fadeButtonBack) {
                 setScrubbing(true)
@@ -556,7 +508,10 @@ fun PredictiveBackDismissBox(
             if (!settled) {
                 publishVerticalLock(Float.NaN)
                 val restore = if (style == BackDismissStyle.ActivityShift) {
-                    ActivityShiftRestore
+                    tween<Float>(
+                        durationMillis = hierarchicalCancelMs(progress.value),
+                        easing = StandardDecelerateEasing,
+                    )
                 } else {
                     PredictiveBackSettle
                 }
@@ -576,19 +531,24 @@ fun PredictiveBackDismissBox(
     }
 
     val active = scrubbing || fadeButtonBack || settled || dismissing
+    val scrimPage = style == BackDismissStyle.ActivityShift ||
+        (style == BackDismissStyle.Card && controller != null)
     Box(modifier = modifier.fillMaxSize()) {
-        // Only the gallery card lifts off a dimmed parent; other dismiss boxes
-        // keep their previous flat look.
-        val scrim = if (style == BackDismissStyle.Card && controller != null) {
-            predictiveScrimAlpha(progress.value, dismissAlpha.value)
-        } else {
-            0f
-        }
-        if (scrim > 0.001f) {
+        // Outside the scaled card, so the dimming stays on the parent. Alpha is
+        // read in draw; composing it from progress would rebuild the page per sample.
+        if (scrimPage) {
+            val scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 1f)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = scrim)),
+                    .graphicsLayer {
+                        alpha = if (style == BackDismissStyle.ActivityShift) {
+                            hierarchicalScrim(progress.value)
+                        } else {
+                            predictiveScrimAlpha(progress.value, dismissAlpha.value)
+                        }
+                    }
+                    .background(scrimColor),
             )
         }
         Box(
@@ -702,28 +662,29 @@ fun PredictiveBackDestinationLayers(
     // on the first transitionSpec call, and the following recomposition then plays
     // the shared-axis slide a second time.
     val snapEnds = remember { arrayOfNulls<GalleryDestination>(2) }
-    val siblingProgress = remember(destination) { Animatable(0f) }
     var recentDestinations by remember { mutableStateOf(listOf(destination)) }
+    var previousDestination by remember { mutableStateOf(destination) }
     val parent = remember(destination, history, navOrder, hostTab) {
         resolveNavigateUp(destination, history, navOrder, hostTab)?.first
+    }
+    val cardExit = destination.usesCardExit(history)
+    val openedForward = previousDestination != destination && cardExit && parent == previousDestination
+    val siblingProgress = remember(destination) {
+        Animatable(if (openedForward) HIERARCHICAL_TRAVEL_END else 0f)
     }
     // The leftmost tab is the only page with no parent: system back leaves the app.
     // Every other page, including a non-leftmost tab, keeps its back target underneath
     // so the edge gesture reveals that page instead of the home screen.
     val underlayParent = parent
-    val cardExit = destination.usesCardExit(history)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val siblingParent = parent?.takeIf {
         destination.isBarSibling(history) && it.isBarSibling(emptyList())
     }
     val dismissStyle = when {
         siblingParent != null -> BackDismissStyle.SiblingSlide
-        destination is GalleryDestination.Folder -> BackDismissStyle.ActivityShift
+        cardExit -> BackDismissStyle.ActivityShift
         else -> BackDismissStyle.Card
     }
-    var fromRightEdge by remember(destination) { mutableStateOf(false) }
-    var gestureSeek by remember(destination) { mutableStateOf(false) }
-    val activitySign = activityMotionSign(slideSignForLayout(1, rtl), fromRightEdge)
     val siblingExit = if (siblingParent != null) {
         siblingTabExitSign(destination, siblingParent, navOrder, rtl)
     } else {
@@ -741,6 +702,7 @@ fun PredictiveBackDestinationLayers(
     SideEffect {
         val nextRecent = (listOf(destination) + recentDestinations).distinct().take(4)
         if (nextRecent != recentDestinations) recentDestinations = nextRecent
+        if (previousDestination != destination) previousDestination = destination
     }
     // The latch only covers the segment that ends on its target. Once the user moves
     // anywhere else it must go, otherwise the next A→B transition (e.g. back to the
@@ -764,10 +726,13 @@ fun PredictiveBackDestinationLayers(
     } else {
         destination
     }
-    // The page we just left is still in AnimatedContent for this frame. Skip the
-    // underlay until that handoff finishes so the same movable is not composed twice.
+    // Sibling handoff still skips the underlay while AnimatedContent holds that
+    // page. A hierarchical card keeps its parent underneath for the whole visit;
+    // the content lambda below does not compose that same movable.
     val leaving = recentDestinations.firstOrNull()?.takeIf { it != destination }
-    val revealedParent = underlayParent?.takeIf { scrubbing || it != leaving }
+    val revealedParent = underlayParent?.takeIf {
+        dismissStyle == BackDismissStyle.ActivityShift || scrubbing || it != leaving
+    }
     val composeForeground = shouldComposeDismissForeground(destination, revealedParent)
     val dismissController = remember { HierarchicalDismissController() }
     val density = LocalDensity.current
@@ -817,27 +782,16 @@ fun PredictiveBackDestinationLayers(
                     // Sibling pages keep the revealed page composed underneath an opaque
                     // page; it must not take taps until the gesture actually reveals it.
                     blockTouches = cardExit || scrubbing || destination.isBarSibling(history),
-                    modifier = Modifier.graphicsLayer {
-                        // The finger reveals the parent in place. The 1% activity
-                        // offset belongs to the tap and the toolbar back only.
-                        if (gestureSeek && dismissStyle == BackDismissStyle.ActivityShift) {
-                            return@graphicsLayer
+                    modifier = if (dismissStyle == BackDismissStyle.SiblingSlide) {
+                        Modifier.graphicsLayer {
+                            translationX = siblingUnderlayTranslationX(
+                                siblingProgress.value,
+                                size.width,
+                                siblingExit,
+                            )
                         }
-                        when (dismissStyle) {
-                            BackDismissStyle.SiblingSlide -> {
-                                translationX = siblingUnderlayTranslationX(
-                                    siblingProgress.value,
-                                    size.width,
-                                    siblingExit,
-                                )
-                            }
-                            BackDismissStyle.ActivityShift -> {
-                                val p = siblingProgress.value
-                                translationX = activityUnderlayTranslationX(p, size.width, activitySign)
-                                alpha = activityUnderlayAlpha(p)
-                            }
-                            BackDismissStyle.Card -> Unit
-                        }
+                    } else {
+                        Modifier
                     },
                     content = { interactive ->
                         movables.getValue(underlay)(interactive)
@@ -858,9 +812,7 @@ fun PredictiveBackDestinationLayers(
                     style = dismissStyle,
                     siblingExitSign = siblingExit,
                     layoutSign = slideSignForLayout(1, rtl),
-                    onFromRightEdge = { fromRightEdge = it },
                     sharedProgress = siblingProgress,
-                    onGestureSeek = { gestureSeek = it },
                     onOwnsBack = { ownsBack = it },
                     onDismiss = {
                         // Snap this segment only. Later recompositions of the same
@@ -901,13 +853,10 @@ fun PredictiveBackDestinationLayers(
                             current = destination,
                             exitState = transition.currentState,
                         )
-                        Box(
-                            modifier = if (hideDeparting) {
-                                Modifier.graphicsLayer { alpha = 0f }
-                            } else {
-                                Modifier
-                            },
-                        ) {
+                        // The underlay owns this page. Composing the movable here as well
+                        // would pull it out of the parent layer for a frame.
+                        val ownedByUnderlay = revealedParent != null && animatedDest == revealedParent
+                        if (!hideDeparting && !ownedByUnderlay) {
                             movables.getValue(animatedDest)(animatedDest == destination)
                         }
                     }

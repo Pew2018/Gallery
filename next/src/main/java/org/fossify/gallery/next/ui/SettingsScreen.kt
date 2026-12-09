@@ -36,15 +36,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,7 +52,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -250,19 +246,18 @@ fun SettingsScreen(
             onCancelBiometric = onCancelBiometric,
         )
     }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(modifier = Modifier.fillMaxSize()) {
         when (settingsRootBackMode(predictiveLayer)) {
             SettingsRootBackMode.PredictiveLayer -> {
                 PredictiveBackDismissBox(
                     enabled = preview == null && !split.topIsCard,
                     onDismiss = onClose,
-                    // Activity open: 4% and alpha 0.92. The system activity does this
-                    // itself; this overlay has to draw it.
-                    modifier = Modifier.activityAxisEnter(),
                     controller = homeDismiss,
-                    // Toolbar back and a button press use the 4% pair. A finger
-                    // seek switches to the centered surface inside the box.
                     style = BackDismissStyle.ActivityShift,
+                    layoutSign = slideSignForLayout(1, rtl),
+                    initialTravel = HIERARCHICAL_TRAVEL_END,
+                    surfaceBackground = false,
                     fadeButtonBack = false,
                 ) {
                     CompositionLocalProvider(
@@ -343,27 +338,12 @@ private fun SettingsHost(
     val cardController = remember { HierarchicalDismissController() }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val layoutSign = slideSignForLayout(1, rtl)
-    var fromRightEdge by remember(split.top) { mutableStateOf(false) }
-    var touchY by remember(split.top) { mutableFloatStateOf(Float.NaN) }
-    var verticalLock by remember(split.top) { mutableFloatStateOf(Float.NaN) }
-    val exitSign = activityMotionSign(layoutSign, fromRightEdge)
-    var gestureSeek by remember(split.top) { mutableStateOf(false) }
-    val gestureFade = remember(split.top) { Animatable(1f) }
     // SideEffect writes the size after this frame, so a push still sees the old depth.
     var previousSize by remember { mutableIntStateOf(0) }
     val openedForward = stack.size > previousSize
     SideEffect { previousSize = stack.size }
     val shift = remember(split.top) {
-        Animatable(if (openedForward && split.topIsCard) 1f else 0f)
-    }
-    LaunchedEffect(split.top) {
-        if (!split.topIsCard || shift.value <= 0f) return@LaunchedEffect
-        // A back gesture's snapTo cancels this. The effect does not restart, so the
-        // finger keeps the clock from here.
-        shift.animateTo(
-            0f,
-            tween(durationMillis = ACTIVITY_ENTER_MS, easing = ActivityAxisEasing),
-        )
+        Animatable(if (openedForward && split.topIsCard) HIERARCHICAL_TRAVEL_END else 0f)
     }
     val movables = rememberSettingsPageMovables(stack) { page, interactive ->
         SettingsPageSurface(
@@ -416,34 +396,14 @@ private fun SettingsHost(
         }
     }
     Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
-        // Every page under the top stays composed. Only the immediate parent
-        // shifts with the activity-axis pair; deeper pages stay put behind it.
-        val shiftParent = split.underlay
+        // Every page under the top stays composed, full size and opaque.
+        // The card above them is the only layer that travels.
         stack.dropLast(1).forEach { page ->
             key(page) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .zIndex(0f)
-                        .then(
-                            if (page == shiftParent) {
-                                // Read the clock in draw. A composed Float only moves
-                                // when the whole settings tree recomposes, which drops
-                                // frames on this page.
-                                Modifier.graphicsLayer {
-                                    if (gestureSeek) return@graphicsLayer
-                                    val p = shift.value
-                                    translationX = activityUnderlayTranslationX(
-                                        p,
-                                        size.width,
-                                        exitSign,
-                                    )
-                                    alpha = activityUnderlayAlpha(p)
-                                }
-                            } else {
-                                Modifier
-                            },
-                        )
                         .clearAndSetSemantics { }
                         .blockSettingsUnderlayPointers(),
                 ) {
@@ -459,29 +419,10 @@ private fun SettingsHost(
                 controller = cardController,
                 style = split.dismissStyle,
                 layoutSign = layoutSign,
-                onFromRightEdge = { fromRightEdge = it },
-                onTouchY = { touchY = it },
-                onVerticalLock = { verticalLock = it },
                 sharedProgress = shift,
-                sharedAlpha = gestureFade,
-                onGestureSeek = { gestureSeek = it },
-                // Open, toolbar back, and the finger seek share [shift]. This layer
-                // draws them so the box does not apply the translation a second time.
-                drawTransform = false,
+                surfaceBackground = false,
                 fadeButtonBack = false,
-                modifier = Modifier
-                    .zIndex(1f)
-                    .graphicsLayer {
-                        applyActivityShiftFrame(
-                            progress = shift.value,
-                            fade = gestureFade.value,
-                            gestureSeek = gestureSeek,
-                            fromRightEdge = fromRightEdge,
-                            exitSign = exitSign,
-                            touchY = touchY,
-                            verticalLock = verticalLock,
-                        )
-                    },
+                modifier = Modifier.zIndex(1f),
             ) {
                 CompositionLocalProvider(
                     LocalHierarchicalDismissController provides cardController,

@@ -8,7 +8,6 @@ import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -24,50 +23,23 @@ import org.fossify.gallery.next.browse.HomeNavSlot
 /** Shared clock for the bottom bar, tab pages, search, and overlay enter. */
 internal const val SHELL_MOTION_MS = 250
 
-/**
- * Folder open/close, copied from MaterialNG `m3e_activity_enter` / `m3e_activity_exit`.
- * Incoming page: 220ms, 4% of width, alpha 0.92 → 1.
- * Page underneath: 180ms, 1% of width the other way, alpha 1 → 0.96.
- */
-internal const val ACTIVITY_ENTER_MS = 220
-internal const val ACTIVITY_EXIT_MS = 180
-internal const val ACTIVITY_ENTER_FRACTION = 0.04f
-internal const val ACTIVITY_EXIT_FRACTION = 0.01f
-internal const val ACTIVITY_ENTER_ALPHA = 0.92f
-internal const val ACTIVITY_EXIT_ALPHA = 0.96f
-
-/**
- * Short activity-axis pair (4% / 1%).
- * FastOutSlowIn is still near 0 at a tenth of the duration, so the slide sits and then jumps.
- * Emphasized decelerate is already past half by then, so a 4% move is spent and the
- * rest of the 220ms does not travel. LinearOutSlowIn is moving on the first sample
- * and still settling at the halfway mark.
- */
-internal val ActivityAxisEasing: Easing = LinearOutSlowInEasing
-
 /** Material standard decelerate `(0, 0, 0, 1)`. Settles a spatial move that is already on screen. */
 internal val StandardDecelerateEasing: Easing = CubicBezierEasing(0f, 0f, 0f, 1f)
 
-/** Material standard accelerate `(0.3, 0, 1, 1)`. An element leaving the screen stays readable, then goes. */
-internal val StandardAccelerateEasing: Easing = CubicBezierEasing(0.3f, 0f, 1f, 1f)
-
 /**
- * Gesture release for a folder or settings page.
- * Below [PREDICTIVE_RELEASE_SETTLE_SKIP], finish the lift first. The time is the
- * remaining fraction of [PREDICTIVE_RELEASE_SETTLE_MAX_MS]. At or above the skip
- * point the pose is already the preview, so the fade starts immediately.
- * The fade itself is [PREDICTIVE_RELEASE_FADE_MS] and does not move the surface.
+ * Hierarchical card travel. 0 is full bleed, 1 is the predictive-back preview,
+ * 2 is off screen. The foreground stays opaque for the whole trip.
  */
-internal const val PREDICTIVE_RELEASE_SETTLE_SKIP = 0.85f
-internal const val PREDICTIVE_RELEASE_SETTLE_MAX_MS = 150
-internal const val PREDICTIVE_RELEASE_FADE_MS = 300
+internal const val HIERARCHICAL_TRAVEL_END = 2f
+internal const val HIERARCHICAL_ENTER_MS = 280
+internal const val HIERARCHICAL_LEAVE_MARGIN_DP = 24f
 
-internal fun predictiveReleaseSettleMs(progress: Float): Int {
-    val p = progress.coerceIn(0f, 1f)
-    if (p >= PREDICTIVE_RELEASE_SETTLE_SKIP) return 0
-    return ((1f - p) * PREDICTIVE_RELEASE_SETTLE_MAX_MS).toInt()
-        .coerceIn(0, PREDICTIVE_RELEASE_SETTLE_MAX_MS)
-}
+internal fun hierarchicalCommitMs(t: Float): Int =
+    ((HIERARCHICAL_TRAVEL_END - t.coerceIn(0f, HIERARCHICAL_TRAVEL_END)) * 160f).toInt()
+        .coerceIn(140, 320)
+
+internal fun hierarchicalCancelMs(t: Float): Int =
+    (t.coerceIn(0f, HIERARCHICAL_TRAVEL_END) * 180f).toInt().coerceIn(90, 180)
 
 internal fun <T> shellTween(): FiniteAnimationSpec<T> =
     tween(durationMillis = SHELL_MOTION_MS, easing = FastOutSlowInEasing)
@@ -77,8 +49,6 @@ internal enum class ShellDestinationMotion {
     SearchEnter,
     SearchLeave,
     PrimarySharedAxis,
-    /** Open a folder with the activity-axis pair. Close is the dismiss layer, not this. */
-    FolderEnter,
 }
 
 internal fun shellDestinationMotion(
@@ -102,10 +72,9 @@ internal fun shellDestinationMotion(
             target !is GalleryDestination.PhotoConfigView &&
             (initial.isBarSibling(emptyList()) || target.isBarSibling(emptyList())) ->
             ShellDestinationMotion.PrimarySharedAxis
-        target is GalleryDestination.Folder -> ShellDestinationMotion.FolderEnter
-        // Close and other nested pages snap here. A folder's close is the dismiss
-        // layer seeking the same activity-axis pair; a second AnimatedContent exit
-        // would play on top of that.
+        // Folders and other nested pages snap here. Their open and close are the
+        // dismiss layer's card travel; a second AnimatedContent fade would stack a
+        // translucent copy of the parent on the underlay.
         else -> ShellDestinationMotion.Snap
     }
 }
@@ -178,9 +147,6 @@ internal fun destinationChangeTransform(
             exitFraction = 10,
             incomingOnTop = true,
         )
-        ShellDestinationMotion.FolderEnter -> activityAxisEnter(
-            sign = slideSignForLayout(1, rtl),
-        )
     }
 }
 
@@ -192,41 +158,10 @@ internal fun activityMotionSign(layoutSign: Int, fromRightEdge: Boolean): Int =
     if (fromRightEdge) -layoutSign else layoutSign
 
 /**
- * Toolbar-back and tap close. At progress 1 the page sits 4% off its resting place.
- * A finger seek does not use this; that pose is [predictiveSurfaceScale].
- */
-internal fun activityChildTranslationX(progress: Float, widthPx: Float, exitSign: Int): Float {
-    val dir = if (exitSign < 0) -1f else 1f
-    return dir * widthPx * ACTIVITY_ENTER_FRACTION * progress.coerceIn(0f, 1f)
-}
-
-/**
- * Page under the closing folder. At progress 0 it sits 1% toward the opposite
- * side; at progress 1 it has arrived.
- */
-internal fun activityUnderlayTranslationX(progress: Float, widthPx: Float, exitSign: Int): Float {
-    val dir = if (exitSign < 0) -1f else 1f
-    return -dir * widthPx * ACTIVITY_EXIT_FRACTION * (1f - progress.coerceIn(0f, 1f))
-}
-
-/** Closing folder alpha: 1 → 0.92. */
-internal fun activityChildAlpha(progress: Float): Float {
-    val p = progress.coerceIn(0f, 1f)
-    return 1f + (ACTIVITY_ENTER_ALPHA - 1f) * p
-}
-
-/** Revealed page alpha: 0.96 → 1. */
-internal fun activityUnderlayAlpha(progress: Float): Float {
-    val p = progress.coerceIn(0f, 1f)
-    return ACTIVITY_EXIT_ALPHA + (1f - ACTIVITY_EXIT_ALPHA) * p
-}
-
-/**
- * Predictive-back surface while a finger is down.
+ * Predictive-back preview at travel 1.
  * Scale ends at 0.90 and the corner at 28dp. Horizontal shift is the platform
- * limit in [predictiveDismissMaxShiftPx] (width/20 − 8dp), toward the edge that
- * started the gesture, so the page underneath shows as a margin instead of a
- * centered shrink. Tap and toolbar back stay on the 4% activity pair.
+ * limit in [predictiveDismissMaxShiftPx] (width/20 − 8dp). Travel 2 continues
+ * that shift until the card is off screen. The page stays opaque the whole way.
  */
 internal const val PREDICTIVE_SURFACE_SCALE_AT_END = 0.90f
 internal const val PREDICTIVE_SURFACE_CORNER_DP = 28f
@@ -257,24 +192,45 @@ internal fun predictiveSurfaceTranslationY(
     return kotlin.math.sign(fromCenter) * maxShift * eased
 }
 
-private fun activityAxisEnter(sign: Int): ContentTransform {
-    val enterOffset = tween<IntOffset>(durationMillis = ACTIVITY_ENTER_MS, easing = ActivityAxisEasing)
-    val exitOffset = tween<IntOffset>(durationMillis = ACTIVITY_EXIT_MS, easing = ActivityAxisEasing)
-    val enterFade = tween<Float>(durationMillis = ACTIVITY_ENTER_MS, easing = ActivityAxisEasing)
-    val exitFade = tween<Float>(durationMillis = ACTIVITY_EXIT_MS, easing = ActivityAxisEasing)
-    return ContentTransform(
-        targetContentEnter = fadeIn(enterFade, initialAlpha = ACTIVITY_ENTER_ALPHA) +
-            slideInHorizontally(enterOffset) { width ->
-                (sign * width * ACTIVITY_ENTER_FRACTION).toInt()
-            },
-        initialContentExit = fadeOut(exitFade, targetAlpha = ACTIVITY_EXIT_ALPHA) +
-            slideOutHorizontally(exitOffset) { width ->
-                (-sign * width * ACTIVITY_EXIT_FRACTION).toInt()
-            },
-        targetContentZIndex = 1f,
-        sizeTransform = null,
-    )
+/** Portion of [t] that forms the preview card. Saturated once the card is leaving. */
+internal fun hierarchicalPeek(t: Float): Float =
+    t.coerceIn(0f, HIERARCHICAL_TRAVEL_END).coerceAtMost(1f)
+
+/** Portion of [t] spent moving from the preview pose to off screen. */
+internal fun hierarchicalLeave(t: Float): Float =
+    (t.coerceIn(0f, HIERARCHICAL_TRAVEL_END) - 1f).coerceAtLeast(0f)
+
+internal fun hierarchicalScale(t: Float): Float = predictiveSurfaceScale(hierarchicalPeek(t))
+
+internal fun hierarchicalCornerDp(t: Float): Float = predictiveSurfaceCornerDp(hierarchicalPeek(t))
+
+/** Foreground stays a solid page. The parent shows in the gap, not through the card. */
+internal fun hierarchicalAlpha(@Suppress("UNUSED_PARAMETER") t: Float): Float = 1f
+
+/**
+ * Horizontal travel in px. [towardNegativeX] is true for a right-edge gesture and
+ * for an RTL enter or toolbar back. [marginPx] is the extra gap past the screen
+ * edge so the rounded corner does not linger on the bezel.
+ */
+internal fun hierarchicalTranslationX(
+    t: Float,
+    widthPx: Float,
+    towardNegativeX: Boolean,
+    eightDpPx: Float,
+    marginPx: Float,
+): Float {
+    val dir = if (towardNegativeX) -1f else 1f
+    val peek = dir * predictiveDismissMaxShiftPx(widthPx, eightDpPx) * hierarchicalPeek(t)
+    val off = dir * (widthPx + marginPx)
+    return peek + (off - peek) * hierarchicalLeave(t)
 }
+
+/** How strongly the card edge reads. Fades out as the card leaves so the parent does not pop. */
+internal fun hierarchicalEdge(t: Float): Float =
+    hierarchicalPeek(t) * (1f - hierarchicalLeave(t))
+
+/** Scrim over the stable parent. Peaks at 8% on the preview pose. */
+internal fun hierarchicalScrim(t: Float): Float = 0.08f * hierarchicalEdge(t)
 
 /**
  * M3 shared-axis fade (D017): hold, then a quick 90 ms cross-fade, starting 50 ms

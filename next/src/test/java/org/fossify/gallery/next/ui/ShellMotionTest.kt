@@ -49,7 +49,7 @@ class ShellMotionTest {
             ),
         )
         assertEquals(
-            ShellDestinationMotion.FolderEnter,
+            ShellDestinationMotion.Snap,
             shellDestinationMotion(
                 GalleryDestination.Albums,
                 GalleryDestination.Folder("/dcim", "DCIM"),
@@ -227,43 +227,41 @@ class ShellMotionTest {
         assertSame(EnterTransition.None, snap.targetContentEnter)
         assertSame(ExitTransition.None, snap.initialContentExit)
         assertEquals(1f, tabs.targetContentZIndex, 0.001f)
-        // Folder open uses the activity-axis pair. Close stays a snap: the dismiss
-        // layer already sought that pair, and a second exit would stack on it.
-        assertEquals(1f, folder.targetContentZIndex, 0.001f)
-        org.junit.Assert.assertNotEquals(EnterTransition.None, folder.targetContentEnter)
-        org.junit.Assert.assertNotEquals(ExitTransition.None, folder.initialContentExit)
+        // Folder open and close both snap. The dismiss layer owns the card travel,
+        // and a second fade would stack a translucent copy on the parent.
+        assertSame(EnterTransition.None, folder.targetContentEnter)
+        assertSame(ExitTransition.None, folder.initialContentExit)
         assertSame(EnterTransition.None, folderBack.targetContentEnter)
         assertSame(ExitTransition.None, folderBack.initialContentExit)
     }
 
     @Test
-    fun folderCloseSeeksTheActivityAxisPair() {
+    fun hierarchicalCardStaysOpaqueFromPreviewToOffscreen() {
         assertEquals(1, activityMotionSign(layoutSign = 1, fromRightEdge = false))
         assertEquals(-1, activityMotionSign(layoutSign = 1, fromRightEdge = true))
         assertEquals(-1, activityMotionSign(layoutSign = -1, fromRightEdge = false))
-        // Toolbar back is 4% of the width, alpha 1 → 0.92. Underlay starts 1% the other way at 0.96.
-        assertEquals(0f, activityChildTranslationX(0f, 1000f, exitSign = 1), 0.001f)
-        assertEquals(40f, activityChildTranslationX(1f, 1000f, exitSign = 1), 0.001f)
-        assertEquals(-40f, activityChildTranslationX(1f, 1000f, exitSign = -1), 0.001f)
-        assertEquals(1f, activityChildAlpha(0f), 0.001f)
-        assertEquals(0.92f, activityChildAlpha(1f), 0.001f)
-        assertEquals(-10f, activityUnderlayTranslationX(0f, 1000f, exitSign = 1), 0.001f)
-        assertEquals(0f, activityUnderlayTranslationX(1f, 1000f, exitSign = 1), 0.001f)
-        assertEquals(5f, activityUnderlayTranslationX(0.5f, 1000f, exitSign = -1), 0.001f)
-        assertEquals(0.96f, activityUnderlayAlpha(0f), 0.001f)
-        assertEquals(1f, activityUnderlayAlpha(1f), 0.001f)
-    }
-
-    @Test
-    fun activityAxisEasingTravelsThroughTheShortSlide() {
-        // FastOutSlowIn is ~0.03 at 10% of the duration: a 4% slide sits, then jumps.
-        // Emphasized decelerate is already past half there, so the slide is spent.
-        // LinearOutSlowIn moves on the first sample and is still settling at halfway.
-        assertEquals(0f, ActivityAxisEasing.transform(0f), 0.001f)
-        assertEquals(1f, ActivityAxisEasing.transform(1f), 0.001f)
-        assertTrue(ActivityAxisEasing.transform(0.05f) > 0.1f)
-        assertTrue(ActivityAxisEasing.transform(0.1f) < 0.45f)
-        assertTrue(ActivityAxisEasing.transform(0.5f) > 0.75f)
+        assertEquals(1f, hierarchicalScale(0f), 0.001f)
+        assertEquals(0.95f, hierarchicalScale(0.5f), 0.001f)
+        assertEquals(0.90f, hierarchicalScale(1f), 0.001f)
+        assertEquals(0.90f, hierarchicalScale(2f), 0.001f)
+        assertEquals(0f, hierarchicalCornerDp(0f), 0.001f)
+        assertEquals(28f, hierarchicalCornerDp(1f), 0.001f)
+        assertEquals(28f, hierarchicalCornerDp(2f), 0.001f)
+        assertEquals(1f, hierarchicalAlpha(0f), 0.001f)
+        assertEquals(1f, hierarchicalAlpha(1f), 0.001f)
+        assertEquals(1f, hierarchicalAlpha(2f), 0.001f)
+        // width/20 − 8dp at the preview, then the rest of the width plus the margin.
+        assertEquals(0f, hierarchicalTranslationX(0f, 1000f, false, 8f, 24f), 0.001f)
+        assertEquals(42f, hierarchicalTranslationX(1f, 1000f, false, 8f, 24f), 0.001f)
+        assertEquals(1024f, hierarchicalTranslationX(2f, 1000f, false, 8f, 24f), 0.001f)
+        assertEquals(-42f, hierarchicalTranslationX(1f, 1000f, true, 8f, 24f), 0.001f)
+        assertEquals(-1024f, hierarchicalTranslationX(2f, 1000f, true, 8f, 24f), 0.001f)
+        val halfwayOff = hierarchicalTranslationX(1.5f, 1000f, false, 8f, 24f)
+        assertEquals(533f, halfwayOff, 0.001f)
+        assertEquals(0f, hierarchicalScrim(0f), 0.001f)
+        assertEquals(0.08f, hierarchicalScrim(1f), 0.001f)
+        assertEquals(0.04f, hierarchicalScrim(1.5f), 0.001f)
+        assertEquals(0f, hierarchicalScrim(2f), 0.001f)
     }
 
     @Test
@@ -282,23 +280,21 @@ class ShellMotionTest {
         val midway = predictiveSurfaceTranslationY(750f, 1000f, 8f)
         assertTrue(midway > 21f && midway < 42f)
         assertEquals(0f, predictiveSurfaceTranslationY(Float.NaN, 1000f, 8f), 0.001f)
-        // Toolbar back stays the 4% pair.
-        assertEquals(40f, activityChildTranslationX(1f, 1000f, exitSign = 1), 0.001f)
     }
 
     @Test
-    fun predictiveReleaseSettlesThenFades() {
-        assertEquals(150, predictiveReleaseSettleMs(0f))
-        assertEquals(75, predictiveReleaseSettleMs(0.5f))
-        assertEquals(0, predictiveReleaseSettleMs(0.85f))
-        assertEquals(0, predictiveReleaseSettleMs(1f))
-        assertEquals(300, PREDICTIVE_RELEASE_FADE_MS)
+    fun hierarchicalCommitAndCancelDurationsFollowRemainingTravel() {
+        assertEquals(320, hierarchicalCommitMs(0f))
+        assertEquals(240, hierarchicalCommitMs(0.5f))
+        assertEquals(160, hierarchicalCommitMs(1f))
+        assertEquals(140, hierarchicalCommitMs(2f))
+        assertEquals(90, hierarchicalCancelMs(0f))
+        assertEquals(90, hierarchicalCancelMs(0.5f))
+        assertEquals(180, hierarchicalCancelMs(1f))
+        assertEquals(180, hierarchicalCancelMs(2f))
+        assertEquals(280, HIERARCHICAL_ENTER_MS)
         assertEquals(0f, StandardDecelerateEasing.transform(0f), 0.001f)
         assertEquals(1f, StandardDecelerateEasing.transform(1f), 0.001f)
-        assertEquals(0f, StandardAccelerateEasing.transform(0f), 0.001f)
-        assertEquals(1f, StandardAccelerateEasing.transform(1f), 0.001f)
-        // Accelerate stays readable early, then leaves. Decelerate is already well along.
-        assertTrue(StandardAccelerateEasing.transform(0.2f) < 0.2f)
         assertTrue(StandardDecelerateEasing.transform(0.2f) > 0.4f)
     }
 
