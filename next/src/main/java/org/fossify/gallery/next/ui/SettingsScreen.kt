@@ -355,7 +355,7 @@ private fun SettingsHost(
     }
     LaunchedEffect(split.top) {
         if (!split.topIsCard || shift.value <= 0f) return@LaunchedEffect
-        // A back gesture's animateTo cancels this. The effect does not restart, so the
+        // A back gesture's snapTo cancels this. The effect does not restart, so the
         // finger keeps the clock from here.
         shift.animateTo(
             0f,

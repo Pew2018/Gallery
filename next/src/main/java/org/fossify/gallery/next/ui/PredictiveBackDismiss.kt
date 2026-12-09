@@ -8,8 +8,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -46,12 +44,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.launch
 import org.fossify.gallery.next.browse.DEFAULT_NAV_SLOTS
 import org.fossify.gallery.next.browse.HomeNavSlot
@@ -157,16 +151,6 @@ private val PredictiveBackSettle = tween<Float>(durationMillis = 160, easing = L
 
 /** Card fade after the settle; Google Photos takes about 180 ms. */
 private val PredictiveBackFade = tween<Float>(durationMillis = 180, easing = FastOutSlowInEasing)
-
-/**
- * Finger progress is chased, not snapped. A snap to the first sample (often
- * already 0.2) pops the card on in one frame. High stiffness keeps it on the
- * finger; no bounce, so a held pose still lands on the eased progress.
- */
-private val PredictiveGestureFollow = spring<Float>(
-    dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = 8000f,
-)
 
 /** Release fade. Starts dropping immediately; the spatial move uses [ActivityAxisEasing]. */
 private val PredictiveReleaseFade = tween<Float>(durationMillis = 160, easing = LinearOutSlowInEasing)
@@ -486,30 +470,21 @@ fun PredictiveBackDismissBox(
         onOwnsBack(true)
         try {
             var gestured = false
-            coroutineScope {
-                val updates = Channel<Float>(Channel.CONFLATED)
-                val follow = launch {
-                    updates.consumeAsFlow().collectLatest { next ->
-                        progress.animateTo(next, PredictiveGestureFollow)
-                    }
+            events.collect { event ->
+                gestured = true
+                val edge = event.swipeEdge == BackEventCompat.EDGE_RIGHT
+                if (fromRightEdge != edge) {
+                    fromRightEdge = edge
+                    onFromRightEdge(edge)
                 }
-                try {
-                    events.collect { event ->
-                        gestured = true
-                        val edge = event.swipeEdge == BackEventCompat.EDGE_RIGHT
-                        if (fromRightEdge != edge) {
-                            fromRightEdge = edge
-                            onFromRightEdge(edge)
-                        }
-                        val next = event.progress.coerceIn(0f, 1f)
-                        setGestureSeek(true)
-                        dismissAlpha.snapTo(1f)
-                        updates.trySend(next)
-                        setScrubbing(next > 0.001f)
-                    }
-                } finally {
-                    follow.cancelAndJoin()
-                }
+                val next = event.progress.coerceIn(0f, 1f)
+                setGestureSeek(true)
+                // snapTo, not animateTo. The next sample arrives before a spring
+                // frame, so a chase stays at 0 and the page ignores the finger.
+                // Sibling pages travel a full width; they have to match this sample.
+                progress.snapTo(next)
+                dismissAlpha.snapTo(1f)
+                setScrubbing(next > 0.001f)
             }
             if (gestured) {
                 // Gesture commit: scale and fade together from the pose the finger left.
