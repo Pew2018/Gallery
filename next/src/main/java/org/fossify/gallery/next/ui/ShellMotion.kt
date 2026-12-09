@@ -3,11 +3,11 @@ package org.fossify.gallery.next.ui
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -36,12 +36,13 @@ internal const val ACTIVITY_ENTER_ALPHA = 0.92f
 internal const val ACTIVITY_EXIT_ALPHA = 0.96f
 
 /**
- * Material emphasized decelerate `(0.05, 0.7, 0.1, 1)`.
- * FastOutSlowIn holds still for the first frames of a 4% slide, then jumps.
- * This curve is already moving at the first sample and spends the rest of the
- * 220ms settling, which is the activity-axis pair on MaterialNG.
+ * Short activity-axis pair (4% / 1%).
+ * FastOutSlowIn is still near 0 at a tenth of the duration, so the slide sits and then jumps.
+ * Emphasized decelerate is already past half by then, so a 4% move is spent and the
+ * rest of the 220ms does not travel. LinearOutSlowIn is moving on the first sample
+ * and still settling at the halfway mark.
  */
-internal val ActivityAxisEasing: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+internal val ActivityAxisEasing: Easing = LinearOutSlowInEasing
 
 internal fun <T> shellTween(): FiniteAnimationSpec<T> =
     tween(durationMillis = SHELL_MOTION_MS, easing = FastOutSlowInEasing)
@@ -196,14 +197,14 @@ internal fun activityUnderlayAlpha(progress: Float): Float {
 }
 
 /**
- * Predictive-back surface while a finger is down, measured on MaterialNG.
- * At progress 1 the foreground is scale 0.90 and centered (about 5% visible on
- * each side) with a 28dp corner. The held frames are symmetric, so there is no
- * extra translation. Tap and toolbar back stay on the 4% activity pair.
+ * Predictive-back surface while a finger is down.
+ * Scale ends at 0.90 and the corner at 28dp. Horizontal shift is the platform
+ * limit in [predictiveDismissMaxShiftPx] (width/20 − 8dp), toward the edge that
+ * started the gesture, so the page underneath shows as a margin instead of a
+ * centered shrink. Tap and toolbar back stay on the 4% activity pair.
  */
 internal const val PREDICTIVE_SURFACE_SCALE_AT_END = 0.90f
 internal const val PREDICTIVE_SURFACE_CORNER_DP = 28f
-internal const val PREDICTIVE_SURFACE_SHIFT_FRACTION = 0f
 
 internal fun predictiveSurfaceScale(progress: Float): Float =
     1f - (1f - PREDICTIVE_SURFACE_SCALE_AT_END) * progress.coerceIn(0f, 1f)
@@ -211,13 +212,24 @@ internal fun predictiveSurfaceScale(progress: Float): Float =
 internal fun predictiveSurfaceCornerDp(progress: Float): Float =
     PREDICTIVE_SURFACE_CORNER_DP * progress.coerceIn(0f, 1f)
 
-internal fun predictiveSurfaceTranslationX(
-    progress: Float,
-    widthPx: Float,
-    fromRightEdge: Boolean,
+/**
+ * Vertical drift of the lifted surface. [touchY] is the finger's screen Y.
+ * The shift decelerates into the same platform limit as the horizontal one,
+ * so the card follows the finger and eases to a stop at the margin.
+ * NaN means there is no finger.
+ */
+internal fun predictiveSurfaceTranslationY(
+    touchY: Float,
+    heightPx: Float,
+    eightDpPx: Float,
 ): Float {
-    val dir = if (fromRightEdge) -1f else 1f
-    return dir * widthPx * PREDICTIVE_SURFACE_SHIFT_FRACTION * progress.coerceIn(0f, 1f)
+    if (touchY.isNaN() || heightPx <= 1f) return 0f
+    val maxShift = predictiveDismissMaxShiftPx(heightPx, eightDpPx)
+    if (maxShift <= 0f) return 0f
+    val fromCenter = ((touchY / heightPx) - 0.5f).coerceIn(-0.5f, 0.5f) / 0.5f
+    val magnitude = kotlin.math.abs(fromCenter).coerceIn(0f, 1f)
+    val eased = magnitude * (2f - magnitude)
+    return kotlin.math.sign(fromCenter) * maxShift * eased
 }
 
 private fun activityAxisEnter(sign: Int): ContentTransform {

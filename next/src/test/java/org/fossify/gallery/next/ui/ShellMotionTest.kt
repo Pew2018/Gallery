@@ -255,25 +255,34 @@ class ShellMotionTest {
     }
 
     @Test
-    fun activityAxisEasingMovesOnTheFirstSample() {
-        // FastOutSlowIn is still near 0 at 10% of the duration, which reads as a
-        // pause and then a jump on a 4% slide. Emphasized decelerate is already
-        // most of the way there and uses the rest of the time to settle.
+    fun activityAxisEasingTravelsThroughTheShortSlide() {
+        // FastOutSlowIn is ~0.03 at 10% of the duration: a 4% slide sits, then jumps.
+        // Emphasized decelerate is already past half there, so the slide is spent.
+        // LinearOutSlowIn moves on the first sample and is still settling at halfway.
         assertEquals(0f, ActivityAxisEasing.transform(0f), 0.001f)
         assertEquals(1f, ActivityAxisEasing.transform(1f), 0.001f)
-        assertTrue(ActivityAxisEasing.transform(0.1f) > 0.5f)
+        assertTrue(ActivityAxisEasing.transform(0.05f) > 0.1f)
+        assertTrue(ActivityAxisEasing.transform(0.1f) < 0.45f)
+        assertTrue(ActivityAxisEasing.transform(0.5f) > 0.75f)
     }
 
     @Test
-    fun fingerSeekIsACenteredSurfaceNotTheActivityShift() {
+    fun fingerSeekLiftsAndShiftsWithinThePlatformMargin() {
         assertEquals(1f, predictiveSurfaceScale(0f), 0.001f)
         assertEquals(0.95f, predictiveSurfaceScale(0.5f), 0.001f)
         assertEquals(0.90f, predictiveSurfaceScale(1f), 0.001f)
         assertEquals(0f, predictiveSurfaceCornerDp(0f), 0.001f)
         assertEquals(28f, predictiveSurfaceCornerDp(1f), 0.001f)
-        // Held MaterialNG frames are symmetric. The 4% pair stays on the toolbar back.
-        assertEquals(0f, predictiveSurfaceTranslationX(1f, 1000f, fromRightEdge = false), 0.001f)
-        assertEquals(0f, predictiveSurfaceTranslationX(1f, 1000f, fromRightEdge = true), 0.001f)
+        // Android predictive back: max shift is width/20 − 8dp, toward the starting edge.
+        assertEquals(42f, predictiveDismissTranslationX(1f, 1000f, fromRightEdge = false, eightDpPx = 8f), 0.001f)
+        assertEquals(-42f, predictiveDismissTranslationX(1f, 1000f, fromRightEdge = true, eightDpPx = 8f), 0.001f)
+        assertEquals(0f, predictiveSurfaceTranslationY(500f, 1000f, 8f), 0.001f)
+        assertEquals(42f, predictiveSurfaceTranslationY(1000f, 1000f, 8f), 0.001f)
+        assertEquals(-42f, predictiveSurfaceTranslationY(0f, 1000f, 8f), 0.001f)
+        val midway = predictiveSurfaceTranslationY(750f, 1000f, 8f)
+        assertTrue(midway > 21f && midway < 42f)
+        assertEquals(0f, predictiveSurfaceTranslationY(Float.NaN, 1000f, 8f), 0.001f)
+        // Toolbar back stays the 4% pair.
         assertEquals(40f, activityChildTranslationX(1f, 1000f, exitSign = 1), 0.001f)
     }
 

@@ -24,6 +24,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -235,6 +236,7 @@ private fun Modifier.predictiveDismissDraw(
     progress: Animatable<Float, AnimationVector1D>,
     alpha: Animatable<Float, AnimationVector1D>,
     fromRightEdge: () -> Boolean,
+    touchY: () -> Float,
     style: BackDismissStyle,
     siblingExitSign: () -> Int,
     layoutSign: () -> Int,
@@ -252,6 +254,7 @@ private fun Modifier.predictiveDismissDraw(
             gestureSeek = gestureSeek(),
             fromRightEdge = fromRightEdge(),
             exitSign = activityMotionSign(layoutSign(), fromRightEdge()),
+            touchY = touchY(),
         )
         BackDismissStyle.Card -> {
             this.alpha = alpha.value
@@ -261,8 +264,9 @@ private fun Modifier.predictiveDismissDraw(
 }
 
 /**
- * Tap and toolbar back slide 4%. A finger seek scales to 0.90 about the center,
- * rounds the corners, and fades only after the finger lifts (D036).
+ * Tap and toolbar back slide 4%. A finger seek lifts the page to the platform
+ * predictive-back surface: scale 0.90, corner 28dp, and a shift that keeps an
+ * 8dp margin, including a decelerated vertical drift with the finger (D036).
  */
 internal fun GraphicsLayerScope.applyActivityShiftFrame(
     progress: Float,
@@ -270,6 +274,7 @@ internal fun GraphicsLayerScope.applyActivityShiftFrame(
     gestureSeek: Boolean,
     fromRightEdge: Boolean,
     exitSign: Int,
+    touchY: Float = Float.NaN,
 ) {
     val p = progress.coerceIn(0f, 1f)
     if (gestureSeek) {
@@ -277,16 +282,38 @@ internal fun GraphicsLayerScope.applyActivityShiftFrame(
         val scale = predictiveSurfaceScale(p)
         scaleX = scale
         scaleY = scale
-        translationX = predictiveSurfaceTranslationX(p, size.width, fromRightEdge)
+        val marginPx = 8.dp.toPx()
+        translationX = predictiveDismissTranslationX(
+            progress = p,
+            widthPx = size.width,
+            fromRightEdge = fromRightEdge,
+            eightDpPx = marginPx,
+        )
+        translationY = predictiveSurfaceTranslationY(touchY, size.height, marginPx) * p
         val radius = predictiveSurfaceCornerDp(p)
         if (radius > 0.5f) {
             shape = RoundedCornerShape(radius.dp)
             clip = true
+        } else {
+            clip = false
         }
         shadowElevation = 8.dp.toPx() * p
     } else if (p > 0f) {
+        scaleX = 1f
+        scaleY = 1f
+        translationY = 0f
+        clip = false
+        shadowElevation = 0f
         this.alpha = fade.coerceIn(0f, 1f) * activityChildAlpha(p)
         translationX = activityChildTranslationX(p, size.width, exitSign)
+    } else {
+        scaleX = 1f
+        scaleY = 1f
+        translationX = 0f
+        translationY = 0f
+        clip = false
+        shadowElevation = 0f
+        this.alpha = fade.coerceIn(0f, 1f)
     }
 }
 
@@ -364,14 +391,16 @@ fun PredictiveBackDismissBox(
     controller: HierarchicalDismissController? = null,
     /**
      * Bottom-bar siblings slide a full width together. Photo-config edit keeps the
-     * card. Folders and settings use the activity pair for a tap, and the centered
-     * surface while a finger is down.
+     * card. Folders and settings use the activity pair for a tap, and the lifted
+     * predictive-back surface while a finger is down.
      */
     style: BackDismissStyle = BackDismissStyle.Card,
     siblingExitSign: Int = 1,
     /** +1 when the page entered from +X. Right-edge back flips the close. */
     layoutSign: Int = 1,
     onFromRightEdge: (Boolean) -> Unit = {},
+    /** Finger Y in screen px, for the vertical drift of an activity-shift seek. */
+    onTouchY: (Float) -> Unit = {},
     /**
      * False when the caller draws [BackDismissStyle.ActivityShift] itself, so the
      * open animation and the gesture do not each apply the translation.
@@ -401,6 +430,7 @@ fun PredictiveBackDismissBox(
     val ownedAlpha = remember(resetKey) { Animatable(1f) }
     val dismissAlpha = sharedAlpha ?: ownedAlpha
     var fromRightEdge by remember(resetKey) { mutableStateOf(false) }
+    var touchY by remember(resetKey) { mutableFloatStateOf(Float.NaN) }
     var scrubbing by remember(resetKey) { mutableStateOf(false) }
     var settled by remember(resetKey) { mutableStateOf(false) }
     var dismissing by remember(resetKey) { mutableStateOf(false) }
@@ -477,6 +507,8 @@ fun PredictiveBackDismissBox(
                     fromRightEdge = edge
                     onFromRightEdge(edge)
                 }
+                touchY = event.touchY
+                onTouchY(event.touchY)
                 val next = event.progress.coerceIn(0f, 1f)
                 setGestureSeek(true)
                 // snapTo, not animateTo. The next sample arrives before a spring
@@ -552,6 +584,7 @@ fun PredictiveBackDismissBox(
                             progress,
                             dismissAlpha,
                             { fromRightEdge },
+                            { touchY },
                             style,
                             { siblingExitSign },
                             { layoutSign },

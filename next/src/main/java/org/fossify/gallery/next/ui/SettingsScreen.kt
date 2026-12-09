@@ -44,6 +44,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -343,6 +344,7 @@ private fun SettingsHost(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val layoutSign = slideSignForLayout(1, rtl)
     var fromRightEdge by remember(split.top) { mutableStateOf(false) }
+    var touchY by remember(split.top) { mutableFloatStateOf(Float.NaN) }
     val exitSign = activityMotionSign(layoutSign, fromRightEdge)
     var gestureSeek by remember(split.top) { mutableStateOf(false) }
     val gestureFade = remember(split.top) { Animatable(1f) }
@@ -457,6 +459,7 @@ private fun SettingsHost(
                 style = split.dismissStyle,
                 layoutSign = layoutSign,
                 onFromRightEdge = { fromRightEdge = it },
+                onTouchY = { touchY = it },
                 sharedProgress = shift,
                 sharedAlpha = gestureFade,
                 onGestureSeek = { gestureSeek = it },
@@ -467,15 +470,13 @@ private fun SettingsHost(
                 modifier = Modifier
                     .zIndex(1f)
                     .graphicsLayer {
-                        val p = shift.value
-                        val seeking = gestureSeek
-                        if (p <= 0f && !seeking) return@graphicsLayer
                         applyActivityShiftFrame(
-                            progress = p,
+                            progress = shift.value,
                             fade = gestureFade.value,
-                            gestureSeek = seeking,
+                            gestureSeek = gestureSeek,
                             fromRightEdge = fromRightEdge,
                             exitSign = exitSign,
+                            touchY = touchY,
                         )
                     },
             ) {
