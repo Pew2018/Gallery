@@ -12,7 +12,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -131,7 +130,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import org.fossify.gallery.next.R
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.fossify.gallery.next.browse.AlbumLayout
@@ -246,6 +247,8 @@ fun ContentGridScreen(
     var pinchScale by remember { mutableFloatStateOf(1f) }
     var scrubbing by remember { mutableStateOf(false) }
     var scrubKey by remember { mutableStateOf<String?>(null) }
+    var scrubJob by remember { mutableStateOf<Job?>(null) }
+    var lastScrubIndex by remember { mutableStateOf<Int?>(null) }
     val groupGranularity = effectiveGroupGranularity(prefs.sort, prefs.groupGranularity)
     val showGroupControl = contentSortAllowsGrouping(prefs.sort)
     val showDate = isDateGroupMode(groupGranularity)
@@ -794,6 +797,7 @@ fun ContentGridScreen(
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(columns),
                             state = gridState,
+                            userScrollEnabled = !scrubbing,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .then(
@@ -863,7 +867,10 @@ fun ContentGridScreen(
                                     val index = groupIndexForScrub(fraction, spans.size)
                                     scrubbing = true
                                     scrubKey = spans.getOrNull(index)?.key
-                                    scope.launch {
+                                    if (index == lastScrubIndex) return@DateScrubber
+                                    lastScrubIndex = index
+                                    scrubJob?.cancel()
+                                    scrubJob = scope.launch {
                                         val warm = browse.groups.getOrNull(index)
                                             ?.items
                                             ?.take(scrubPrefetchLimit(columns))
@@ -884,6 +891,7 @@ fun ContentGridScreen(
                                 onScrubEnd = {
                                     scrubbing = false
                                     scrubKey = null
+                                    lastScrubIndex = null
                                 },
                                 modifier = Modifier.align(Alignment.CenterEnd),
                             )
@@ -1248,6 +1256,18 @@ private fun DateChip(keyText: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** Visible date-scrub track width. */
+private val ScrubTrackWidth = 4.dp
+
+/**
+ * Touch target around the track. Narrower than the old full-height 36.dp edge
+ * strip so dragging the rightmost thumbnails still scrolls the grid.
+ */
+private val ScrubHitWidth = 28.dp
+
+/** Inset from the viewport's trailing edge to the track's trailing edge. */
+private val ScrubTrackEndPadding = 8.dp
+
 @Composable
 private fun DateScrubber(
     label: String?,
@@ -1255,41 +1275,67 @@ private fun DateScrubber(
     onScrubEnd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Outer box is layout-only (pill + track). Pointer input lives on the track
+    // hit target so the right screen edge / thumbnail column stay scrollable.
     Box(
         modifier = modifier
             .fillMaxHeight()
-            .width(36.dp)
-            .padding(vertical = 24.dp)
-            .pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onDragStart = { offset ->
-                        onScrub((offset.y / size.height).coerceIn(0f, 1f))
-                    },
-                    onDragEnd = onScrubEnd,
-                    onDragCancel = onScrubEnd,
-                    onVerticalDrag = { change, _ ->
-                        onScrub((change.position.y / size.height).coerceIn(0f, 1f))
-                    },
-                )
-            },
+            .width(ScrubHitWidth + ScrubTrackEndPadding + 40.dp)
+            .padding(vertical = 24.dp),
     ) {
         Box(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .padding(end = 8.dp)
-                .width(4.dp)
+                .padding(end = ScrubTrackEndPadding)
+                .width(ScrubHitWidth)
                 .fillMaxHeight()
-                .background(
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f),
-                    RoundedCornerShape(2.dp),
-                ),
-        )
+                .pointerInput(Unit) {
+                    val trackHeight = size.height.toFloat().coerceAtLeast(1f)
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        var dragging = false
+                        val touchSlop = viewConfiguration.touchSlop
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                    ?: break
+                                if (!change.pressed) break
+                                change.consume()
+                                val dx = change.position.x - down.position.x
+                                val dy = change.position.y - down.position.y
+                                if (!dragging) {
+                                    if (abs(dx) < touchSlop && abs(dy) < touchSlop) continue
+                                    // Started on the bar but mostly horizontal: ignore scrub.
+                                    if (abs(dx) > abs(dy)) break
+                                    dragging = true
+                                }
+                                onScrub((change.position.y / trackHeight).coerceIn(0f, 1f))
+                            }
+                        } finally {
+                            if (dragging) onScrubEnd()
+                        }
+                    }
+                },
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(ScrubTrackWidth)
+                    .fillMaxHeight()
+                    .background(
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f),
+                        RoundedCornerShape(2.dp),
+                    ),
+            )
+        }
         if (label != null) {
             DateChip(
                 keyText = label,
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .padding(end = 16.dp),
+                    .padding(end = ScrubHitWidth + ScrubTrackEndPadding),
             )
         }
     }
