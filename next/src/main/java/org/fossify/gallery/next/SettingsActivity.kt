@@ -277,6 +277,11 @@ class SettingsActivity : FragmentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        keepPredictiveClose()
+    }
+
     override fun onDestroy() {
         if (::runtime.isInitialized) GalleryRuntime.release()
         super.onDestroy()

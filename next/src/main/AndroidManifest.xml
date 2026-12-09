@@ -34,7 +34,7 @@
 
         <activity
             android:name=".NextActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density|fontScale|layoutDirection|colorMode|fontWeightAdjustment"
             android:enableOnBackInvokedCallback="true"
             android:exported="true"
             android:theme="@style/Theme.GalleryNext">
@@ -143,7 +143,7 @@
 
         <activity
             android:name=".EditorActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density|fontScale|layoutDirection|colorMode|fontWeightAdjustment"
             android:enableOnBackInvokedCallback="true"
             android:exported="true"
             android:theme="@style/Theme.GalleryNext">
@@ -165,7 +165,7 @@
 
         <activity
             android:name=".SettingsActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density|fontScale|layoutDirection|colorMode|fontWeightAdjustment"
             android:enableOnBackInvokedCallback="true"
             android:exported="true"
             android:theme="@style/Theme.GalleryNext">
@@ -177,28 +177,28 @@
 
         <activity
             android:name=".FolderActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density|fontScale|layoutDirection|colorMode|fontWeightAdjustment"
             android:enableOnBackInvokedCallback="true"
             android:exported="false"
             android:theme="@style/Theme.GalleryNext" />
 
         <activity
             android:name=".PhotoConfigsActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density|fontScale|layoutDirection|colorMode|fontWeightAdjustment"
             android:enableOnBackInvokedCallback="true"
             android:exported="false"
             android:theme="@style/Theme.GalleryNext" />
 
         <activity
             android:name=".PhotoConfigEditorActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density|fontScale|layoutDirection|colorMode|fontWeightAdjustment"
             android:enableOnBackInvokedCallback="true"
             android:exported="false"
             android:theme="@style/Theme.GalleryNext" />
 
         <activity
             android:name=".SearchActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density|fontScale|layoutDirection|colorMode|fontWeightAdjustment"
             android:enableOnBackInvokedCallback="true"
             android:exported="false"
             android:theme="@style/Theme.GalleryNext" />

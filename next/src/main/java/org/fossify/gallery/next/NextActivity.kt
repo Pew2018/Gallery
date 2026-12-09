@@ -43,6 +43,7 @@ import org.fossify.gallery.next.system.resolveIncomingMediaPath
 import org.fossify.gallery.next.system.widgetBindingEntries
 import org.fossify.gallery.next.ui.GalleryLibrary
 import org.fossify.gallery.next.ui.LibraryMode
+import org.fossify.gallery.next.ui.LibrarySession
 import org.fossify.gallery.next.ui.SettingsPage
 import org.fossify.gallery.next.ui.SystemSurface
 import org.fossify.gallery.next.ui.startupDestination
@@ -75,6 +76,7 @@ class NextActivity : FragmentActivity() {
         org.fossify.gallery.next.ui.GalleryDestination.Albums,
     )
     private var appliedLanguage: AppLanguage? = null
+    private var restorePlaces = false
     private var revealPhotoConfigId by mutableStateOf<String?>(null)
     private var revealPhotoConfigNonce by mutableStateOf(0)
 
@@ -103,12 +105,20 @@ class NextActivity : FragmentActivity() {
         runtime = GalleryRuntime.acquire(this)
         biometric = BiometricAuthenticator(this)
         access = readAccessSnapshot()
-        val navSlots = runBlocking { runtime.albumHomePreferences.prefs.first().navSlots }
-        startupDestination = startupDestination(
-            navSlots,
-            runtime.photoConfigStore.configs.value,
-            runtime.photoConfigStore.lastOpenedId.value,
-        )
+        val remembered = if (savedInstanceState != null) LibrarySession.tabsDestination else null
+        restorePlaces = remembered != null
+        if (remembered != null) {
+            // The stopped instance was destroyed. Skip the DataStore read so this
+            // window can draw during the predictive-back transition.
+            startupDestination = remembered
+        } else {
+            val navSlots = runBlocking { runtime.albumHomePreferences.prefs.first().navSlots }
+            startupDestination = startupDestination(
+                navSlots,
+                runtime.photoConfigStore.configs.value,
+                runtime.photoConfigStore.lastOpenedId.value,
+            )
+        }
         applyIncomingIntent(intent)
         if (isFinishing) return
         clearDynamicShortcuts()
@@ -120,6 +130,7 @@ class NextActivity : FragmentActivity() {
                 securityViewModel = securityViewModel,
                 biometric = biometric,
                 mode = LibraryMode.Tabs(startupDestination),
+                restorePlaces = restorePlaces,
                 revealPhotoConfigId = revealPhotoConfigId,
                 revealPhotoConfigNonce = revealPhotoConfigNonce,
                 access = access,

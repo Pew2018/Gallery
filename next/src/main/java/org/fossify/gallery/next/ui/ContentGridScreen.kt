@@ -223,8 +223,8 @@ fun ContentGridScreen(
     var shortcutError by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // Ephemeral: cold start / process death must open at top; warm resume keeps scroll.
-    val gridState = rememberEphemeralLazyGridState()
-    val listState = rememberEphemeralLazyListState()
+    val gridState = rememberEphemeralLazyGridState(placeKey = "$folderKey#grid")
+    val listState = rememberEphemeralLazyListState(placeKey = "$folderKey#list")
     var pinchScale by remember { mutableFloatStateOf(1f) }
     var scrubbing by remember { mutableStateOf(false) }
     var scrubKey by remember { mutableStateOf<String?>(null) }

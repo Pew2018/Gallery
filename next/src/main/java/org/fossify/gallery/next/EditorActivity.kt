@@ -67,6 +67,11 @@ class EditorActivity : FragmentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        keepPredictiveClose()
+    }
+
     private fun finishCanceled() {
         setResult(RESULT_CANCELED)
         finish()

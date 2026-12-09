@@ -84,7 +84,7 @@ fun PhotoConfigsHome(
             )
         } else {
             LazyColumn(
-                state = rememberEphemeralLazyListState(),
+                state = rememberEphemeralLazyListState(placeKey = "photo-configs"),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = navInset),
             ) {

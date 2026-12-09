@@ -165,6 +165,7 @@ class FileAppSettingsStore(
 
     fun reload() {
         mutable.value = readFile()
+        noteAppSettingsChanged()
     }
 
     private fun update(transform: (AppSettingsFile) -> AppSettingsFile) {
@@ -182,6 +183,7 @@ class FileAppSettingsStore(
             file.writeText(payload)
             tmp.delete()
         }
+        noteAppSettingsChanged()
     }
 
     private fun readFile(): AppSettingsFile {
@@ -199,7 +201,31 @@ class FileAppSettingsStore(
     }
 }
 
-fun peekAppSettings(directory: File): AppSettingsFile = FileAppSettingsStore(directory).state.value
+private object AppSettingsPeekCache {
+    var generation: Int = 0
+    var key: String? = null
+    var value: AppSettingsFile? = null
+}
+
+private fun noteAppSettingsChanged() {
+    AppSettingsPeekCache.generation++
+}
+
+/**
+ * Language for a new activity. The file is parsed once per process until it
+ * changes; every folder, search, and editor launch used to read it on the main
+ * thread before the first frame.
+ */
+fun peekAppSettings(directory: File): AppSettingsFile {
+    val file = File(directory, APP_SETTINGS_FILE_NAME)
+    val key = "${file.absolutePath}:${file.lastModified()}:${file.length()}:${AppSettingsPeekCache.generation}"
+    val cached = AppSettingsPeekCache.value
+    if (AppSettingsPeekCache.key == key && cached != null) return cached
+    val value = FileAppSettingsStore(directory).state.value
+    AppSettingsPeekCache.key = key
+    AppSettingsPeekCache.value = value
+    return value
+}
 
 fun formatUserDateTime(
     epochMs: Long,

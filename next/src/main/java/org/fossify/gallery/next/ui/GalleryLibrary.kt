@@ -26,8 +26,10 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.fossify.gallery.next.FolderActivity
 import org.fossify.gallery.next.GalleryRuntime
 import org.fossify.gallery.next.PhotoConfigActivityResult
@@ -40,16 +42,13 @@ import org.fossify.gallery.next.access.AccessSnapshot
 import org.fossify.gallery.next.access.canReadOrdinaryMedia
 import org.fossify.gallery.next.access.openAllFilesSettings
 import org.fossify.gallery.next.access.openApplicationSettings
-import org.fossify.gallery.next.browse.ALL_CONTENT_KEY
 import org.fossify.gallery.next.browse.AlbumSortMode
 import org.fossify.gallery.next.browse.ContentBrowseResult
 import org.fossify.gallery.next.browse.HomeNavSlot
 import org.fossify.gallery.next.browse.browseContent
-import org.fossify.gallery.next.browse.itemsForDestination
 import org.fossify.gallery.next.browse.presentAlbums
 import org.fossify.gallery.next.browse.resolveFavorites
 import org.fossify.gallery.next.browse.resolvePhotoConfig
-import org.fossify.gallery.next.browse.searchMedia
 import org.fossify.gallery.next.files.MediaChange
 import org.fossify.gallery.next.files.copyPathToClipboard
 import org.fossify.gallery.next.files.openWithMedia
@@ -114,6 +113,11 @@ internal fun GalleryLibrary(
     securityViewModel: SecurityViewModel,
     biometric: BiometricAuthenticator,
     mode: LibraryMode,
+    /**
+     * Same-process recreation of the tab activity. Restores the tab, history,
+     * and list positions held in [LibrarySession]. A fresh launch passes false.
+     */
+    restorePlaces: Boolean = false,
     revealPhotoConfigId: String? = null,
     revealPhotoConfigNonce: Int = 0,
     access: AccessSnapshot,
@@ -136,10 +140,11 @@ internal fun GalleryLibrary(
     onApplyWallpaper: (String) -> Boolean,
     onEdit: (MediaItem) -> Unit,
 ) {
-    var destination by remember {
+    var destination by remember(restorePlaces) {
         mutableStateOf(
             when (mode) {
-                is LibraryMode.Tabs -> mode.initial
+                is LibraryMode.Tabs ->
+                    if (restorePlaces) LibrarySession.tabsDestination ?: mode.initial else mode.initial
                 is LibraryMode.Folder -> GalleryDestination.Folder(mode.path, mode.name)
                 LibraryMode.PhotoConfigs -> GalleryDestination.Photos
                 is LibraryMode.PhotoConfigEditor -> GalleryDestination.PhotoConfigEdit(mode.id)
@@ -147,9 +152,21 @@ internal fun GalleryLibrary(
             },
         )
     }
-    var destinationHistory by remember { mutableStateOf(emptyList<GalleryDestination>()) }
-    var hostTab by remember {
-        mutableStateOf(destination.takeIf { it.isPrimaryTab() } ?: GalleryDestination.Albums)
+    var destinationHistory by remember(restorePlaces) {
+        mutableStateOf(
+            if (restorePlaces && mode is LibraryMode.Tabs) LibrarySession.tabsHistory else emptyList(),
+        )
+    }
+    var hostTab by remember(restorePlaces) {
+        mutableStateOf(
+            if (restorePlaces && mode is LibraryMode.Tabs) {
+                LibrarySession.tabsHost?.takeIf { it.isPrimaryTab() }
+                    ?: destination.takeIf { it.isPrimaryTab() }
+                    ?: GalleryDestination.Albums
+            } else {
+                destination.takeIf { it.isPrimaryTab() } ?: GalleryDestination.Albums
+            },
+        )
     }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
     var searchQuery by remember { mutableStateOf("") }
@@ -318,6 +335,13 @@ internal fun GalleryLibrary(
     val photoConfigs by runtime.photoConfigStore.configs.collectAsState()
     val lastOpenedPhotoConfigId by runtime.photoConfigStore.lastOpenedId.collectAsState()
     SideEffect {
+        if (mode is LibraryMode.Tabs) {
+            LibrarySession.tabsDestination = destination
+            LibrarySession.tabsHistory = destinationHistory
+            LibrarySession.tabsHost = hostTab
+        }
+    }
+    SideEffect {
         if (mode !is LibraryMode.Tabs) return@SideEffect
         val openGrid = destination as? GalleryDestination.PhotoConfigView ?: return@SideEffect
         if (photoConfigs.any { it.id == openGrid.id }) return@SideEffect
@@ -332,25 +356,33 @@ internal fun GalleryLibrary(
     val albumPrefs by runtime.albumHomePreferences.prefs.collectAsState(initial = AlbumHomePrefs())
     val contentPrefsCache = remember { HashMap<String, ContentViewPrefs>() }
     val indexReady = library.isPublished()
-    val albums = remember(library, userState, albumPrefs, runtime.recycleRootPath, hiddenForDisplay) {
-        presentAlbums(
-            snapshot = library,
-            records = userState.folders,
-            sort = albumPrefs.sort,
-            descending = albumPrefs.sortDescending,
-            randomSeed = albumPrefs.randomSeed,
-            hiddenPaths = hiddenForDisplay,
-            recycleRoot = runtime.recycleRootPath,
-            recycleLabel = activity.getString(R.string.recycle_bin),
-        )
+    val albums = remember(library, userState, albumPrefs, runtime.recycleRootPath, hiddenForDisplay, mode, surface) {
+        if (!libraryDerivesAlbums(mode, surface)) {
+            emptyList()
+        } else {
+            presentAlbums(
+                snapshot = library,
+                records = userState.folders,
+                sort = albumPrefs.sort,
+                descending = albumPrefs.sortDescending,
+                randomSeed = albumPrefs.randomSeed,
+                hiddenPaths = hiddenForDisplay,
+                recycleRoot = runtime.recycleRootPath,
+                recycleLabel = activity.getString(R.string.recycle_bin),
+            )
+        }
     }
-    val resolvedFavorites = remember(library, favoriteState, hiddenForDisplay, runtime.recycleRootPath) {
-        resolveFavorites(
-            snapshot = library,
-            favorites = favoriteState,
-            hiddenPaths = hiddenForDisplay,
-            recycleRoot = runtime.recycleRootPath,
-        )
+    val resolvedFavorites = remember(library, favoriteState, hiddenForDisplay, runtime.recycleRootPath, mode) {
+        if (!libraryDerivesFavorites(mode)) {
+            EmptyResolvedFavorites
+        } else {
+            resolveFavorites(
+                snapshot = library,
+                favorites = favoriteState,
+                hiddenPaths = hiddenForDisplay,
+                recycleRoot = runtime.recycleRootPath,
+            )
+        }
     }
     val photoConfigsUnlocked = lockState.lockOf(LockKind.PhotoConfigs).method == LockMethod.Off ||
         (unlockGen >= 0 && securityViewModel.isUnlocked(LockKind.PhotoConfigs, nowMs))
@@ -361,16 +393,21 @@ internal fun GalleryLibrary(
         hiddenForDisplay,
         runtime.recycleRootPath,
         photoConfigsUnlocked,
+        mode,
     ) {
-        photoConfigs.associate { config ->
-            config.id to resolvePhotoConfig(
-                config = config,
-                snapshot = library,
-                favoriteFilePaths = favoriteState.files,
-                hiddenPaths = hiddenForDisplay,
-                recycleRoot = runtime.recycleRootPath,
-                photoConfigsUnlocked = photoConfigsUnlocked,
-            )
+        if (!libraryDerivesPhotoConfigs(mode)) {
+            emptyMap()
+        } else {
+            photoConfigs.associate { config ->
+                config.id to resolvePhotoConfig(
+                    config = config,
+                    snapshot = library,
+                    favoriteFilePaths = favoriteState.files,
+                    hiddenPaths = hiddenForDisplay,
+                    recycleRoot = runtime.recycleRootPath,
+                    photoConfigsUnlocked = photoConfigsUnlocked,
+                )
+            }
         }
     }
     val viewerSession by viewerViewModel.session.collectAsStateWithLifecycle()
@@ -378,12 +415,21 @@ internal fun GalleryLibrary(
     val externalMedia = externalPath?.let { path ->
         if (surface == SystemSurface.ViewFile) mediaItemForExternalPath(path, externalMime, index.items) else null
     }
-    val itemsById = remember(index, externalMedia) {
-        val map = index.items.associateBy { it.id }.toMutableMap()
-        if (externalMedia != null) map[externalMedia.id] = externalMedia
-        map
+    // Built when the viewer opens. Holding a map of every item for the life of a
+    // folder window is a large extra allocation on top of the stopped home activity.
+    val itemsById = remember(index, externalMedia, viewerSession) {
+        if (viewerSession == null && externalMedia == null) {
+            emptyMap()
+        } else {
+            val map = index.items.associateBy { it.id }.toMutableMap()
+            if (externalMedia != null) map[externalMedia.id] = externalMedia
+            map
+        }
     }
-    CompositionLocalProvider(LocalDateFormatStyle provides appSettings.resolvedDateFormat()) {
+    CompositionLocalProvider(
+        LocalDateFormatStyle provides appSettings.resolvedDateFormat(),
+        LocalRestoreLibraryPlaces provides restorePlaces,
+    ) {
         NextTheme {
             Box(modifier = Modifier.fillMaxSize()) {
                 LaunchedEffect(viewRequest) {
@@ -502,18 +548,16 @@ internal fun GalleryLibrary(
                         GalleryDestination.Favorites -> resolvedFavorites.files
                         is GalleryDestination.PhotoConfigView ->
                             resolvedPhotoById[layerDestination.id]?.items ?: emptyList()
-                        GalleryDestination.Search -> searchMedia(
-                            itemsForDestination(
-                                allItems = library.items,
-                                folderKey = ALL_CONTENT_KEY,
-                                recycleRoot = runtime.recycleRootPath,
-                                hiddenPaths = hiddenForDisplay,
-                            ),
-                            searchQuery,
+                        GalleryDestination.Search -> preparedSearchItems(
+                            items = library.items,
+                            query = searchQuery,
+                            recycleRoot = runtime.recycleRootPath,
+                            hiddenPaths = hiddenForDisplay,
                         )
                         else -> null
                     }
-                    val layerBrowse = remember(
+                    val deferBrowse = libraryDefersBrowse(mode, layerDestination, searchQuery)
+                    val layerBrowseSync = remember(
                         library,
                         layerKey,
                         layerPrefs,
@@ -521,9 +565,10 @@ internal fun GalleryLibrary(
                         runtime.recycleRootPath,
                         layerScoped,
                         hiddenForDisplay,
+                        deferBrowse,
                     ) {
-                        if (layerKey == null) {
-                            ContentBrowseResult(flatItems = emptyList(), groups = emptyList())
+                        if (deferBrowse || layerKey == null) {
+                            EmptyBrowse
                         } else {
                             browseContent(
                                 allItems = library.items,
@@ -542,6 +587,54 @@ internal fun GalleryLibrary(
                             )
                         }
                     }
+                    var layerBrowseAsync by remember(
+                        library,
+                        layerKey,
+                        layerPrefs,
+                        userState,
+                        runtime.recycleRootPath,
+                        layerScoped,
+                        hiddenForDisplay,
+                        deferBrowse,
+                    ) { mutableStateOf<ContentBrowseResult?>(null) }
+                    LaunchedEffect(
+                        library,
+                        layerKey,
+                        layerPrefs,
+                        userState,
+                        runtime.recycleRootPath,
+                        layerScoped,
+                        hiddenForDisplay,
+                        deferBrowse,
+                        layerPrefsState,
+                    ) {
+                        if (!deferBrowse || layerKey == null || layerPrefsState == null) return@LaunchedEffect
+                        val prefs = layerPrefs
+                        val scoped = layerScoped
+                        val key = layerKey
+                        val snapshot = library
+                        val hidden = hiddenForDisplay
+                        val recycle = runtime.recycleRootPath
+                        layerBrowseAsync = withContext(Dispatchers.Default) {
+                            browseContent(
+                                allItems = snapshot.items,
+                                folderKey = key,
+                                kinds = prefs.filterKinds,
+                                sort = prefs.sort,
+                                descending = prefs.sortDescending,
+                                randomSeed = prefs.randomSeed,
+                                groupMode = prefs.groupMode,
+                                reverseGroups = prefs.reverseGroups,
+                                showCount = prefs.showCount,
+                                zoneId = ZoneId.systemDefault(),
+                                recycleRoot = recycle,
+                                hiddenPaths = hidden,
+                                scopedOverride = scoped,
+                            )
+                        }
+                    }
+                    val layerBrowse = if (deferBrowse) layerBrowseAsync ?: EmptyBrowse else layerBrowseSync
+                    val browseReady = !deferBrowse || layerBrowseAsync != null
                     AccessHome(
                         access = access,
                         destination = layerDestination,
@@ -550,7 +643,7 @@ internal fun GalleryLibrary(
                         albumPrefs = albumPrefs,
                         contentPrefs = layerPrefs,
                         contentBrowse = layerBrowse,
-                        contentLayoutReady = layerPrefsState != null,
+                        contentLayoutReady = layerPrefsState != null && browseReady,
                         indexReady = indexReady,
                         selectedIds = selectedIds,
                         scanning = scanning,
@@ -962,11 +1055,14 @@ private fun rememberContentViewPrefs(
     cache: MutableMap<String, ContentViewPrefs>,
 ): ContentViewPrefs? {
     if (folderKey == null) return ContentViewPrefs()
-    var current by remember(folderKey) { mutableStateOf(cache[folderKey]) }
+    var current by remember(folderKey) {
+        mutableStateOf(cache[folderKey] ?: LibrarySession.contentPrefs(folderKey))
+    }
     LaunchedEffect(folderKey, preferences) {
         preferences.prefsFor(folderKey).collect { value ->
             current = value
             cache[folderKey] = value
+            LibrarySession.saveContentPrefs(folderKey, value)
         }
     }
     return current

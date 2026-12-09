@@ -32,9 +32,14 @@ fun Context.launchHierarchical(intent: Intent) {
  * previous custom exit cannot stay installed.
  *
  * Android 14+ plays the system predictive-back card when the close exit
- * animation is 0. [animateOpen] is false for settings ancestors started in the
- * same frame as the page on top of them: animating each of those opens stacks
- * window transitions and is what leaves a stale close animation behind.
+ * animation is 0. The open animation is a framework transition, which is not
+ * seekable and can stay installed after it finishes; the card is then skipped
+ * on the way back. Once the 220ms enter has had time to start, the open
+ * override is cleared and the close override is pinned at 0 again.
+ *
+ * [animateOpen] is false for settings ancestors started in the same frame as
+ * the page on top of them: animating each of those opens stacks window
+ * transitions and is what leaves a stale close animation behind.
  */
 fun ComponentActivity.installHierarchicalTransitions(animateOpen: Boolean = true) {
     if (Build.VERSION.SDK_INT >= 34) {
@@ -48,12 +53,31 @@ fun ComponentActivity.installHierarchicalTransitions(animateOpen: Boolean = true
             overrideActivityTransition(Activity.OVERRIDE_TRANSITION_OPEN, 0, 0)
         }
         overrideActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        releaseFrameworkOpenAfterEnter()
         return
     }
     if (!animateOpen) return
     @Suppress("DEPRECATION")
     overridePendingTransition(R.anim.m3e_activity_enter, R.anim.m3e_activity_exit)
 }
+
+/** Re-pin the system predictive-back card. Does not touch the open animation. */
+fun ComponentActivity.keepPredictiveClose() {
+    if (Build.VERSION.SDK_INT >= 34) {
+        overrideActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE, 0, 0)
+    }
+}
+
+private fun ComponentActivity.releaseFrameworkOpenAfterEnter() {
+    window.decorView.postDelayed({
+        if (isDestroyed || Build.VERSION.SDK_INT < 34) return@postDelayed
+        clearOverrideActivityTransition(Activity.OVERRIDE_TRANSITION_OPEN)
+        overrideActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE, 0, 0)
+    }, FRAMEWORK_OPEN_CLEAR_DELAY_MS)
+}
+
+/** Longer than [R.anim.m3e_activity_enter] so the enter has already been consumed. */
+private const val FRAMEWORK_OPEN_CLEAR_DELAY_MS = 400L
 
 /**
  * Toolbar and in-app back. Goes through the dispatcher so an idle activity

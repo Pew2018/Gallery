@@ -118,8 +118,8 @@ fun FolderListHome(
     var viewMenuOpen by remember { mutableStateOf(false) }
     val navInset = floatingNavBottomInset()
     // Ephemeral: cold start / process death must open at top; warm resume keeps scroll.
-    val listState = rememberEphemeralLazyListState()
-    val gridState = rememberEphemeralLazyGridState()
+    val listState = rememberEphemeralLazyListState(placeKey = "albums#list")
+    val gridState = rememberEphemeralLazyGridState(placeKey = "albums#grid")
 
     Column(
         modifier = Modifier
