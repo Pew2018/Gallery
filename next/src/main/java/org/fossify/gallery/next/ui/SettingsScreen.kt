@@ -36,7 +36,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -356,15 +355,13 @@ private fun SettingsHost(
     }
     LaunchedEffect(split.top) {
         if (!split.topIsCard || shift.value <= 0f) return@LaunchedEffect
-        // A back gesture snapTo cancels this. The effect does not restart, so the
+        // A back gesture's animateTo cancels this. The effect does not restart, so the
         // finger keeps the clock from here.
         shift.animateTo(
             0f,
-            tween(durationMillis = ACTIVITY_ENTER_MS, easing = FastOutSlowInEasing),
+            tween(durationMillis = ACTIVITY_ENTER_MS, easing = ActivityAxisEasing),
         )
     }
-    // Read in composition so the open and the gesture both redraw the shift.
-    val shiftProgress = shift.value
     val movables = rememberSettingsPageMovables(stack) { page, interactive ->
         SettingsPageSurface(
             page = page,
@@ -426,14 +423,19 @@ private fun SettingsHost(
                         .fillMaxSize()
                         .zIndex(0f)
                         .then(
-                            if (page == shiftParent && !gestureSeek) {
+                            if (page == shiftParent) {
+                                // Read the clock in draw. A composed Float only moves
+                                // when the whole settings tree recomposes, which drops
+                                // frames on this page.
                                 Modifier.graphicsLayer {
+                                    if (gestureSeek) return@graphicsLayer
+                                    val p = shift.value
                                     translationX = activityUnderlayTranslationX(
-                                        shiftProgress,
+                                        p,
                                         size.width,
                                         exitSign,
                                     )
-                                    alpha = activityUnderlayAlpha(shiftProgress)
+                                    alpha = activityUnderlayAlpha(p)
                                 }
                             } else {
                                 Modifier
@@ -465,11 +467,13 @@ private fun SettingsHost(
                 modifier = Modifier
                     .zIndex(1f)
                     .graphicsLayer {
-                        if (shiftProgress <= 0f && !gestureSeek) return@graphicsLayer
+                        val p = shift.value
+                        val seeking = gestureSeek
+                        if (p <= 0f && !seeking) return@graphicsLayer
                         applyActivityShiftFrame(
-                            progress = shiftProgress,
+                            progress = p,
                             fade = gestureFade.value,
-                            gestureSeek = gestureSeek,
+                            gestureSeek = seeking,
                             fromRightEdge = fromRightEdge,
                             exitSign = exitSign,
                         )

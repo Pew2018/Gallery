@@ -23,6 +23,25 @@ class GalleryBackNavTest {
     }
 
     @Test
+    fun coldStartUsesTheLeftmostSlot() {
+        assertEquals(GalleryDestination.Albums, startupDestination(DEFAULT_NAV_SLOTS))
+        val favoritesFirst = listOf(HomeNavSlot.Favorites, HomeNavSlot.Albums)
+        assertEquals(GalleryDestination.Favorites, startupDestination(favoritesFirst))
+        val photosFirst = listOf(HomeNavSlot.Photos, HomeNavSlot.All)
+        assertEquals(GalleryDestination.Photos, startupDestination(photosFirst))
+        val trip = PhotoConfig(id = "1", name = "Trip", sources = emptyList())
+        val other = PhotoConfig(id = "2", name = "Other", sources = emptyList())
+        assertEquals(
+            GalleryDestination.PhotoConfigView("1", "Trip"),
+            startupDestination(photosFirst, listOf(other, trip), lastOpenedPhotoConfigId = "1"),
+        )
+        assertEquals(
+            GalleryDestination.PhotoConfigView("2", "Other"),
+            startupDestination(photosFirst, listOf(other, trip), lastOpenedPhotoConfigId = null),
+        )
+    }
+
+    @Test
     fun leftmostTabFollowsSavedOrder() {
         assertEquals(GalleryDestination.Albums, leftmostTab(DEFAULT_NAV_SLOTS))
         assertTrue(GalleryDestination.Albums.isLeftmostTab())

@@ -9,6 +9,7 @@ import org.fossify.gallery.next.browse.HomeNavSlot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ShellMotionTest {
@@ -251,6 +252,16 @@ class ShellMotionTest {
         assertEquals(5f, activityUnderlayTranslationX(0.5f, 1000f, exitSign = -1), 0.001f)
         assertEquals(0.96f, activityUnderlayAlpha(0f), 0.001f)
         assertEquals(1f, activityUnderlayAlpha(1f), 0.001f)
+    }
+
+    @Test
+    fun activityAxisEasingMovesOnTheFirstSample() {
+        // FastOutSlowIn is still near 0 at 10% of the duration, which reads as a
+        // pause and then a jump on a 4% slide. Emphasized decelerate is already
+        // most of the way there and uses the rest of the time to settle.
+        assertEquals(0f, ActivityAxisEasing.transform(0f), 0.001f)
+        assertEquals(1f, ActivityAxisEasing.transform(1f), 0.001f)
+        assertTrue(ActivityAxisEasing.transform(0.1f) > 0.5f)
     }
 
     @Test

@@ -8,6 +8,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -44,8 +46,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.launch
 import org.fossify.gallery.next.browse.DEFAULT_NAV_SLOTS
 import org.fossify.gallery.next.browse.HomeNavSlot
@@ -153,25 +159,43 @@ private val PredictiveBackSettle = tween<Float>(durationMillis = 160, easing = L
 private val PredictiveBackFade = tween<Float>(durationMillis = 180, easing = FastOutSlowInEasing)
 
 /**
+ * Finger progress is chased, not snapped. A snap to the first sample (often
+ * already 0.2) pops the card on in one frame. High stiffness keeps it on the
+ * finger; no bounce, so a held pose still lands on the eased progress.
+ */
+private val PredictiveGestureFollow = spring<Float>(
+    dampingRatio = Spring.DampingRatioNoBouncy,
+    stiffness = 8000f,
+)
+
+/** Release fade. Starts dropping immediately; the spatial move uses [ActivityAxisEasing]. */
+private val PredictiveReleaseFade = tween<Float>(durationMillis = 160, easing = LinearOutSlowInEasing)
+
+private val ActivityShiftRestore = tween<Float>(
+    durationMillis = ACTIVITY_EXIT_MS,
+    easing = ActivityAxisEasing,
+)
+
+/**
  * Settings-home enter. Same pair as a MaterialNG activity open: 4% along X and
  * alpha 0.92 → 1 over [ACTIVITY_ENTER_MS]. The layer is removed once it settles.
  */
 @Composable
 fun Modifier.activityAxisEnter(): Modifier {
     val progress = remember { Animatable(0f) }
-    var finished by remember { mutableStateOf(false) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val sign = slideSignForLayout(1, rtl)
     LaunchedEffect(Unit) {
         progress.animateTo(
             1f,
-            animationSpec = tween(durationMillis = ACTIVITY_ENTER_MS, easing = FastOutSlowInEasing),
+            animationSpec = tween(durationMillis = ACTIVITY_ENTER_MS, easing = ActivityAxisEasing),
         )
-        finished = true
     }
-    if (finished) return this
+    // Keep the layer. Dropping it when the tween ends rebuilds the page and
+    // the last sample pops back to a full-bleed frame.
     return graphicsLayer {
         val remaining = 1f - progress.value
+        if (remaining <= 0.001f) return@graphicsLayer
         translationX = activityChildTranslationX(remaining, size.width, sign)
         alpha = activityChildAlpha(remaining)
     }
@@ -416,20 +440,35 @@ fun PredictiveBackDismissBox(
         dismissing = true
         setScrubbing(true)
         try {
-            if (progress.value < 1f) {
-                val settle = if (style == BackDismissStyle.ActivityShift && !gestureSeek) {
-                    tween<Float>(durationMillis = ACTIVITY_ENTER_MS, easing = FastOutSlowInEasing)
-                } else {
-                    PredictiveBackSettle
+            val fadeWithScale = gestureSeek && style == BackDismissStyle.ActivityShift
+            if (fadeWithScale) {
+                // One motion: finish the 0.90 surface while it fades. Waiting for
+                // the scale to stop, then starting the fade, is the hitch.
+                coroutineScope {
+                    launch {
+                        if (progress.value < 1f) {
+                            progress.animateTo(
+                                1f,
+                                tween(durationMillis = 160, easing = ActivityAxisEasing),
+                            )
+                        }
+                    }
+                    launch { dismissAlpha.animateTo(0f, animationSpec = PredictiveReleaseFade) }
                 }
-                progress.animateTo(1f, animationSpec = settle)
-            }
-            // Finger release fades the held surface. Toolbar back keeps the 4% pair.
-            // The photo-config card still fades after its settle (D026).
-            val fadeRelease = (gestureSeek && style == BackDismissStyle.ActivityShift) ||
-                (style == BackDismissStyle.Card && controller != null)
-            if (fadeRelease) {
-                dismissAlpha.animateTo(0f, animationSpec = PredictiveBackFade)
+            } else {
+                if (progress.value < 1f) {
+                    val settle = if (style == BackDismissStyle.ActivityShift) {
+                        tween<Float>(durationMillis = ACTIVITY_ENTER_MS, easing = ActivityAxisEasing)
+                    } else {
+                        PredictiveBackSettle
+                    }
+                    progress.animateTo(1f, animationSpec = settle)
+                }
+                // The photo-config card still fades after its settle (D026).
+                // Toolbar back keeps the 4% pair and does not fade.
+                if (style == BackDismissStyle.Card && controller != null) {
+                    dismissAlpha.animateTo(0f, animationSpec = PredictiveBackFade)
+                }
             }
             settled = true
             onDismiss()
@@ -447,21 +486,33 @@ fun PredictiveBackDismissBox(
         onOwnsBack(true)
         try {
             var gestured = false
-            events.collect { event ->
-                gestured = true
-                val edge = event.swipeEdge == BackEventCompat.EDGE_RIGHT
-                if (fromRightEdge != edge) {
-                    fromRightEdge = edge
-                    onFromRightEdge(edge)
+            coroutineScope {
+                val updates = Channel<Float>(Channel.CONFLATED)
+                val follow = launch {
+                    updates.consumeAsFlow().collectLatest { next ->
+                        progress.animateTo(next, PredictiveGestureFollow)
+                    }
                 }
-                val next = event.progress.coerceIn(0f, 1f)
-                setGestureSeek(true)
-                progress.snapTo(next)
-                dismissAlpha.snapTo(1f)
-                setScrubbing(next > 0.001f)
+                try {
+                    events.collect { event ->
+                        gestured = true
+                        val edge = event.swipeEdge == BackEventCompat.EDGE_RIGHT
+                        if (fromRightEdge != edge) {
+                            fromRightEdge = edge
+                            onFromRightEdge(edge)
+                        }
+                        val next = event.progress.coerceIn(0f, 1f)
+                        setGestureSeek(true)
+                        dismissAlpha.snapTo(1f)
+                        updates.trySend(next)
+                        setScrubbing(next > 0.001f)
+                    }
+                } finally {
+                    follow.cancelAndJoin()
+                }
             }
             if (gestured) {
-                // Gesture commit: hold the surface, finish at scale 0.90, then fade.
+                // Gesture commit: scale and fade together from the pose the finger left.
                 commitDismiss()
             } else if (fadeButtonBack) {
                 setScrubbing(true)
@@ -475,10 +526,15 @@ fun PredictiveBackDismissBox(
         } catch (e: CancellationException) {
             // A commit already changed the page. Reversing the slide here is a second animation.
             if (!settled) {
+                val restore = if (style == BackDismissStyle.ActivityShift) {
+                    ActivityShiftRestore
+                } else {
+                    PredictiveBackSettle
+                }
                 scope.launch {
                     coroutineScope {
-                        launch { progress.animateTo(0f, animationSpec = PredictiveBackSettle) }
-                        launch { dismissAlpha.animateTo(1f, animationSpec = PredictiveBackSettle) }
+                        launch { progress.animateTo(0f, animationSpec = restore) }
+                        launch { dismissAlpha.animateTo(1f, animationSpec = restore) }
                     }
                     setScrubbing(false)
                     setGestureSeek(false)
@@ -510,7 +566,10 @@ fun PredictiveBackDismissBox(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
-                    if (active && drawTransform) {
+                    // Activity pages keep the layer up so the first finger sample
+                    // draws on this frame. Adding it only after scrubbing recomposes
+                    // pops the card in at whatever progress has already arrived.
+                    if (drawTransform && (active || style == BackDismissStyle.ActivityShift)) {
                         // Keep the layer through settle. Dropping it when scrubbing
                         // flips false remeasures the grid at full width for one frame
                         // before onDismiss removes this box.

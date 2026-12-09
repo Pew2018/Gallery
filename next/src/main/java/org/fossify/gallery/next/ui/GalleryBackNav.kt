@@ -59,6 +59,21 @@ fun leftmostTab(navSlots: List<HomeNavSlot> = DEFAULT_NAV_SLOTS): GalleryDestina
     return destinationForSlot(slots.first())
 }
 
+/**
+ * Page shown on a cold start. The first saved slot, left to right.
+ * Photos opens the same grid a tap on that slot would (last config, else the list).
+ */
+fun startupDestination(
+    navSlots: List<HomeNavSlot>,
+    photoConfigs: List<PhotoConfig> = emptyList(),
+    lastOpenedPhotoConfigId: String? = null,
+): GalleryDestination {
+    val home = leftmostTab(navSlots)
+    if (home != GalleryDestination.Photos) return home
+    val last = photoConfigs.find { it.id == lastOpenedPhotoConfigId } ?: photoConfigs.firstOrNull()
+    return photosTabNavigation(home, last).first
+}
+
 fun GalleryDestination.isLeftmostTab(navSlots: List<HomeNavSlot> = DEFAULT_NAV_SLOTS): Boolean {
     val slot = primarySlot() ?: return false
     return slot == leftmostTab(navSlots).primarySlot()

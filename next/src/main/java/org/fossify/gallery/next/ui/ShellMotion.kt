@@ -3,6 +3,8 @@ package org.fossify.gallery.next.ui
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
@@ -32,6 +34,14 @@ internal const val ACTIVITY_ENTER_FRACTION = 0.04f
 internal const val ACTIVITY_EXIT_FRACTION = 0.01f
 internal const val ACTIVITY_ENTER_ALPHA = 0.92f
 internal const val ACTIVITY_EXIT_ALPHA = 0.96f
+
+/**
+ * Material emphasized decelerate `(0.05, 0.7, 0.1, 1)`.
+ * FastOutSlowIn holds still for the first frames of a 4% slide, then jumps.
+ * This curve is already moving at the first sample and spends the rest of the
+ * 220ms settling, which is the activity-axis pair on MaterialNG.
+ */
+internal val ActivityAxisEasing: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 
 internal fun <T> shellTween(): FiniteAnimationSpec<T> =
     tween(durationMillis = SHELL_MOTION_MS, easing = FastOutSlowInEasing)
@@ -211,10 +221,10 @@ internal fun predictiveSurfaceTranslationX(
 }
 
 private fun activityAxisEnter(sign: Int): ContentTransform {
-    val enterOffset = tween<IntOffset>(durationMillis = ACTIVITY_ENTER_MS, easing = FastOutSlowInEasing)
-    val exitOffset = tween<IntOffset>(durationMillis = ACTIVITY_EXIT_MS, easing = FastOutSlowInEasing)
-    val enterFade = tween<Float>(durationMillis = ACTIVITY_ENTER_MS, easing = FastOutSlowInEasing)
-    val exitFade = tween<Float>(durationMillis = ACTIVITY_EXIT_MS, easing = FastOutSlowInEasing)
+    val enterOffset = tween<IntOffset>(durationMillis = ACTIVITY_ENTER_MS, easing = ActivityAxisEasing)
+    val exitOffset = tween<IntOffset>(durationMillis = ACTIVITY_EXIT_MS, easing = ActivityAxisEasing)
+    val enterFade = tween<Float>(durationMillis = ACTIVITY_ENTER_MS, easing = ActivityAxisEasing)
+    val exitFade = tween<Float>(durationMillis = ACTIVITY_EXIT_MS, easing = ActivityAxisEasing)
     return ContentTransform(
         targetContentEnter = fadeIn(enterFade, initialAlpha = ACTIVITY_ENTER_ALPHA) +
             slideInHorizontally(enterOffset) { width ->

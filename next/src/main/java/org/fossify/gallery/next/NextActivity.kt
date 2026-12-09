@@ -49,6 +49,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.fossify.gallery.next.access.AccessLevel
 import org.fossify.gallery.next.access.AccessSnapshot
@@ -127,6 +128,7 @@ import org.fossify.gallery.next.ui.historyAfterNavigate
 import org.fossify.gallery.next.ui.isPrimaryTab
 import org.fossify.gallery.next.ui.homeNavSlot
 import org.fossify.gallery.next.ui.leftmostTab
+import org.fossify.gallery.next.ui.startupDestination
 import org.fossify.gallery.next.ui.photosTabNavigation
 import org.fossify.gallery.next.ui.resolveNavigateUp
 import org.fossify.gallery.next.browse.HomeNavSlot
@@ -365,6 +367,9 @@ class NextActivity : FragmentActivity() {
         lockStore = FileLockStore(userDir)
         biometricAuthenticator = BiometricAuthenticator(this)
         albumHomePreferences = AlbumHomePreferences(albumHomeDataStore)
+        // Read before the first frame. The compose collector starts at the default
+        // order, which would flash Albums whenever the saved bar starts elsewhere.
+        navSlots = runBlocking { albumHomePreferences.prefs.first().navSlots }
         contentViewPreferences = ContentViewPreferences(contentViewDataStore)
         viewerPreferences = ViewerPreferences(viewerDataStore)
         val changeExecutor = FileMediaChangeExecutor(
@@ -392,6 +397,18 @@ class NextActivity : FragmentActivity() {
         )
         registerMediaObserver()
         applyIncomingIntent(intent)
+        // Placeholder is Albums. Anything an intent already chose (a folder, a
+        // viewer) is left alone. Home, pick, and wallpaper still say Albums here,
+        // and that has to become whichever slot is actually on the left.
+        if (destinationHistory.isEmpty() && destination == GalleryDestination.Albums) {
+            resetToDestination(
+                startupDestination(
+                    navSlots,
+                    photoConfigStore.configs.value,
+                    photoConfigStore.lastOpenedId.value,
+                ),
+            )
+        }
         restoreEditorSession(savedInstanceState)
         if (isFinishing) return
         clearDynamicShortcuts()
