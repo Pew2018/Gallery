@@ -132,7 +132,7 @@ fun AccessHome(
     onSavePhotoConfig: (PhotoConfigDraft) -> Unit = {},
     onCancelPhotoEdit: () -> Unit = {},
     onShowPhotoConfigs: () -> Unit = {},
-    /** True when the config list is stacked on a browse grid, so it shows an up arrow. */
+    /** True when the config list is its own activity, so the toolbar shows an up arrow. */
     photoListShowUp: Boolean = false,
     searchQuery: String = "",
     onSearchQueryChange: (String) -> Unit = {},

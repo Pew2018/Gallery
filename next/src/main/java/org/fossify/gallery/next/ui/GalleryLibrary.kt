@@ -1,9 +1,17 @@
 package org.fossify.gallery.next.ui
 
+import android.app.Activity
+import android.content.Intent
 import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -22,7 +30,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.fossify.gallery.next.FolderActivity
 import org.fossify.gallery.next.GalleryRuntime
+import org.fossify.gallery.next.PhotoConfigActivityResult
+import org.fossify.gallery.next.PhotoConfigEditorActivity
+import org.fossify.gallery.next.PhotoConfigsActivity
 import org.fossify.gallery.next.R
+import org.fossify.gallery.next.SearchActivity
 import org.fossify.gallery.next.access.AccessLevel
 import org.fossify.gallery.next.access.AccessSnapshot
 import org.fossify.gallery.next.access.canReadOrdinaryMedia
@@ -48,7 +60,9 @@ import org.fossify.gallery.next.files.shareMedia
 import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.index.isPublished
+import org.fossify.gallery.next.NextActivity
 import org.fossify.gallery.next.launchHierarchical
+import org.fossify.gallery.next.performSystemBack
 import org.fossify.gallery.next.launchSettings
 import org.fossify.gallery.next.security.BiometricAuthenticator
 import org.fossify.gallery.next.security.LockKind
@@ -83,6 +97,13 @@ internal enum class SystemSurface {
 internal sealed interface LibraryMode {
     data class Tabs(val initial: GalleryDestination) : LibraryMode
     data class Folder(val path: String, val name: String) : LibraryMode
+
+    /** Config list opened from a photo grid. The empty list stays a tab root instead. */
+    data object PhotoConfigs : LibraryMode
+
+    /** Create when [id] is null, otherwise edit that config. */
+    data class PhotoConfigEditor(val id: String?) : LibraryMode
+    data object Search : LibraryMode
 }
 
 @Composable
@@ -93,6 +114,8 @@ internal fun GalleryLibrary(
     securityViewModel: SecurityViewModel,
     biometric: BiometricAuthenticator,
     mode: LibraryMode,
+    revealPhotoConfigId: String? = null,
+    revealPhotoConfigNonce: Int = 0,
     access: AccessSnapshot,
     showDenial: Boolean,
     onShowDenial: (Boolean) -> Unit,
@@ -113,12 +136,14 @@ internal fun GalleryLibrary(
     onApplyWallpaper: (String) -> Boolean,
     onEdit: (MediaItem) -> Unit,
 ) {
-    val folderMode = mode as? LibraryMode.Folder
     var destination by remember {
         mutableStateOf(
             when (mode) {
                 is LibraryMode.Tabs -> mode.initial
                 is LibraryMode.Folder -> GalleryDestination.Folder(mode.path, mode.name)
+                LibraryMode.PhotoConfigs -> GalleryDestination.Photos
+                is LibraryMode.PhotoConfigEditor -> GalleryDestination.PhotoConfigEdit(mode.id)
+                LibraryMode.Search -> GalleryDestination.Search
             },
         )
     }
@@ -158,6 +183,39 @@ internal fun GalleryLibrary(
     }
     fun openFolder(path: String, name: String) {
         activity.launchHierarchical(FolderActivity.intent(activity, path, name))
+    }
+    LaunchedEffect(revealPhotoConfigNonce) {
+        if (revealPhotoConfigNonce == 0 || mode !is LibraryMode.Tabs) return@LaunchedEffect
+        val id = revealPhotoConfigId ?: return@LaunchedEffect
+        val config = runtime.photoConfigStore.get(id) ?: return@LaunchedEffect
+        runtime.photoConfigStore.setLastOpenedId(config.id)
+        resetToDestination(GalleryDestination.PhotoConfigView(config.id, config.name))
+    }
+    val photoConfigLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        val id = PhotoConfigActivityResult.id(result.data) ?: return@rememberLauncherForActivityResult
+        val config = runtime.photoConfigStore.get(id) ?: return@rememberLauncherForActivityResult
+        when (mode) {
+            // Fallback when the editor could not clear back to the root itself.
+            // Saving from this list normally reveals the grid in one transition.
+            is LibraryMode.PhotoConfigs -> {
+                activity.setResult(Activity.RESULT_OK, PhotoConfigActivityResult.intent(config.id, config.name))
+                activity.finish()
+            }
+            is LibraryMode.Tabs -> {
+                runtime.photoConfigStore.setLastOpenedId(config.id)
+                resetToDestination(GalleryDestination.PhotoConfigView(config.id, config.name))
+            }
+            else -> Unit
+        }
+    }
+    fun launchPhotoConfig(intent: Intent) {
+        photoConfigLauncher.launch(intent)
+    }
+    fun openSearch() {
+        activity.launchHierarchical(SearchActivity.intent(activity))
     }
 
     val appSettings by runtime.appSettingsStore.state.collectAsState()
@@ -259,6 +317,18 @@ internal fun GalleryLibrary(
     val favoriteState by runtime.favoriteStore.state.collectAsState()
     val photoConfigs by runtime.photoConfigStore.configs.collectAsState()
     val lastOpenedPhotoConfigId by runtime.photoConfigStore.lastOpenedId.collectAsState()
+    SideEffect {
+        if (mode !is LibraryMode.Tabs) return@SideEffect
+        val openGrid = destination as? GalleryDestination.PhotoConfigView ?: return@SideEffect
+        if (photoConfigs.any { it.id == openGrid.id }) return@SideEffect
+        val next = photoConfigs.firstOrNull()
+        if (next != null) {
+            runtime.photoConfigStore.setLastOpenedId(next.id)
+            resetToDestination(GalleryDestination.PhotoConfigView(next.id, next.name))
+        } else {
+            resetToDestination(GalleryDestination.Photos)
+        }
+    }
     val albumPrefs by runtime.albumHomePreferences.prefs.collectAsState(initial = AlbumHomePrefs())
     val contentPrefsCache = remember { HashMap<String, ContentViewPrefs>() }
     val indexReady = library.isPublished()
@@ -407,7 +477,7 @@ internal fun GalleryLibrary(
                         config = lockState.lockOf(pageGate),
                         allowCancel = true,
                         onCancel = {
-                            if (folderMode != null) activity.finish() else resetToDestination(GalleryDestination.Albums)
+                            if (mode !is LibraryMode.Tabs) activity.performSystemBack() else resetToDestination(GalleryDestination.Albums)
                         },
                         onUnlocked = { grant(pageGate) },
                         onRequestBiometric = ::requestBiometric,
@@ -539,8 +609,8 @@ internal fun GalleryLibrary(
                         },
                         onNavigateUp = {
                             if (!layerInteractive) return@AccessHome
-                            if (folderMode != null) {
-                                activity.finish()
+                            if (mode !is LibraryMode.Tabs) {
+                                activity.performSystemBack()
                             } else if (cardDismiss?.dismiss() != true) {
                                 navigateUpFromDestination()
                             }
@@ -699,42 +769,61 @@ internal fun GalleryLibrary(
                         onOpenFavoriteFolder = { folder -> openFolder(folder.path, folder.name) },
                         onOpenPhotoConfig = { config ->
                             runtime.photoConfigStore.setLastOpenedId(config.id)
-                            resetToDestination(GalleryDestination.PhotoConfigView(config.id, config.name))
+                            if (mode is LibraryMode.PhotoConfigs) {
+                                activity.setResult(
+                                    Activity.RESULT_OK,
+                                    PhotoConfigActivityResult.intent(config.id, config.name),
+                                )
+                                activity.performSystemBack()
+                            } else {
+                                resetToDestination(GalleryDestination.PhotoConfigView(config.id, config.name))
+                            }
                         },
                         onEditPhotoConfig = { config ->
-                            navigateTo(GalleryDestination.PhotoConfigEdit(config?.id), clearSelection = false)
+                            launchPhotoConfig(PhotoConfigEditorActivity.intent(activity, config?.id))
                         },
                         onDeletePhotoConfig = { id ->
                             runtime.photoConfigStore.delete(id)
-                            destinationHistory = destinationHistory.filterNot { stacked ->
-                                stacked is GalleryDestination.PhotoConfigView && stacked.id == id
-                            }
-                            val current = destination
-                            if (current is GalleryDestination.PhotoConfigView && current.id == id) {
-                                val next = runtime.photoConfigStore.configs.value.firstOrNull()
-                                if (next != null) {
-                                    runtime.photoConfigStore.setLastOpenedId(next.id)
-                                    resetToDestination(GalleryDestination.PhotoConfigView(next.id, next.name))
-                                } else {
-                                    resetToDestination(GalleryDestination.Photos)
-                                }
-                            }
                         },
                         onSavePhotoConfig = { draft ->
                             val saved = runtime.photoConfigStore.save(draft) ?: return@AccessHome
                             runtime.photoConfigStore.setLastOpenedId(saved.id)
-                            resetToDestination(GalleryDestination.PhotoConfigView(saved.id, saved.name))
+                            if (mode is LibraryMode.PhotoConfigEditor && !activity.isTaskRoot) {
+                                // One close, onto the grid. Finishing the list from this
+                                // editor's result callback cancels the close transition,
+                                // so the predictive-back card never draws.
+                                activity.startActivity(
+                                    Intent(activity, NextActivity::class.java).apply {
+                                        addFlags(
+                                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                                Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                                        )
+                                        putExtra(PhotoConfigActivityResult.EXTRA_REVEAL, saved.id)
+                                    },
+                                )
+                            } else if (mode is LibraryMode.PhotoConfigEditor) {
+                                activity.setResult(
+                                    Activity.RESULT_OK,
+                                    PhotoConfigActivityResult.intent(saved.id, saved.name),
+                                )
+                                activity.finish()
+                            } else {
+                                resetToDestination(GalleryDestination.PhotoConfigView(saved.id, saved.name))
+                            }
                         },
                         onCancelPhotoEdit = {
-                            if (!navigateUpFromDestination()) resetToDestination(GalleryDestination.Photos)
+                            if (mode is LibraryMode.PhotoConfigEditor) {
+                                activity.performSystemBack()
+                            } else if (!navigateUpFromDestination()) {
+                                resetToDestination(GalleryDestination.Photos)
+                            }
                         },
                         onShowPhotoConfigs = {
                             if (destination is GalleryDestination.PhotoConfigView) {
-                                navigateTo(GalleryDestination.Photos)
+                                launchPhotoConfig(PhotoConfigsActivity.intent(activity))
                             }
                         },
-                        photoListShowUp = layerDestination == GalleryDestination.Photos &&
-                            destinationHistory.isNotEmpty(),
+                        photoListShowUp = mode is LibraryMode.PhotoConfigs,
                         searchQuery = searchQuery,
                         onSearchQueryChange = { next ->
                             if (next != searchQuery) {
@@ -742,9 +831,13 @@ internal fun GalleryLibrary(
                                 selectedIds = emptySet()
                             }
                         },
-                        onOpenSearch = { navigateTo(GalleryDestination.Search) },
+                        onOpenSearch = { openSearch() },
                         onCloseSearch = {
-                            if (!navigateUpFromDestination()) resetToDestination(leftmostTab(albumPrefs.navSlots))
+                            if (mode is LibraryMode.Search) {
+                                activity.performSystemBack()
+                            } else if (!navigateUpFromDestination()) {
+                                resetToDestination(leftmostTab(albumPrefs.navSlots))
+                            }
                         },
                         onOpenSecurity = { activity.launchSettings(SettingsPage.Security) },
                         onOpenSettings = { activity.launchSettings(SettingsPage.Home) },
@@ -756,12 +849,14 @@ internal fun GalleryLibrary(
                     )
                 }
                 Box(modifier = Modifier.fillMaxSize()) {
-                    if (folderMode != null) {
-                        Page(
-                            layerDestination = GalleryDestination.Folder(folderMode.path, folderMode.name),
-                            layerInteractive = true,
-                            cardDismiss = null,
-                        )
+                    if (mode !is LibraryMode.Tabs) {
+                        StandaloneActivityFrame {
+                            Page(
+                                layerDestination = destination,
+                                layerInteractive = true,
+                                cardDismiss = null,
+                            )
+                        }
                     } else {
                         PredictiveBackDestinationLayers(
                             destination = destination,
@@ -795,7 +890,7 @@ internal fun GalleryLibrary(
                                                 }
                                             }
                                         },
-                                        onSearch = { navigateTo(GalleryDestination.Search) },
+                                        onSearch = { openSearch() },
                                     )
                                 }
                             },
@@ -830,6 +925,26 @@ internal fun GalleryLibrary(
 private fun toggleFavoriteFiles(runtime: GalleryRuntime, paths: List<String>) {
     val allFavorite = paths.isNotEmpty() && paths.all { runtime.favoriteStore.isFileFavorite(it) }
     paths.forEach { path -> runtime.favoriteStore.setFile(path, favorite = !allFavorite) }
+}
+
+/**
+ * Surface across the whole window, then the status and navigation bars.
+ * Transparent system bars would otherwise show the platform window background,
+ * and a grid whose own bar insets are zero would draw under the status bar.
+ * The photo editor used to pad for the navigation bar itself; that padding
+ * lives here so it is not applied twice.
+ */
+@Composable
+private fun StandaloneActivityFrame(content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        content()
+    }
 }
 
 private fun ensureCustomOrders(runtime: GalleryRuntime, visiblePaths: List<String>) {

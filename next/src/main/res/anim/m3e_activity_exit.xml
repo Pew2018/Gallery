@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  The activity underneath the one that is opening. No alpha: a translucent
+  parent window is what used to suppress the system predictive-back card.
+-->
 <set xmlns:android="http://schemas.android.com/apk/res/android"
     android:interpolator="@android:interpolator/fast_out_slow_in">
-    <alpha
-        android:duration="180"
-        android:fromAlpha="1.0"
-        android:toAlpha="0.96" />
     <translate
         android:duration="180"
         android:fromXDelta="0%p"

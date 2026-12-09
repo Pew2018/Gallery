@@ -34,6 +34,7 @@ class EditorActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        installHierarchicalTransitions()
         galleryEdgeToEdge()
         val path = resolveEditorPath(intent)
         if (path.isNullOrBlank()) {

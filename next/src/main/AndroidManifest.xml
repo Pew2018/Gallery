@@ -182,6 +182,27 @@
             android:exported="false"
             android:theme="@style/Theme.GalleryNext" />
 
+        <activity
+            android:name=".PhotoConfigsActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:enableOnBackInvokedCallback="true"
+            android:exported="false"
+            android:theme="@style/Theme.GalleryNext" />
+
+        <activity
+            android:name=".PhotoConfigEditorActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:enableOnBackInvokedCallback="true"
+            android:exported="false"
+            android:theme="@style/Theme.GalleryNext" />
+
+        <activity
+            android:name=".SearchActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:enableOnBackInvokedCallback="true"
+            android:exported="false"
+            android:theme="@style/Theme.GalleryNext" />
+
         <receiver
             android:name=".system.FolderWidgetProvider"
             android:exported="true"

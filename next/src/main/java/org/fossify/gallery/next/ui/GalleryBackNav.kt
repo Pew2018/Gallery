@@ -6,9 +6,9 @@ import org.fossify.gallery.next.userdata.PhotoConfig
 
 /**
  * Bottom-bar roots. Switching among them clears nested history.
- * The photos slot's root is the config being browsed ([GalleryDestination.PhotoConfigView]).
- * The config list ([GalleryDestination.Photos]) is the next page, opened from that grid.
- * Search is not a root.
+ * The photos slot's root is the config being browsed ([GalleryDestination.PhotoConfigView]),
+ * or the config list when nothing is saved.
+ * The list opened from a grid, the editor, and search are separate activities.
  */
 fun GalleryDestination.isPrimaryTab(): Boolean = when (this) {
     GalleryDestination.Albums,
@@ -84,7 +84,7 @@ fun GalleryDestination.isLeftmostTab(navSlots: List<HomeNavSlot> = DEFAULT_NAV_S
  *
  * The slot opens the grid of [lastOpened] with nothing underneath it, so system
  * back moves to the leftmost tab the same way as Favorites or All. Choosing
- * another config is a later page, pushed from the grid's top-end action.
+ * another config opens the list activity from that grid.
  * No remembered config → the list, which is then the empty photos root.
  */
 @Suppress("UNUSED_PARAMETER")
@@ -100,19 +100,18 @@ fun photosTabNavigation(
 
 /**
  * Where system back and the toolbar up arrow should go.
- * Returns null only on the leftmost bottom-bar item: the activity should finish
+ * Returns null on the leftmost bottom-bar item: the activity should finish
  * and the platform plays the predictive back-to-home animation.
+ * Search and the config editor also return null. They are their own activities,
+ * so this stack must not consume their back gesture.
  *
- * Nested pages pop [history] first (viewer is outside this stack: it closes,
- * then the grid returns to the tab that opened it, search and settings return
- * to the page that opened them, the config list returns to the grid under it).
- * When that history is empty, [hostTab] is the bottom-bar item that opened the
- * branch — a folder must not assume Albums.
+ * Nested pages pop [history] first (the viewer is outside this stack).
+ * When that history is empty, [hostTab] is the bottom-bar item that opened a
+ * folder. A folder must not assume Albums.
  *
  * Already on a bottom-bar sibling: a non-leftmost item moves to [leftmostTab];
  * the leftmost item returns null. The empty photos list is that sibling when
  * nothing is remembered. A config grid is the photos root, so it does the same.
- * The config list with the grid underneath pops back to that grid.
  */
 fun resolveNavigateUp(
     current: GalleryDestination,
@@ -120,6 +119,9 @@ fun resolveNavigateUp(
     navSlots: List<HomeNavSlot> = DEFAULT_NAV_SLOTS,
     hostTab: GalleryDestination? = null,
 ): Pair<GalleryDestination, List<GalleryDestination>>? {
+    if (current == GalleryDestination.Search || current is GalleryDestination.PhotoConfigEdit) {
+        return null
+    }
     if (history.isNotEmpty()) {
         return history.last() to history.dropLast(1)
     }
@@ -130,10 +132,8 @@ fun resolveNavigateUp(
         return home to emptyList()
     }
     val parent = when (current) {
-        is GalleryDestination.PhotoConfigEdit -> GalleryDestination.Photos
-        GalleryDestination.Search,
-        is GalleryDestination.Folder,
-        -> hostTab?.takeIf { it.isBarSibling(emptyList()) } ?: leftmostTab(navSlots)
+        is GalleryDestination.Folder ->
+            hostTab?.takeIf { it.isBarSibling(emptyList()) } ?: leftmostTab(navSlots)
         else -> null
     } ?: return null
     return parent to emptyList()
@@ -141,14 +141,17 @@ fun resolveNavigateUp(
 
 /**
  * History after navigating from [from] to [to].
- * Primary tabs reset the stack. Search and other nested destinations push [from].
+ * Primary tabs and the empty photos list reset the stack.
+ * Search and the config editor are activities, so they are not pushed.
+ * Other nested destinations push [from].
  */
 fun historyAfterNavigate(
     from: GalleryDestination,
     to: GalleryDestination,
     history: List<GalleryDestination>,
 ): List<GalleryDestination> = when {
-    to.isPrimaryTab() -> emptyList()
+    to.isPrimaryTab() || to == GalleryDestination.Photos -> emptyList()
+    to == GalleryDestination.Search || to is GalleryDestination.PhotoConfigEdit -> history
     else -> history + from
 }
 

@@ -626,18 +626,13 @@ internal fun hideDepartingDestination(
 ): Boolean = (snapFrom == animated && snapTo == current) || exitState == EnterExitState.PostExit
 
 /**
- * Photo-config edit uses the up arrow and covers the floating bar.
- * The config list does too when a browse grid is underneath it.
- * Folders are their own activity, so they are not an in-app card.
- * The grid itself is the photos tab, so it slides with the other tabs.
+ * In-app card exit is unused. The config list, the editor, search, and folders
+ * are their own activities and finish with the system predictive-back animation.
+ * The photo grid is a bottom-bar sibling and slides with the other tabs.
  */
 internal fun GalleryDestination.usesCardExit(
-    history: List<GalleryDestination> = emptyList(),
-): Boolean = when (this) {
-    is GalleryDestination.PhotoConfigEdit -> true
-    GalleryDestination.Photos -> history.isNotEmpty()
-    else -> false
-}
+    @Suppress("UNUSED_PARAMETER") history: List<GalleryDestination> = emptyList(),
+): Boolean = false
 
 @Composable
 fun PredictiveBackDestinationLayers(

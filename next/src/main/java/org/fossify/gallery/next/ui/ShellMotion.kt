@@ -9,18 +9,14 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import org.fossify.gallery.next.browse.HomeNavSlot
 
-/** Shared clock for the bottom bar, tab pages, search, and overlay enter. */
+/** Shared clock for the bottom bar, tab pages, and overlay enter. */
 internal const val SHELL_MOTION_MS = 250
 
 /** Material standard decelerate `(0, 0, 0, 1)`. Settles a spatial move that is already on screen. */
@@ -46,8 +42,6 @@ internal fun <T> shellTween(): FiniteAnimationSpec<T> =
 
 internal enum class ShellDestinationMotion {
     Snap,
-    SearchEnter,
-    SearchLeave,
     PrimarySharedAxis,
 }
 
@@ -58,15 +52,11 @@ internal fun shellDestinationMotion(
 ): ShellDestinationMotion {
     if (snap || initial == target) return ShellDestinationMotion.Snap
     return when {
-        target == GalleryDestination.Search && initial != GalleryDestination.Search ->
-            ShellDestinationMotion.SearchEnter
-        initial == GalleryDestination.Search && target != GalleryDestination.Search ->
-            ShellDestinationMotion.SearchLeave
         initial.isPrimaryTab() && target.isPrimaryTab() ->
             ShellDestinationMotion.PrimarySharedAxis
         // Empty photos root (the list, when nothing is saved) slides with the other tabs.
-        // The list opened on top of a config grid is a nested page and snaps; the card
-        // gesture is the motion for that layer.
+        // The list opened from a grid, the editor, and search are activities, so a
+        // transition that still names them snaps instead of playing an in-app sheet.
         (initial == GalleryDestination.Photos || target == GalleryDestination.Photos) &&
             initial !is GalleryDestination.PhotoConfigView &&
             target !is GalleryDestination.PhotoConfigView &&
@@ -115,32 +105,8 @@ internal fun destinationChangeTransform(
     rtl: Boolean = false,
 ): ContentTransform {
     val motion = shellDestinationMotion(initial, target, snap)
-    val fade = shellTween<Float>()
-    val size = shellTween<IntSize>()
     return when (motion) {
         ShellDestinationMotion.Snap -> noDestinationTransform()
-        ShellDestinationMotion.SearchEnter -> ContentTransform(
-            // Keep the previous page through the expand. None would drop it
-            // immediately and leave a blank frame under the growing sheet.
-            // Search grows out of the bottom bar, not the top of the page.
-            targetContentEnter = fadeIn(fade) + expandVertically(
-                animationSpec = size,
-                expandFrom = searchExpandFrom(),
-            ),
-            initialContentExit = fadeOut(searchUnderlayFade()),
-            targetContentZIndex = 1f,
-            sizeTransform = null,
-        )
-        ShellDestinationMotion.SearchLeave -> ContentTransform(
-            targetContentEnter = fadeIn(fade),
-            initialContentExit = fadeOut(fade) + shrinkVertically(
-                animationSpec = size,
-                shrinkTowards = searchExpandFrom(),
-            ),
-            // Search entered at z 1 and keeps it, so the sheet stays above the page it reveals.
-            targetContentZIndex = 0f,
-            sizeTransform = null,
-        )
         ShellDestinationMotion.PrimarySharedAxis -> sharedAxis(
             sign = slideSignForLayout(primaryTabSlideSign(initial, target, navOrder), rtl),
             enterFraction = 8,
@@ -264,16 +230,6 @@ private fun sharedAxis(
         sizeTransform = null,
     )
 }
-
-/** Search sheet grows from the bottom bar and shrinks back toward it. */
-internal fun searchExpandFrom(): Alignment.Vertical = Alignment.Bottom
-
-/** Underlay stays opaque for most of the expand, then fades once the sheet covers it. */
-private fun searchUnderlayFade(): FiniteAnimationSpec<Float> = tween(
-    durationMillis = SHELL_MOTION_MS / 3,
-    delayMillis = SHELL_MOTION_MS * 2 / 3,
-    easing = FastOutSlowInEasing,
-)
 
 private fun noDestinationTransform(): ContentTransform = ContentTransform(
     targetContentEnter = EnterTransition.None,

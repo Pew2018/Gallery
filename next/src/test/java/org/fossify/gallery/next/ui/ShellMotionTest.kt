@@ -3,7 +3,6 @@ package org.fossify.gallery.next.ui
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.ui.Alignment
 import org.fossify.gallery.next.browse.DEFAULT_NAV_SLOTS
 import org.fossify.gallery.next.browse.HomeNavSlot
 import org.junit.Assert.assertEquals
@@ -15,7 +14,7 @@ import org.junit.Test
 class ShellMotionTest {
 
     @Test
-    fun motionKindSeparatesSearchTabsFoldersAndSnaps() {
+    fun motionKindSeparatesTabsFoldersAndSnaps() {
         assertEquals(
             ShellDestinationMotion.Snap,
             shellDestinationMotion(
@@ -25,7 +24,7 @@ class ShellMotionTest {
             ),
         )
         assertEquals(
-            ShellDestinationMotion.SearchEnter,
+            ShellDestinationMotion.Snap,
             shellDestinationMotion(
                 GalleryDestination.Albums,
                 GalleryDestination.Search,
@@ -33,7 +32,7 @@ class ShellMotionTest {
             ),
         )
         assertEquals(
-            ShellDestinationMotion.SearchLeave,
+            ShellDestinationMotion.Snap,
             shellDestinationMotion(
                 GalleryDestination.Search,
                 GalleryDestination.Favorites,
@@ -170,28 +169,25 @@ class ShellMotionTest {
     }
 
     @Test
-    fun searchEnterKeepsExitAndDropsSizeClip() {
+    fun searchIsNotAnInAppSheet() {
         val enter = destinationChangeTransform(
             initial = GalleryDestination.Albums,
             target = GalleryDestination.Search,
             snap = false,
             navOrder = DEFAULT_NAV_SLOTS,
         )
-        assertNull(enter.sizeTransform)
-        assertEquals(1f, enter.targetContentZIndex, 0.001f)
-        org.junit.Assert.assertNotEquals(ExitTransition.None, enter.initialContentExit)
-        org.junit.Assert.assertNotEquals(EnterTransition.None, enter.targetContentEnter)
-
         val leave = destinationChangeTransform(
             initial = GalleryDestination.Search,
             target = GalleryDestination.Albums,
             snap = false,
             navOrder = DEFAULT_NAV_SLOTS,
         )
+        assertSame(EnterTransition.None, enter.targetContentEnter)
+        assertSame(ExitTransition.None, enter.initialContentExit)
+        assertSame(EnterTransition.None, leave.targetContentEnter)
+        assertSame(ExitTransition.None, leave.initialContentExit)
+        assertNull(enter.sizeTransform)
         assertNull(leave.sizeTransform)
-        assertEquals(0f, leave.targetContentZIndex, 0.001f)
-        org.junit.Assert.assertNotEquals(ExitTransition.None, leave.initialContentExit)
-        assertEquals(Alignment.Bottom, searchExpandFrom())
     }
 
     @Test

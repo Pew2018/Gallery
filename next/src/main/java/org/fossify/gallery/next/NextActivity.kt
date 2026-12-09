@@ -75,6 +75,8 @@ class NextActivity : FragmentActivity() {
         org.fossify.gallery.next.ui.GalleryDestination.Albums,
     )
     private var appliedLanguage: AppLanguage? = null
+    private var revealPhotoConfigId by mutableStateOf<String?>(null)
+    private var revealPhotoConfigNonce by mutableStateOf(0)
 
     private val mediaPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -118,6 +120,8 @@ class NextActivity : FragmentActivity() {
                 securityViewModel = securityViewModel,
                 biometric = biometric,
                 mode = LibraryMode.Tabs(startupDestination),
+                revealPhotoConfigId = revealPhotoConfigId,
+                revealPhotoConfigNonce = revealPhotoConfigNonce,
                 access = access,
                 showDenial = showDenial,
                 onShowDenial = { showDenial = it },
@@ -145,7 +149,6 @@ class NextActivity : FragmentActivity() {
                             path = item.id,
                             mime = if (item.kind == MediaKind.Video) "video/*" else item.mime,
                         ),
-                        hierarchicalActivityOptions(this),
                     )
                 },
             )
@@ -181,6 +184,13 @@ class NextActivity : FragmentActivity() {
     }
 
     private fun applyIncomingIntent(intent: Intent) {
+        val revealId = intent.getStringExtra(PhotoConfigActivityResult.EXTRA_REVEAL)
+            ?.takeIf { it.isNotBlank() }
+        if (revealId != null) {
+            intent.removeExtra(PhotoConfigActivityResult.EXTRA_REVEAL)
+            revealPhotoConfigId = revealId
+            revealPhotoConfigNonce += 1
+        }
         val shortcutPath = intent.getStringExtra(EXTRA_SHORTCUT_MEDIA_PATH)
         if (!shortcutPath.isNullOrBlank()) {
             val path = normalizeAbsolutePath(shortcutPath)

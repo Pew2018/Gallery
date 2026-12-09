@@ -72,28 +72,17 @@ class GalleryBackNavTest {
                 hostTab = GalleryDestination.Favorites,
             ),
         )
-        assertEquals(
-            GalleryDestination.Favorites to emptyList<GalleryDestination>(),
+        assertNull(
             resolveNavigateUp(
                 GalleryDestination.Search,
                 emptyList(),
                 hostTab = GalleryDestination.Favorites,
             ),
         )
+        assertNull(resolveNavigateUp(GalleryDestination.PhotoConfigEdit(null), emptyList()))
         assertEquals(
             GalleryDestination.Albums to emptyList<GalleryDestination>(),
             resolveNavigateUp(GalleryDestination.PhotoConfigView("1", "Trip"), emptyList()),
-        )
-        assertEquals(
-            GalleryDestination.PhotoConfigView("1", "Trip") to emptyList<GalleryDestination>(),
-            resolveNavigateUp(
-                GalleryDestination.Photos,
-                listOf(GalleryDestination.PhotoConfigView("1", "Trip")),
-            ),
-        )
-        assertEquals(
-            GalleryDestination.Photos to emptyList<GalleryDestination>(),
-            resolveNavigateUp(GalleryDestination.PhotoConfigEdit(null), emptyList()),
         )
     }
 
@@ -122,10 +111,8 @@ class GalleryBackNavTest {
             GalleryDestination.Albums to emptyList<GalleryDestination>(),
             resolveNavigateUp(GalleryDestination.Photos, emptyList()),
         )
-        assertEquals(
-            GalleryDestination.Albums to emptyList<GalleryDestination>(),
-            resolveNavigateUp(GalleryDestination.Search, emptyList()),
-        )
+        assertNull(resolveNavigateUp(GalleryDestination.Search, emptyList()))
+        assertNull(resolveNavigateUp(GalleryDestination.PhotoConfigEdit("x"), emptyList()))
         assertEquals(
             GalleryDestination.Albums to emptyList<GalleryDestination>(),
             resolveNavigateUp(GalleryDestination.PhotoConfigView("x", "X"), emptyList()),
@@ -177,9 +164,9 @@ class GalleryBackNavTest {
     }
 
     @Test
-    fun navigatePushesSearchOnTheSourcePage() {
+    fun searchAndEditorStayOffTheInAppStack() {
         assertEquals(
-            listOf(GalleryDestination.Albums),
+            emptyList<GalleryDestination>(),
             historyAfterNavigate(
                 from = GalleryDestination.Albums,
                 to = GalleryDestination.Search,
@@ -192,16 +179,33 @@ class GalleryBackNavTest {
             to = folder,
             history = emptyList(),
         )
-        val afterSearch = historyAfterNavigate(
-            from = folder,
-            to = GalleryDestination.Search,
-            history = afterFolder,
-        )
-        assertEquals(listOf(GalleryDestination.Albums, folder), afterSearch)
         assertEquals(
-            folder to listOf(GalleryDestination.Albums),
-            resolveNavigateUp(GalleryDestination.Search, afterSearch),
+            afterFolder,
+            historyAfterNavigate(
+                from = folder,
+                to = GalleryDestination.Search,
+                history = afterFolder,
+            ),
         )
+        assertNull(resolveNavigateUp(GalleryDestination.Search, afterFolder))
+        assertNull(
+            resolveNavigateUp(
+                GalleryDestination.Search,
+                emptyList(),
+                hostTab = GalleryDestination.Favorites,
+            ),
+        )
+        val underEdit = listOf(GalleryDestination.Photos)
+        assertEquals(
+            underEdit,
+            historyAfterNavigate(
+                from = GalleryDestination.PhotoConfigView("1", "Trip"),
+                to = GalleryDestination.PhotoConfigEdit("1"),
+                history = underEdit,
+            ),
+        )
+        assertNull(resolveNavigateUp(GalleryDestination.PhotoConfigEdit("1"), emptyList()))
+        assertNull(resolveNavigateUp(GalleryDestination.PhotoConfigEdit(null), underEdit))
     }
 
     @Test
@@ -222,14 +226,6 @@ class GalleryBackNavTest {
                 history = emptyList(),
             ),
         )
-        assertEquals(
-            listOf(GalleryDestination.Photos, GalleryDestination.PhotoConfigView("1", "Trip")),
-            historyAfterNavigate(
-                from = GalleryDestination.PhotoConfigView("1", "Trip"),
-                to = GalleryDestination.PhotoConfigEdit("1"),
-                history = listOf(GalleryDestination.Photos),
-            ),
-        )
     }
 
     @Test
@@ -238,7 +234,8 @@ class GalleryBackNavTest {
         assertTrue(canNavigateUp(GalleryDestination.Favorites, emptyList()))
         assertTrue(canNavigateUp(GalleryDestination.AllContent, emptyList()))
         assertTrue(canNavigateUp(GalleryDestination.Photos, emptyList()))
-        assertTrue(canNavigateUp(GalleryDestination.Search, emptyList()))
+        assertFalse(canNavigateUp(GalleryDestination.Search, emptyList()))
+        assertFalse(canNavigateUp(GalleryDestination.PhotoConfigEdit(null), emptyList()))
         assertTrue(canNavigateUp(GalleryDestination.Folder("/a", "A"), emptyList()))
         val favoritesFirst = listOf(HomeNavSlot.Favorites, HomeNavSlot.Albums)
         assertFalse(canNavigateUp(GalleryDestination.Favorites, emptyList(), favoritesFirst))
@@ -287,15 +284,15 @@ class GalleryBackNavTest {
     }
 
     @Test
-    fun onlyPhotoConfigEditAndStackedListUseTheCardArrow() {
+    fun listEditorAndSearchAreNotInAppCards() {
         val grid = GalleryDestination.PhotoConfigView("1", "Trip")
         assertFalse(GalleryDestination.Folder("/a", "A").usesCardExit())
         assertFalse(grid.usesCardExit())
         assertFalse(GalleryDestination.Albums.usesCardExit())
         assertFalse(GalleryDestination.Search.usesCardExit())
-        assertTrue(GalleryDestination.PhotoConfigEdit("1").usesCardExit())
+        assertFalse(GalleryDestination.PhotoConfigEdit("1").usesCardExit())
         assertFalse(GalleryDestination.Photos.usesCardExit())
-        assertTrue(GalleryDestination.Photos.usesCardExit(history = listOf(grid)))
+        assertFalse(GalleryDestination.Photos.usesCardExit(history = listOf(grid)))
     }
 
     @Test
@@ -313,7 +310,7 @@ class GalleryBackNavTest {
             photosTabNavigation(GalleryDestination.Albums, lastOpened = null),
         )
         assertEquals(
-            listOf(GalleryDestination.PhotoConfigView("1", "Trip")),
+            emptyList<GalleryDestination>(),
             historyAfterNavigate(
                 from = GalleryDestination.PhotoConfigView("1", "Trip"),
                 to = GalleryDestination.Photos,

@@ -126,6 +126,9 @@ class SettingsActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        installHierarchicalTransitions(
+            animateOpen = !intent.getBooleanExtra(EXTRA_SUPPRESS_OPEN, false),
+        )
         galleryEdgeToEdge()
         runtime = GalleryRuntime.acquire(this)
         biometric = BiometricAuthenticator(this)
@@ -241,7 +244,7 @@ class SettingsActivity : FragmentActivity() {
                             onCancelBiometric = { biometric.cancel() },
                             page = page,
                             onOpenPage = { next -> launchSettings(next) },
-                            onClose = { finish() },
+                            onClose = { performSystemBack() },
                         )
                         val prompting = actionGate
                         if (prompting != null) {
@@ -485,9 +488,16 @@ class SettingsActivity : FragmentActivity() {
 
     companion object {
         private const val EXTRA_PAGE = "settingsPage"
+        private const val EXTRA_SUPPRESS_OPEN = "settingsSuppressOpen"
 
-        internal fun intent(context: Context, page: SettingsPage): Intent =
-            Intent(context, SettingsActivity::class.java).putExtra(EXTRA_PAGE, page.name)
+        internal fun intent(
+            context: Context,
+            page: SettingsPage,
+            suppressOpenAnimation: Boolean = false,
+        ): Intent =
+            Intent(context, SettingsActivity::class.java)
+                .putExtra(EXTRA_PAGE, page.name)
+                .putExtra(EXTRA_SUPPRESS_OPEN, suppressOpenAnimation)
 
         internal fun pageFrom(intent: Intent): SettingsPage {
             val name = intent.getStringExtra(EXTRA_PAGE)
