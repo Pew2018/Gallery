@@ -140,6 +140,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.fossify.gallery.next.R
+import org.fossify.gallery.next.files.isUnderRecycle
 import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.userdata.ViewerOrientationMode
@@ -216,6 +217,8 @@ fun ViewerScreen(
     onClose: () -> Unit,
     onShare: (List<String>) -> Unit = {},
     onDelete: (List<String>) -> Unit = {},
+    onDeletePermanent: (List<String>) -> Unit = {},
+    recycleRoot: String? = null,
     onToggleFavorite: (List<String>) -> Unit = {},
     favoriteIds: Set<String> = emptySet(),
 ) {
@@ -865,32 +868,74 @@ fun ViewerScreen(
     }
 
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(text = stringResource(R.string.action_delete_confirm_title)) },
-            text = {
-                Text(text = stringResource(R.string.action_delete_confirm_message, 1))
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val item = currentItem
-                        confirmDelete = false
-                        if (item != null) {
+        val item = currentItem
+        val alreadyInRecycle = item != null && recycleRoot != null &&
+            isUnderRecycle(item.id, recycleRoot)
+        if (alreadyInRecycle) {
+            AlertDialog(
+                onDismissRequest = { confirmDelete = false },
+                title = { Text(text = stringResource(R.string.action_delete_confirm_title)) },
+                text = {
+                    Text(text = stringResource(R.string.action_delete_permanent_message, 1))
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            confirmDelete = false
                             onDelete(listOf(item.id))
                             requestClose()
+                        },
+                    ) {
+                        Text(text = stringResource(R.string.action_confirm))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDelete = false }) {
+                        Text(text = stringResource(R.string.album_cancel))
+                    }
+                },
+            )
+        } else {
+            AlertDialog(
+                onDismissRequest = { confirmDelete = false },
+                title = { Text(text = stringResource(R.string.action_delete_confirm_title)) },
+                text = { Text(text = stringResource(R.string.action_delete_choice_message)) },
+                confirmButton = {
+                    Row {
+                        TextButton(
+                            onClick = {
+                                confirmDelete = false
+                                if (item != null) {
+                                    onDeletePermanent(listOf(item.id))
+                                    requestClose()
+                                }
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.action_delete_permanent),
+                                color = MaterialTheme.colorScheme.error,
+                            )
                         }
-                    },
-                ) {
-                    Text(text = stringResource(R.string.action_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) {
-                    Text(text = stringResource(R.string.album_cancel))
-                }
-            },
-        )
+                        TextButton(
+                            onClick = {
+                                confirmDelete = false
+                                if (item != null) {
+                                    onDelete(listOf(item.id))
+                                    requestClose()
+                                }
+                            },
+                        ) {
+                            Text(text = stringResource(R.string.action_delete_to_recycle))
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDelete = false }) {
+                        Text(text = stringResource(R.string.album_cancel))
+                    }
+                },
+            )
+        }
     }
 
     if (mapUnavailable) {

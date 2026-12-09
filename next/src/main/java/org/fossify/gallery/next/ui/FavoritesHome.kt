@@ -43,10 +43,13 @@ fun FavoritesHome(
     onOpenFolder: (Folder) -> Unit,
     onShare: (List<String>) -> Unit,
     onDelete: (List<String>) -> Unit,
+    onDeletePermanent: (List<String>) -> Unit = {},
     onHide: (List<String>) -> Unit,
     favoriteIds: Set<String> = emptySet(),
     onToggleFavorite: (List<String>) -> Unit = {},
     contentLayoutReady: Boolean = true,
+    nameQuery: String = "",
+    onNameQueryChange: (String) -> Unit = {},
     contentActions: ContentGridActions,
 ) {
     var tab by remember { mutableIntStateOf(0) }
@@ -96,7 +99,6 @@ fun FavoritesHome(
                         onSetSort = contentActions.onSetSort,
                         onReshuffleRandom = contentActions.onReshuffleRandom,
                         onSetGroup = contentActions.onSetGroup,
-                        onToggleReverseGroups = contentActions.onToggleReverseGroups,
                         onToggleShowCount = contentActions.onToggleShowCount,
                         onSetShortcuts = contentActions.onSetShortcuts,
                         onResetShortcuts = contentActions.onResetShortcuts,
@@ -108,6 +110,7 @@ fun FavoritesHome(
                         onOpenItem = onOpenItem,
                         onShare = onShare,
                         onDelete = onDelete,
+                        onDeletePermanent = onDeletePermanent,
                         onHide = onHide,
                         onOpenWith = contentActions.onOpenWith,
                         onSetAs = contentActions.onSetAs,
@@ -124,6 +127,10 @@ fun FavoritesHome(
                         onFixTakenAt = contentActions.onFixTakenAt,
                         favoriteIds = favoriteIds,
                         onToggleFavorite = onToggleFavorite,
+                        localSearch = true,
+                        nameQuery = nameQuery,
+                        onNameQueryChange = onNameQueryChange,
+                        localSearchHint = stringResource(R.string.favorites_search_hint),
                         layoutReady = contentLayoutReady,
                     )
                 }
@@ -183,8 +190,7 @@ fun FavoritesHome(
 data class ContentGridActions(
     val onSetSort: (org.fossify.gallery.next.browse.ContentSortMode, Boolean) -> Unit = { _, _ -> },
     val onReshuffleRandom: () -> Unit = {},
-    val onSetGroup: (org.fossify.gallery.next.browse.ContentGroupMode) -> Unit = {},
-    val onToggleReverseGroups: () -> Unit = {},
+    val onSetGroup: (org.fossify.gallery.next.browse.ContentGroupGranularity) -> Unit = {},
     val onToggleShowCount: () -> Unit = {},
     val onToggleShowFileName: () -> Unit = {},
     val onSetLayout: (org.fossify.gallery.next.browse.AlbumLayout) -> Unit = {},

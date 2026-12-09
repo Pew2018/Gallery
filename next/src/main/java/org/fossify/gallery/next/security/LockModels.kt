@@ -172,6 +172,7 @@ fun displayHiddenPaths(hiddenPaths: Set<String>, revealHidden: Boolean): Set<Str
 
 fun isDeleteChange(change: MediaChange): Boolean = when (change) {
     is MediaChange.DeleteToRecycle,
+    is MediaChange.DeletePermanently,
     is MediaChange.DeleteEmptyFolders,
     is MediaChange.DeleteFoldersToRecycle,
     -> true

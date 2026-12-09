@@ -42,8 +42,9 @@ class ContentBrowseTest {
             media("/a/3.jpg", "/a", MediaKind.Image, modified = 1577880000000L),
         )
         val sorted = sortMediaItems(items, ContentSortMode.DateModified, false, 0)
-        val groups = groupMediaItems(sorted, ContentGroupMode.ModifiedDay, "/a", zone, true, false)
+        val groups = groupMediaItems(sorted, ContentGroupGranularity.Day, ContentSortMode.DateModified, zone)
         assertEquals(listOf("2020-01-01", "2020-01-02"), groups.map { it.key })
+        assertEquals(sorted.map { it.id }, groups.flatMap { it.items }.map { it.id })
         assertEquals(2, groups[0].items.size)
         assertEquals(1, groups[1].items.size)
     }
@@ -52,39 +53,109 @@ class ContentBrowseTest {
     fun groupByModifiedMonth() {
         val jan = media("/a/1.jpg", "/a", MediaKind.Image, modified = 1577880000000L)
         val feb = media("/a/2.jpg", "/a", MediaKind.Image, modified = 1580558400000L)
+        val sorted = sortMediaItems(listOf(feb, jan), ContentSortMode.DateModified, false, 0)
         val groups = groupMediaItems(
-            listOf(feb, jan),
-            ContentGroupMode.ModifiedMonth,
-            "/a",
+            sorted,
+            ContentGroupGranularity.Month,
+            ContentSortMode.DateModified,
             zone,
-            true,
-            false,
         )
         assertEquals(listOf("2020-01", "2020-02"), groups.map { it.key })
     }
 
     @Test
-    fun groupByDirectSubfolderUnderFolder() {
-        val items = listOf(
-            media("/sdcard/DCIM/a.jpg", "/sdcard/DCIM", MediaKind.Image),
-            media("/sdcard/DCIM/Camera/b.jpg", "/sdcard/DCIM/Camera", MediaKind.Image),
-            media("/sdcard/DCIM/Camera/Inner/c.jpg", "/sdcard/DCIM/Camera/Inner", MediaKind.Image),
+    fun descendingDayGroupsFollowTheSort() {
+        val older = media("/a/1.jpg", "/a", MediaKind.Image, modified = 1577880000000L)
+        val newer = media("/a/2.jpg", "/a", MediaKind.Image, modified = 1577966400000L)
+        val sorted = sortMediaItems(listOf(older, newer), ContentSortMode.DateModified, true, 0)
+        val result = browseContent(
+            allItems = listOf(older, newer),
+            folderKey = "/a",
+            kinds = emptySet(),
+            sort = ContentSortMode.DateModified,
+            descending = true,
+            randomSeed = 0,
+            groupGranularity = ContentGroupGranularity.Day,
+            showCount = true,
+            zoneId = zone,
         )
-        // When browsing synthetic multi-depth list (e.g. tests), keys bucket correctly.
-        val groups = groupMediaItems(
-            items,
-            ContentGroupMode.DirectSubfolder,
-            "/sdcard/DCIM",
-            zone,
-            true,
-            false,
+        assertEquals(listOf("/a/2.jpg", "/a/1.jpg"), result.flatItems.map { it.id })
+        assertEquals(sorted.map { it.id }, result.flatItems.map { it.id })
+        assertEquals(listOf("2020-01-02", "2020-01-01"), result.groups.map { it.key })
+    }
+
+    @Test
+    fun yearGroupsFollowModifiedSort() {
+        val y2020 = media("/a/1.jpg", "/a", MediaKind.Image, modified = 1577880000000L)
+        val y2021 = media("/a/2.jpg", "/a", MediaKind.Image, modified = 1609459200000L)
+        val result = browseContent(
+            allItems = listOf(y2020, y2021),
+            folderKey = "/a",
+            kinds = emptySet(),
+            sort = ContentSortMode.DateModified,
+            descending = false,
+            randomSeed = 0,
+            groupGranularity = ContentGroupGranularity.Year,
+            showCount = false,
+            zoneId = zone,
+        )
+        assertEquals(listOf("2020", "2021"), result.groups.map { it.key })
+        assertEquals(listOf("/a/1.jpg", "/a/2.jpg"), result.flatItems.map { it.id })
+    }
+
+    @Test
+    fun nameSortIgnoresSavedDayGranularity() {
+        val items = listOf(
+            media("/a/b.jpg", "/a", MediaKind.Image, modified = 2, displayName = "b.jpg"),
+            media("/a/a.jpg", "/a", MediaKind.Image, modified = 1, displayName = "a.jpg"),
+        )
+        val result = browseContent(
+            allItems = items,
+            folderKey = "/a",
+            kinds = emptySet(),
+            sort = ContentSortMode.Name,
+            descending = false,
+            randomSeed = 0,
+            groupGranularity = ContentGroupGranularity.Day,
+            showCount = true,
+            zoneId = zone,
+        )
+        assertEquals(listOf("/a/a.jpg", "/a/b.jpg"), result.flatItems.map { it.id })
+        assertEquals("", result.groups.single().key)
+    }
+
+    @Test
+    fun nameQueryFiltersBeforeSort() {
+        val items = listOf(
+            media("/a/cat.jpg", "/a", MediaKind.Image, modified = 1, displayName = "cat.jpg"),
+            media("/a/dog.jpg", "/a", MediaKind.Image, modified = 2, displayName = "dog.jpg"),
+        )
+        val result = browseContent(
+            allItems = items,
+            folderKey = "/a",
+            kinds = emptySet(),
+            sort = ContentSortMode.DateModified,
+            descending = true,
+            randomSeed = 0,
+            groupGranularity = ContentGroupGranularity.None,
+            showCount = false,
+            zoneId = zone,
+            nameQuery = "CAT",
+        )
+        assertEquals(listOf("/a/cat.jpg"), result.flatItems.map { it.id })
+    }
+
+    @Test
+    fun directSubfolderBucketsUnderFolder() {
+        assertEquals("/sdcard/DCIM", directSubfolderKey("/sdcard/DCIM", "/sdcard/DCIM"))
+        assertEquals(
+            "/sdcard/DCIM/Camera",
+            directSubfolderKey("/sdcard/DCIM/Camera", "/sdcard/DCIM"),
         )
         assertEquals(
-            setOf("/sdcard/DCIM", "/sdcard/DCIM/Camera"),
-            groups.map { it.key }.toSet(),
+            "/sdcard/DCIM/Camera",
+            directSubfolderKey("/sdcard/DCIM/Camera/Inner", "/sdcard/DCIM"),
         )
-        assertEquals(1, groups.first { it.key == "/sdcard/DCIM" }.items.size)
-        assertEquals(2, groups.first { it.key == "/sdcard/DCIM/Camera" }.items.size)
     }
 
     @Test
@@ -106,13 +177,12 @@ class ContentBrowseTest {
         val sorted = sortMediaItems(listOf(without, with), ContentSortMode.DateTaken, true, 0)
         val groups = groupMediaItems(
             sorted,
-            ContentGroupMode.TakenDay,
-            "/a",
+            ContentGroupGranularity.Day,
+            ContentSortMode.DateTaken,
             zone,
-            true,
-            reverseGroups = true,
         )
         assertEquals(UNKNOWN_TAKEN_KEY, groups.last().key)
+        assertEquals(sorted.map { it.id }, groups.flatMap { it.items }.map { it.id })
     }
 
     @Test
@@ -138,8 +208,7 @@ class ContentBrowseTest {
             sort = ContentSortMode.DateModified,
             descending = true,
             randomSeed = 0,
-            groupMode = ContentGroupMode.None,
-            reverseGroups = false,
+            groupGranularity = ContentGroupGranularity.None,
             showCount = true,
             zoneId = zone,
         )
@@ -224,8 +293,7 @@ class ContentBrowseTest {
         sort = sort,
         descending = descending,
         randomSeed = 0,
-        groupMode = ContentGroupMode.None,
-        reverseGroups = false,
+        groupGranularity = ContentGroupGranularity.None,
         showCount = true,
         zoneId = zone,
         scopedOverride = items,

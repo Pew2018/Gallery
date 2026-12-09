@@ -2,14 +2,8 @@ package org.fossify.gallery.next.browse
 
 import kotlin.math.roundToInt
 
-fun isDateGroupMode(mode: ContentGroupMode): Boolean = when (mode) {
-    ContentGroupMode.ModifiedDay,
-    ContentGroupMode.ModifiedMonth,
-    ContentGroupMode.TakenDay,
-    ContentGroupMode.TakenMonth,
-    -> true
-    else -> false
-}
+fun isDateGroupMode(mode: ContentGroupGranularity): Boolean =
+    mode != ContentGroupGranularity.None
 
 data class GroupSpan(
     val key: String,

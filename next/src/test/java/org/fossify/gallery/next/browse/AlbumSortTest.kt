@@ -173,6 +173,18 @@ class AlbumSortTest {
         assertEquals(listOf("/a", "/b", "/n"), result.map { it.path })
     }
 
+    @Test
+    fun nameFilterKeepsSortOrder() {
+        val albums = listOf(
+            album("Camera", "/sdcard/Camera"),
+            album("回收站", "/recycle"),
+            album("Screenshots", "/sdcard/Screenshots"),
+        )
+        assertEquals(albums, filterAlbumsByName(albums, "  "))
+        assertEquals(listOf("/sdcard/Camera"), filterAlbumsByName(albums, "cam").map { it.path })
+        assertEquals(listOf("/recycle"), filterAlbumsByName(albums, "回收").map { it.path })
+    }
+
     private fun album(
         name: String,
         path: String,

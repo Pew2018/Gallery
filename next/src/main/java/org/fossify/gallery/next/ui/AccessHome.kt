@@ -26,7 +26,7 @@ import org.fossify.gallery.next.browse.AlbumLayout
 import org.fossify.gallery.next.browse.AlbumSortMode
 import org.fossify.gallery.next.browse.HomeNavSlot
 import org.fossify.gallery.next.browse.ContentBrowseResult
-import org.fossify.gallery.next.browse.ContentGroupMode
+import org.fossify.gallery.next.browse.ContentGroupGranularity
 import org.fossify.gallery.next.browse.ContentSortMode
 import org.fossify.gallery.next.browse.PresentedAlbum
 import org.fossify.gallery.next.browse.ResolvedFavorites
@@ -74,8 +74,7 @@ fun AccessHome(
     onClearSelection: () -> Unit,
     onSetContentSort: (ContentSortMode, Boolean) -> Unit,
     onReshuffleContentRandom: () -> Unit,
-    onSetContentGroup: (ContentGroupMode) -> Unit,
-    onToggleReverseGroups: () -> Unit = {},
+    onSetContentGroup: (ContentGroupGranularity) -> Unit,
     onToggleShowCount: () -> Unit = {},
     onToggleShowFileName: () -> Unit,
     onSetContentLayout: (AlbumLayout) -> Unit,
@@ -101,6 +100,7 @@ fun AccessHome(
     onPrint: (String) -> Unit = {},
     onShortcut: (String) -> Unit = {},
     onDelete: (List<String>) -> Unit = {},
+    onDeletePermanent: (List<String>) -> Unit = {},
     onRestore: (List<String>) -> Unit = {},
     onEmptyRecycle: () -> Unit = {},
     onCopyTo: (List<String>, String) -> Unit = { _, _ -> },
@@ -136,9 +136,10 @@ fun AccessHome(
     photoListShowUp: Boolean = false,
     searchQuery: String = "",
     onSearchQueryChange: (String) -> Unit = {},
+    localNameQuery: String = "",
+    onLocalNameQueryChange: (String) -> Unit = {},
     onOpenSearch: () -> Unit = {},
     onCloseSearch: () -> Unit = {},
-    onOpenSecurity: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     selectionHint: String? = null,
     /** When false, host owns the bottom bar (e.g. outside predictive-dismiss transform). */
@@ -201,7 +202,6 @@ fun AccessHome(
                             folderProperties = folderProperties,
                             isFolderFavorite = isFolderFavorite,
                             onToggleFavoriteFolder = onToggleFavoriteFolder,
-                            onOpenSecurity = onOpenSecurity,
                             onOpenSettings = onOpenSettings,
                         )
                         GalleryDestination.Favorites -> FavoritesHome(
@@ -218,15 +218,17 @@ fun AccessHome(
                             onOpenFolder = onOpenFavoriteFolder,
                             onShare = onShare,
                             onDelete = onDelete,
+                            onDeletePermanent = onDeletePermanent,
                             onHide = onHideItems,
                             favoriteIds = favoriteFileIds,
                             onToggleFavorite = onToggleFavoriteFiles,
                             contentLayoutReady = contentLayoutReady,
+                            nameQuery = localNameQuery,
+                            onNameQueryChange = onLocalNameQueryChange,
                             contentActions = ContentGridActions(
                                 onSetSort = onSetContentSort,
                                 onReshuffleRandom = onReshuffleContentRandom,
                                 onSetGroup = onSetContentGroup,
-                                onToggleReverseGroups = onToggleReverseGroups,
                                 onToggleShowCount = onToggleShowCount,
                                 onToggleShowFileName = onToggleShowFileName,
                                 onSetLayout = onSetContentLayout,
@@ -286,6 +288,7 @@ fun AccessHome(
                             onOpenItem = onOpenItem,
                             onShare = onShare,
                             onDelete = onDelete,
+                            onDeletePermanent = onDeletePermanent,
                             onHide = onHideItems,
                             favoriteIds = favoriteFileIds,
                             onToggleFavorite = onToggleFavoriteFiles,
@@ -294,7 +297,6 @@ fun AccessHome(
                                 onSetSort = onSetContentSort,
                                 onReshuffleRandom = onReshuffleContentRandom,
                                 onSetGroup = onSetContentGroup,
-                                onToggleReverseGroups = onToggleReverseGroups,
                                 onToggleShowCount = onToggleShowCount,
                                 onToggleShowFileName = onToggleShowFileName,
                                 onSetLayout = onSetContentLayout,
@@ -347,7 +349,6 @@ fun AccessHome(
                                 onSetSort = onSetContentSort,
                                 onReshuffleRandom = onReshuffleContentRandom,
                                 onSetGroup = onSetContentGroup,
-                                onToggleReverseGroups = onToggleReverseGroups,
                                 onToggleShowCount = onToggleShowCount,
                                 onToggleShowFileName = onToggleShowFileName,
                                 onSetLayout = onSetContentLayout,
@@ -364,6 +365,7 @@ fun AccessHome(
                                 onPrint = onPrint,
                                 onShortcut = onShortcut,
                                 onDelete = onDelete,
+                                onDeletePermanent = onDeletePermanent,
                                 onRestore = onRestore,
                                 onEmptyRecycle = onEmptyRecycle,
                                 onCopyTo = onCopyTo,
@@ -375,6 +377,10 @@ fun AccessHome(
                                 onHide = onHideItems,
                                 favoriteIds = favoriteFileIds,
                                 onToggleFavorite = onToggleFavoriteFiles,
+                                localSearch = destination is GalleryDestination.Folder,
+                                nameQuery = localNameQuery,
+                                onNameQueryChange = onLocalNameQueryChange,
+                                localSearchHint = stringResource(R.string.folder_search_hint),
                                 layoutReady = contentLayoutReady,
                                 onShowPhotoConfigs = if (destination is GalleryDestination.PhotoConfigView) {
                                     onShowPhotoConfigs

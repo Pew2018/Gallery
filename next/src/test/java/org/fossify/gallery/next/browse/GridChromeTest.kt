@@ -122,10 +122,10 @@ class GridChromeTest {
 
     @Test
     fun dateModesAreOnlyDayAndMonth() {
-        assertEquals(true, isDateGroupMode(ContentGroupMode.ModifiedDay))
-        assertEquals(true, isDateGroupMode(ContentGroupMode.TakenMonth))
-        assertEquals(false, isDateGroupMode(ContentGroupMode.None))
-        assertEquals(false, isDateGroupMode(ContentGroupMode.Folder))
+        assertEquals(true, isDateGroupMode(ContentGroupGranularity.Day))
+        assertEquals(true, isDateGroupMode(ContentGroupGranularity.Month))
+        assertEquals(true, isDateGroupMode(ContentGroupGranularity.Year))
+        assertEquals(false, isDateGroupMode(ContentGroupGranularity.None))
     }
 
     @Test

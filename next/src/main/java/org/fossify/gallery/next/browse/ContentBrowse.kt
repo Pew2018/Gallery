@@ -8,7 +8,6 @@ import java.util.Random
 import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.index.normalizeAbsolutePath
-import org.fossify.gallery.next.media.extensionOf
 
 /** Preference / navigation key for the "all media" destination. */
 const val ALL_CONTENT_KEY = "__all__"
@@ -30,16 +29,39 @@ enum class ContentSortMode {
     Random,
 }
 
-enum class ContentGroupMode {
+/** How a time-sorted list is split for display. The timestamp comes from the sort. */
+enum class ContentGroupGranularity {
     None,
-    ModifiedDay,
-    ModifiedMonth,
-    TakenDay,
-    TakenMonth,
-    Type,
-    Extension,
-    Folder,
-    DirectSubfolder,
+    Day,
+    Month,
+    Year,
+}
+
+fun contentSortAllowsGrouping(sort: ContentSortMode): Boolean = when (sort) {
+    ContentSortMode.DateModified,
+    ContentSortMode.DateTaken,
+    -> true
+    else -> false
+}
+
+/** Saved granularity is a display choice. Non-time sorts stay one flat list. */
+fun effectiveGroupGranularity(
+    sort: ContentSortMode,
+    saved: ContentGroupGranularity,
+): ContentGroupGranularity =
+    if (contentSortAllowsGrouping(sort)) saved else ContentGroupGranularity.None
+
+/**
+ * Current names plus the previous combined modes.
+ * A missing value stays [ContentGroupGranularity.Day], the old ModifiedDay default.
+ */
+fun parseContentGroupGranularity(raw: String?): ContentGroupGranularity = when (raw) {
+    null -> ContentGroupGranularity.Day
+    "Day", "ModifiedDay", "TakenDay" -> ContentGroupGranularity.Day
+    "Month", "ModifiedMonth", "TakenMonth" -> ContentGroupGranularity.Month
+    "Year" -> ContentGroupGranularity.Year
+    "None", "Type", "Extension", "Folder", "DirectSubfolder" -> ContentGroupGranularity.None
+    else -> ContentGroupGranularity.Day
 }
 
 data class ContentGroup(
@@ -132,76 +154,66 @@ fun mediaDateTakenComparator(descending: Boolean): Comparator<MediaItem> = Compa
     }
 }
 
+/**
+ * Splits [items] in their existing order. Callers sort first.
+ * Group order is that order: a descending time sort puts newer buckets first.
+ * Items inside a bucket keep the sort order. This function does not sort.
+ */
 fun groupMediaItems(
     items: List<MediaItem>,
-    mode: ContentGroupMode,
-    folderKey: String,
+    granularity: ContentGroupGranularity,
+    sort: ContentSortMode,
     zoneId: ZoneId,
-    showCount: Boolean,
-    reverseGroups: Boolean,
 ): List<ContentGroup> {
     if (items.isEmpty()) return emptyList()
-    if (mode == ContentGroupMode.None) {
+    val effective = effectiveGroupGranularity(sort, granularity)
+    if (effective == ContentGroupGranularity.None) {
         return listOf(ContentGroup(key = "", items = items))
     }
-    val grouped = LinkedHashMap<String, MutableList<MediaItem>>()
+    val groups = ArrayList<ContentGroup>()
+    var key: String? = null
+    val bucket = ArrayList<MediaItem>()
+    fun flush() {
+        val current = key ?: return
+        groups += ContentGroup(key = current, items = bucket.toList())
+        bucket.clear()
+    }
     for (item in items) {
-        val key = groupKey(item, mode, folderKey, zoneId)
-        grouped.getOrPut(key) { mutableListOf() }.add(item)
-    }
-    var groups = grouped.map { (key, list) -> ContentGroup(key = key, items = list) }
-    groups = when (mode) {
-        ContentGroupMode.ModifiedDay,
-        ContentGroupMode.ModifiedMonth,
-        ContentGroupMode.TakenDay,
-        ContentGroupMode.TakenMonth,
-        -> groups.sortedBy { it.key }
-        ContentGroupMode.Type -> groups.sortedBy { MediaKind.valueOf(it.key).ordinal }
-        ContentGroupMode.Extension -> groups.sortedBy { it.key }
-        ContentGroupMode.Folder,
-        ContentGroupMode.DirectSubfolder,
-        -> groups.sortedBy { it.key }
-        ContentGroupMode.None -> groups
-    }
-    // Unknown / empty taken keys sort last for day/month taken modes.
-    if (mode == ContentGroupMode.TakenDay || mode == ContentGroupMode.TakenMonth) {
-        val known = groups.filter { it.key != UNKNOWN_TAKEN_KEY }
-        val unknown = groups.filter { it.key == UNKNOWN_TAKEN_KEY }
-        groups = known + unknown
-    }
-    if (reverseGroups) {
-        groups = when (mode) {
-            ContentGroupMode.TakenDay, ContentGroupMode.TakenMonth -> {
-                val known = groups.filter { it.key != UNKNOWN_TAKEN_KEY }.reversed()
-                val unknown = groups.filter { it.key == UNKNOWN_TAKEN_KEY }
-                known + unknown
-            }
-            else -> groups.reversed()
+        val next = timeGroupKey(item, effective, sort, zoneId)
+        if (key != next) {
+            flush()
+            key = next
         }
+        bucket += item
     }
-    // showCount is a display concern; callers format titles. Kept in signature for API clarity.
-    @Suppress("UNUSED_VARIABLE")
-    val ignored = showCount
+    flush()
     return groups
 }
 
 const val UNKNOWN_TAKEN_KEY = "unknown"
 
-fun groupKey(
+fun timeGroupKey(
     item: MediaItem,
-    mode: ContentGroupMode,
-    folderKey: String,
+    granularity: ContentGroupGranularity,
+    sort: ContentSortMode,
     zoneId: ZoneId,
-): String = when (mode) {
-    ContentGroupMode.None -> ""
-    ContentGroupMode.ModifiedDay -> dayKey(item.modifiedAt, zoneId)
-    ContentGroupMode.ModifiedMonth -> monthKey(item.modifiedAt, zoneId)
-    ContentGroupMode.TakenDay -> item.takenAt?.let { dayKey(it, zoneId) } ?: UNKNOWN_TAKEN_KEY
-    ContentGroupMode.TakenMonth -> item.takenAt?.let { monthKey(it, zoneId) } ?: UNKNOWN_TAKEN_KEY
-    ContentGroupMode.Type -> item.kind.name
-    ContentGroupMode.Extension -> extensionOf(item.id).ifEmpty { "" }
-    ContentGroupMode.Folder -> item.folderPath
-    ContentGroupMode.DirectSubfolder -> directSubfolderKey(item.folderPath, folderKey)
+): String {
+    if (sort == ContentSortMode.DateTaken) {
+        val taken = item.takenAt ?: return UNKNOWN_TAKEN_KEY
+        return bucketKey(taken, granularity, zoneId)
+    }
+    return bucketKey(item.modifiedAt, granularity, zoneId)
+}
+
+private fun bucketKey(
+    epochMs: Long,
+    granularity: ContentGroupGranularity,
+    zoneId: ZoneId,
+): String = when (granularity) {
+    ContentGroupGranularity.Day -> dayKey(epochMs, zoneId)
+    ContentGroupGranularity.Month -> monthKey(epochMs, zoneId)
+    ContentGroupGranularity.Year -> yearKey(epochMs, zoneId)
+    ContentGroupGranularity.None -> ""
 }
 
 fun dayKey(epochMs: Long, zoneId: ZoneId): String =
@@ -209,6 +221,9 @@ fun dayKey(epochMs: Long, zoneId: ZoneId): String =
 
 fun monthKey(epochMs: Long, zoneId: ZoneId): String =
     YearMonth.from(LocalDate.ofInstant(Instant.ofEpochMilli(epochMs), zoneId)).toString()
+
+fun yearKey(epochMs: Long, zoneId: ZoneId): String =
+    LocalDate.ofInstant(Instant.ofEpochMilli(epochMs), zoneId).year.toString()
 
 /**
  * Direct-child bucket under [folderKey].
@@ -262,19 +277,22 @@ fun browseContent(
     sort: ContentSortMode,
     descending: Boolean,
     randomSeed: Long,
-    groupMode: ContentGroupMode,
-    reverseGroups: Boolean,
+    groupGranularity: ContentGroupGranularity,
     showCount: Boolean,
     zoneId: ZoneId,
     recycleRoot: String? = null,
     hiddenPaths: Set<String> = emptySet(),
     scopedOverride: List<MediaItem>? = null,
+    nameQuery: String = "",
 ): ContentBrowseResult {
+    // showCount is painted on the header. The partition itself does not use it.
+    @Suppress("UNUSED_VARIABLE")
+    val headerShowsCount = showCount
     val scoped = scopedOverride
         ?: itemsForDestination(allItems, folderKey, recycleRoot, hiddenPaths)
-    val filtered = filterByKinds(scoped, kinds)
+    val named = if (nameQuery.isBlank()) scoped else searchMedia(scoped, nameQuery)
+    val filtered = filterByKinds(named, kinds)
     val sorted = sortMediaItems(filtered, sort, descending, randomSeed)
-    val groups = groupMediaItems(sorted, groupMode, folderKey, zoneId, showCount, reverseGroups)
-    val flat = groups.flatMap { it.items }
-    return ContentBrowseResult(flatItems = flat, groups = groups)
+    val groups = groupMediaItems(sorted, groupGranularity, sort, zoneId)
+    return ContentBrowseResult(flatItems = sorted, groups = groups)
 }

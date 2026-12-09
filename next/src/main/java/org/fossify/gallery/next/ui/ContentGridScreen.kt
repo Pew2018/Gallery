@@ -42,11 +42,9 @@ import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -54,7 +52,6 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
-import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FileCopy
@@ -63,7 +60,6 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Numbers
 import androidx.compose.material.icons.filled.OpenInNew
@@ -78,7 +74,6 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Videocam
@@ -126,7 +121,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.fossify.gallery.next.browse.AlbumLayout
 import org.fossify.gallery.next.browse.ContentBrowseResult
-import org.fossify.gallery.next.browse.ContentGroupMode
+import org.fossify.gallery.next.browse.ContentGroupGranularity
+import org.fossify.gallery.next.browse.contentSortAllowsGrouping
+import org.fossify.gallery.next.browse.effectiveGroupGranularity
 import org.fossify.gallery.next.browse.ContentShortcutAction
 import org.fossify.gallery.next.browse.GroupSpan
 import org.fossify.gallery.next.browse.columnsForPinch
@@ -167,8 +164,7 @@ fun ContentGridScreen(
     onClearSelection: () -> Unit,
     onSetSort: (ContentSortMode, Boolean) -> Unit,
     onReshuffleRandom: () -> Unit,
-    onSetGroup: (ContentGroupMode) -> Unit,
-    onToggleReverseGroups: () -> Unit = {},
+    onSetGroup: (ContentGroupGranularity) -> Unit,
     onToggleShowCount: () -> Unit = {},
     onToggleShowFileName: () -> Unit,
     onSetLayout: (AlbumLayout) -> Unit,
@@ -185,6 +181,7 @@ fun ContentGridScreen(
     onPrint: (String) -> Unit = {},
     onShortcut: (String) -> Unit = {},
     onDelete: (List<String>) -> Unit = {},
+    onDeletePermanent: (List<String>) -> Unit = {},
     onRestore: (List<String>) -> Unit = {},
     onEmptyRecycle: () -> Unit = {},
     onCopyTo: (List<String>, String) -> Unit = { _, _ -> },
@@ -197,6 +194,10 @@ fun ContentGridScreen(
     favoriteIds: Set<String> = emptySet(),
     onToggleFavorite: (List<String>) -> Unit = {},
     emptyMessage: String? = null,
+    localSearch: Boolean = false,
+    nameQuery: String = "",
+    onNameQueryChange: (String) -> Unit = {},
+    localSearchHint: String = "",
     showTitleRow: Boolean = true,
     layoutReady: Boolean = true,
     onShowPhotoConfigs: (() -> Unit)? = null,
@@ -228,8 +229,10 @@ fun ContentGridScreen(
     var pinchScale by remember { mutableFloatStateOf(1f) }
     var scrubbing by remember { mutableStateOf(false) }
     var scrubKey by remember { mutableStateOf<String?>(null) }
-    val showDate = isDateGroupMode(prefs.groupMode)
-    val showHeaders = prefs.groupMode != ContentGroupMode.None
+    val groupGranularity = effectiveGroupGranularity(prefs.sort, prefs.groupGranularity)
+    val showGroupControl = contentSortAllowsGrouping(prefs.sort)
+    val showDate = isDateGroupMode(groupGranularity)
+    val showHeaders = groupGranularity != ContentGroupGranularity.None
     val spans = remember(browse.groups) {
         browse.groups.map { GroupSpan(it.key, it.items.size) }
     }
@@ -466,6 +469,7 @@ fun ContentGridScreen(
                         }
                     }
                 }
+                if (showGroupControl) {
                 Box {
                     ToolIconButton(
                         icon = Icons.Filled.CalendarMonth,
@@ -476,11 +480,11 @@ fun ContentGridScreen(
                         expanded = groupOpen,
                         onDismissRequest = { groupOpen = false },
                     ) {
-                        val modes = ContentGroupMode.entries
+                        val modes = ContentGroupGranularity.entries
                         ExpressiveMenuGroup(index = 0, count = 2) {
                             modes.forEachIndexed { index, mode ->
                                 ExpressiveSelectableItem(
-                                    selected = prefs.groupMode == mode,
+                                    selected = prefs.groupGranularity == mode,
                                     onClick = {
                                         groupOpen = false
                                         onSetGroup(mode)
@@ -495,23 +499,16 @@ fun ContentGridScreen(
                         ExpressiveMenuGroupGap()
                         ExpressiveMenuGroup(index = 1, count = 2) {
                             ExpressiveCheckableItem(
-                                checked = prefs.reverseGroups,
-                                onCheckedChange = { onToggleReverseGroups() },
-                                text = stringResource(R.string.content_group_reverse),
-                                icon = Icons.Filled.SwapVert,
-                                index = 0,
-                                count = 2,
-                            )
-                            ExpressiveCheckableItem(
                                 checked = prefs.showCount,
                                 onCheckedChange = { onToggleShowCount() },
                                 text = stringResource(R.string.content_group_show_count),
                                 icon = Icons.Filled.Numbers,
-                                index = 1,
-                                count = 2,
+                                index = 0,
+                                count = 1,
                             )
                         }
                     }
+                }
                 }
                 Box {
                     ToolIconButton(
@@ -592,6 +589,13 @@ fun ContentGridScreen(
                 },
             )
             }
+            if (localSearch && !selecting) {
+                NameSearchField(
+                    query = nameQuery,
+                    onQueryChange = onNameQueryChange,
+                    hint = localSearchHint,
+                )
+            }
             if (scanning) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
@@ -629,7 +633,11 @@ fun ContentGridScreen(
                         }
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = emptyMessage ?: stringResource(R.string.content_empty),
+                            text = when {
+                                localSearch && nameQuery.isNotBlank() ->
+                                    stringResource(R.string.search_empty_none)
+                                else -> emptyMessage ?: stringResource(R.string.content_empty)
+                            },
                             style = MaterialTheme.typography.bodyLarge,
                         )
                     }
@@ -646,7 +654,7 @@ fun ContentGridScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         browse.groups.forEach { group ->
-                            if (prefs.groupMode != ContentGroupMode.None && group.key.isNotEmpty()) {
+                            if (showHeaders && group.key.isNotEmpty()) {
                                 item(key = "h-${group.key}") {
                                     GroupHeader(
                                         key = group.key,
@@ -856,38 +864,72 @@ fun ContentGridScreen(
     }
 
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(text = stringResource(R.string.action_delete_confirm_title)) },
-            text = {
-                Text(
-                    text = stringResource(
-                        if (isRecycleBin) {
-                            R.string.action_delete_permanent_message
-                        } else {
-                            R.string.action_delete_confirm_message
+        if (isRecycleBin) {
+            AlertDialog(
+                onDismissRequest = { confirmDelete = false },
+                title = { Text(text = stringResource(R.string.action_delete_confirm_title)) },
+                text = {
+                    Text(
+                        text = stringResource(
+                            R.string.action_delete_permanent_message,
+                            selectedIds.size,
+                        ),
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            confirmDelete = false
+                            onDelete(selectedList)
+                            onClearSelection()
                         },
-                        selectedIds.size,
-                    ),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmDelete = false
-                        onDelete(selectedList)
-                        onClearSelection()
-                    },
-                ) {
-                    Text(text = stringResource(R.string.action_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) {
-                    Text(text = stringResource(R.string.album_cancel))
-                }
-            },
-        )
+                    ) {
+                        Text(text = stringResource(R.string.action_confirm))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDelete = false }) {
+                        Text(text = stringResource(R.string.album_cancel))
+                    }
+                },
+            )
+        } else {
+            AlertDialog(
+                onDismissRequest = { confirmDelete = false },
+                title = { Text(text = stringResource(R.string.action_delete_confirm_title)) },
+                text = { Text(text = stringResource(R.string.action_delete_choice_message)) },
+                confirmButton = {
+                    Row {
+                        TextButton(
+                            onClick = {
+                                confirmDelete = false
+                                onDeletePermanent(selectedList)
+                                onClearSelection()
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.action_delete_permanent),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                confirmDelete = false
+                                onDelete(selectedList)
+                                onClearSelection()
+                            },
+                        ) {
+                            Text(text = stringResource(R.string.action_delete_to_recycle))
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDelete = false }) {
+                        Text(text = stringResource(R.string.album_cancel))
+                    }
+                },
+            )
+        }
     }
     if (confirmEmpty) {
         AlertDialog(
@@ -1435,16 +1477,11 @@ private fun contentSortIcon(mode: ContentSortMode): ImageVector = when (mode) {
     ContentSortMode.Random -> Icons.Filled.Shuffle
 }
 
-private fun groupIcon(mode: ContentGroupMode): ImageVector = when (mode) {
-    ContentGroupMode.None -> Icons.Filled.ClearAll
-    ContentGroupMode.ModifiedDay -> Icons.Filled.CalendarToday
-    ContentGroupMode.ModifiedMonth -> Icons.Filled.CalendarMonth
-    ContentGroupMode.TakenDay -> Icons.Filled.Event
-    ContentGroupMode.TakenMonth -> Icons.Filled.DateRange
-    ContentGroupMode.Type -> Icons.Filled.Category
-    ContentGroupMode.Extension -> Icons.Filled.InsertDriveFile
-    ContentGroupMode.Folder -> Icons.Filled.Folder
-    ContentGroupMode.DirectSubfolder -> Icons.Filled.AccountTree
+private fun groupIcon(mode: ContentGroupGranularity): ImageVector = when (mode) {
+    ContentGroupGranularity.None -> Icons.Filled.ClearAll
+    ContentGroupGranularity.Day -> Icons.Filled.CalendarToday
+    ContentGroupGranularity.Month -> Icons.Filled.CalendarMonth
+    ContentGroupGranularity.Year -> Icons.Filled.DateRange
 }
 
 private fun shortcutActionIcon(
@@ -1499,17 +1536,12 @@ private fun contentSortLabel(mode: ContentSortMode): String = stringResource(
 )
 
 @Composable
-private fun groupLabel(mode: ContentGroupMode): String = stringResource(
+private fun groupLabel(mode: ContentGroupGranularity): String = stringResource(
     when (mode) {
-        ContentGroupMode.None -> R.string.content_group_none
-        ContentGroupMode.ModifiedDay -> R.string.content_group_modified_day
-        ContentGroupMode.ModifiedMonth -> R.string.content_group_modified_month
-        ContentGroupMode.TakenDay -> R.string.content_group_taken_day
-        ContentGroupMode.TakenMonth -> R.string.content_group_taken_month
-        ContentGroupMode.Type -> R.string.content_group_type
-        ContentGroupMode.Extension -> R.string.content_group_extension
-        ContentGroupMode.Folder -> R.string.content_group_folder
-        ContentGroupMode.DirectSubfolder -> R.string.content_group_direct_subfolder
+        ContentGroupGranularity.None -> R.string.content_group_none
+        ContentGroupGranularity.Day -> R.string.content_group_day
+        ContentGroupGranularity.Month -> R.string.content_group_month
+        ContentGroupGranularity.Year -> R.string.content_group_year
     },
 )
 

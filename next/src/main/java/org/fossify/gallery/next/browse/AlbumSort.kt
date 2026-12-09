@@ -219,3 +219,10 @@ fun compareNatural(left: String, right: String): Int {
     }
     return left.length.compareTo(right.length)
 }
+
+/** Case-insensitive name filter. A blank query keeps [albums], including sort order. */
+fun filterAlbumsByName(albums: List<PresentedAlbum>, query: String): List<PresentedAlbum> {
+    val needle = query.trim()
+    if (needle.isEmpty()) return albums
+    return albums.filter { it.name.contains(needle, ignoreCase = true) }
+}

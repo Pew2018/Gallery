@@ -40,3 +40,11 @@ fun GalleryDestination.protectingLock(): LockKind? = when (this) {
     GalleryDestination.Search,
     -> null
 }
+
+/** Folder grids and the favorites file list filter by name without opening search. */
+fun GalleryDestination.supportsLocalNameSearch(): Boolean = when (this) {
+    GalleryDestination.Favorites,
+    is GalleryDestination.Folder,
+    -> true
+    else -> false
+}

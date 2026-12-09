@@ -170,6 +170,7 @@ internal fun GalleryLibrary(
     }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
     var searchQuery by remember { mutableStateOf("") }
+    var localNameQueries by remember { mutableStateOf(mapOf<String, String>()) }
     var actionGate by remember { mutableStateOf<LockKind?>(null) }
     var pendingChange by remember { mutableStateOf<MediaChange?>(null) }
 
@@ -182,12 +183,14 @@ internal fun GalleryLibrary(
         destinationHistory = history
         destination = next
         selectedIds = emptySet()
+        localNameQueries = emptyMap()
         syncHostTab()
     }
     fun navigateTo(next: GalleryDestination, clearSelection: Boolean = true) {
         destinationHistory = historyAfterNavigate(destination, next, destinationHistory)
         destination = next
         if (clearSelection) selectedIds = emptySet()
+        localNameQueries = emptyMap()
         syncHostTab()
     }
     fun navigateUpFromDestination(): Boolean {
@@ -195,6 +198,7 @@ internal fun GalleryLibrary(
         destination = resolved.first
         destinationHistory = resolved.second
         selectedIds = emptySet()
+        localNameQueries = emptyMap()
         syncHostTab()
         return true
     }
@@ -298,6 +302,11 @@ internal fun GalleryLibrary(
                     if (result.pathRemap.isNotEmpty()) {
                         runtime.favoriteStore.remapPaths(result.pathRemap)
                         runtime.photoConfigStore.remapPaths(result.pathRemap)
+                    }
+                    if (change is MediaChange.DeletePermanently) {
+                        result.removedIds.forEach { path ->
+                            runtime.favoriteStore.setFile(path, favorite = false)
+                        }
                     }
                     if (!result.ok) {
                         Toast.makeText(
@@ -489,6 +498,10 @@ internal fun GalleryLibrary(
                             },
                             onShare = { paths -> shareMedia(activity, paths) },
                             onDelete = { paths -> requestChange(MediaChange.DeleteToRecycle(paths)) },
+                            onDeletePermanent = { paths ->
+                                requestChange(MediaChange.DeletePermanently(paths))
+                            },
+                            recycleRoot = runtime.recycleRootPath,
                             onToggleFavorite = { paths -> toggleFavoriteFiles(runtime, paths) },
                             favoriteIds = favoriteState.files,
                         )
@@ -557,6 +570,11 @@ internal fun GalleryLibrary(
                         else -> null
                     }
                     val deferBrowse = libraryDefersBrowse(mode, layerDestination, searchQuery)
+                    val nameQuery = if (layerDestination.supportsLocalNameSearch()) {
+                        localNameQueries[layerKey].orEmpty()
+                    } else {
+                        ""
+                    }
                     val layerBrowseSync = remember(
                         library,
                         layerKey,
@@ -566,6 +584,7 @@ internal fun GalleryLibrary(
                         layerScoped,
                         hiddenForDisplay,
                         deferBrowse,
+                        nameQuery,
                     ) {
                         if (deferBrowse || layerKey == null) {
                             EmptyBrowse
@@ -577,13 +596,13 @@ internal fun GalleryLibrary(
                                 sort = layerPrefs.sort,
                                 descending = layerPrefs.sortDescending,
                                 randomSeed = layerPrefs.randomSeed,
-                                groupMode = layerPrefs.groupMode,
-                                reverseGroups = layerPrefs.reverseGroups,
+                                groupGranularity = layerPrefs.groupGranularity,
                                 showCount = layerPrefs.showCount,
                                 zoneId = ZoneId.systemDefault(),
                                 recycleRoot = runtime.recycleRootPath,
                                 hiddenPaths = hiddenForDisplay,
                                 scopedOverride = layerScoped,
+                                nameQuery = nameQuery,
                             )
                         }
                     }
@@ -596,6 +615,7 @@ internal fun GalleryLibrary(
                         layerScoped,
                         hiddenForDisplay,
                         deferBrowse,
+                        nameQuery,
                     ) { mutableStateOf<ContentBrowseResult?>(null) }
                     LaunchedEffect(
                         library,
@@ -607,6 +627,7 @@ internal fun GalleryLibrary(
                         hiddenForDisplay,
                         deferBrowse,
                         layerPrefsState,
+                        nameQuery,
                     ) {
                         if (!deferBrowse || layerKey == null || layerPrefsState == null) return@LaunchedEffect
                         val prefs = layerPrefs
@@ -623,13 +644,13 @@ internal fun GalleryLibrary(
                                 sort = prefs.sort,
                                 descending = prefs.sortDescending,
                                 randomSeed = prefs.randomSeed,
-                                groupMode = prefs.groupMode,
-                                reverseGroups = prefs.reverseGroups,
+                                groupGranularity = prefs.groupGranularity,
                                 showCount = prefs.showCount,
                                 zoneId = ZoneId.systemDefault(),
                                 recycleRoot = recycle,
                                 hiddenPaths = hidden,
                                 scopedOverride = scoped,
+                                nameQuery = nameQuery,
                             )
                         }
                     }
@@ -730,12 +751,6 @@ internal fun GalleryLibrary(
                             val key = layerKey ?: return@AccessHome
                             activity.lifecycleScope.launch { runtime.contentViewPreferences.setGroupMode(key, group) }
                         },
-                        onToggleReverseGroups = {
-                            val key = layerKey ?: return@AccessHome
-                            activity.lifecycleScope.launch {
-                                runtime.contentViewPreferences.setReverseGroups(key, !layerPrefs.reverseGroups)
-                            }
-                        },
                         onToggleShowCount = {
                             val key = layerKey ?: return@AccessHome
                             activity.lifecycleScope.launch {
@@ -829,6 +844,9 @@ internal fun GalleryLibrary(
                         onPrint = { path -> printImage(activity, path) },
                         onShortcut = { path -> requestPinMediaShortcut(activity, path) },
                         onDelete = { paths -> requestChange(MediaChange.DeleteToRecycle(paths)) },
+                        onDeletePermanent = { paths ->
+                            requestChange(MediaChange.DeletePermanently(paths))
+                        },
                         onRestore = { paths -> dispatch(MediaChange.RestoreFromRecycle(paths)) },
                         onEmptyRecycle = { dispatch(MediaChange.EmptyRecycle) },
                         onCopyTo = { paths, dest -> dispatch(MediaChange.Copy(paths, dest)) },
@@ -932,7 +950,18 @@ internal fun GalleryLibrary(
                                 resetToDestination(leftmostTab(albumPrefs.navSlots))
                             }
                         },
-                        onOpenSecurity = { activity.launchSettings(SettingsPage.Security) },
+                        localNameQuery = nameQuery,
+                        onLocalNameQueryChange = { next ->
+                            val key = layerKey ?: return@AccessHome
+                            if (!layerDestination.supportsLocalNameSearch()) return@AccessHome
+                            if (localNameQueries[key].orEmpty() == next) return@AccessHome
+                            localNameQueries = if (next.isEmpty()) {
+                                localNameQueries - key
+                            } else {
+                                localNameQueries + (key to next)
+                            }
+                            selectedIds = emptySet()
+                        },
                         onOpenSettings = { activity.launchSettings(SettingsPage.Home) },
                         selectionHint = when (surface) {
                             SystemSurface.Pick -> activity.getString(R.string.system_pick_hint)
@@ -1005,6 +1034,10 @@ internal fun GalleryLibrary(
                             onClose = { viewerViewModel.close() },
                             onShare = { paths -> shareMedia(activity, paths) },
                             onDelete = { paths -> requestChange(MediaChange.DeleteToRecycle(paths)) },
+                            onDeletePermanent = { paths ->
+                                requestChange(MediaChange.DeletePermanently(paths))
+                            },
+                            recycleRoot = runtime.recycleRootPath,
                             onToggleFavorite = { paths -> toggleFavoriteFiles(runtime, paths) },
                             favoriteIds = favoriteState.files,
                         )

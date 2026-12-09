@@ -4,7 +4,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import org.fossify.gallery.next.browse.ALL_CONTENT_KEY
-import org.fossify.gallery.next.browse.ContentGroupMode
+import org.fossify.gallery.next.browse.ContentGroupGranularity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -13,7 +13,7 @@ import org.junit.Test
 
 class ContentViewPreferencesTest {
     @Test
-    fun reverseAndShowCountRoundTripPerKey() {
+    fun showCountRoundTripsPerKey() {
         val folder = encodeFolderKey("/sdcard/Camera")
         val all = encodeFolderKey(ALL_CONTENT_KEY)
         assertNotEquals(folder, all)
@@ -28,19 +28,17 @@ class ContentViewPreferencesTest {
         val folderView = prefs.toContentViewPrefs(folder)
         val allView = prefs.toContentViewPrefs(all)
 
-        assertTrue(folderView.reverseGroups)
         assertFalse(folderView.showCount)
-        assertFalse(allView.reverseGroups)
         assertTrue(allView.showCount)
+        assertEquals(ContentGroupGranularity.Day, folderView.groupGranularity)
     }
 
     @Test
     fun missingKeysUseDefaults() {
         val key = encodeFolderKey("/sdcard/Empty")
         val view = mutablePreferencesOf().toContentViewPrefs(key)
-        assertFalse(view.reverseGroups)
         assertTrue(view.showCount)
-        assertEquals(ContentGroupMode.ModifiedDay, view.groupMode)
+        assertEquals(ContentGroupGranularity.Day, view.groupGranularity)
         assertFalse(view.showFileName)
     }
 
@@ -48,9 +46,44 @@ class ContentViewPreferencesTest {
     fun storedNoneGroupModeIsPreserved() {
         val key = encodeFolderKey("/sdcard/Camera")
         val view = mutablePreferencesOf(
-            stringPreferencesKey("${key}_group") to ContentGroupMode.None.name,
+            stringPreferencesKey("${key}_group") to "None",
         ).toContentViewPrefs(key)
-        assertEquals(ContentGroupMode.None, view.groupMode)
+        assertEquals(ContentGroupGranularity.None, view.groupGranularity)
+    }
+
+    @Test
+    fun legacyGroupNamesMapOntoGranularity() {
+        val key = encodeFolderKey("/sdcard/Camera")
+        assertEquals(
+            ContentGroupGranularity.Day,
+            mutablePreferencesOf(
+                stringPreferencesKey("${key}_group") to "ModifiedDay",
+            ).toContentViewPrefs(key).groupGranularity,
+        )
+        assertEquals(
+            ContentGroupGranularity.Day,
+            mutablePreferencesOf(
+                stringPreferencesKey("${key}_group") to "TakenDay",
+            ).toContentViewPrefs(key).groupGranularity,
+        )
+        assertEquals(
+            ContentGroupGranularity.Month,
+            mutablePreferencesOf(
+                stringPreferencesKey("${key}_group") to "TakenMonth",
+            ).toContentViewPrefs(key).groupGranularity,
+        )
+        assertEquals(
+            ContentGroupGranularity.None,
+            mutablePreferencesOf(
+                stringPreferencesKey("${key}_group") to "Folder",
+            ).toContentViewPrefs(key).groupGranularity,
+        )
+        assertEquals(
+            ContentGroupGranularity.Year,
+            mutablePreferencesOf(
+                stringPreferencesKey("${key}_group") to "Year",
+            ).toContentViewPrefs(key).groupGranularity,
+        )
     }
 
     @Test

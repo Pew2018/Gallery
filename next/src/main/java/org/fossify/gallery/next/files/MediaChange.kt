@@ -11,6 +11,8 @@ import org.fossify.gallery.next.media.extensionOf
 
 sealed class MediaChange {
     data class DeleteToRecycle(val paths: List<String>) : MediaChange()
+    /** Deletes the files. Does not move them into the recycle bin. */
+    data class DeletePermanently(val paths: List<String>) : MediaChange()
     data class RestoreFromRecycle(val paths: List<String>) : MediaChange()
     data object EmptyRecycle : MediaChange()
     data class Copy(val paths: List<String>, val destinationFolder: String) : MediaChange()
@@ -38,6 +40,8 @@ data class MediaChangeResult(
     val hiddenPaths: Set<String>? = null,
     val excludedPrefixes: List<String>? = null,
     val pathRemap: Map<String, String> = emptyMap(),
+    /** File ids removed by a permanent delete. Empty for every other change. */
+    val removedIds: Set<String> = emptySet(),
 )
 
 data class DiskMutationEffect(
@@ -135,6 +139,7 @@ class FileMediaChangeExecutor(
     fun apply(change: MediaChange, snapshot: IndexSnapshot): Pair<MediaChangeResult, DiskMutationEffect?> {
         return when (change) {
             is MediaChange.DeleteToRecycle -> deleteToRecycle(change.paths, snapshot)
+            is MediaChange.DeletePermanently -> deletePermanently(change.paths)
             is MediaChange.RestoreFromRecycle -> restore(change.paths, snapshot)
             MediaChange.EmptyRecycle -> emptyRecycle(snapshot)
             is MediaChange.Copy -> copyItems(change.paths, change.destinationFolder, snapshot)
@@ -215,6 +220,33 @@ class FileMediaChangeExecutor(
             affectedFolderPaths = affected,
             pathRemap = remap,
         ) to DiskMutationEffect(removedIds = removed, upserted = upserted, pathRemap = remap)
+    }
+
+    private fun deletePermanently(
+        paths: List<String>,
+    ): Pair<MediaChangeResult, DiskMutationEffect?> {
+        val removed = LinkedHashSet<String>()
+        val affected = LinkedHashSet<String>()
+        var failures = 0
+        for (raw in paths) {
+            val id = normalizeAbsolutePath(raw)
+            if (deleteRecursivelyQuiet(File(id))) {
+                removed.add(id)
+                affected.add(parentFolderPath(id))
+            } else {
+                failures++
+            }
+        }
+        if (removed.isEmpty()) {
+            return MediaChangeResult(ok = false, message = "无法删除") to null
+        }
+        val message = if (failures > 0) "部分项目未能删除（$failures）" else null
+        return MediaChangeResult(
+            ok = true,
+            message = message,
+            affectedFolderPaths = affected,
+            removedIds = removed,
+        ) to DiskMutationEffect(removedIds = removed)
     }
 
     private fun restore(

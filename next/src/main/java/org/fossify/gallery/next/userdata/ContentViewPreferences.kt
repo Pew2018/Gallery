@@ -13,7 +13,8 @@ import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.fossify.gallery.next.browse.AlbumLayout
-import org.fossify.gallery.next.browse.ContentGroupMode
+import org.fossify.gallery.next.browse.ContentGroupGranularity
+import org.fossify.gallery.next.browse.parseContentGroupGranularity
 import org.fossify.gallery.next.browse.ContentShortcutAction
 import org.fossify.gallery.next.browse.ContentSortMode
 import org.fossify.gallery.next.browse.defaultContentSortDescending
@@ -29,8 +30,7 @@ data class ContentViewPrefs(
     val sort: ContentSortMode = ContentSortMode.DateModified,
     val sortDescending: Boolean = true,
     val randomSeed: Long = 0L,
-    val groupMode: ContentGroupMode = ContentGroupMode.ModifiedDay,
-    val reverseGroups: Boolean = false,
+    val groupGranularity: ContentGroupGranularity = ContentGroupGranularity.Day,
     val showCount: Boolean = true,
     val layout: AlbumLayout = AlbumLayout.Grid,
     val columnsPortrait: Int = 3,
@@ -68,14 +68,9 @@ class ContentViewPreferences(
         }
     }
 
-    suspend fun setGroupMode(folderKey: String, mode: ContentGroupMode) {
+    suspend fun setGroupMode(folderKey: String, mode: ContentGroupGranularity) {
         val prefix = encodeFolderKey(folderKey)
         dataStore.edit { it[stringPreferencesKey("${prefix}_group")] = mode.name }
-    }
-
-    suspend fun setReverseGroups(folderKey: String, reverse: Boolean) {
-        val prefix = encodeFolderKey(folderKey)
-        dataStore.edit { it[booleanPreferencesKey("${prefix}_group_rev")] = reverse }
     }
 
     suspend fun setShowCount(folderKey: String, show: Boolean) {
@@ -163,9 +158,7 @@ fun Preferences.toContentViewPrefs(encodedKey: String): ContentViewPrefs {
     val sort = runCatching {
         ContentSortMode.valueOf(this[sk("sort")] ?: ContentSortMode.DateModified.name)
     }.getOrDefault(ContentSortMode.DateModified)
-    val group = runCatching {
-        ContentGroupMode.valueOf(this[sk("group")] ?: ContentGroupMode.ModifiedDay.name)
-    }.getOrDefault(ContentGroupMode.ModifiedDay)
+    val group = parseContentGroupGranularity(this[sk("group")])
     val layout = runCatching {
         AlbumLayout.valueOf(this[sk("layout")] ?: AlbumLayout.Grid.name)
     }.getOrDefault(AlbumLayout.Grid)
@@ -181,8 +174,7 @@ fun Preferences.toContentViewPrefs(encodedKey: String): ContentViewPrefs {
         sort = sort,
         sortDescending = this[bk("sort_desc")] ?: defaultContentSortDescending(sort),
         randomSeed = this[lk("seed")] ?: 0L,
-        groupMode = group,
-        reverseGroups = this[bk("group_rev")] ?: false,
+        groupGranularity = group,
         showCount = this[bk("show_count")] ?: true,
         layout = layout,
         columnsPortrait = (this[ik("cols_p")] ?: 3)

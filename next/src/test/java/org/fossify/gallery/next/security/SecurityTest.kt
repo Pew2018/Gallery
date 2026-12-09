@@ -4,7 +4,7 @@ import java.time.ZoneOffset
 import org.fossify.gallery.next.access.AccessLevel
 import org.fossify.gallery.next.browse.ALL_CONTENT_KEY
 import org.fossify.gallery.next.browse.AlbumSortMode
-import org.fossify.gallery.next.browse.ContentGroupMode
+import org.fossify.gallery.next.browse.ContentGroupGranularity
 import org.fossify.gallery.next.browse.ContentSortMode
 import org.fossify.gallery.next.browse.browseContent
 import org.fossify.gallery.next.browse.itemsForDestination
@@ -173,6 +173,10 @@ class SecurityTest {
         )
         assertEquals(
             LockKind.Delete,
+            changeBlocked(MediaChange.DeletePermanently(listOf("/a")), locks, locked),
+        )
+        assertEquals(
+            LockKind.Delete,
             changeBlocked(MediaChange.DeleteFoldersToRecycle(listOf("/a")), locks, locked),
         )
         assertEquals(
@@ -184,6 +188,7 @@ class SecurityTest {
         assertNull(changeBlocked(MediaChange.Hide(listOf("/a")), locks, locked))
         val open: (LockKind) -> Boolean = { it == LockKind.Delete }
         assertNull(changeBlocked(MediaChange.DeleteToRecycle(listOf("/a")), locks, open))
+        assertNull(changeBlocked(MediaChange.DeletePermanently(listOf("/a")), locks, open))
     }
 
     @Test
@@ -220,8 +225,7 @@ class SecurityTest {
             sort = ContentSortMode.Name,
             descending = false,
             randomSeed = 1,
-            groupMode = ContentGroupMode.None,
-            reverseGroups = false,
+            groupGranularity = ContentGroupGranularity.None,
             showCount = false,
             zoneId = ZoneOffset.UTC,
             hiddenPaths = hidden,
