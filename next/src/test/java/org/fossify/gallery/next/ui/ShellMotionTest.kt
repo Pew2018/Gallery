@@ -287,6 +287,22 @@ class ShellMotionTest {
     }
 
     @Test
+    fun predictiveReleaseSettlesThenFades() {
+        assertEquals(150, predictiveReleaseSettleMs(0f))
+        assertEquals(75, predictiveReleaseSettleMs(0.5f))
+        assertEquals(0, predictiveReleaseSettleMs(0.85f))
+        assertEquals(0, predictiveReleaseSettleMs(1f))
+        assertEquals(300, PREDICTIVE_RELEASE_FADE_MS)
+        assertEquals(0f, StandardDecelerateEasing.transform(0f), 0.001f)
+        assertEquals(1f, StandardDecelerateEasing.transform(1f), 0.001f)
+        assertEquals(0f, StandardAccelerateEasing.transform(0f), 0.001f)
+        assertEquals(1f, StandardAccelerateEasing.transform(1f), 0.001f)
+        // Accelerate stays readable early, then leaves. Decelerate is already well along.
+        assertTrue(StandardAccelerateEasing.transform(0.2f) < 0.2f)
+        assertTrue(StandardDecelerateEasing.transform(0.2f) > 0.4f)
+    }
+
+    @Test
     fun predictiveCommitSnapsAndSkipsDuplicateUnderlayPage() {
         val folder = GalleryDestination.Folder("/a", "A")
         assertEquals(

@@ -153,8 +153,11 @@ private val PredictiveBackSettle = tween<Float>(durationMillis = 160, easing = L
 /** Card fade after the settle; Google Photos takes about 180 ms. */
 private val PredictiveBackFade = tween<Float>(durationMillis = 180, easing = FastOutSlowInEasing)
 
-/** Release fade. Starts dropping immediately; the spatial move uses [ActivityAxisEasing]. */
-private val PredictiveReleaseFade = tween<Float>(durationMillis = 160, easing = LinearOutSlowInEasing)
+/** Release fade. Runs after the lift has settled, so the surface is not still moving. */
+private val PredictiveReleaseFade = tween<Float>(
+    durationMillis = PREDICTIVE_RELEASE_FADE_MS,
+    easing = StandardAccelerateEasing,
+)
 
 private val ActivityShiftRestore = tween<Float>(
     durationMillis = ACTIVITY_EXIT_MS,
@@ -237,6 +240,7 @@ private fun Modifier.predictiveDismissDraw(
     alpha: Animatable<Float, AnimationVector1D>,
     fromRightEdge: () -> Boolean,
     touchY: () -> Float,
+    verticalLock: () -> Float,
     style: BackDismissStyle,
     siblingExitSign: () -> Int,
     layoutSign: () -> Int,
@@ -255,6 +259,7 @@ private fun Modifier.predictiveDismissDraw(
             fromRightEdge = fromRightEdge(),
             exitSign = activityMotionSign(layoutSign(), fromRightEdge()),
             touchY = touchY(),
+            verticalLock = verticalLock(),
         )
         BackDismissStyle.Card -> {
             this.alpha = alpha.value
@@ -275,6 +280,8 @@ internal fun GraphicsLayerScope.applyActivityShiftFrame(
     fromRightEdge: Boolean,
     exitSign: Int,
     touchY: Float = Float.NaN,
+    /** Progress at which vertical drift froze. NaN while the finger still owns it. */
+    verticalLock: Float = Float.NaN,
 ) {
     val p = progress.coerceIn(0f, 1f)
     if (gestureSeek) {
@@ -289,7 +296,8 @@ internal fun GraphicsLayerScope.applyActivityShiftFrame(
             fromRightEdge = fromRightEdge,
             eightDpPx = marginPx,
         )
-        translationY = predictiveSurfaceTranslationY(touchY, size.height, marginPx) * p
+        val yProgress = if (verticalLock.isNaN()) p else verticalLock.coerceIn(0f, 1f)
+        translationY = predictiveSurfaceTranslationY(touchY, size.height, marginPx) * yProgress
         val radius = predictiveSurfaceCornerDp(p)
         if (radius > 0.5f) {
             shape = RoundedCornerShape(radius.dp)
@@ -402,6 +410,12 @@ fun PredictiveBackDismissBox(
     /** Finger Y in screen px, for the vertical drift of an activity-shift seek. */
     onTouchY: (Float) -> Unit = {},
     /**
+     * Progress frozen for the vertical drift once the finger lifts.
+     * NaN while the finger is still down. Callers that draw the shift themselves
+     * read this so the card does not keep drifting during the fade.
+     */
+    onVerticalLock: (Float) -> Unit = {},
+    /**
      * False when the caller draws [BackDismissStyle.ActivityShift] itself, so the
      * open animation and the gesture do not each apply the translation.
      */
@@ -431,6 +445,7 @@ fun PredictiveBackDismissBox(
     val dismissAlpha = sharedAlpha ?: ownedAlpha
     var fromRightEdge by remember(resetKey) { mutableStateOf(false) }
     var touchY by remember(resetKey) { mutableFloatStateOf(Float.NaN) }
+    var verticalLock by remember(resetKey) { mutableFloatStateOf(Float.NaN) }
     var scrubbing by remember(resetKey) { mutableStateOf(false) }
     var settled by remember(resetKey) { mutableStateOf(false) }
     var dismissing by remember(resetKey) { mutableStateOf(false) }
@@ -449,6 +464,11 @@ fun PredictiveBackDismissBox(
         onGestureSeek(next)
     }
 
+    fun publishVerticalLock(next: Float) {
+        verticalLock = next
+        onVerticalLock(next)
+    }
+
     suspend fun commitDismiss() {
         if (settled || dismissing) return
         dismissing = true
@@ -456,19 +476,19 @@ fun PredictiveBackDismissBox(
         try {
             val fadeWithScale = gestureSeek && style == BackDismissStyle.ActivityShift
             if (fadeWithScale) {
-                // One motion: finish the 0.90 surface while it fades. Waiting for
-                // the scale to stop, then starting the fade, is the hitch.
-                coroutineScope {
-                    launch {
-                        if (progress.value < 1f) {
-                            progress.animateTo(
-                                1f,
-                                tween(durationMillis = 160, easing = ActivityAxisEasing),
-                            )
-                        }
-                    }
-                    launch { dismissAlpha.animateTo(0f, animationSpec = PredictiveReleaseFade) }
+                // Freeze the vertical drift, finish any remaining lift, then fade
+                // with the surface held still. Fading while the card is still
+                // moving is the unordered exit.
+                val released = progress.value
+                publishVerticalLock(released)
+                val settleMs = predictiveReleaseSettleMs(released)
+                if (settleMs > 0) {
+                    progress.animateTo(
+                        1f,
+                        tween(durationMillis = settleMs, easing = StandardDecelerateEasing),
+                    )
                 }
+                dismissAlpha.animateTo(0f, animationSpec = PredictiveReleaseFade)
             } else {
                 if (progress.value < 1f) {
                     val settle = if (style == BackDismissStyle.ActivityShift) {
@@ -499,6 +519,7 @@ fun PredictiveBackDismissBox(
     PredictiveBackHandler(enabled = enabled && !settled) { events: Flow<BackEventCompat> ->
         onOwnsBack(true)
         try {
+            publishVerticalLock(Float.NaN)
             var gestured = false
             events.collect { event ->
                 gestured = true
@@ -519,7 +540,7 @@ fun PredictiveBackDismissBox(
                 setScrubbing(next > 0.001f)
             }
             if (gestured) {
-                // Gesture commit: scale and fade together from the pose the finger left.
+                // Gesture commit: settle the lift, then fade the held surface.
                 commitDismiss()
             } else if (fadeButtonBack) {
                 setScrubbing(true)
@@ -533,6 +554,7 @@ fun PredictiveBackDismissBox(
         } catch (e: CancellationException) {
             // A commit already changed the page. Reversing the slide here is a second animation.
             if (!settled) {
+                publishVerticalLock(Float.NaN)
                 val restore = if (style == BackDismissStyle.ActivityShift) {
                     ActivityShiftRestore
                 } else {
@@ -585,6 +607,7 @@ fun PredictiveBackDismissBox(
                             dismissAlpha,
                             { fromRightEdge },
                             { touchY },
+                            { verticalLock },
                             style,
                             { siblingExitSign },
                             { layoutSign },

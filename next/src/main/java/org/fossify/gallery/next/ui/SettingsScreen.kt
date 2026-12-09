@@ -345,6 +345,7 @@ private fun SettingsHost(
     val layoutSign = slideSignForLayout(1, rtl)
     var fromRightEdge by remember(split.top) { mutableStateOf(false) }
     var touchY by remember(split.top) { mutableFloatStateOf(Float.NaN) }
+    var verticalLock by remember(split.top) { mutableFloatStateOf(Float.NaN) }
     val exitSign = activityMotionSign(layoutSign, fromRightEdge)
     var gestureSeek by remember(split.top) { mutableStateOf(false) }
     val gestureFade = remember(split.top) { Animatable(1f) }
@@ -460,6 +461,7 @@ private fun SettingsHost(
                 layoutSign = layoutSign,
                 onFromRightEdge = { fromRightEdge = it },
                 onTouchY = { touchY = it },
+                onVerticalLock = { verticalLock = it },
                 sharedProgress = shift,
                 sharedAlpha = gestureFade,
                 onGestureSeek = { gestureSeek = it },
@@ -477,6 +479,7 @@ private fun SettingsHost(
                             fromRightEdge = fromRightEdge,
                             exitSign = exitSign,
                             touchY = touchY,
+                            verticalLock = verticalLock,
                         )
                     },
             ) {

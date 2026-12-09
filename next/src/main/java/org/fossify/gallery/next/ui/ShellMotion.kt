@@ -3,6 +3,7 @@ package org.fossify.gallery.next.ui
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -43,6 +44,30 @@ internal const val ACTIVITY_EXIT_ALPHA = 0.96f
  * and still settling at the halfway mark.
  */
 internal val ActivityAxisEasing: Easing = LinearOutSlowInEasing
+
+/** Material standard decelerate `(0, 0, 0, 1)`. Settles a spatial move that is already on screen. */
+internal val StandardDecelerateEasing: Easing = CubicBezierEasing(0f, 0f, 0f, 1f)
+
+/** Material standard accelerate `(0.3, 0, 1, 1)`. An element leaving the screen stays readable, then goes. */
+internal val StandardAccelerateEasing: Easing = CubicBezierEasing(0.3f, 0f, 1f, 1f)
+
+/**
+ * Gesture release for a folder or settings page.
+ * Below [PREDICTIVE_RELEASE_SETTLE_SKIP], finish the lift first. The time is the
+ * remaining fraction of [PREDICTIVE_RELEASE_SETTLE_MAX_MS]. At or above the skip
+ * point the pose is already the preview, so the fade starts immediately.
+ * The fade itself is [PREDICTIVE_RELEASE_FADE_MS] and does not move the surface.
+ */
+internal const val PREDICTIVE_RELEASE_SETTLE_SKIP = 0.85f
+internal const val PREDICTIVE_RELEASE_SETTLE_MAX_MS = 150
+internal const val PREDICTIVE_RELEASE_FADE_MS = 300
+
+internal fun predictiveReleaseSettleMs(progress: Float): Int {
+    val p = progress.coerceIn(0f, 1f)
+    if (p >= PREDICTIVE_RELEASE_SETTLE_SKIP) return 0
+    return ((1f - p) * PREDICTIVE_RELEASE_SETTLE_MAX_MS).toInt()
+        .coerceIn(0, PREDICTIVE_RELEASE_SETTLE_MAX_MS)
+}
 
 internal fun <T> shellTween(): FiniteAnimationSpec<T> =
     tween(durationMillis = SHELL_MOTION_MS, easing = FastOutSlowInEasing)
