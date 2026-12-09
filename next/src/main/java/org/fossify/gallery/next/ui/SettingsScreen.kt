@@ -35,7 +35,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.animation.core.Animatable
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -82,7 +82,7 @@ import org.fossify.gallery.next.userdata.DateFormatStyle
 import org.fossify.gallery.next.userdata.ViewerOrientationMode
 import org.fossify.gallery.next.userdata.ViewerPrefs
 
-private enum class SettingsPage {
+enum class SettingsPage {
     Home,
     Appearance,
     ThemeColors,
@@ -92,51 +92,24 @@ private enum class SettingsPage {
     Data,
 }
 
-/** Album lock opens on the security card. Home stays the page underneath. */
-enum class SettingsLanding {
-    Home,
-    Security,
-}
-
-private fun initialSettingsStack(landing: SettingsLanding): List<SettingsPage> = when (landing) {
-    SettingsLanding.Home -> listOf(SettingsPage.Home)
-    SettingsLanding.Security -> listOf(SettingsPage.Home, SettingsPage.Security)
-}
-
-/** Home back for the in-app layer versus the system settings activity. */
-internal enum class SettingsRootBackMode {
-    PredictiveLayer,
-    SystemCommit,
-}
-
-internal fun settingsRootBackMode(predictiveLayer: Boolean): SettingsRootBackMode =
-    if (predictiveLayer) {
-        SettingsRootBackMode.PredictiveLayer
-    } else {
-        SettingsRootBackMode.SystemCommit
-    }
-
 /**
- * The top settings page and the page directly under it.
- * Subpages use the activity-axis shift. Home is not a shifted layer.
+ * Activities to start, bottom to top, so system back walks back through them.
+ * Theme colors sits on Appearance. Every other section sits on Home.
+ * Opening security from an album lock still leaves Home underneath.
  */
-internal data class SettingsStackSplit<T>(
-    val underlay: T?,
-    val top: T,
-    val topIsCard: Boolean,
-    val dismissStyle: BackDismissStyle,
-)
-
-internal fun <T> splitSettingsStack(stack: List<T>): SettingsStackSplit<T> {
-    require(stack.isNotEmpty()) { "settings stack" }
-    val underlay = stack.getOrNull(stack.lastIndex - 1)
-    val shifted = underlay != null
-    return SettingsStackSplit(
-        underlay = underlay,
-        top = stack.last(),
-        topIsCard = shifted,
-        dismissStyle = if (shifted) BackDismissStyle.ActivityShift else BackDismissStyle.Card,
+internal fun settingsActivityStack(page: SettingsPage): List<SettingsPage> = when (page) {
+    SettingsPage.Home -> listOf(SettingsPage.Home)
+    SettingsPage.ThemeColors -> listOf(
+        SettingsPage.Home,
+        SettingsPage.Appearance,
+        SettingsPage.ThemeColors,
     )
+    SettingsPage.Appearance,
+    SettingsPage.Browse,
+    SettingsPage.View,
+    SettingsPage.Security,
+    SettingsPage.Data,
+    -> listOf(SettingsPage.Home, page)
 }
 
 @Composable
@@ -175,28 +148,15 @@ fun SettingsScreen(
     onUnexclude: (String) -> Unit,
     onRequestBiometric: BiometricRequest,
     onCancelBiometric: () -> Unit,
-    landing: SettingsLanding = SettingsLanding.Home,
+    page: SettingsPage,
+    onOpenPage: (SettingsPage) -> Unit,
     onClose: () -> Unit,
-    /** False when finishing the activity (system underlay / launcher should show). */
-    predictiveLayer: Boolean = true,
 ) {
-    val homeDismiss = remember { HierarchicalDismissController() }
-    val stackState = remember(landing) { mutableStateOf(initialSettingsStack(landing)) }
     var unlockKind by remember { mutableStateOf<LockKind?>(null) }
-    var stack by stackState
-    val split = splitSettingsStack(stack)
-    val back = {
-        val current = stackState.value
-        if (current.size <= 1) {
-            onClose()
-        } else {
-            stackState.value = current.dropLast(1)
-        }
-    }
-    val openPage = { next: SettingsPage ->
-        val current = stackState.value
-        if (next !in current) {
-            stackState.value = current + next
+    BackHandler(enabled = preview != null || unlockKind != null) {
+        when {
+            unlockKind != null -> unlockKind = null
+            preview != null -> onCancelRestore()
         }
     }
     if (preview != null) {
@@ -206,150 +166,8 @@ fun SettingsScreen(
             onDismiss = onCancelRestore,
         )
     }
-    @Composable
-    fun Layer() {
-        SettingsHost(
-            stack = stack,
-            restoreVisible = preview != null,
-            onBack = back,
-            language = language,
-            dateFormat = dateFormat,
-            viewerPrefs = viewerPrefs,
-            message = message,
-            settingsUnavailable = settingsUnavailable,
-            diagnosticsEnabled = diagnosticsEnabled,
-            onExportAll = onExportAll,
-            onExportKind = onExportKind,
-            onImport = onImport,
-            onLanguage = onLanguage,
-            onDateFormat = onDateFormat,
-            onViewerPrefs = onViewerPrefs,
-            onDiagnosticsEnabled = onDiagnosticsEnabled,
-            onClearThumbs = onClearThumbs,
-            onExportDiagnostics = onExportDiagnostics,
-            onOpenSystemSettings = onOpenSystemSettings,
-            navSlots = navSlots,
-            onNavSlots = onNavSlots,
-            onOpenPage = openPage,
-            locks = locks,
-            credential = credential,
-            showMergedNote = showMergedNote,
-            excludedPrefixes = excludedPrefixes,
-            unlockedKinds = unlockedKinds,
-            onSetCredential = onSetCredential,
-            onClearCredential = onClearCredential,
-            onSetEnabled = onSetEnabled,
-            onAcknowledgeMerged = onAcknowledgeMerged,
-            onRequestUnlock = { unlockKind = it },
-            onUnexclude = onUnexclude,
-            onRequestBiometric = onRequestBiometric,
-            onCancelBiometric = onCancelBiometric,
-        )
-    }
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(modifier = Modifier.fillMaxSize()) {
-        when (settingsRootBackMode(predictiveLayer)) {
-            SettingsRootBackMode.PredictiveLayer -> {
-                PredictiveBackDismissBox(
-                    enabled = preview == null && !split.topIsCard,
-                    onDismiss = onClose,
-                    controller = homeDismiss,
-                    style = BackDismissStyle.ActivityShift,
-                    layoutSign = slideSignForLayout(1, rtl),
-                    initialTravel = HIERARCHICAL_TRAVEL_END,
-                    surfaceBackground = false,
-                    fadeButtonBack = false,
-                ) {
-                    CompositionLocalProvider(
-                        LocalHierarchicalDismissController provides homeDismiss,
-                    ) {
-                        Layer()
-                    }
-                }
-            }
-            SettingsRootBackMode.SystemCommit -> {
-                PredictiveBackCommit(
-                    enabled = preview == null && !split.topIsCard,
-                    onCommit = onClose,
-                )
-                // The real activity transition is the enter. A second fade would stack on it.
-                Box(modifier = Modifier.fillMaxSize()) {
-                    Layer()
-                }
-            }
-        }
-        val prompting = unlockKind
-        if (prompting != null) {
-            LockPromptScreen(
-                kind = prompting,
-                config = locks.lockOf(prompting),
-                allowCancel = true,
-                onCancel = { unlockKind = null },
-                onUnlocked = {
-                    onGrantLock(prompting)
-                    unlockKind = null
-                },
-                onRequestBiometric = onRequestBiometric,
-                onCancelBiometric = onCancelBiometric,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SettingsHost(
-    stack: List<SettingsPage>,
-    restoreVisible: Boolean,
-    onBack: () -> Unit,
-    language: AppLanguage,
-    dateFormat: DateFormatStyle,
-    viewerPrefs: ViewerPrefs,
-    message: String?,
-    settingsUnavailable: Boolean,
-    diagnosticsEnabled: Boolean,
-    onExportAll: () -> Unit,
-    onExportKind: (TransferKind) -> Unit,
-    onImport: () -> Unit,
-    onLanguage: (AppLanguage) -> Unit,
-    onDateFormat: (DateFormatStyle) -> Unit,
-    onViewerPrefs: (ViewerPrefs) -> Unit,
-    onDiagnosticsEnabled: (Boolean) -> Unit,
-    onClearThumbs: () -> Unit,
-    onExportDiagnostics: () -> Unit,
-    onOpenSystemSettings: () -> Unit,
-    navSlots: List<HomeNavSlot>,
-    onNavSlots: (List<HomeNavSlot>) -> Unit,
-    onOpenPage: (SettingsPage) -> Unit,
-    locks: Map<LockKind, LockConfig>,
-    credential: LockConfig,
-    showMergedNote: Boolean,
-    excludedPrefixes: List<String>,
-    unlockedKinds: Set<LockKind>,
-    onSetCredential: (LockConfig) -> Boolean,
-    onClearCredential: () -> Unit,
-    onSetEnabled: (LockKind, Boolean) -> Unit,
-    onAcknowledgeMerged: () -> Unit,
-    onRequestUnlock: (LockKind) -> Unit,
-    onUnexclude: (String) -> Unit,
-    onRequestBiometric: BiometricRequest,
-    onCancelBiometric: () -> Unit,
-) {
-    val split = splitSettingsStack(stack)
-    val cardController = remember { HierarchicalDismissController() }
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val layoutSign = slideSignForLayout(1, rtl)
-    // SideEffect writes the size after this frame, so a push still sees the old depth.
-    var previousSize by remember { mutableIntStateOf(0) }
-    val openedForward = stack.size > previousSize
-    SideEffect { previousSize = stack.size }
-    val shift = remember(split.top) {
-        Animatable(if (openedForward && split.topIsCard) HIERARCHICAL_TRAVEL_END else 0f)
-    }
-    val movables = rememberSettingsPageMovables(stack) { page, interactive ->
-        SettingsPageSurface(
-            page = page,
-            onBack = if (interactive) onBack else ({}),
-        ) { contentModifier ->
+        SettingsPageSurface(page = page, onBack = onClose) { contentModifier ->
             when (page) {
                 SettingsPage.Home -> SettingsHomePage(contentModifier, onOpenPage)
                 SettingsPage.Appearance -> AppearanceSettingsPage(
@@ -375,7 +193,7 @@ private fun SettingsHost(
                     onClearCredential = onClearCredential,
                     onSetEnabled = onSetEnabled,
                     onAcknowledgeMerged = onAcknowledgeMerged,
-                    onRequestUnlock = onRequestUnlock,
+                    onRequestUnlock = { unlockKind = it },
                     onUnexclude = onUnexclude,
                     onOpenSystemSettings = onOpenSystemSettings,
                     onRequestBiometric = onRequestBiometric,
@@ -394,72 +212,20 @@ private fun SettingsHost(
                 )
             }
         }
-    }
-    Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
-        // Every page under the top stays composed, full size and opaque.
-        // The card above them is the only layer that travels.
-        stack.dropLast(1).forEach { page ->
-            key(page) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .zIndex(0f)
-                        .clearAndSetSemantics { }
-                        .blockSettingsUnderlayPointers(),
-                ) {
-                    movables.getValue(page)(false)
-                }
-            }
-        }
-        if (split.topIsCard) {
-            PredictiveBackDismissBox(
-                enabled = !restoreVisible,
-                onDismiss = onBack,
-                resetKey = split.top,
-                controller = cardController,
-                style = split.dismissStyle,
-                layoutSign = layoutSign,
-                sharedProgress = shift,
-                surfaceBackground = false,
-                fadeButtonBack = false,
-                modifier = Modifier.zIndex(1f),
-            ) {
-                CompositionLocalProvider(
-                    LocalHierarchicalDismissController provides cardController,
-                ) {
-                    movables.getValue(split.top)(true)
-                }
-            }
-        } else {
-            movables.getValue(split.top)(true)
-        }
-    }
-}
-
-@Composable
-private fun rememberSettingsPageMovables(
-    pages: List<SettingsPage>,
-    content: @Composable (SettingsPage, Boolean) -> Unit,
-): Map<SettingsPage, @Composable (Boolean) -> Unit> {
-    val latest = rememberUpdatedState(content)
-    val movables = HashMap<SettingsPage, @Composable (Boolean) -> Unit>(pages.size)
-    pages.distinct().forEach { page ->
-        key(page) {
-            movables[page] = remember(page) {
-                movableContentOf { interactive: Boolean ->
-                    latest.value(page, interactive)
-                }
-            }
-        }
-    }
-    return movables
-}
-
-private fun Modifier.blockSettingsUnderlayPointers(): Modifier = pointerInput(Unit) {
-    awaitPointerEventScope {
-        while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-            event.changes.forEach { it.consume() }
+        val prompting = unlockKind
+        if (prompting != null) {
+            LockPromptScreen(
+                kind = prompting,
+                config = locks.lockOf(prompting),
+                allowCancel = true,
+                onCancel = { unlockKind = null },
+                onUnlocked = {
+                    onGrantLock(prompting)
+                    unlockKind = null
+                },
+                onRequestBiometric = onRequestBiometric,
+                onCancelBiometric = onCancelBiometric,
+            )
         }
     }
 }

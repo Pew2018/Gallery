@@ -626,16 +626,15 @@ internal fun hideDepartingDestination(
 ): Boolean = (snapFrom == animated && snapTo == current) || exitState == EnterExitState.PostExit
 
 /**
- * Folder and photo-config edit use the up arrow and cover the floating bar.
+ * Photo-config edit uses the up arrow and covers the floating bar.
  * The config list does too when a browse grid is underneath it.
+ * Folders are their own activity, so they are not an in-app card.
  * The grid itself is the photos tab, so it slides with the other tabs.
  */
 internal fun GalleryDestination.usesCardExit(
     history: List<GalleryDestination> = emptyList(),
 ): Boolean = when (this) {
-    is GalleryDestination.Folder,
-    is GalleryDestination.PhotoConfigEdit,
-    -> true
+    is GalleryDestination.PhotoConfigEdit -> true
     GalleryDestination.Photos -> history.isNotEmpty()
     else -> false
 }

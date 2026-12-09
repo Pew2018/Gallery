@@ -92,8 +92,9 @@ import org.fossify.gallery.next.editor.writeNewFile
 import org.fossify.gallery.next.editor.writeToDestination
 import org.fossify.gallery.next.files.uniqueDestination
 import org.fossify.gallery.next.media.extensionOf
-import org.fossify.gallery.next.ui.PredictiveBackDismissBox
-import org.fossify.gallery.next.ui.shellEnter
+import androidx.activity.compose.PredictiveBackHandler
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collect
 
 @Composable
 fun ImageEditorScreen(
@@ -192,12 +193,15 @@ fun ImageEditorScreen(
         )
     }
 
-    PredictiveBackDismissBox(
-        enabled = !model.saving && !confirmOverwrite,
-        onDismiss = requestClose,
-        modifier = Modifier.shellEnter(),
-        fadeButtonBack = true,
-    ) {
+    if (model.saving || confirmOverwrite) {
+        PredictiveBackHandler(enabled = true) { events ->
+            try {
+                events.collect { }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            }
+        }
+    }
     Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
         Column(
             modifier = Modifier
@@ -471,17 +475,11 @@ fun ImageEditorScreen(
             }
         }
     }
-    }
 }
 
 @Composable
 fun VideoEditRejectedScreen(onClose: () -> Unit) {
-    PredictiveBackDismissBox(
-        onDismiss = onClose,
-        modifier = Modifier.shellEnter(),
-        fadeButtonBack = true,
-    ) {
-        Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
+    Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -503,7 +501,7 @@ fun VideoEditRejectedScreen(onClose: () -> Unit) {
             }
         }
     }
-}
+
 
 private suspend fun saveBitmap(
     model: ImageEditorViewModel,

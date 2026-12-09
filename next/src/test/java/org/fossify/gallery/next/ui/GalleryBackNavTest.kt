@@ -287,9 +287,9 @@ class GalleryBackNavTest {
     }
 
     @Test
-    fun onlyFolderEditAndStackedListUseTheCardArrow() {
+    fun onlyPhotoConfigEditAndStackedListUseTheCardArrow() {
         val grid = GalleryDestination.PhotoConfigView("1", "Trip")
-        assertTrue(GalleryDestination.Folder("/a", "A").usesCardExit())
+        assertFalse(GalleryDestination.Folder("/a", "A").usesCardExit())
         assertFalse(grid.usesCardExit())
         assertFalse(GalleryDestination.Albums.usesCardExit())
         assertFalse(GalleryDestination.Search.usesCardExit())

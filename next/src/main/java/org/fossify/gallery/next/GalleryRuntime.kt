@@ -1,0 +1,174 @@
+package org.fossify.gallery.next
+
+import android.app.Application
+import android.content.Context
+import android.database.ContentObserver
+import android.net.Uri
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.preferencesDataStore
+import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import org.fossify.gallery.next.access.readAccessSnapshot
+import org.fossify.gallery.next.backup.loadPriorityFromStored
+import org.fossify.gallery.next.backup.scanForLoadPriority
+import org.fossify.gallery.next.files.AndroidImageFileEditor
+import org.fossify.gallery.next.files.FileMediaChangeExecutor
+import org.fossify.gallery.next.files.recycleRoot
+import org.fossify.gallery.next.files.storageRoots
+import org.fossify.gallery.next.index.DefaultMediaRepository
+import org.fossify.gallery.next.index.FileSnapshotCache
+import org.fossify.gallery.next.index.normalizeAbsolutePath
+import org.fossify.gallery.next.media.AndroidMediaStoreQuery
+import org.fossify.gallery.next.security.FileLockStore
+import org.fossify.gallery.next.ui.settings.ThemeManager
+import org.fossify.gallery.next.userdata.AlbumHomePreferences
+import org.fossify.gallery.next.userdata.ContentViewPreferences
+import org.fossify.gallery.next.userdata.FileAppSettingsStore
+import org.fossify.gallery.next.userdata.FileFavoriteStore
+import org.fossify.gallery.next.userdata.FileFolderUserStore
+import org.fossify.gallery.next.userdata.FilePhotoConfigStore
+import org.fossify.gallery.next.userdata.ViewerPreferences
+
+private val Context.albumHomeDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = AlbumHomePreferences.DATASTORE_NAME,
+)
+
+private val Context.contentViewDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = ContentViewPreferences.DATASTORE_NAME,
+)
+
+private val Context.viewerDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = ViewerPreferences.DATASTORE_NAME,
+)
+
+/**
+ * One index and one set of userdata files for every activity in the process.
+ * Folder and settings windows read the same snapshot the tab activity already scanned.
+ */
+class GalleryRuntime private constructor(val app: Application) {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val userDir: File = File(app.filesDir, "userdata").also { it.mkdirs() }
+    val primaryStoragePath: String = normalizeAbsolutePath(
+        Environment.getExternalStorageDirectory().absolutePath,
+    )
+    val recycleRootPath: String = recycleRoot(primaryStoragePath)
+    val appSettingsStore = FileAppSettingsStore(userDir)
+    val folderUserStore = FileFolderUserStore(userDir)
+    val favoriteStore = FileFavoriteStore(userDir)
+    val photoConfigStore = FilePhotoConfigStore(userDir)
+    val lockStore = FileLockStore(userDir)
+    val albumHomeDataStore: DataStore<Preferences> = app.albumHomeDataStore
+    val contentViewDataStore: DataStore<Preferences> = app.contentViewDataStore
+    val viewerDataStore: DataStore<Preferences> = app.viewerDataStore
+    val albumHomePreferences = AlbumHomePreferences(albumHomeDataStore)
+    val contentViewPreferences = ContentViewPreferences(contentViewDataStore)
+    val viewerPreferences = ViewerPreferences(viewerDataStore)
+    val repository: DefaultMediaRepository
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val debouncedRefresh = Runnable { repository.refresh() }
+    private val mediaObserver = object : ContentObserver(mainHandler) {
+        override fun onChange(selfChange: Boolean) {
+            onChange(selfChange, null)
+        }
+
+        override fun onChange(selfChange: Boolean, uri: Uri?) {
+            mainHandler.removeCallbacks(debouncedRefresh)
+            mainHandler.postDelayed(debouncedRefresh, MEDIASTORE_DEBOUNCE_MS)
+        }
+    }
+
+    init {
+        ThemeManager.bind(appSettingsStore)
+        ThemeManager.refresh()
+        val query = AndroidMediaStoreQuery(app.contentResolver)
+        val cacheDir = File(app.filesDir, "index").also { it.mkdirs() }
+        val changeExecutor = FileMediaChangeExecutor(
+            primaryStorage = primaryStoragePath,
+            recycleRootPath = recycleRootPath,
+            imageEditor = AndroidImageFileEditor(),
+        )
+        repository = DefaultMediaRepository(
+            accessReader = { app.readAccessSnapshot() },
+            scanner = { snapshot, generation ->
+                scanForLoadPriority(
+                    priority = loadPriorityFromStored(appSettingsStore.state.value.loadPriority),
+                    access = snapshot,
+                    generation = generation,
+                    mediaStoreQuery = query,
+                    roots = storageRoots(app),
+                    excludedPrefixes = folderUserStore.state.value.excludedPrefixes,
+                )
+            },
+            scope = scope,
+            cache = FileSnapshotCache(cacheDir),
+            initialAccessLevel = app.readAccessSnapshot().level,
+            changeExecutor = changeExecutor,
+            folderUserStore = folderUserStore,
+        )
+        val images = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val videos = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        app.contentResolver.registerContentObserver(images, true, mediaObserver)
+        app.contentResolver.registerContentObserver(videos, true, mediaObserver)
+        refresh()
+    }
+
+    fun refresh() {
+        scope.launch {
+            repository.hydrate(app.readAccessSnapshot())
+            repository.refresh()
+        }
+    }
+
+    fun reloadUserStores() {
+        folderUserStore.reload()
+        favoriteStore.reload()
+        photoConfigStore.reload()
+        lockStore.reload()
+        appSettingsStore.reload()
+        ThemeManager.refresh()
+    }
+
+    private fun shutdown() {
+        mainHandler.removeCallbacks(debouncedRefresh)
+        app.contentResolver.unregisterContentObserver(mediaObserver)
+        repository.cancel()
+        scope.cancel()
+    }
+
+    companion object {
+        private const val MEDIASTORE_DEBOUNCE_MS = 1000L
+        private val gate = Any()
+        private var instance: GalleryRuntime? = null
+        private val refs = AtomicInteger(0)
+
+        fun acquire(context: Context): GalleryRuntime = synchronized(gate) {
+            val runtime = instance ?: GalleryRuntime(context.applicationContext as Application).also {
+                instance = it
+            }
+            refs.incrementAndGet()
+            runtime
+        }
+
+        fun release() {
+            val closing = synchronized(gate) {
+                if (refs.decrementAndGet() > 0) return
+                refs.set(0)
+                val current = instance
+                instance = null
+                current
+            }
+            closing?.shutdown()
+        }
+    }
+}

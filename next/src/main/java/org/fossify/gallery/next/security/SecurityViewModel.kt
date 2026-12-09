@@ -7,8 +7,6 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** Process-scoped unlock session. Survives rotation, dies with the process, never hits disk. */
 class SecurityViewModel : ViewModel() {
-    private val session = UnlockSession()
-    private val generations = MutableStateFlow(0)
     val generation: StateFlow<Int> = generations.asStateFlow()
 
     fun isUnlocked(kind: LockKind, now: Long): Boolean = session.isUnlocked(kind, now)
@@ -18,5 +16,11 @@ class SecurityViewModel : ViewModel() {
     fun grant(kind: LockKind, now: Long) {
         session.grant(kind, now)
         generations.value = generations.value + 1
+    }
+
+    companion object {
+        /** Shared by every activity in this process so a folder window sees the same unlock. */
+        private val session = UnlockSession()
+        private val generations = MutableStateFlow(0)
     }
 }
