@@ -248,6 +248,9 @@ fun ViewerScreen(
     var closing by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    // Second step for the permanent branch: the choice dialog hands off here
+    // instead of deleting, so the irreversible path costs two taps.
+    var confirmPermanent by remember { mutableStateOf(false) }
     var sheetFraction by remember { mutableFloatStateOf(0f) }
     var dismiss by remember { mutableStateOf(DismissDrag.Zero) }
     val openWithHero = session.heroCell != null
@@ -1061,15 +1064,15 @@ fun ViewerScreen(
                 onDismissRequest = { confirmDelete = false },
                 title = { Text(text = stringResource(R.string.action_delete_confirm_title)) },
                 text = { Text(text = stringResource(R.string.action_delete_choice_message)) },
+                // Two actions and no cancel: the scrim and back dismiss instead.
+                // The recoverable path holds the trailing edge; the irreversible
+                // one sits a step in from it.
                 confirmButton = {
-                    Row {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(
                             onClick = {
                                 confirmDelete = false
-                                if (item != null) {
-                                    onDeletePermanent(listOf(item.id))
-                                    requestClose()
-                                }
+                                confirmPermanent = true
                             },
                         ) {
                             Text(
@@ -1090,13 +1093,37 @@ fun ViewerScreen(
                         }
                     }
                 },
-                dismissButton = {
-                    TextButton(onClick = { confirmDelete = false }) {
-                        Text(text = stringResource(R.string.album_cancel))
-                    }
-                },
             )
         }
+    }
+    if (confirmPermanent) {
+        val item = currentItem
+        AlertDialog(
+            onDismissRequest = { confirmPermanent = false },
+            title = { Text(text = stringResource(R.string.action_delete_permanent_title)) },
+            text = { Text(text = stringResource(R.string.action_delete_permanent_warning, 1)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmPermanent = false
+                        if (item != null) {
+                            onDeletePermanent(listOf(item.id))
+                            requestClose()
+                        }
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_delete_permanent_action),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmPermanent = false }) {
+                    Text(text = stringResource(R.string.album_cancel))
+                }
+            },
+        )
     }
 
     if (mapUnavailable) {

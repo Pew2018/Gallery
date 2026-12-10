@@ -249,6 +249,9 @@ fun ContentGridScreen(
     var viewOpen by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    // Second step for the permanent branch: the choice dialog hands off here
+    // instead of deleting, so the irreversible path costs two taps.
+    var confirmPermanent by remember { mutableStateOf(false) }
     var confirmEmpty by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
@@ -1057,13 +1060,15 @@ fun ContentGridScreen(
                 onDismissRequest = { confirmDelete = false },
                 title = { Text(text = stringResource(R.string.action_delete_confirm_title)) },
                 text = { Text(text = stringResource(R.string.action_delete_choice_message)) },
+                // Two actions and no cancel: the scrim and back dismiss instead.
+                // The recoverable path holds the trailing edge; the irreversible
+                // one sits a step in from it.
                 confirmButton = {
-                    Row {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(
                             onClick = {
                                 confirmDelete = false
-                                onDeletePermanent(selectedList)
-                                onClearSelection()
+                                confirmPermanent = true
                             },
                         ) {
                             Text(
@@ -1082,13 +1087,41 @@ fun ContentGridScreen(
                         }
                     }
                 },
-                dismissButton = {
-                    TextButton(onClick = { confirmDelete = false }) {
-                        Text(text = stringResource(R.string.album_cancel))
-                    }
-                },
             )
         }
+    }
+    if (confirmPermanent) {
+        AlertDialog(
+            onDismissRequest = { confirmPermanent = false },
+            title = { Text(text = stringResource(R.string.action_delete_permanent_title)) },
+            text = {
+                Text(
+                    text = stringResource(
+                        R.string.action_delete_permanent_warning,
+                        selectedIds.size,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmPermanent = false
+                        onDeletePermanent(selectedList)
+                        onClearSelection()
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_delete_permanent_action),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmPermanent = false }) {
+                    Text(text = stringResource(R.string.album_cancel))
+                }
+            },
+        )
     }
     if (confirmEmpty) {
         AlertDialog(

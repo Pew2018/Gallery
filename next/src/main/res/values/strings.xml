@@ -135,6 +135,9 @@
     <string name="action_delete_to_recycle">移入回收站</string>
     <string name="action_delete_permanent">直接删除</string>
     <string name="action_delete_permanent_message">将永久删除选中的 %1$d 项。</string>
+    <string name="action_delete_permanent_title">永久删除？</string>
+    <string name="action_delete_permanent_warning">将永久删除选中的 %1$d 项，此操作不可恢复。</string>
+    <string name="action_delete_permanent_action">永久删除</string>
     <string name="album_search_hint">文件夹名称</string>
     <string name="folder_search_hint">此文件夹中的文件</string>
     <string name="favorites_search_hint">收藏的文件</string>
