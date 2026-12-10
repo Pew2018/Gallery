@@ -679,9 +679,19 @@ fun ContentGridScreen(
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
             val navInset = floatingNavBottomInset()
+            // Stable identity on purpose: PullToRefreshElement compares its params
+            // (including this lambda) and re-runs animateToHidden() whenever they
+            // differ. A lambda that is rebuilt on every scroll recomposition would
+            // collapse the indicator while the finger is still down.
+            val currentOnRefresh = rememberUpdatedState(onRefresh)
+            val refreshAction: () -> Unit = remember { { currentOnRefresh.value() } }
             PullToRefreshBox(
-                isRefreshing = scanning,
-                onRefresh = onRefresh,
+                // The circle is a pull affordance, not a loading state: while a scan
+                // runs the top progress bar is the only feedback (D038). Keeping this
+                // false lets the built-in animateToHidden() collapse the circle as
+                // soon as the pull is released.
+                isRefreshing = false,
+                onRefresh = refreshAction,
                 modifier = Modifier.fillMaxSize(),
             ) {
                 if (!layoutReady) {
