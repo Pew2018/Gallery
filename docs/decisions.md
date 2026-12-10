@@ -598,6 +598,26 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 
 ---
 
+## D038 下拉圆圈只做手势反馈，刷新中只剩一条进度条
+
+**背景**：审计发现内容网格页 `PullToRefreshBox(isRefreshing = scanning)` 与顶部 `LinearProgressIndicator` 由同一个 `scanning` 驱动，必然同屏；首屏未就绪时再叠一个居中的 `LibraryLoading` 圆圈，最多三个不确定进度同时出现。相册列表页 12-05 已把 `isRefreshing` 改成 `false` 规避，内容网格页没有跟上。另外各页的条都是普通 `Column` 子项，扫描开始/结束各让内容位移 4dp。`material3 1.5.0` 的 `PullToRefreshModifierNode.update()` 在 `isRefreshing = false` 时会跑 `animateToHidden()`（对内部 `Animatable<Float>` 做 `animateTo(0f)`，spring 无回弹），即"松手后收起"是内置的，不需要自绘。
+
+**决定**：
+1. `isRefreshing` 恒为 `false`。圆圈只承担下拉手势反馈（拖拽期是随进度旋转的箭头），松手由内置 `animateToHidden()` 收回，不再出现 spinner；刷新过程只由顶部条表达。
+2. `onRefresh` 经 `rememberUpdatedState` + `remember` 固化成稳定 lambda。`PullToRefreshElement` 用 equals 比对参数、每次不等就重跑 `animateToHidden/Threshold`，滚动重组若重建 lambda 会把指示器在手指还按着时收走。
+3. 五个页面（内容网格、相册列表、文件夹搜索、收藏文件夹、照片配置）统一走 `GalleryChrome.LibraryScanBar`：150ms alpha 进出、最短可见 300ms、透明时不再组合（不确定进度条带无限动画，留着空转是浪费帧）。
+4. 条用页面就绪位把关（`layoutReady` / `indexReady` / `sourcesReady`），首屏只保留居中的 `LibraryLoading`，不再出现"圆圈 + 条"两套加载语义。
+5. 条在 4dp 固定槽位内淡入淡出，扫描开始与结束不再位移内容。
+
+**代价**：
+- 每个库页面顶部固定多出 4dp 槽位（内容整体下移 4dp），换来零抖动。
+- 圆圈不再表示"刷新中"，因此 `PullToRefreshDefaults.LoadingIndicator`（morph 版圆圈）在本项目不适用。
+- 扫描短于 300ms 时，条会多留一段尾巴（最多 300ms）。
+
+**回滚**：恢复 `isRefreshing = scanning`；各页回到自绘的 `if` + `LinearProgressIndicator`；去掉固定槽位与 `LibraryScanBar`。
+
+---
+
 ## D007 待确认事项
 
 1. **如何合并 `main`（仍待用户明确要求）**：本分支没有 `app/`，直接合并会删除 `main` 上的 `app/`。可选：合并前从 `main` 恢复 `app/`；或只发版 `:next`、旧 `app/` 留在 `main` 历史。
