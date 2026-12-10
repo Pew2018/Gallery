@@ -218,6 +218,8 @@ fun ContentGridScreen(
     pageActive: Boolean = true,
     showTitleRow: Boolean = true,
     layoutReady: Boolean = true,
+    /** True while a new sort, group, or filter is applied over the current rows. */
+    arranging: Boolean = false,
     onShowPhotoConfigs: (() -> Unit)? = null,
 ) {
     val configuration = LocalConfiguration.current
@@ -654,7 +656,7 @@ fun ContentGridScreen(
                 },
             )
             }
-            if (scanning) {
+            if (scanning || (arranging && layoutReady)) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
             val navInset = floatingNavBottomInset()
@@ -664,7 +666,7 @@ fun ContentGridScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 if (!layoutReady) {
-                    Box(modifier = Modifier.fillMaxSize())
+                    LibraryLoading()
                 } else if (browse.flatItems.isEmpty()) {
                     Column(
                         modifier = Modifier.padding(

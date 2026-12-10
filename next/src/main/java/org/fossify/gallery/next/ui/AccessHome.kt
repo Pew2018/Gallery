@@ -148,6 +148,12 @@ fun AccessHome(
     showBottomBar: Boolean = true,
     /** False until this destination's saved column count has loaded. */
     contentLayoutReady: Boolean = true,
+    /** True while a new content order is applied over the current grid. */
+    contentArranging: Boolean = false,
+    /** True while a new album order is applied over the current list. */
+    albumsArranging: Boolean = false,
+    /** False until favorite files and folders have been resolved once. */
+    favoritesReady: Boolean = true,
     /** False until the media index has published (hydrate or first scan). */
     indexReady: Boolean = true,
 ) {
@@ -205,6 +211,7 @@ fun AccessHome(
                             isFolderFavorite = isFolderFavorite,
                             onToggleFavoriteFolder = onToggleFavoriteFolder,
                             onOpenSettings = onOpenSettings,
+                            arranging = albumsArranging,
                         )
                         GalleryDestination.Favorites -> FavoritesHome(
                             pageActive = pageActive,
@@ -226,6 +233,8 @@ fun AccessHome(
                             favoriteIds = favoriteFileIds,
                             onToggleFavorite = onToggleFavoriteFiles,
                             contentLayoutReady = contentLayoutReady,
+                            arranging = contentArranging,
+                            sourcesReady = favoritesReady,
                             nameQuery = localNameQuery,
                             onNameQueryChange = onLocalNameQueryChange,
                             contentActions = ContentGridActions(
@@ -283,6 +292,7 @@ fun AccessHome(
                             albums = albums,
                             indexReady = indexReady,
                             scanning = scanning,
+                            arranging = albumsArranging,
                             onOpenFolder = onOpenFolder,
                         )
                         is GalleryDestination.Folder,
@@ -351,6 +361,7 @@ fun AccessHome(
                                 },
                                 pageActive = pageActive,
                                 layoutReady = contentLayoutReady,
+                                arranging = contentArranging,
                                 onShowPhotoConfigs = if (destination is GalleryDestination.PhotoConfigView) {
                                     onShowPhotoConfigs
                                 } else {

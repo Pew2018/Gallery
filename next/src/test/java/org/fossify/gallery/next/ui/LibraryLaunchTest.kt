@@ -37,15 +37,21 @@ class LibraryLaunchTest {
     }
 
     @Test
-    fun tabsKeepTheDeriveAndDoNotDeferBrowse() {
+    fun tabsKeepTheDeriveAndDeferContentBrowse() {
         val tabs = LibraryMode.Tabs(GalleryDestination.Albums)
         assertTrue(libraryDerivesAlbums(tabs, SystemSurface.Home))
         assertTrue(libraryDerivesFavorites(tabs))
         assertTrue(libraryDerivesPhotoConfigs(tabs))
         assertTrue(libraryDerivesPhotoConfigs(LibraryMode.PhotoConfigs))
-        assertFalse(
+        assertTrue(
             libraryDefersBrowse(tabs, GalleryDestination.Folder("/sdcard/Camera", "Camera")),
         )
+        assertTrue(libraryDefersBrowse(tabs, GalleryDestination.AllContent))
+        assertTrue(libraryDefersBrowse(tabs, GalleryDestination.Favorites))
+        assertTrue(libraryDefersBrowse(tabs, GalleryDestination.PhotoConfigView("id", "Trip")))
+        assertFalse(libraryDefersBrowse(tabs, GalleryDestination.Albums))
+        assertFalse(libraryDefersBrowse(tabs, GalleryDestination.Photos))
+        assertFalse(libraryDefersBrowse(tabs, GalleryDestination.Search))
     }
 
     @Test

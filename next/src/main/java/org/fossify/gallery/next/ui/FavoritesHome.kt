@@ -49,6 +49,8 @@ fun FavoritesHome(
     favoriteIds: Set<String> = emptySet(),
     onToggleFavorite: (List<String>) -> Unit = {},
     contentLayoutReady: Boolean = true,
+    arranging: Boolean = false,
+    sourcesReady: Boolean = true,
     nameQuery: String = "",
     onNameQueryChange: (String) -> Unit = {},
     contentActions: ContentGridActions,
@@ -134,6 +136,7 @@ fun FavoritesHome(
                         localSearchHint = stringResource(R.string.favorites_search_hint),
                         pageActive = pageActive,
                         layoutReady = contentLayoutReady,
+                        arranging = arranging,
                     )
                 }
             }
@@ -144,7 +147,9 @@ fun FavoritesHome(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = navInset),
                 ) {
-                    if (resolved.folders.isEmpty() && resolved.unavailableFolders.isEmpty()) {
+                    if (!sourcesReady) {
+                        item { LibraryLoading(modifier = Modifier.fillParentMaxSize()) }
+                    } else if (resolved.folders.isEmpty() && resolved.unavailableFolders.isEmpty()) {
                         item {
                             Text(
                                 text = stringResource(R.string.favorites_empty_folders),

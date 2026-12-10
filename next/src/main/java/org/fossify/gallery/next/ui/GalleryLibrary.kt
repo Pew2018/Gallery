@@ -242,10 +242,14 @@ internal fun GalleryLibrary(
     val appSettings by runtime.appSettingsStore.state.collectAsState()
     val index by runtime.repository.snapshot.collectAsState()
     val selecting = surface == SystemSurface.Pick || surface == SystemSurface.WallpaperPick
-    val library = if (selecting) {
-        snapshotForSelection(index, if (surface == SystemSurface.WallpaperPick) "image/*" else pickMime)
-    } else {
-        index
+    // Identity, not structural equality: IndexSnapshot equals walks every media item.
+    val indexToken = tokenOf(index)
+    val library = remember(indexToken, selecting, surface, pickMime) {
+        if (selecting) {
+            snapshotForSelection(index, if (surface == SystemSurface.WallpaperPick) "image/*" else pickMime)
+        } else {
+            index
+        }
     }
     val scanning by runtime.repository.isScanning.collectAsState()
     val userState by runtime.folderUserStore.state.collectAsState()
@@ -365,60 +369,150 @@ internal fun GalleryLibrary(
     val albumPrefs by runtime.albumHomePreferences.prefs.collectAsState(initial = AlbumHomePrefs())
     val contentPrefsCache = remember { HashMap<String, ContentViewPrefs>() }
     val indexReady = library.isPublished()
-    val albums = remember(library, userState, albumPrefs, runtime.recycleRootPath, hiddenForDisplay, mode, surface) {
-        if (!libraryDerivesAlbums(mode, surface)) {
-            emptyList()
-        } else {
+    val derivesAlbums = libraryDerivesAlbums(mode, surface)
+    var albumResolve by remember {
+        mutableStateOf<List<org.fossify.gallery.next.browse.PresentedAlbum>?>(
+            if (derivesAlbums) null else emptyList(),
+        )
+    }
+    var albumsArranging by remember { mutableStateOf(false) }
+    val albumTicket = remember { RefreshTicket() }
+    val libraryToken = tokenOf(library)
+    val userToken = tokenOf(userState)
+    val hiddenToken = tokenOf(hiddenForDisplay)
+    LaunchedEffect(
+        derivesAlbums,
+        libraryToken,
+        userToken,
+        albumPrefs.sort,
+        albumPrefs.sortDescending,
+        albumPrefs.randomSeed,
+        hiddenToken,
+        runtime.recycleRootPath,
+    ) {
+        val ticket = albumTicket.next()
+        if (!derivesAlbums) {
+            albumResolve = emptyList()
+            albumsArranging = false
+            return@LaunchedEffect
+        }
+        albumsArranging = albumResolve != null
+        val snapshot = library
+        val records = userState.folders
+        val sort = albumPrefs.sort
+        val descending = albumPrefs.sortDescending
+        val seed = albumPrefs.randomSeed
+        val hidden = hiddenForDisplay
+        val recycle = runtime.recycleRootPath
+        val label = activity.getString(R.string.recycle_bin)
+        val next = withContext(Dispatchers.Default) {
             presentAlbums(
-                snapshot = library,
-                records = userState.folders,
-                sort = albumPrefs.sort,
-                descending = albumPrefs.sortDescending,
-                randomSeed = albumPrefs.randomSeed,
-                hiddenPaths = hiddenForDisplay,
-                recycleRoot = runtime.recycleRootPath,
-                recycleLabel = activity.getString(R.string.recycle_bin),
+                snapshot = snapshot,
+                records = records,
+                sort = sort,
+                descending = descending,
+                randomSeed = seed,
+                hiddenPaths = hidden,
+                recycleRoot = recycle,
+                recycleLabel = label,
             )
         }
+        if (!albumTicket.isCurrent(ticket)) return@LaunchedEffect
+        // Placeholder snapshots are not a real library. Keep the spinner up
+        // instead of flashing a recycle-bin-only list.
+        if (!snapshot.isPublished()) {
+            albumsArranging = false
+            return@LaunchedEffect
+        }
+        albumResolve = next
+        albumsArranging = false
     }
-    val resolvedFavorites = remember(library, favoriteState, hiddenForDisplay, runtime.recycleRootPath, mode) {
-        if (!libraryDerivesFavorites(mode)) {
-            EmptyResolvedFavorites
-        } else {
+    val albums = albumResolve.orEmpty()
+    val albumsReady = albumResolve != null
+    val derivesFavorites = libraryDerivesFavorites(mode)
+    var favoritesResolve by remember {
+        mutableStateOf(if (derivesFavorites) null else EmptyResolvedFavorites)
+    }
+    val favoritesTicket = remember { RefreshTicket() }
+    val favoriteToken = tokenOf(favoriteState)
+    LaunchedEffect(
+        derivesFavorites,
+        libraryToken,
+        favoriteToken,
+        hiddenToken,
+        runtime.recycleRootPath,
+    ) {
+        val ticket = favoritesTicket.next()
+        if (!derivesFavorites) {
+            favoritesResolve = EmptyResolvedFavorites
+            return@LaunchedEffect
+        }
+        val snapshot = library
+        val favorites = favoriteState
+        val hidden = hiddenForDisplay
+        val recycle = runtime.recycleRootPath
+        val next = withContext(Dispatchers.Default) {
             resolveFavorites(
-                snapshot = library,
-                favorites = favoriteState,
-                hiddenPaths = hiddenForDisplay,
-                recycleRoot = runtime.recycleRootPath,
+                snapshot = snapshot,
+                favorites = favorites,
+                hiddenPaths = hidden,
+                recycleRoot = recycle,
             )
         }
+        if (!favoritesTicket.isCurrent(ticket)) return@LaunchedEffect
+        if (!snapshot.isPublished()) return@LaunchedEffect
+        favoritesResolve = next
     }
+    val resolvedFavorites = favoritesResolve ?: EmptyResolvedFavorites
+    val favoritesReady = favoritesResolve != null
     val photoConfigsUnlocked = lockState.lockOf(LockKind.PhotoConfigs).method == LockMethod.Off ||
         (unlockGen >= 0 && securityViewModel.isUnlocked(LockKind.PhotoConfigs, nowMs))
-    val resolvedPhotoById = remember(
-        library,
-        photoConfigs,
-        favoriteState.files,
-        hiddenForDisplay,
+    val derivesPhotoConfigs = libraryDerivesPhotoConfigs(mode)
+    var photoResolve by remember {
+        mutableStateOf<Map<String, org.fossify.gallery.next.browse.ResolvedPhotoConfig>?>(
+            if (derivesPhotoConfigs) null else emptyMap(),
+        )
+    }
+    val photoTicket = remember { RefreshTicket() }
+    val photoConfigToken = tokenOf(photoConfigs)
+    LaunchedEffect(
+        derivesPhotoConfigs,
+        libraryToken,
+        photoConfigToken,
+        favoriteToken,
+        hiddenToken,
         runtime.recycleRootPath,
         photoConfigsUnlocked,
-        mode,
     ) {
-        if (!libraryDerivesPhotoConfigs(mode)) {
-            emptyMap()
-        } else {
-            photoConfigs.associate { config ->
+        val ticket = photoTicket.next()
+        if (!derivesPhotoConfigs) {
+            photoResolve = emptyMap()
+            return@LaunchedEffect
+        }
+        val snapshot = library
+        val configs = photoConfigs
+        val favoriteFiles = favoriteState.files
+        val hidden = hiddenForDisplay
+        val recycle = runtime.recycleRootPath
+        val unlocked = photoConfigsUnlocked
+        val next = withContext(Dispatchers.Default) {
+            configs.associate { config ->
                 config.id to resolvePhotoConfig(
                     config = config,
-                    snapshot = library,
-                    favoriteFilePaths = favoriteState.files,
-                    hiddenPaths = hiddenForDisplay,
-                    recycleRoot = runtime.recycleRootPath,
-                    photoConfigsUnlocked = photoConfigsUnlocked,
+                    snapshot = snapshot,
+                    favoriteFilePaths = favoriteFiles,
+                    hiddenPaths = hidden,
+                    recycleRoot = recycle,
+                    photoConfigsUnlocked = unlocked,
                 )
             }
         }
+        if (!photoTicket.isCurrent(ticket)) return@LaunchedEffect
+        if (!snapshot.isPublished()) return@LaunchedEffect
+        photoResolve = next
     }
+    val resolvedPhotoById = photoResolve.orEmpty()
+    val photoResolveReady = photoResolve != null
     val viewerSession by viewerViewModel.session.collectAsStateWithLifecycle()
     val viewerPrefs by runtime.viewerPreferences.prefs.collectAsState(initial = ViewerPrefs())
     val externalMedia = externalPath?.let { path ->
@@ -426,7 +520,12 @@ internal fun GalleryLibrary(
     }
     // Built when the viewer opens. Holding a map of every item for the life of a
     // folder window is a large extra allocation on top of the stopped home activity.
-    val itemsById = remember(index, externalMedia, viewerSession) {
+    val itemsById = remember(
+        indexToken,
+        externalMedia,
+        viewerSession?.folderKey,
+        tokenOf(viewerSession?.ids),
+    ) {
         if (viewerSession == null && externalMedia == null) {
             emptyMap()
         } else {
@@ -470,6 +569,7 @@ internal fun GalleryLibrary(
                 if (surface == SystemSurface.WidgetConfigure) {
                     WidgetConfigureScreen(
                         albums = albums.filter { it.path != runtime.recycleRootPath },
+                        foldersReady = albumsReady && indexReady,
                         showName = widgetShowName,
                         onShowNameChange = onWidgetShowName,
                         onPickFolder = { album -> onBindWidget(album.path) },
@@ -557,10 +657,19 @@ internal fun GalleryLibrary(
                         cache = contentPrefsCache,
                     )
                     val layerPrefs = layerPrefsState ?: ContentViewPrefs()
-                    val layerScoped = when (layerDestination) {
-                        GalleryDestination.Favorites -> resolvedFavorites.files
+                    val scopeReady = when (layerDestination) {
+                        GalleryDestination.Favorites -> favoritesReady
+                        is GalleryDestination.PhotoConfigView -> photoResolveReady
+                        else -> true
+                    }
+                    val layerScoped: List<MediaItem>? = when (layerDestination) {
+                        GalleryDestination.Favorites -> favoritesResolve?.files
                         is GalleryDestination.PhotoConfigView ->
-                            resolvedPhotoById[layerDestination.id]?.items ?: emptyList()
+                            if (!photoResolveReady) {
+                                null
+                            } else {
+                                resolvedPhotoById[layerDestination.id]?.items ?: emptyList()
+                            }
                         else -> null
                     }
                     val skipBrowse = layerDestination == GalleryDestination.Search
@@ -570,71 +679,48 @@ internal fun GalleryLibrary(
                     } else {
                         ""
                     }
-                    val layerBrowseSync = remember(
-                        library,
-                        layerKey,
-                        layerPrefs,
-                        userState,
-                        runtime.recycleRootPath,
-                        layerScoped,
-                        hiddenForDisplay,
+                    // Keep the last order for this page. Sort, group, and filter only
+                    // replace it after the background pass finishes.
+                    var shownBrowse by remember(layerKey) { mutableStateOf<ContentBrowseResult?>(null) }
+                    var arranging by remember(layerKey) { mutableStateOf(false) }
+                    val browseTicket = remember(layerKey) { RefreshTicket() }
+                    val prefsLoaded = layerPrefsState != null
+                    LaunchedEffect(
                         deferBrowse,
                         skipBrowse,
+                        layerKey,
+                        prefsLoaded,
+                        scopeReady,
+                        libraryToken,
+                        layerPrefs.sort,
+                        layerPrefs.sortDescending,
+                        layerPrefs.randomSeed,
+                        layerPrefs.groupGranularity,
+                        layerPrefs.filterKinds,
+                        tokenOf(layerScoped),
+                        hiddenToken,
+                        runtime.recycleRootPath,
                         nameQuery,
                     ) {
-                        if (deferBrowse || layerKey == null || skipBrowse) {
-                            EmptyBrowse
-                        } else {
-                            browseContent(
-                                allItems = library.items,
-                                folderKey = layerKey,
-                                kinds = layerPrefs.filterKinds,
-                                sort = layerPrefs.sort,
-                                descending = layerPrefs.sortDescending,
-                                randomSeed = layerPrefs.randomSeed,
-                                groupGranularity = layerPrefs.groupGranularity,
-                                showCount = layerPrefs.showCount,
-                                zoneId = ZoneId.systemDefault(),
-                                recycleRoot = runtime.recycleRootPath,
-                                hiddenPaths = hiddenForDisplay,
-                                scopedOverride = layerScoped,
-                                nameQuery = nameQuery,
-                            )
-                        }
-                    }
-                    var layerBrowseAsync by remember(
-                        library,
-                        layerKey,
-                        layerPrefs,
-                        userState,
-                        runtime.recycleRootPath,
-                        layerScoped,
-                        hiddenForDisplay,
-                        deferBrowse,
-                        nameQuery,
-                    ) { mutableStateOf<ContentBrowseResult?>(null) }
-                    LaunchedEffect(
-                        library,
-                        layerKey,
-                        layerPrefs,
-                        userState,
-                        runtime.recycleRootPath,
-                        layerScoped,
-                        hiddenForDisplay,
-                        deferBrowse,
-                        layerPrefsState,
-                        nameQuery,
-                    ) {
-                        if (skipBrowse || !deferBrowse || layerKey == null || layerPrefsState == null) {
+                        val ticket = browseTicket.next()
+                        if (!deferBrowse || skipBrowse || layerKey == null) {
+                            shownBrowse = EmptyBrowse
+                            arranging = false
                             return@LaunchedEffect
                         }
+                        if (!prefsLoaded || !scopeReady) {
+                            arranging = false
+                            return@LaunchedEffect
+                        }
+                        arranging = shownBrowse != null
+                        val key = layerKey
                         val prefs = layerPrefs
                         val scoped = layerScoped
-                        val key = layerKey
                         val snapshot = library
                         val hidden = hiddenForDisplay
                         val recycle = runtime.recycleRootPath
-                        layerBrowseAsync = withContext(Dispatchers.Default) {
+                        val query = nameQuery
+                        val result = withContext(Dispatchers.Default) {
                             browseContent(
                                 allItems = snapshot.items,
                                 folderKey = key,
@@ -648,12 +734,19 @@ internal fun GalleryLibrary(
                                 recycleRoot = recycle,
                                 hiddenPaths = hidden,
                                 scopedOverride = scoped,
-                                nameQuery = nameQuery,
+                                nameQuery = query,
                             )
                         }
+                        if (!browseTicket.isCurrent(ticket)) return@LaunchedEffect
+                        if (!snapshot.isPublished()) {
+                            arranging = false
+                            return@LaunchedEffect
+                        }
+                        shownBrowse = result
+                        arranging = false
                     }
-                    val layerBrowse = if (deferBrowse) layerBrowseAsync ?: EmptyBrowse else layerBrowseSync
-                    val browseReady = !deferBrowse || layerBrowseAsync != null
+                    val layerBrowse = shownBrowse ?: EmptyBrowse
+                    val browseReady = !deferBrowse || shownBrowse != null
                     AccessHome(
                         access = access,
                         destination = layerDestination,
@@ -663,8 +756,11 @@ internal fun GalleryLibrary(
                         albumPrefs = albumPrefs,
                         contentPrefs = layerPrefs,
                         contentBrowse = layerBrowse,
-                        contentLayoutReady = layerPrefsState != null && browseReady,
-                        indexReady = indexReady,
+                        contentLayoutReady = prefsLoaded && scopeReady && browseReady,
+                        contentArranging = arranging,
+                        albumsArranging = albumsArranging,
+                        favoritesReady = favoritesReady,
+                        indexReady = indexReady && albumsReady,
                         selectedIds = selectedIds,
                         scanning = scanning,
                         sdkInt = Build.VERSION.SDK_INT,
@@ -1100,3 +1196,15 @@ private fun rememberContentViewPrefs(
     }
     return current
 }
+
+/** Bumps when a newer background pass starts, so a slow older pass cannot publish. */
+private class RefreshTicket {
+    private var current = 0
+
+    fun next(): Int = ++current
+
+    fun isCurrent(ticket: Int): Boolean = ticket == current
+}
+
+/** Compose keys for large snapshots. Structural equals would walk every item. */
+private fun tokenOf(value: Any?): Int = System.identityHashCode(value)

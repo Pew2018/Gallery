@@ -102,6 +102,8 @@ fun FolderListHome(
     isFolderFavorite: (String) -> Boolean = { false },
     onToggleFavoriteFolder: (PresentedAlbum) -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    /** True while a new album order is applied over the current list. */
+    arranging: Boolean = false,
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -232,7 +234,7 @@ fun FolderListHome(
                 )
                 },
             )
-            if (scanning) {
+            if (scanning || (arranging && indexReady)) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
             PullToRefreshBox(
@@ -241,9 +243,7 @@ fun FolderListHome(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 when {
-                    !indexReady -> {
-                        Box(modifier = Modifier.fillMaxSize())
-                    }
+                    !indexReady -> LibraryLoading()
                     albums.isEmpty() && !scanning -> {
                         EmptyFolders(
                             offerAllFiles = offerAllFiles,

@@ -31,14 +31,12 @@ internal fun libraryDerivesPhotoConfigs(mode: LibraryMode): Boolean =
     mode is LibraryMode.Tabs || mode is LibraryMode.PhotoConfigs
 
 /**
- * A folder grid sorts on a background dispatcher when this activity is not the
- * tab host. The toolbar can draw first. Folder-name search filters the album
- * list already in memory and does not scan media.
+ * Content grids sort, group, and filter off the main thread on every host.
+ * The previous rows stay on screen until the new order is ready.
+ * Search lists albums already in memory and does not scan media.
+ * [mode] stays in the signature so launch tests can pin each activity kind.
  */
 internal fun libraryDefersBrowse(
-    mode: LibraryMode,
+    @Suppress("UNUSED_PARAMETER") mode: LibraryMode,
     destination: GalleryDestination,
-): Boolean {
-    if (mode is LibraryMode.Tabs) return false
-    return destination is GalleryDestination.Folder
-}
+): Boolean = destination.supportsLocalNameSearch()

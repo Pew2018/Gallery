@@ -1,7 +1,6 @@
 package org.fossify.gallery.next.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,6 +47,7 @@ fun SearchScreen(
     albums: List<PresentedAlbum>,
     indexReady: Boolean,
     scanning: Boolean,
+    arranging: Boolean = false,
     onOpenFolder: (PresentedAlbum) -> Unit,
 ) {
     val shown = remember(albums, query) {
@@ -105,11 +105,11 @@ fun SearchScreen(
                 }
             },
         )
-        if (scanning) {
+        if (scanning || (arranging && indexReady)) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
         when {
-            !indexReady -> Box(modifier = Modifier.fillMaxSize())
+            !indexReady -> LibraryLoading()
             query.isBlank() -> Text(
                 text = stringResource(R.string.search_folders_prompt),
                 style = MaterialTheme.typography.bodyLarge,

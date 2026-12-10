@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -54,6 +55,7 @@ fun WidgetConfigureScreen(
     onShowNameChange: (Boolean) -> Unit,
     onPickFolder: (PresentedAlbum) -> Unit,
     onRequestAccess: (() -> Unit)?,
+    foldersReady: Boolean = true,
 ) {
     Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
         Column(
@@ -82,7 +84,9 @@ fun WidgetConfigureScreen(
                 )
                 Switch(checked = showName, onCheckedChange = onShowNameChange)
             }
-            if (albums.isEmpty()) {
+            if (!foldersReady) {
+                CircularProgressIndicator()
+            } else if (albums.isEmpty()) {
                 Text(
                     text = stringResource(R.string.widget_no_folders),
                     style = MaterialTheme.typography.bodyLarge,
