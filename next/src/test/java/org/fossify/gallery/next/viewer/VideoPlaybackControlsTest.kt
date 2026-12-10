@@ -28,4 +28,18 @@ class VideoPlaybackControlsTest {
         assertEquals(1f, volumeAfterVerticalDrag(0.9f, -200f), 0.001f)
         assertEquals(0f, volumeAfterVerticalDrag(0.1f, 200f), 0.001f)
     }
+
+    @Test
+    fun playTapAtEndRestartsFromTop() {
+        // Ended players report isPlaying == false; the tap must restart, not just flip a flag.
+        assertEquals(VideoPlayAction.Restart, nextPlayAction(ended = true, isPlaying = false))
+        // Even if a stale isPlaying value said true, ENDED wins.
+        assertEquals(VideoPlayAction.Restart, nextPlayAction(ended = true, isPlaying = true))
+    }
+
+    @Test
+    fun playTapTogglesWhilePlaying() {
+        assertEquals(VideoPlayAction.Pause, nextPlayAction(ended = false, isPlaying = true))
+        assertEquals(VideoPlayAction.Play, nextPlayAction(ended = false, isPlaying = false))
+    }
 }

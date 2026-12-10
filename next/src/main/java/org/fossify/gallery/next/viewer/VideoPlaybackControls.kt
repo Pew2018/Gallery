@@ -20,3 +20,23 @@ fun endHold2x(state: HoldSpeedState): HoldSpeedState =
 /** Maps a vertical drag (negative = up) to a new volume in 0f..1f. */
 fun volumeAfterVerticalDrag(current: Float, dragPx: Float, sensitivity: Float = 0.0025f): Float =
     (current - dragPx * sensitivity).coerceIn(0f, 1f)
+
+/** What the in-player play button should do on the next tap. */
+enum class VideoPlayAction {
+    /** Playback already reached the end: seek back to 0 and start over. */
+    Restart,
+    Pause,
+    Play,
+}
+
+/**
+ * Resolves the play button tap. An ended player reports `isPlaying == false`, so without the
+ * explicit [VideoPlayAction.Restart] branch the tap would only flip `playWhenReady` and stay
+ * stuck on the last frame (media3 only resumes from ENDED after prepare() or a seek).
+ */
+fun nextPlayAction(ended: Boolean, isPlaying: Boolean): VideoPlayAction =
+    when {
+        ended -> VideoPlayAction.Restart
+        isPlaying -> VideoPlayAction.Pause
+        else -> VideoPlayAction.Play
+    }

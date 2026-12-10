@@ -75,6 +75,7 @@
     <string name="viewer_rotate">旋转</string>
     <string name="viewer_play">播放</string>
     <string name="viewer_pause">暂停</string>
+    <string name="viewer_replay">重播</string>
     <string name="viewer_play_system">用系统播放器打开</string>
     <string name="viewer_close">关闭</string>
     <string name="viewer_missing">不在当前快照</string>

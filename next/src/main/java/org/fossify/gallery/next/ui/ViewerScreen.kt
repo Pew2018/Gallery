@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
@@ -152,6 +153,8 @@ import org.fossify.gallery.next.viewer.MediaDetails
 import org.fossify.gallery.next.viewer.ViewerOffset
 import org.fossify.gallery.next.viewer.ViewerSession
 import org.fossify.gallery.next.viewer.ViewerViewModel
+import org.fossify.gallery.next.viewer.VideoPlayAction
+import org.fossify.gallery.next.viewer.nextPlayAction
 import org.fossify.gallery.next.viewer.VIDEO_SPEED_CHOICES
 import org.fossify.gallery.next.viewer.applyCutoutPreference
 import org.fossify.gallery.next.viewer.beginHold2x
@@ -2032,13 +2035,24 @@ private fun VideoPage(
     }
     DisposableEffect(item.id) {
         onDispose {
-            viewModel.saveVideoProgress(item.id, player.currentPosition)
+            // An ended player rests at the duration. Persisting that would reopen the video on the
+            // last frame, where play() cannot resume (ENDED only restarts after a seek). Store the
+            // top instead so the next open plays from the beginning.
+            val position =
+                if (player.playbackState == Player.STATE_ENDED) 0L else player.currentPosition
+            viewModel.saveVideoProgress(item.id, position)
             player.release()
         }
     }
     LaunchedEffect(isCurrent, prefs.videoAutostart) {
         player.playWhenReady = prefs.videoAutostart && isCurrent
         if (!isCurrent) player.pause()
+    }
+    // The repeat mode is applied at construction, but the toggle must also take effect while the
+    // player is already open on this item.
+    LaunchedEffect(player, prefs.videoLoop) {
+        player.repeatMode =
+            if (prefs.videoLoop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
     }
     var selectedSpeed by remember(item.id) { mutableFloatStateOf(1f) }
     var holdState by remember(item.id) { mutableStateOf(beginHold2x(1f).let { endHold2x(it) }) }
@@ -2048,15 +2062,25 @@ private fun VideoPage(
         mutableFloatStateOf(if (prefs.videoMuted) 0f else 1f)
     }
     var playing by remember(item.id) { mutableStateOf(player.isPlaying) }
+    var ended by remember(item.id) {
+        mutableStateOf(player.playbackState == Player.STATE_ENDED)
+    }
     var frameReady by remember(item.id) { mutableStateOf(false) }
     fun seekVideo(position: Long) {
         frameReady = false
+        positionMs = position
         player.seekTo(position)
     }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                // Drives the replay affordance; ENDED keeps isPlaying false, so it cannot be
+                // inferred from onIsPlayingChanged.
+                ended = playbackState == Player.STATE_ENDED
             }
 
             override fun onRenderedFirstFrame() {
@@ -2204,12 +2228,34 @@ private fun VideoPage(
                         }
                     }
                     ViewerAction(
-                        painter = rememberVectorPainter(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow),
+                        painter = rememberVectorPainter(
+                            when {
+                                ended -> Icons.Filled.Replay
+                                playing -> Icons.Filled.Pause
+                                else -> Icons.Filled.PlayArrow
+                            },
+                        ),
                         label = stringResource(
-                            if (playing) R.string.viewer_pause else R.string.viewer_play,
+                            when {
+                                ended -> R.string.viewer_replay
+                                playing -> R.string.viewer_pause
+                                else -> R.string.viewer_play
+                            },
                         ),
                         onClick = {
-                            if (player.isPlaying) player.pause() else player.play()
+                            when (
+                                nextPlayAction(
+                                    ended = player.playbackState == Player.STATE_ENDED,
+                                    isPlaying = player.isPlaying,
+                                )
+                            ) {
+                                VideoPlayAction.Restart -> {
+                                    seekVideo(0L)
+                                    player.play()
+                                }
+                                VideoPlayAction.Pause -> player.pause()
+                                VideoPlayAction.Play -> player.play()
+                            }
                         },
                     )
                     TextButton(onClick = { openSystemVideo(context, item, prefs) }) {
