@@ -1,11 +1,16 @@
 package org.fossify.gallery.next.ui
 
+import android.os.SystemClock
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,15 +35,23 @@ import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -46,6 +59,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.browse.HomeNavSlot
 
@@ -307,5 +321,53 @@ fun floatingNavBottomInset(): Dp = LocalFloatingNavBottomInset.current
 internal fun LibraryLoading(modifier: Modifier = Modifier) {
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         CircularProgressIndicator()
+    }
+}
+
+/** Longest the scan bar holds after a short refresh, so cached scans cannot blink. */
+private const val ScanBarMinVisibleMs = 300L
+
+/** Fade of the scan bar; short enough to read as part of the same gesture. */
+private const val ScanBarFadeMs = 150
+
+/**
+ * "A scan is running" bar for a library page.
+ *
+ * The pull-to-refresh circle is a pull affordance only (D038), so while a scan
+ * runs this bar is the single progress signal and the two never show together.
+ * Call it with a `ready` gate — `layoutReady && (scanning || arranging)` — so the
+ * first load keeps the centred [LibraryLoading] spinner instead of stacking two
+ * loading states.
+ *
+ * The bar holds for [ScanBarMinVisibleMs] after [active] drops, because a refresh
+ * that resolves from cache can finish in a frame or two, and a four-frame flash of
+ * indeterminate progress reads as a glitch.
+ */
+@Composable
+internal fun LibraryScanBar(active: Boolean, modifier: Modifier = Modifier) {
+    var hold by remember { mutableStateOf(false) }
+    var shownAt by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(active) {
+        if (active) {
+            hold = true
+            shownAt = SystemClock.uptimeMillis()
+        } else if (hold) {
+            val elapsed = SystemClock.uptimeMillis() - shownAt
+            if (elapsed < ScanBarMinVisibleMs) delay(ScanBarMinVisibleMs - elapsed)
+            hold = false
+        }
+    }
+    val alpha = remember { Animatable(0f) }
+    LaunchedEffect(active, hold) {
+        alpha.animateTo(if (active || hold) 1f else 0f, tween(ScanBarFadeMs))
+    }
+    // Composed only while it can be seen: an indeterminate indicator keeps an
+    // infinite transition running, which is wasted frames on an idle page.
+    if (alpha.value > 0.001f) {
+        LinearProgressIndicator(
+            modifier = modifier
+                .fillMaxWidth()
+                .alpha(alpha.value),
+        )
     }
 }

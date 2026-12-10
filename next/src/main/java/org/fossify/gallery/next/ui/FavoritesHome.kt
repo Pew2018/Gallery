@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Tab
@@ -155,9 +154,7 @@ fun FavoritesHome(
             else -> {
                 val navInset = floatingNavBottomInset()
                 Column(modifier = Modifier.fillMaxSize()) {
-                    if (foldersArranging && sourcesReady) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
+                    LibraryScanBar(active = sourcesReady && foldersArranging)
                     LazyColumn(
                         state = rememberEphemeralLazyListState(placeKey = "favorites#folders"),
                         modifier = Modifier.fillMaxSize(),

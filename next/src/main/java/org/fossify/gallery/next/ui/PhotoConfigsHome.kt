@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -74,9 +73,7 @@ fun PhotoConfigsHome(
                 Text(text = stringResource(R.string.photo_new))
             }
         }
-        if (arranging && sourcesReady) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        }
+        LibraryScanBar(active = sourcesReady && arranging)
         if (!sourcesReady) {
             LibraryLoading(modifier = Modifier.fillMaxSize())
         } else if (configs.isEmpty()) {

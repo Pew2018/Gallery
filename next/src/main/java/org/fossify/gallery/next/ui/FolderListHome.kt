@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -236,9 +235,7 @@ fun FolderListHome(
                 )
                 },
             )
-            if (scanning || (arranging && indexReady)) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
+            LibraryScanBar(active = indexReady && (scanning || arranging))
             PullToRefreshBox(
                 isRefreshing = false,
                 onRefresh = onRefresh,

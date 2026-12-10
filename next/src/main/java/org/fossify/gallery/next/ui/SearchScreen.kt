@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SearchBarValue
@@ -105,9 +104,7 @@ fun SearchScreen(
                 }
             },
         )
-        if (scanning || (arranging && indexReady)) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        }
+        LibraryScanBar(active = indexReady && (scanning || arranging))
         when {
             !indexReady -> LibraryLoading()
             query.isBlank() -> Text(

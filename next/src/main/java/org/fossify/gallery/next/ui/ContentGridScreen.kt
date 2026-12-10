@@ -98,7 +98,6 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -675,9 +674,7 @@ fun ContentGridScreen(
                 },
             )
             }
-            if (scanning || (arranging && layoutReady)) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
+            LibraryScanBar(active = layoutReady && (scanning || arranging))
             val navInset = floatingNavBottomInset()
             // Stable identity on purpose: PullToRefreshElement compares its params
             // (including this lambda) and re-runs animateToHidden() whenever they
