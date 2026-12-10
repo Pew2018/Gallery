@@ -156,14 +156,13 @@ fun FavoritesHome(
                 val navInset = floatingNavBottomInset()
                 Column(modifier = Modifier.fillMaxSize()) {
                     LibraryScanBar(active = sourcesReady && foldersArranging)
+                    LibraryLoadGate(ready = sourcesReady) {
                     LazyColumn(
                         state = rememberEphemeralLazyListState(placeKey = "favorites#folders"),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = navInset),
                     ) {
-                        if (!sourcesReady) {
-                            item { LibraryLoading(modifier = Modifier.fillParentMaxSize()) }
-                        } else if (resolved.folders.isEmpty() && resolved.unavailableFolders.isEmpty()) {
+                        if (resolved.folders.isEmpty() && resolved.unavailableFolders.isEmpty()) {
                             item {
                                 Text(
                                     text = stringResource(R.string.favorites_empty_folders),
@@ -204,6 +203,7 @@ fun FavoritesHome(
                                 )
                             }
                         }
+                    }
                     }
                 }
             }

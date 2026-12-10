@@ -10,6 +10,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
+import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -162,6 +163,228 @@ fun colorMatrix(filter: EditorFilter): FloatArray = when (filter) {
 
 fun dropLastStroke(strokes: List<BrushStroke>): List<BrushStroke> =
     if (strokes.isEmpty()) emptyList() else strokes.dropLast(1)
+
+/** Crop ratio modes. [Free] lets width and height move independently. */
+enum class CropAspect {
+    Free,
+    Square,
+    FourThree,
+    SixteenNine,
+}
+
+/** Which part of the crop rect a finger grabbed. */
+enum class CropHandle {
+    TopLeft,
+    Top,
+    TopRight,
+    Right,
+    BottomRight,
+    Bottom,
+    BottomLeft,
+    Left,
+    Move,
+}
+
+/** Target width / height for [aspect], or null when the crop is free. */
+fun cropAspectRatio(aspect: CropAspect): Float? = when (aspect) {
+    CropAspect.Free -> null
+    CropAspect.Square -> 1f
+    CropAspect.FourThree -> 4f / 3f
+    CropAspect.SixteenNine -> 16f / 9f
+}
+
+/**
+ * Rebuilds [crop] at [aspect], keeping its centre and, where possible, its size.
+ * A full-bleed crop becomes the largest rect of that ratio that fits the image,
+ * which is what the ratio chips should produce.
+ */
+fun cropForAspect(
+    crop: NormalizedCrop,
+    aspect: Float?,
+    imageWidth: Int,
+    imageHeight: Int,
+): NormalizedCrop {
+    if (aspect == null || aspect <= 0f || imageWidth <= 0 || imageHeight <= 0) {
+        return clampCrop(crop)
+    }
+    val w = imageWidth.toFloat()
+    val h = imageHeight.toFloat()
+    val current = cropPixelRect(imageWidth, imageHeight, crop)
+    val maxW = if (w / h > aspect) h * aspect else w
+    val maxH = if (w / h > aspect) h else w / aspect
+    var cw = current.width.toFloat().coerceAtMost(maxW)
+    var ch = cw / aspect
+    if (ch > maxH) {
+        ch = maxH
+        cw = ch * aspect
+    }
+    val cx = current.left + current.width / 2f
+    val cy = current.top + current.height / 2f
+    val left = (cx - cw / 2f).coerceIn(0f, w - cw)
+    val top = (cy - ch / 2f).coerceIn(0f, h - ch)
+    return clampCrop(
+        NormalizedCrop(
+            left = left / w,
+            top = top / h,
+            right = (left + cw) / w,
+            bottom = (top + ch) / h,
+        ),
+    )
+}
+
+/**
+ * Handle under the finger, in view px. [slop] is the half-width of the hit band,
+ * so a 24dp slop gives the 48dp target the platform asks for. Corners win over
+ * edges, edges win over the move region.
+ */
+fun cropHandleAt(
+    x: Float,
+    y: Float,
+    left: Float,
+    top: Float,
+    right: Float,
+    bottom: Float,
+    slop: Float,
+): CropHandle? {
+    if (x < left - slop || x > right + slop || y < top - slop || y > bottom + slop) return null
+    val nearLeft = abs(x - left) <= slop
+    val nearRight = abs(x - right) <= slop
+    val nearTop = abs(y - top) <= slop
+    val nearBottom = abs(y - bottom) <= slop
+    if (nearLeft && nearTop) return CropHandle.TopLeft
+    if (nearRight && nearTop) return CropHandle.TopRight
+    if (nearLeft && nearBottom) return CropHandle.BottomLeft
+    if (nearRight && nearBottom) return CropHandle.BottomRight
+    if (nearLeft) return CropHandle.Left
+    if (nearRight) return CropHandle.Right
+    if (nearTop) return CropHandle.Top
+    if (nearBottom) return CropHandle.Bottom
+    return CropHandle.Move
+}
+
+/**
+ * One drag step in image pixels. [dxPx]/[dyPx] are measured from the start of
+ * the gesture, so callers should pass the total delta against the crop captured
+ * at drag start, not a per-frame delta.
+ *
+ * Free mode moves the grabbed edge(s). A locked [aspect] keeps the ratio: a
+ * corner drag anchors the opposite corner and the dominant axis leads; an edge
+ * drag scales the rect around its centre. Everything is clamped to the image and
+ * to [minSizePx] on both axes.
+ */
+fun dragCrop(
+    crop: NormalizedCrop,
+    handle: CropHandle,
+    dxPx: Float,
+    dyPx: Float,
+    imageWidth: Int,
+    imageHeight: Int,
+    aspect: Float?,
+    minSizePx: Float,
+): NormalizedCrop {
+    val w = imageWidth.coerceAtLeast(1).toFloat()
+    val h = imageHeight.coerceAtLeast(1).toFloat()
+    var l = crop.left * w
+    var t = crop.top * h
+    var r = crop.right * w
+    var b = crop.bottom * h
+    val minW = minSizePx.coerceIn(1f, w)
+    val minH = minSizePx.coerceIn(1f, h)
+
+    if (handle == CropHandle.Move) {
+        val shiftX = dxPx.coerceIn(-l, w - r)
+        val shiftY = dyPx.coerceIn(-t, h - b)
+        l += shiftX
+        r += shiftX
+        t += shiftY
+        b += shiftY
+    } else if (aspect == null || aspect <= 0f) {
+        if (handle == CropHandle.Left || handle == CropHandle.TopLeft || handle == CropHandle.BottomLeft) {
+            l = (l + dxPx).coerceIn(0f, r - minW)
+        }
+        if (handle == CropHandle.Right || handle == CropHandle.TopRight || handle == CropHandle.BottomRight) {
+            r = (r + dxPx).coerceIn(l + minW, w)
+        }
+        if (handle == CropHandle.Top || handle == CropHandle.TopLeft || handle == CropHandle.TopRight) {
+            t = (t + dyPx).coerceIn(0f, b - minH)
+        }
+        if (handle == CropHandle.Bottom || handle == CropHandle.BottomLeft || handle == CropHandle.BottomRight) {
+            b = (b + dyPx).coerceIn(t + minH, h)
+        }
+    } else {
+        val movesLeft = handle == CropHandle.Left ||
+            handle == CropHandle.TopLeft ||
+            handle == CropHandle.BottomLeft
+        val movesRight = handle == CropHandle.Right ||
+            handle == CropHandle.TopRight ||
+            handle == CropHandle.BottomRight
+        val movesTop = handle == CropHandle.Top ||
+            handle == CropHandle.TopLeft ||
+            handle == CropHandle.TopRight
+        val movesBottom = handle == CropHandle.Bottom ||
+            handle == CropHandle.BottomLeft ||
+            handle == CropHandle.BottomRight
+        val corner = (movesLeft || movesRight) && (movesTop || movesBottom)
+        if (corner) {
+            val anchorX = if (movesLeft) r else l
+            val anchorY = if (movesTop) b else t
+            val rawW = abs((if (movesLeft) l + dxPx else r + dxPx) - anchorX)
+            val rawH = abs((if (movesTop) t + dyPx else b + dyPx) - anchorY)
+            var cw: Float
+            var ch: Float
+            if (abs(dxPx) >= abs(dyPx)) {
+                cw = rawW
+                ch = cw / aspect
+            } else {
+                ch = rawH
+                cw = ch * aspect
+            }
+            val maxW = (if (movesLeft) anchorX else w - anchorX).coerceAtLeast(1f)
+            val maxH = (if (movesTop) anchorY else h - anchorY).coerceAtLeast(1f)
+            cw = cw.coerceIn(minW.coerceAtMost(maxW), maxW)
+            ch = cw / aspect
+            if (ch > maxH) {
+                ch = maxH
+                cw = ch * aspect
+            }
+            if (ch < minH.coerceAtMost(maxH)) {
+                ch = minH.coerceAtMost(maxH)
+                cw = ch * aspect
+            }
+            l = if (movesLeft) anchorX - cw else anchorX
+            r = l + cw
+            t = if (movesTop) anchorY - ch else anchorY
+            b = t + ch
+        } else {
+            val cx = (l + r) / 2f
+            val cy = (t + b) / 2f
+            var cw: Float
+            var ch: Float
+            if (movesLeft || movesRight) {
+                cw = if (movesLeft) r - (l + dxPx) else (r + dxPx) - l
+                cw = cw.coerceIn(minW.coerceAtMost(w), w)
+                ch = cw / aspect
+                if (ch > h) {
+                    ch = h
+                    cw = ch * aspect
+                }
+            } else {
+                ch = if (movesTop) b - (t + dyPx) else (b + dyPx) - t
+                ch = ch.coerceIn(minH.coerceAtMost(h), h)
+                cw = ch * aspect
+                if (cw > w) {
+                    cw = w
+                    ch = cw / aspect
+                }
+            }
+            l = (cx - cw / 2f).coerceIn(0f, w - cw)
+            r = l + cw
+            t = (cy - ch / 2f).coerceIn(0f, h - ch)
+            b = t + ch
+        }
+    }
+    return clampCrop(NormalizedCrop(l / w, t / h, r / w, b / h))
+}
 
 fun clampCrop(crop: NormalizedCrop, minSpan: Float = 0.02f): NormalizedCrop {
     val span = minSpan.coerceIn(0.01f, 0.5f)
@@ -349,7 +572,13 @@ fun cropBitmap(source: Bitmap, crop: NormalizedCrop): Bitmap {
         subset.recycle()
         return copy
     }
-    return subset
+    // A subset may share the source pixel buffer. The caller recycles the source
+    // right after this returns, so hand back an independent bitmap instead of a
+    // view that would die with it.
+    val independent = Bitmap.createBitmap(subset.width, subset.height, Bitmap.Config.ARGB_8888)
+    Canvas(independent).drawBitmap(subset, 0f, 0f, null)
+    if (subset !== source) subset.recycle()
+    return independent
 }
 
 fun resizeBitmap(source: Bitmap, width: Int, height: Int): Bitmap {

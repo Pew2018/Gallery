@@ -2,6 +2,12 @@ package org.fossify.gallery.next.ui
 
 import android.os.SystemClock
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -28,13 +34,13 @@ import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material.icons.outlined.PhotoAlbum
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShortNavigationBarItem
@@ -314,14 +320,84 @@ private fun NavPreviewSlot(
 @Composable
 fun floatingNavBottomInset(): Dp = LocalFloatingNavBottomInset.current
 
-/** First load of a library page. Later refreshes keep the previous rows and use a bar. */
+/** Delay before the first-load indicator appears, so a fast hydrate never flashes. */
+private const val LoadIndicatorDelayMs = 120L
+
+/** Shortest time the indicator stays once it has appeared. */
+private const val LoadIndicatorMinVisibleMs = 240L
+
+/**
+ * First load of a library page. Later refreshes keep the previous rows and use a bar.
+ *
+ * The contained indicator (48dp container, 38dp morphing shape) reads as a state
+ * instead of a floating glyph. It waits [LoadIndicatorDelayMs] before appearing:
+ * a snapshot that resolves from cache in a few frames would otherwise show half
+ * a morph and a hard cut, which reads as a glitch.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun LibraryLoading(modifier: Modifier = Modifier) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(LoadIndicatorDelayMs)
+        visible = true
+    }
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        // Expressive loading indicator: the polygons morph between shapes instead
-        // of spinning a fixed arc. Same footprint, so layout is untouched. D040.
-        LoadingIndicator()
+        if (visible) {
+            ContainedLoadingIndicator()
+        }
+    }
+}
+
+/**
+ * First-load gate for a library page: the indicator fades through to the content
+ * on one clock, so the grid does not pop in over an empty surface.
+ *
+ * The gate also owns the minimum visible time. [LibraryLoading] can only delay its
+ * own appearance; holding the indicator after the snapshot is ready has to happen
+ * here, or the composable would be removed mid-morph.
+ *
+ * A snapshot that is ready inside [LoadIndicatorDelayMs] never shows the indicator
+ * at all: the content simply fades in.
+ */
+@Composable
+internal fun LibraryLoadGate(
+    ready: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    var showContent by remember { mutableStateOf(ready) }
+    val startedAt = remember { SystemClock.uptimeMillis() }
+    LaunchedEffect(ready) {
+        if (ready) {
+            val indicatorAt = startedAt + LoadIndicatorDelayMs
+            val minEnd = indicatorAt + LoadIndicatorMinVisibleMs
+            val now = SystemClock.uptimeMillis()
+            if (now in indicatorAt until minEnd) delay(minEnd - now)
+            showContent = true
+        } else {
+            showContent = false
+        }
+    }
+    val motion = MaterialTheme.motionScheme
+    AnimatedContent(
+        targetState = showContent,
+        modifier = modifier.fillMaxSize(),
+        transitionSpec = {
+            val enterFade = motion.defaultEffectsSpec<Float>()
+            val exitFade = motion.fastEffectsSpec<Float>()
+            val scale = motion.defaultSpatialSpec<Float>()
+            if (targetState) {
+                // Fade-through: the indicator leaves while the grid arrives from 92%.
+                (fadeIn(enterFade) + scaleIn(initialScale = 0.92f, animationSpec = scale)) togetherWith
+                    (fadeOut(exitFade) + scaleOut(targetScale = 0.96f, animationSpec = scale))
+            } else {
+                fadeIn(exitFade) togetherWith fadeOut(exitFade)
+            }
+        },
+        label = "library-load-gate",
+    ) { loaded ->
+        if (loaded) content() else LibraryLoading()
     }
 }
 

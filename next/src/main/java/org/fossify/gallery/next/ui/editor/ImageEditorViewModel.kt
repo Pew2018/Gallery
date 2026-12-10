@@ -12,11 +12,14 @@ import kotlinx.coroutines.withContext
 import org.fossify.gallery.next.editor.BrushMode
 import org.fossify.gallery.next.editor.BrushPoint
 import org.fossify.gallery.next.editor.BrushStroke
+import org.fossify.gallery.next.editor.CropAspect
 import org.fossify.gallery.next.editor.EDITOR_HISTORY_LIMIT
 import org.fossify.gallery.next.editor.EditorFilter
 import org.fossify.gallery.next.editor.NormalizedCrop
 import org.fossify.gallery.next.editor.TAG_ORIENTATION
 import org.fossify.gallery.next.editor.boundedSize
+import org.fossify.gallery.next.editor.cropAspectRatio
+import org.fossify.gallery.next.editor.cropForAspect
 import org.fossify.gallery.next.editor.cropBitmap
 import org.fossify.gallery.next.editor.cropPixelRect
 import org.fossify.gallery.next.editor.decodeEditorBitmap
@@ -53,6 +56,7 @@ class ImageEditorViewModel : ViewModel() {
 
     var tool by mutableStateOf(EditorTool.Filter)
     var crop by mutableStateOf(NormalizedCrop.Full)
+    var cropAspect by mutableStateOf(CropAspect.Free)
     var brushMode by mutableStateOf(BrushMode.Color)
     var brushWidth by mutableStateOf(24f)
     var brushColor by mutableStateOf(0xFFE53935.toInt())
@@ -77,6 +81,8 @@ class ImageEditorViewModel : ViewModel() {
         }
         retire = null
         strokes = emptyList()
+        crop = NormalizedCrop.Full
+        cropAspect = CropAspect.Free
         tool = if (startInCrop) EditorTool.Crop else EditorTool.Filter
         released = false
         val generation = ++loadGeneration
@@ -121,6 +127,21 @@ class ImageEditorViewModel : ViewModel() {
         commit { rotateBitmap(it, 90) }
     }
 
+    /**
+     * Ratio chips are a mode now, not a one-shot action: the rect is rebuilt at
+     * the new ratio around its current centre and every later drag keeps it.
+     */
+    fun chooseCropAspect(next: CropAspect) {
+        cropAspect = next
+        val current = base ?: return
+        crop = cropForAspect(
+            crop = crop,
+            aspect = cropAspectRatio(next),
+            imageWidth = current.width,
+            imageHeight = current.height,
+        )
+    }
+
     fun flip(horizontal: Boolean) {
         commit { flipBitmap(it, horizontal) }
     }
@@ -133,10 +154,10 @@ class ImageEditorViewModel : ViewModel() {
             strokes.isEmpty() && filter == EditorFilter.None
         if (unchanged) {
             crop = NormalizedCrop.Full
+            cropAspect = CropAspect.Free
             return
         }
         commit { cropBitmap(it, crop) }
-        crop = NormalizedCrop.Full
     }
 
     fun applyResize(width: Int, height: Int): Boolean {
@@ -183,6 +204,8 @@ class ImageEditorViewModel : ViewModel() {
         val oldPreview = preview
         base = previous
         preview = previous
+        crop = NormalizedCrop.Full
+        cropAspect = CropAspect.Free
         recycleUnused(listOfNotNull(old, oldPreview, retire), keep = setOf(previous))
         retire = null
         touchUndo()
@@ -208,6 +231,8 @@ class ImageEditorViewModel : ViewModel() {
         retire = null
         history.clear()
         strokes = emptyList()
+        crop = NormalizedCrop.Full
+        cropAspect = CropAspect.Free
         loadedPath = null
         recycleUnused(drop, keep = emptySet())
     }
@@ -232,6 +257,10 @@ class ImageEditorViewModel : ViewModel() {
             snapshot.recycle()
             if (flat !== current) flat.recycle()
             return
+        } catch (_: OutOfMemoryError) {
+            snapshot.recycle()
+            if (flat !== current) flat.recycle()
+            return
         }
         if (next === flat && flat === current) {
             snapshot.recycle()
@@ -243,6 +272,10 @@ class ImageEditorViewModel : ViewModel() {
         preview = next
         strokes = emptyList()
         filter = EditorFilter.None
+        // The rect is in the old bitmap's coordinates; a rotate, flip, resize or
+        // crop invalidates it. Keep the tool, drop the selection.
+        crop = NormalizedCrop.Full
+        cropAspect = CropAspect.Free
         recycleUnused(
             listOfNotNull(flat, current, oldPreview, retire).filter { it !== next && it !== snapshot },
             keep = history.toSet() + next,

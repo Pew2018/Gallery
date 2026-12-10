@@ -234,9 +234,11 @@ class ShellMotionTest {
 
     @Test
     fun hierarchicalCardStaysOpaqueFromPreviewToOffscreen() {
-        assertEquals(1, activityMotionSign(layoutSign = 1, fromRightEdge = false))
-        assertEquals(-1, activityMotionSign(layoutSign = 1, fromRightEdge = true))
-        assertEquals(-1, activityMotionSign(layoutSign = -1, fromRightEdge = false))
+        // The exit follows the navigation, not the edge: LTR always +X, RTL −X.
+        assertEquals(1, hierarchicalExitSign(layoutSign = 1))
+        assertEquals(-1, hierarchicalExitSign(layoutSign = -1))
+        assertEquals(1, slideSignForLayout(1, rtl = false))
+        assertEquals(-1, slideSignForLayout(1, rtl = true))
         assertEquals(1f, hierarchicalScale(0f), 0.001f)
         assertEquals(0.95f, hierarchicalScale(0.5f), 0.001f)
         assertEquals(0.90f, hierarchicalScale(1f), 0.001f)

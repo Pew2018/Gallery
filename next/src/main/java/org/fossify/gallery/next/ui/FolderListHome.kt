@@ -242,9 +242,9 @@ fun FolderListHome(
                 onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                when {
-                    !indexReady -> LibraryLoading()
-                    albums.isEmpty() && !scanning -> {
+                LibraryLoadGate(ready = indexReady) {
+                    when {
+                        albums.isEmpty() && !scanning -> {
                         EmptyFolders(
                             offerAllFiles = offerAllFiles,
                             allFilesSettingsUnavailable = allFilesSettingsUnavailable,
@@ -303,6 +303,7 @@ fun FolderListHome(
                             }
                         }
                     }
+                }
                 }
             }
     }

@@ -708,3 +708,89 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 **回滚**：控件改动（1–6）与动效改动（7）在同一次提交内，但互不依赖；回滚动效时恢复删除的四个曲线常量，并把 8 处 `motion.*Spec` 换回 `tween(...)` 即可。
 
 ---
+
+## D042 文件夹返回方向与手势边缘解耦
+
+**背景**：`activityMotionSign` 按 `BackEventCompat.swipeEdge` 翻转 `ActivityShift` 的横向方向：左边缘退 +X、右边缘退 −X。设置页是独立 Activity，关闭走系统预测卡片，方向不随边缘变。用户要求文件夹与设置同向，且左右一致。
+
+**决定**：
+
+1. 新增 `hierarchicalExitSign(layoutSign)`，只由布局方向决定：LTR +X、RTL −X，与进入方向互为反演。
+2. `applyActivityShiftFrame` 去掉 `fromRightEdge` / `gestureSeek` 对横向的判断，`towardNegativeX = exitSign < 0`。
+3. `fromRightEdge` 只保留给 `Card` 样式（搜索、照片配置、编辑器）；`PredictiveBackDismissBox` 的 `onGestureSeek` 与内部 `gestureSeek` 状态随之删除。
+4. `ShellMotionTest` 改为断言两种边缘同号，并保留 `slideSignForLayout` 的 RTL 断言。
+
+**代价**：右边缘手势时卡片朝右退，与手指方向相反；跟手位移只有 `width/20 − 8dp`（约 42dp），不是整屏。这是“与设置一致 + 左右一致”的必然结果。
+
+**回滚**：恢复 `activityMotionSign` 与 `applyActivityShiftFrame` 的两个参数，测试改回镜像断言。
+
+---
+
+## D043 首屏加载态：contained indicator + 延迟/最短可见 + fade-through
+
+**背景**：`LibraryLoading` 只有一个居中的裸 `LoadingIndicator`，就绪后硬切内容。0.3s 的等待里用户看到“空白 → 半个形变 → 内容啪地出现”，读起来像闪屏故障。
+
+**决定**：
+
+1. `LibraryLoading` 改用 `ContainedLoadingIndicator`（48dp 容器 / 38dp 图形，颜色走 `LoadingIndicatorDefaults` 的 contained token）。
+2. 新增 `LibraryLoadGate(ready)`：指示器延迟 120ms 出现，最短可见 240ms；内容就绪后 `fade-through`（旧态 90ms 淡出，新内容 210ms 淡入 + 0.92→1 缩放）。120ms 内就绪则完全不显示指示器。
+3. 五个库页面（相册、全部、收藏、照片、搜索）统一接入；FavoritesHome 的加载项改为包住整个 LazyColumn，避免 LazyColumn item 里再套动画容器。
+4. 不新增文案：0.3s 场景不显示文字，避免新 key 扩散到 10 个语言目录。
+
+**代价**：最坏路径（内容 300ms 就绪）总时长增加约 200ms；`AnimatedContent` 在过渡帧同时组合加载与内容；视觉未真机验证。
+
+**回滚**：五个调用点改回 `if (!ready) LibraryLoading() else content`，`LibraryLoading` 恢复裸 `LoadingIndicator`。
+
+---
+
+## D044 查看器详情改 ModalBottomSheet，删除上滑手势
+
+**背景**：`applyDismissDrag` 把 `dy<0` 转成 `sheetFraction`，详情是自绘 `Surface`（高度 0.5H），同时 pager 被上移 0.25H，观感像占满屏，也没有 M3 的 handle/scrim。用户要求删除“手指从下往上滑”的结果。
+
+**决定**：
+
+1. 删除上滑分支与 `sheetFraction` 的全部消费点：pager `translationY`、`userScrollEnabled` 条件、`BackHandler` 分支、sheet `Surface`、`openDetailsSheet` 的动画、`settleVerticalDrag` 的吸附。
+2. fit 状态的上滑标 `movedPastSlop` 并消费，避免抬手被 `classifyZoomRelease` 判成 tap 去切 chrome。
+3. 详情入口保留在底栏「详情」，改为 `ModalBottomSheet`：默认半展开、内容最高 60%、可滚动，自带 drag handle、scrim 与预测返回；加载中显示 contained indicator。
+4. 删除 `PanClamp.kt` 的 `DETAILS_SHEET_*`、`collapsedSheetTopPx`、`expandedSheetTopPx`、`settleSheetTarget`、`settleDetailsSheetFraction`、`nestedScrollChain` 及 `PanClampTest` 对应用例。
+
+**代价**：详情不再跟手上滑；`ModalBottomSheet` 引入独立 dialog window；旧常量与测试删除。
+
+**回滚**：恢复 `PanClamp.kt` 的六个函数与测试，恢复自绘 `Surface` 与 `sheetFraction`。
+
+---
+
+## D045 裁切重建：直接拖动、比例模式、状态重置
+
+**背景**：裁切只有 4 条 0–100% 滑杆，`CropOverlay` 不接手势；「自由」只是 `NormalizedCrop.Full` 重置；进入裁剪时 crop=Full，遮罩面积为 0、边框贴图片边缘，看起来和没进裁剪一样；「应用裁剪」在 220dp 折叠区以下；旋转/翻转/改尺寸后 `crop` 不重置；`cropBitmap` 在 `copy()` 失败时可能返回与源共享像素的 subset，`commit` 随后回收源图。
+
+**决定**：
+
+1. 新增 `CropAspect { Free, Square, FourThree, SixteenNine }` 与 `CropHandle`（4 角 + 4 边 + Move）。
+2. 新增纯函数 `cropAspectRatio`、`cropForAspect`、`cropHandleAt`、`dragCrop`：自由模式改边；锁定比例时角拖锚定对角、边拖绕中心缩放；全部 clamp 在图内，最小边 = 32dp 对应像素。
+3. `CropOverlay` 改为可拖动：55% 遮罩、1.5dp 白框、3×3 网格、L 形角把手、边条；进入裁剪 120ms 淡入把手。
+4. `CropControls` 去掉 4 条滑杆，比例 chips 改 `ToggleButton` + `Role.RadioButton`（推翻 D041 第 5 条把比例当一次性动作的例外），并显示当前选区像素尺寸。
+5. `commit`（裁剪/旋转/翻转/改尺寸）与 `undo`、`prepare` 统一重置 `crop = Full`、`cropAspect = Free`。
+6. `cropBitmap` 永远返回独立 copy；`commit` 同时兜 `OutOfMemoryError`。
+7. 新增 `CropDragTest`（比例、命中、自由/锁定拖动、最小尺寸）。
+
+**代价**：没有「原图」比例（避免为一条文案扩 10 个语言目录）；旋转/翻转后选区回全图；手势精度与把手观感未真机验证。
+
+**回滚**：恢复 4 条滑杆与旧 `CropOverlay`/`cropBitmap`，删除 `CropDragTest`。
+
+---
+
+## D046 全屏查看器触控热区：等分底栏、48dp 顶栏、视频条重排
+
+**背景**：底栏四个 `ViewerAction` 的可点区域约 32×48dp（图标 24 + 两字标签 + 上下各 4），`SpaceEvenly` 留下约 64% 的死区，且死区会穿透到照片触发“隐藏工具栏”；顶栏 `IconButton` 视觉容器 40dp；视频条 4 个 `TextButton` + 播放键 + 系统播放器在 360dp 下已超宽。
+
+**决定**：
+
+1. 底栏改为等分动作条：四个动作各占 1/4 宽、整条 56dp 高，整条背景消费 tap，不再穿透；内容宽度上限 480dp 并居中。
+2. 顶栏换 48dp 圆形 `ViewerIconButton`（按下态替代 ripple），收藏与更多之间留 4dp；日期条改为消费 tap 的 48dp 容器，点它不再隐藏工具栏。
+3. 视频条：倍速改 `ToggleButton` + 横向滚动，删除底栏重复的「系统播放器」（顶栏溢出菜单已有），播放键 ≥48dp；整行不再溢出。
+4. `ViewerAction` / `ViewerIconButton` 用 `MutableInteractionSource` 的按下态标出热区边界；图标 `contentDescription` 置空，由文字或按钮本身提供语义，避免 TalkBack 读两遍。
+
+**代价**：底栏不再能“点空白隐藏”；顶栏日期区与底栏会阻挡从该区域起手的横向翻页（只吃 tap，不吃拖动）；删除键热区变宽，仍由二次确认兜底。
+
+**回滚**：底栏恢复 `SpaceEvenly` + 旧 `ViewerAction`，顶栏恢复 `IconButton`，视频条恢复 `TextButton` 并放回系统播放器。

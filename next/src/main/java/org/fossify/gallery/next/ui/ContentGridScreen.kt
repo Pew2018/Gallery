@@ -697,9 +697,8 @@ fun ContentGridScreen(
                 onRefresh = refreshAction,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                if (!layoutReady) {
-                    LibraryLoading()
-                } else if (browse.flatItems.isEmpty()) {
+                LibraryLoadGate(ready = layoutReady) {
+                    if (browse.flatItems.isEmpty()) {
                     Column(
                         modifier = Modifier.padding(
                             start = 24.dp,
@@ -1027,6 +1026,7 @@ fun ContentGridScreen(
                     }
                     }
                   }
+                }
                 }
             }
     }

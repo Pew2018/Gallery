@@ -105,28 +105,29 @@ fun SearchScreen(
             },
         )
         LibraryScanBar(active = indexReady && (scanning || arranging))
-        when {
-            !indexReady -> LibraryLoading()
-            query.isBlank() -> Text(
-                text = stringResource(R.string.search_folders_prompt),
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(24.dp),
-            )
-            shown.isEmpty() -> Text(
-                text = stringResource(R.string.album_search_empty),
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(24.dp),
-            )
-            else -> LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 8.dp),
-            ) {
-                items(shown, key = { it.path }) { album ->
-                    AlbumListRow(
-                        album = album,
-                        onClick = { onOpenFolder(album) },
-                        onLongClick = {},
-                    )
+        LibraryLoadGate(ready = indexReady) {
+            when {
+                query.isBlank() -> Text(
+                    text = stringResource(R.string.search_folders_prompt),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(24.dp),
+                )
+                shown.isEmpty() -> Text(
+                    text = stringResource(R.string.album_search_empty),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(24.dp),
+                )
+                else -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 8.dp),
+                ) {
+                    items(shown, key = { it.path }) { album ->
+                        AlbumListRow(
+                            album = album,
+                            onClick = { onOpenFolder(album) },
+                            onLongClick = {},
+                        )
+                    }
                 }
             }
         }

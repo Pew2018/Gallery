@@ -9,6 +9,8 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -46,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,6 +66,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -81,10 +85,14 @@ import org.fossify.gallery.next.editor.BrushMode
 import org.fossify.gallery.next.editor.BrushPoint
 import org.fossify.gallery.next.editor.brushCoverageBitmap
 import org.fossify.gallery.next.editor.brushDraftUsesColor
+import org.fossify.gallery.next.editor.cropAspectRatio
+import org.fossify.gallery.next.editor.cropHandleAt
+import org.fossify.gallery.next.editor.cropPixelRect
+import org.fossify.gallery.next.editor.dragCrop
+import org.fossify.gallery.next.editor.CropAspect
+import org.fossify.gallery.next.editor.CropHandle
 import org.fossify.gallery.next.editor.EditorFilter
 import org.fossify.gallery.next.editor.NormalizedCrop
-import org.fossify.gallery.next.editor.centeredCropForAspect
-import org.fossify.gallery.next.editor.clampCrop
 import org.fossify.gallery.next.editor.fitImage
 import org.fossify.gallery.next.editor.imageToView
 import org.fossify.gallery.next.editor.overwriteFormatSupported
@@ -274,7 +282,18 @@ fun ImageEditorScreen(
                             shown.height,
                         )
                         if (model.tool == EditorTool.Crop) {
-                            CropOverlay(fitted = fitted, crop = model.crop)
+                            val density = LocalDensity.current
+                            val minCropPx = with(density) { 32.dp.toPx() } /
+                                fitted.scale.coerceAtLeast(0.01f)
+                            CropOverlay(
+                                fitted = fitted,
+                                crop = model.crop,
+                                aspect = cropAspectRatio(model.cropAspect),
+                                imageWidth = shown.width,
+                                imageHeight = shown.height,
+                                minSizePx = minCropPx,
+                                onCrop = { model.crop = it },
+                            )
                         }
                         if (model.tool == EditorTool.Draw && draft.isNotEmpty()) {
                             if (brushDraftUsesColor(model.brushMode)) {
@@ -379,16 +398,14 @@ fun ImageEditorScreen(
                     EditorTool.Filter -> FilterRow(model.filter) { model.chooseFilter(it) }
                     EditorTool.Crop -> CropControls(
                         crop = model.crop,
+                        aspect = model.cropAspect,
+                        imageWidth = model.base?.width ?: 0,
+                        imageHeight = model.base?.height ?: 0,
                         widthText = widthText,
                         heightText = heightText,
-                        onCrop = { model.crop = clampCrop(it) },
+                        onAspect = { model.chooseCropAspect(it) },
                         onWidth = { widthText = it },
                         onHeight = { heightText = it },
-                        onAspect = { w, h ->
-                            val bitmap = model.base ?: return@CropControls
-                            model.crop = centeredCropForAspect(bitmap.width, bitmap.height, w, h)
-                        },
-                        onFree = { model.crop = NormalizedCrop.Full },
                         onApplyCrop = { model.applyCrop() },
                         onRotate = { model.rotateClockwise() },
                         onFlipH = { model.flip(horizontal = true) },
@@ -622,13 +639,14 @@ private fun FilterRow(selected: EditorFilter, onSelect: (EditorFilter) -> Unit) 
 @Composable
 private fun CropControls(
     crop: NormalizedCrop,
+    aspect: CropAspect,
+    imageWidth: Int,
+    imageHeight: Int,
     widthText: String,
     heightText: String,
-    onCrop: (NormalizedCrop) -> Unit,
+    onAspect: (CropAspect) -> Unit,
     onWidth: (String) -> Unit,
     onHeight: (String) -> Unit,
-    onAspect: (Float, Float) -> Unit,
-    onFree: () -> Unit,
     onApplyCrop: () -> Unit,
     onRotate: () -> Unit,
     onFlipH: () -> Unit,
@@ -636,42 +654,44 @@ private fun CropControls(
     onResize: () -> Unit,
     enabled: Boolean,
 ) {
+    // A ratio is a mode now, so it is a selection group rather than four one-shot
+    // actions. D041 kept these as chips while they only applied a rect; the drag
+    // surface makes the mode visible and the ToggleButton tells the truth.
     Row(
         modifier = Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Kept as chips on purpose: `selected` is hard-coded false, so these are
-        // one-shot actions (apply this ratio), not a selection state. A ToggleButton
-        // would invent a checked state that no crop edit ever resets. D040.
-        FilterChip(
-            selected = false,
-            onClick = onFree,
-            enabled = enabled,
-            label = { Text(text = stringResource(R.string.edit_aspect_free)) },
-        )
-        FilterChip(
-            selected = false,
-            onClick = { onAspect(1f, 1f) },
-            enabled = enabled,
-            label = { Text(text = stringResource(R.string.edit_aspect_1_1)) },
-        )
-        FilterChip(
-            selected = false,
-            onClick = { onAspect(4f, 3f) },
-            enabled = enabled,
-            label = { Text(text = stringResource(R.string.edit_aspect_4_3)) },
-        )
-        FilterChip(
-            selected = false,
-            onClick = { onAspect(16f, 9f) },
-            enabled = enabled,
-            label = { Text(text = stringResource(R.string.edit_aspect_16_9)) },
-        )
+        CropAspect.entries.forEach { option ->
+            ToggleButton(
+                checked = aspect == option,
+                onCheckedChange = { if (it) onAspect(option) },
+                modifier = Modifier.semantics { role = Role.RadioButton },
+                enabled = enabled,
+            ) {
+                Text(
+                    text = stringResource(
+                        when (option) {
+                            CropAspect.Free -> R.string.edit_aspect_free
+                            CropAspect.Square -> R.string.edit_aspect_1_1
+                            CropAspect.FourThree -> R.string.edit_aspect_4_3
+                            CropAspect.SixteenNine -> R.string.edit_aspect_16_9
+                        },
+                    ),
+                )
+            }
+        }
     }
-    CropSlider(stringResource(R.string.edit_crop_left), crop.left) { onCrop(crop.copy(left = it)) }
-    CropSlider(stringResource(R.string.edit_crop_top), crop.top) { onCrop(crop.copy(top = it)) }
-    CropSlider(stringResource(R.string.edit_crop_right), crop.right) { onCrop(crop.copy(right = it)) }
-    CropSlider(stringResource(R.string.edit_crop_bottom), crop.bottom) { onCrop(crop.copy(bottom = it)) }
+    val pixels = if (imageWidth > 0 && imageHeight > 0) {
+        cropPixelRect(imageWidth, imageHeight, crop)
+    } else {
+        null
+    }
+    Text(
+        text = pixels?.let { "${it.width} × ${it.height}" } ?: "—",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp),
+    )
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         TextButton(onClick = onApplyCrop, enabled = enabled) { Text(text = stringResource(R.string.edit_crop_apply)) }
         TextButton(onClick = onRotate, enabled = enabled) { Text(text = stringResource(R.string.edit_rotate)) }
@@ -704,21 +724,6 @@ private fun CropControls(
         )
     }
     TextButton(onClick = onResize, enabled = enabled) { Text(text = stringResource(R.string.edit_resize_apply)) }
-}
-
-@Composable
-private fun CropSlider(label: String, value: Float, onChange: (Float) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(text = label, modifier = Modifier.padding(end = 8.dp))
-        FlatSlider(
-            value = value.coerceIn(0f, 1f),
-            onValueChange = onChange,
-            valueRange = 0f..1f,
-            tickMarkCount = 45,
-            valueFormat = { (it * 100).roundToInt().toString() + "%" },
-            modifier = Modifier.weight(1f),
-        )
-    }
 }
 
 @Composable
@@ -803,27 +808,120 @@ private fun DrawControls(
 private fun CropOverlay(
     fitted: org.fossify.gallery.next.editor.FittedImage,
     crop: NormalizedCrop,
+    aspect: Float?,
+    imageWidth: Int,
+    imageHeight: Int,
+    minSizePx: Float,
+    onCrop: (NormalizedCrop) -> Unit,
 ) {
-    val dim = Color.Black.copy(alpha = 0.45f)
-    Canvas(modifier = Modifier.fillMaxSize()) {
-        val left = fitted.offsetX + crop.left * fitted.displayedWidth
-        val top = fitted.offsetY + crop.top * fitted.displayedHeight
-        val right = fitted.offsetX + crop.right * fitted.displayedWidth
-        val bottom = fitted.offsetY + crop.bottom * fitted.displayedHeight
+    val density = LocalDensity.current
+    val slopPx = with(density) { 24.dp.toPx() }
+    val liveCrop = rememberUpdatedState(crop)
+    var startCrop by remember { mutableStateOf(crop) }
+    var startPos by remember { mutableStateOf(Offset.Zero) }
+    var handle by remember { mutableStateOf<CropHandle?>(null) }
+    // A short lift tells the user the rect is now editable instead of a still image.
+    val handles = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { handles.animateTo(1f, tween(120)) }
+
+    fun edgesOf(value: NormalizedCrop): FloatArray = floatArrayOf(
+        fitted.offsetX + value.left * fitted.displayedWidth,
+        fitted.offsetY + value.top * fitted.displayedHeight,
+        fitted.offsetX + value.right * fitted.displayedWidth,
+        fitted.offsetY + value.bottom * fitted.displayedHeight,
+    )
+
+    Canvas(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(fitted, aspect, imageWidth, imageHeight, minSizePx) {
+                detectDragGestures(
+                    onDragStart = { position ->
+                        val edges = edgesOf(liveCrop.value)
+                        val hit = cropHandleAt(
+                            x = position.x,
+                            y = position.y,
+                            left = edges[0],
+                            top = edges[1],
+                            right = edges[2],
+                            bottom = edges[3],
+                            slop = slopPx,
+                        )
+                        if (hit != null) {
+                            handle = hit
+                            startCrop = liveCrop.value
+                            startPos = position
+                        }
+                    },
+                    onDrag = { change, _ ->
+                        val grabbed = handle ?: return@detectDragGestures
+                        val scale = fitted.scale.coerceAtLeast(0.01f)
+                        onCrop(
+                            dragCrop(
+                                crop = startCrop,
+                                handle = grabbed,
+                                dxPx = (change.position.x - startPos.x) / scale,
+                                dyPx = (change.position.y - startPos.y) / scale,
+                                imageWidth = imageWidth,
+                                imageHeight = imageHeight,
+                                aspect = aspect,
+                                minSizePx = minSizePx,
+                            ),
+                        )
+                        change.consume()
+                    },
+                    onDragEnd = { handle = null },
+                    onDragCancel = { handle = null },
+                )
+            },
+    ) {
+        val edges = edgesOf(liveCrop.value)
+        val left = edges[0]
+        val top = edges[1]
+        val right = edges[2]
+        val bottom = edges[3]
+        val width = (right - left).coerceAtLeast(0f)
+        val height = (bottom - top).coerceAtLeast(0f)
+        val dim = Color.Black.copy(alpha = 0.55f)
         drawRect(dim, Offset(0f, 0f), Size(size.width, top.coerceAtLeast(0f)))
         drawRect(dim, Offset(0f, bottom), Size(size.width, (size.height - bottom).coerceAtLeast(0f)))
-        drawRect(dim, Offset(0f, top), Size(left.coerceAtLeast(0f), (bottom - top).coerceAtLeast(0f)))
-        drawRect(
-            dim,
-            Offset(right, top),
-            Size((size.width - right).coerceAtLeast(0f), (bottom - top).coerceAtLeast(0f)),
-        )
+        drawRect(dim, Offset(0f, top), Size(left.coerceAtLeast(0f), height))
+        drawRect(dim, Offset(right, top), Size((size.width - right).coerceAtLeast(0f), height))
+
         drawRect(
             Color.White,
             topLeft = Offset(left, top),
-            size = Size((right - left).coerceAtLeast(0f), (bottom - top).coerceAtLeast(0f)),
-            style = Stroke(width = 2.dp.toPx()),
+            size = Size(width, height),
+            style = Stroke(width = 1.5.dp.toPx()),
         )
+        val grid = Color.White.copy(alpha = 0.35f)
+        val gridWidth = 1.dp.toPx()
+        for (step in 1..2) {
+            val x = left + width * step / 3f
+            val y = top + height * step / 3f
+            drawLine(grid, Offset(x, top), Offset(x, bottom), gridWidth)
+            drawLine(grid, Offset(left, y), Offset(right, y), gridWidth)
+        }
+
+        val alpha = handles.value
+        if (alpha <= 0.01f) return@Canvas
+        val arm = 18.dp.toPx()
+        val stroke = 3.dp.toPx()
+        fun corner(x: Float, y: Float, dx: Float, dy: Float) {
+            drawLine(Color.White.copy(alpha = alpha), Offset(x, y), Offset(x + dx * arm, y), stroke, StrokeCap.Round)
+            drawLine(Color.White.copy(alpha = alpha), Offset(x, y), Offset(x, y + dy * arm), stroke, StrokeCap.Round)
+        }
+        corner(left, top, 1f, 1f)
+        corner(right, top, -1f, 1f)
+        corner(left, bottom, 1f, -1f)
+        corner(right, bottom, -1f, -1f)
+        val bar = 22.dp.toPx()
+        val thin = 3.dp.toPx()
+        val edgeColor = Color.White.copy(alpha = alpha * 0.85f)
+        drawLine(edgeColor, Offset(left + width / 2f - bar / 2f, top), Offset(left + width / 2f + bar / 2f, top), thin, StrokeCap.Round)
+        drawLine(edgeColor, Offset(left + width / 2f - bar / 2f, bottom), Offset(left + width / 2f + bar / 2f, bottom), thin, StrokeCap.Round)
+        drawLine(edgeColor, Offset(left, top + height / 2f - bar / 2f), Offset(left, top + height / 2f + bar / 2f), thin, StrokeCap.Round)
+        drawLine(edgeColor, Offset(right, top + height / 2f - bar / 2f), Offset(right, top + height / 2f + bar / 2f), thin, StrokeCap.Round)
     }
 }
 

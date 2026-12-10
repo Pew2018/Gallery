@@ -207,7 +207,6 @@ private fun Modifier.predictiveDismissDraw(
     style: BackDismissStyle,
     siblingExitSign: () -> Int,
     layoutSign: () -> Int,
-    gestureSeek: () -> Boolean,
 ): Modifier = graphicsLayer {
     when (style) {
         BackDismissStyle.SiblingSlide -> {
@@ -217,9 +216,7 @@ private fun Modifier.predictiveDismissDraw(
         }
         BackDismissStyle.ActivityShift -> applyActivityShiftFrame(
             travel = progress.value,
-            gestureSeek = gestureSeek(),
-            fromRightEdge = fromRightEdge(),
-            exitSign = activityMotionSign(layoutSign(), fromRightEdge()),
+            exitSign = hierarchicalExitSign(layoutSign()),
             touchY = touchY(),
             verticalLock = verticalLock(),
         )
@@ -233,13 +230,12 @@ private fun Modifier.predictiveDismissDraw(
 /**
  * One card pose for the finger, the toolbar, and the enter.
  * Travel 0 is full bleed, 1 is the platform preview, 2 is off screen.
- * A finger uses the edge it started on. Enter and toolbar back use [exitSign].
+ * The exit direction comes from [exitSign] alone: both edges and the toolbar
+ * play the same reverse of the enter, the way the system activity card does.
  * The surface stays opaque; [hierarchicalAlpha] does not follow the old fade.
  */
 internal fun GraphicsLayerScope.applyActivityShiftFrame(
     travel: Float,
-    gestureSeek: Boolean,
-    fromRightEdge: Boolean,
     exitSign: Int,
     touchY: Float = Float.NaN,
     /** Progress at which vertical drift froze. NaN while the finger still owns it. */
@@ -251,11 +247,10 @@ internal fun GraphicsLayerScope.applyActivityShiftFrame(
     scaleX = scale
     scaleY = scale
     val marginPx = 8.dp.toPx()
-    val towardNegativeX = if (gestureSeek) fromRightEdge else exitSign < 0
     translationX = hierarchicalTranslationX(
         t = t,
         widthPx = size.width,
-        towardNegativeX = towardNegativeX,
+        towardNegativeX = exitSign < 0,
         eightDpPx = marginPx,
         marginPx = HIERARCHICAL_LEAVE_MARGIN_DP.dp.toPx(),
     )
@@ -378,8 +373,6 @@ fun PredictiveBackDismissBox(
     initialTravel: Float = 0f,
     /** Fade clock for a caller that draws [BackDismissStyle.Card] itself. */
     sharedAlpha: Animatable<Float, AnimationVector1D>? = null,
-    /** True while a finger seek owns the transform, including the release fade. */
-    onGestureSeek: (Boolean) -> Unit = {},
     /** True from the start of the back callback until it returns, so disabling the handler cannot cancel the commit. */
     onOwnsBack: (Boolean) -> Unit = {},
     /**
@@ -400,19 +393,12 @@ fun PredictiveBackDismissBox(
     var scrubbing by remember(resetKey) { mutableStateOf(false) }
     var settled by remember(resetKey) { mutableStateOf(false) }
     var dismissing by remember(resetKey) { mutableStateOf(false) }
-    var gestureSeek by remember(resetKey) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun setScrubbing(next: Boolean) {
         if (scrubbing == next) return
         scrubbing = next
         onScrubbing(next)
-    }
-
-    fun setGestureSeek(next: Boolean) {
-        if (gestureSeek == next) return
-        gestureSeek = next
-        onGestureSeek(next)
     }
 
     fun publishVerticalLock(next: Float) {
@@ -475,7 +461,6 @@ fun PredictiveBackDismissBox(
                 touchY = event.touchY
                 onTouchY(event.touchY)
                 val next = event.progress.coerceIn(0f, 1f)
-                setGestureSeek(true)
                 // snapTo, not animateTo. The next sample arrives before a spring
                 // frame, so a chase stays at 0 and the page ignores the finger.
                 // Sibling pages travel a full width; they have to match this sample.
@@ -511,7 +496,6 @@ fun PredictiveBackDismissBox(
                         launch { dismissAlpha.animateTo(1f, animationSpec = restore) }
                     }
                     setScrubbing(false)
-                    setGestureSeek(false)
                 }
             }
             throw e
@@ -561,7 +545,6 @@ fun PredictiveBackDismissBox(
                             style,
                             { siblingExitSign },
                             { layoutSign },
-                            { gestureSeek },
                         )
                     } else {
                         Modifier

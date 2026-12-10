@@ -1,19 +1,10 @@
 package org.fossify.gallery.next.viewer
 
 import kotlin.math.abs
-import kotlin.math.min
-import kotlin.math.round
 import kotlin.math.sign
 
 const val VIEWER_CHROME_HIDE_OFFSET = 0.02f
-const val DETAILS_SHEET_HALF = 0.5f
 const val PAN_RUBBER_BAND = 0.35f
-
-/** Details sheet snap velocity threshold, px/s (doc §8). Below this, snap by fraction. */
-const val DETAILS_SHEET_VELOCITY_THRESHOLD_PX = 10f
-
-/** Details sheet snap duration, ms (doc §8, `fmk` easing). */
-const val DETAILS_SHEET_SETTLE_MS = 225
 
 data class ViewerOffset(val x: Float, val y: Float) {
     companion object {
@@ -25,63 +16,6 @@ fun chromeHiddenByPagerOffset(
     offsetFraction: Float,
     threshold: Float = VIEWER_CHROME_HIDE_OFFSET,
 ): Boolean = abs(offsetFraction) > threshold
-
-/**
- * Collapsed details-sheet top, in px from the view top (doc §8).
- * Portrait: the 16:9 preview height, i.e. `w − round(h/1.7778)` is the sheet's
- * top position leaving a 16:9 band of the image visible. Landscape: `h − round(h*0.3333)`.
- */
-fun collapsedSheetTopPx(
-    portrait: Boolean,
-    viewWidthPx: Float,
-    viewHeightPx: Float,
-    statusBarTopPx: Float = 0f,
-): Float {
-    val band = if (portrait) {
-        round(viewHeightPx / 1.7778f)
-    } else {
-        round(viewHeightPx * 0.3333f)
-    }
-    return (viewHeightPx - band - statusBarTopPx).coerceAtLeast(0f)
-}
-
-/** Expanded details-sheet top: min(collapsedTop, parentHeight − sheetViewHeight). */
-fun expandedSheetTopPx(
-    collapsedTopPx: Float,
-    parentHeightPx: Float,
-    sheetViewHeightPx: Float,
-): Float = min(collapsedTopPx, (parentHeightPx - sheetViewHeightPx).coerceAtLeast(0f))
-
-/**
- * Snap target for the details sheet (doc §8): below the 10px/s threshold, snap by
- * fraction (whichever anchor is closer); at or above it, snap by direction.
- * Returns the fraction 0 (collapsed) or 1 (expanded).
- */
-fun settleSheetTarget(
-    velocityPxPerSec: Float,
-    fraction: Float,
-    thresholdPxPerSec: Float = DETAILS_SHEET_VELOCITY_THRESHOLD_PX,
-): Float = when {
-    abs(velocityPxPerSec) >= thresholdPxPerSec -> if (velocityPxPerSec > 0f) 1f else 0f
-    else -> if (fraction >= 0.5f) 1f else 0f
-}
-
-/**
- * Nested-scroll hand-off between the details sheet content and the sheet drag
- * (doc §8). The content consumes a scroll first; once it cannot scroll further in
- * the same direction, the remainder is handed to the sheet drag.
- *
- * @param contentCanScroll whether the content can still scroll in [dy]'s direction
- * @param dy the scroll delta to hand off (sign: positive = upward content scroll)
- * @return the delta that should go to the sheet drag (0 = fully consumed by content)
- */
-fun nestedScrollChain(contentCanScroll: Boolean, dy: Float): Float =
-    if (contentCanScroll) 0f else dy
-
-fun settleDetailsSheetFraction(
-    fraction: Float,
-    half: Float = DETAILS_SHEET_HALF,
-): Float = if (fraction >= half * 0.5f) half else 0f
 
 fun fittedImageSize(
     imageWidthPx: Int,

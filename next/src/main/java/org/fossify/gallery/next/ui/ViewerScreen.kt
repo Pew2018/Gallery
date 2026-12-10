@@ -21,6 +21,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -38,6 +42,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -64,15 +70,18 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -90,9 +99,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -110,7 +116,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -148,8 +156,6 @@ import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.userdata.ViewerOrientationMode
 import org.fossify.gallery.next.userdata.ViewerPrefs
-import org.fossify.gallery.next.viewer.DETAILS_SHEET_HALF
-import org.fossify.gallery.next.viewer.DETAILS_SHEET_SETTLE_MS
 import org.fossify.gallery.next.viewer.DecodeKind
 import org.fossify.gallery.next.viewer.MediaDetails
 import org.fossify.gallery.next.viewer.ViewerOffset
@@ -211,14 +217,16 @@ import org.fossify.gallery.next.viewer.stepScale
 import org.fossify.gallery.next.viewer.orientationFlag
 import org.fossify.gallery.next.viewer.restoreCutoutMode
 import org.fossify.gallery.next.viewer.rubberBandPanOffset
-import org.fossify.gallery.next.viewer.settleSheetTarget
 import org.fossify.gallery.next.viewer.settleZoomTarget
-import org.fossify.gallery.next.viewer.nestedScrollChain
 import org.fossify.gallery.next.viewer.PINCH_MAX_SCALE
 import org.fossify.gallery.next.viewer.volumeAfterVerticalDrag
 import pl.droidsonroids.gif.GifDrawable
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(
+    ExperimentalFoundationApi::class,
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+)
 @Composable
 fun ViewerScreen(
     viewModel: ViewerViewModel,
@@ -250,6 +258,7 @@ fun ViewerScreen(
     )
     var details by remember { mutableStateOf<MediaDetails?>(null) }
     var detailsError by remember { mutableStateOf(false) }
+    var detailsLoading by remember { mutableStateOf(false) }
     var mapUnavailable by remember { mutableStateOf(false) }
     var pageZoomed by remember { mutableStateOf(false) }
     var oneToOneTick by remember { mutableIntStateOf(0) }
@@ -260,7 +269,7 @@ fun ViewerScreen(
     // Second step for the permanent branch: the choice dialog hands off here
     // instead of deleting, so the irreversible path costs two taps.
     var confirmPermanent by remember { mutableStateOf(false) }
-    var sheetFraction by remember { mutableFloatStateOf(0f) }
+    var detailsOpen by remember { mutableStateOf(false) }
     var dismiss by remember { mutableStateOf(DismissDrag.Zero) }
     val openWithHero = session.heroCell != null
     var transitionSettled by remember { mutableStateOf(!openWithHero) }
@@ -366,14 +375,10 @@ fun ViewerScreen(
         }
     }
     BackHandler(enabled = !closing) {
-        if (sheetFraction > 0.05f) {
-            sheetFraction = 0f
-        } else {
-            requestClose()
-        }
+        requestClose()
     }
     fun toggleChrome() {
-        if (!closing && sheetFraction < 0.05f) chromeVisible = !chromeVisible
+        if (!closing && !detailsOpen) chromeVisible = !chromeVisible
     }
 
     LaunchedEffect(pagerState.currentPage) {
@@ -431,11 +436,18 @@ fun ViewerScreen(
     val whenMs = currentItem?.takenAt?.takeIf { it > 0L } ?: currentItem?.modifiedAt
     val favorited = currentItem != null && currentItem.id in favoriteIds
 
-    LaunchedEffect(currentItem?.id, sheetFraction) {
+    LaunchedEffect(detailsOpen, currentItem?.id) {
         val item = currentItem ?: return@LaunchedEffect
-        if (sheetFraction <= 0.05f) return@LaunchedEffect
-        details = withContext(Dispatchers.IO) { loadMediaDetails(context, item) }
-        detailsError = details?.readError == true
+        if (!detailsOpen) return@LaunchedEffect
+        details = null
+        detailsError = false
+        detailsLoading = true
+        try {
+            details = withContext(Dispatchers.IO) { loadMediaDetails(context, item) }
+            detailsError = details?.readError == true
+        } finally {
+            detailsLoading = false
+        }
     }
 
     fun applyDismissDrag(dx: Float, dy: Float, viewportH: Float) {
@@ -444,14 +456,10 @@ fun ViewerScreen(
             dismiss = DismissDrag(dismiss.x + dx, (dismiss.y + dy).coerceAtLeast(0f))
             return
         }
-        val next = sheetFraction - dy / viewportH
-        if (next < 0f && dy > 0f) {
-            sheetFraction = 0f
-            if (prefs.allowSwipeDownClose) {
-                dismiss = DismissDrag(dx, (-next * viewportH).coerceAtLeast(0f))
-            }
-        } else {
-            sheetFraction = next.coerceIn(0f, DETAILS_SHEET_HALF)
+        // Only a downward drag can close the viewer. An upward drag is not a
+        // second surface: the details live behind the toolbar action now.
+        if (dy > 0f && prefs.allowSwipeDownClose) {
+            dismiss = DismissDrag(dx, dy.coerceAtLeast(0f))
         }
     }
 
@@ -504,35 +512,14 @@ fun ViewerScreen(
                 }
                 dismiss = DismissDrag.Zero
             }
-            val start = sheetFraction
-            // 文档 §8：|v| < 10px/s 按 fraction 吸附，≥10 按方向吸附。
-            val target = settleSheetTarget(velocityPxPerSec, start)
-            if (start != target) {
-                animate(
-                    start,
-                    target,
-                    animationSpec = motion.fastSpatialSpec<Float>(),
-                ) { value, _ ->
-                    sheetFraction = value
-                }
-            }
         }
     }
 
     fun openDetailsSheet() {
-        val item = currentItem ?: return
-        scope.launch {
-            details = withContext(Dispatchers.IO) { loadMediaDetails(context, item) }
-            detailsError = details?.readError == true
-            val start = sheetFraction
-            animate(
-                start,
-                DETAILS_SHEET_HALF,
-                animationSpec = motion.fastSpatialSpec<Float>(),
-            ) { value, _ ->
-                sheetFraction = value
-            }
-        }
+        if (currentItem == null) return
+        details = null
+        detailsError = false
+        detailsOpen = true
     }
 
     BoxWithConstraints(
@@ -678,21 +665,10 @@ fun ViewerScreen(
                 )
             }
         }
-        val pagerMoving = abs(sheetFraction) > 0.001f
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier
-                .fillMaxSize()
-                .then(
-                    if (pagerMoving) {
-                        Modifier.graphicsLayer {
-                            translationY = -sheetFraction * viewportH / 2f
-                        }
-                    } else {
-                        Modifier
-                    },
-                ),
-            userScrollEnabled = !pageZoomed && sheetFraction < 0.05f && !closing &&
+            modifier = Modifier.fillMaxSize(),
+            userScrollEnabled = !pageZoomed && !closing &&
                 transitionSettled && !dismiss.active,
             key = { session.ids[it] },
             beyondViewportPageCount = 1,
@@ -781,7 +757,6 @@ fun ViewerScreen(
                                 }
                             }
                             dismiss = DismissDrag.Zero
-                            sheetFraction = settleSheetTarget(0f, sheetFraction)
                         }
                     },
                     modifier = pageModifier,
@@ -806,246 +781,235 @@ fun ViewerScreen(
                     .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = ::requestClose, enabled = chromeInteractive) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.viewer_close),
-                        tint = MaterialTheme.colorScheme.onSurface,
+                ViewerIconButton(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.viewer_close),
+                    enabled = chromeInteractive,
+                    onClick = ::requestClose,
+                )
+                // The date strip is inert, but it consumes the tap: a miss between
+                // the buttons used to fall through to the photo and hide the bar.
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                waitForUpOrCancellation()?.consume()
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (whenMs != null) formatEpochMillis(whenMs) else "",
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text(
-                    text = if (whenMs != null) formatEpochMillis(whenMs) else "",
-                    modifier = Modifier.weight(1f),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.titleMedium,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                IconButton(
-                    onClick = {
-                        val item = currentItem ?: return@IconButton
-                        onToggleFavorite(listOf(item.id))
-                    },
-                    enabled = chromeInteractive,
-                ) {
-                    Icon(
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ViewerIconButton(
                         imageVector = if (favorited) Icons.Filled.Star else Icons.Outlined.StarBorder,
                         contentDescription = stringResource(
                             if (favorited) R.string.action_unfavorite else R.string.action_favorite,
                         ),
+                        enabled = chromeInteractive,
                         tint = if (favorited) {
                             MaterialTheme.colorScheme.tertiary
                         } else {
                             MaterialTheme.colorScheme.onSurface
                         },
+                        onClick = {
+                            val item = currentItem ?: return@ViewerIconButton
+                            onToggleFavorite(listOf(item.id))
+                        },
                     )
-                }
-                Box {
-                    IconButton(onClick = { menuOpen = true }, enabled = chromeInteractive) {
-                        Icon(
+                    Box {
+                        ViewerIconButton(
                             imageVector = Icons.Filled.MoreVert,
                             contentDescription = stringResource(R.string.action_more),
-                            tint = MaterialTheme.colorScheme.onSurface,
+                            enabled = chromeInteractive,
+                            onClick = { menuOpen = true },
                         )
-                    }
-                    ExpressiveDropdownMenu(
-                        expanded = menuOpen,
-                        onDismissRequest = { menuOpen = false },
-                    ) {
-                        data class ViewerMenuAction(
-                            val label: String,
-                            val enabled: Boolean = true,
-                            val onClick: () -> Unit,
-                        )
-                        val actions = buildList {
-                            if (prefs.allowOneToOne) {
-                                add(
-                                    ViewerMenuAction(label = stringResource(R.string.viewer_one_to_one)) {
-                                        menuOpen = false
-                                        oneToOneTick++
-                                    },
-                                )
-                            }
-                            add(
-                                ViewerMenuAction(
-                                    label = stringResource(R.string.viewer_rotate),
-                                    enabled = prefs.allowRotate,
-                                ) {
-                                    menuOpen = false
-                                    if (prefs.allowRotate) viewModel.rotateCurrent(90)
-                                },
+                        ExpressiveDropdownMenu(
+                            expanded = menuOpen,
+                            onDismissRequest = { menuOpen = false },
+                        ) {
+                            data class ViewerMenuAction(
+                                val label: String,
+                                val enabled: Boolean = true,
+                                val onClick: () -> Unit,
                             )
-                            if (currentItem?.kind == MediaKind.Video) {
+                            val actions = buildList {
+                                if (prefs.allowOneToOne) {
+                                    add(
+                                        ViewerMenuAction(label = stringResource(R.string.viewer_one_to_one)) {
+                                            menuOpen = false
+                                            oneToOneTick++
+                                        },
+                                    )
+                                }
                                 add(
-                                    ViewerMenuAction(label = stringResource(R.string.viewer_play_system)) {
+                                    ViewerMenuAction(
+                                        label = stringResource(R.string.viewer_rotate),
+                                        enabled = prefs.allowRotate,
+                                    ) {
                                         menuOpen = false
-                                        openSystemVideo(context, currentItem, prefs)
+                                        if (prefs.allowRotate) viewModel.rotateCurrent(90)
                                     },
                                 )
+                                if (currentItem?.kind == MediaKind.Video) {
+                                    add(
+                                        ViewerMenuAction(label = stringResource(R.string.viewer_play_system)) {
+                                            menuOpen = false
+                                            openSystemVideo(context, currentItem, prefs)
+                                        },
+                                    )
+                                }
                             }
-                        }
-                        ExpressiveMenuGroup(index = 0, count = 1) {
-                            actions.forEachIndexed { index, action ->
-                                ExpressiveActionItem(
-                                    onClick = action.onClick,
-                                    text = action.label,
-                                    icon = null,
-                                    index = index,
-                                    count = actions.size,
-                                    enabled = action.enabled,
-                                )
+                            ExpressiveMenuGroup(index = 0, count = 1) {
+                                actions.forEachIndexed { index, action ->
+                                    ExpressiveActionItem(
+                                        onClick = action.onClick,
+                                        text = action.label,
+                                        icon = null,
+                                        index = index,
+                                        count = actions.size,
+                                        enabled = action.enabled,
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
-            Row(
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .then(chromeFade())
                     .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
                     .navigationBarsPadding()
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ViewerAction(
-                    painter = painterResource(R.drawable.photos_share_symbols_20dp),
-                    label = stringResource(R.string.action_share),
-                    enabled = chromeInteractive,
-                    onClick = {
-                        val item = currentItem ?: return@ViewerAction
-                        onShare(listOf(item.id))
+                    .pointerInput(Unit) {
+                        // The bar owns every tap in its strip. Empty space next to
+                        // the four segments used to fall through to the photo and
+                        // hide the chrome, which read as a missed button.
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            waitForUpOrCancellation()?.consume()
+                        }
                     },
-                )
-                ViewerAction(
-                    painter = painterResource(R.drawable.photos_edit_symbols_20dp),
-                    label = stringResource(R.string.edit_title),
-                    enabled = chromeInteractive,
-                    onClick = { if (currentItem != null) onEdit(currentItem) },
-                )
-                ViewerAction(
-                    painter = rememberVectorPainter(Icons.Filled.Info),
-                    label = stringResource(R.string.viewer_details),
-                    enabled = chromeInteractive,
-                    onClick = { openDetailsSheet() },
-                )
-                ViewerAction(
-                    painter = rememberVectorPainter(Icons.Filled.Delete),
-                    label = stringResource(R.string.action_delete),
-                    enabled = chromeInteractive,
-                    onClick = { if (currentItem != null) confirmDelete = true },
-                )
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .widthIn(max = 480.dp)
+                        .fillMaxWidth()
+                        .height(56.dp),
+                ) {
+                    ViewerAction(
+                        painter = painterResource(R.drawable.photos_share_symbols_20dp),
+                        label = stringResource(R.string.action_share),
+                        enabled = chromeInteractive,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        onClick = {
+                            val item = currentItem ?: return@ViewerAction
+                            onShare(listOf(item.id))
+                        },
+                    )
+                    ViewerAction(
+                        painter = painterResource(R.drawable.photos_edit_symbols_20dp),
+                        label = stringResource(R.string.edit_title),
+                        enabled = chromeInteractive,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        onClick = { if (currentItem != null) onEdit(currentItem) },
+                    )
+                    ViewerAction(
+                        painter = rememberVectorPainter(Icons.Filled.Info),
+                        label = stringResource(R.string.viewer_details),
+                        enabled = chromeInteractive,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        onClick = { openDetailsSheet() },
+                    )
+                    ViewerAction(
+                        painter = rememberVectorPainter(Icons.Filled.Delete),
+                        label = stringResource(R.string.action_delete),
+                        enabled = chromeInteractive,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        onClick = { if (currentItem != null) confirmDelete = true },
+                    )
+                }
             }
         }
 
-        if (sheetFraction > 0.001f) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .fillMaxHeight(sheetFraction),
-                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-                color = MaterialTheme.colorScheme.surface,
+        if (detailsOpen) {
+            ModalBottomSheet(
+                onDismissRequest = { detailsOpen = false },
+                containerColor = MaterialTheme.colorScheme.surface,
             ) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(28.dp)
-                            .pointerInput(Unit) {
-                                detectVerticalDragGestures(
-                                    onDragEnd = { settleVerticalDrag() },
-                                    onDragCancel = {
-                                        dismiss = DismissDrag.Zero
-                                        sheetFraction = settleSheetTarget(0f, sheetFraction)
-                                    },
-                                    onVerticalDrag = { _, amount ->
-                                        applyDismissDrag(0f, amount, viewportH)
-                                    },
-                                )
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.6f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp)
+                        .padding(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.viewer_details),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    val d = details
+                    if (detailsLoading) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(0.12f)
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
-                        )
-                    }
-                    val d = details
-                    if (d == null) {
-                        Text(
-                            text = stringResource(R.string.viewer_details_unavailable),
-                            modifier = Modifier.padding(16.dp),
-                        )
-                    } else {
-                        Column(
-                            modifier = Modifier
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
-                                .nestedScroll(remember(sheetFraction) {
-                                    object : NestedScrollConnection {
-                                        override fun onPostScroll(
-                                            consumed: Offset,
-                                            available: Offset,
-                                            source: NestedScrollSource,
-                                        ): Offset {
-                                            // 内容滚到底后，剩余上滑量转给面板收起（文档 §8 嵌套滚动）
-                                            val handed = nestedScrollChain(
-                                                contentCanScroll = available.y != 0f && available.y < 0f,
-                                                dy = -available.y,
-                                            )
-                                            if (handed > 0f) {
-                                                applyDismissDrag(0f, handed, viewportH)
-                                            }
-                                            return Offset.Zero
-                                        }
-                                    }
-                                })
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                                .navigationBarsPadding(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                .padding(vertical = 32.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            DetailLine(stringResource(R.string.viewer_detail_name), d.displayName)
-                            DetailLine(stringResource(R.string.viewer_detail_path), d.path)
-                            DetailLine(stringResource(R.string.viewer_detail_size), "${d.sizeBytes} B")
-                            DetailLine(
-                                stringResource(R.string.viewer_detail_resolution),
-                                if (d.width != null && d.height != null) "${d.width}×${d.height}" else "—",
-                            )
-                            DetailLine(stringResource(R.string.viewer_detail_modified), formatEpochMillis(d.modifiedAt))
-                            DetailLine(
-                                stringResource(R.string.viewer_detail_taken),
-                                d.takenAt?.let { formatEpochMillis(it) } ?: "—",
-                            )
-                            DetailLine(stringResource(R.string.viewer_detail_camera), d.camera ?: "—")
-                            DetailLine(stringResource(R.string.viewer_detail_exposure), d.exposure ?: "—")
-                            DetailLine(stringResource(R.string.viewer_detail_aperture), d.aperture ?: "—")
-                            DetailLine(stringResource(R.string.viewer_detail_iso), d.iso ?: "—")
-                            DetailLine(stringResource(R.string.viewer_detail_focal), d.focalLength ?: "—")
-                            DetailLine(stringResource(R.string.viewer_detail_duration), d.durationMs?.toString() ?: "—")
-                            DetailLine(stringResource(R.string.viewer_detail_artist), d.artist ?: "—")
-                            DetailLine(stringResource(R.string.viewer_detail_album), d.album ?: "—")
-                            if (d.latitude != null && d.longitude != null) {
-                                TextButton(onClick = {
-                                    val uri = Uri.parse("geo:${d.latitude},${d.longitude}")
-                                    try {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                                    } catch (_: ActivityNotFoundException) {
-                                        mapUnavailable = true
-                                    }
-                                }) {
-                                    Text(text = stringResource(R.string.viewer_open_map))
+                            ContainedLoadingIndicator()
+                        }
+                    } else if (d == null) {
+                        Text(text = stringResource(R.string.viewer_details_unavailable))
+                    } else {
+                        DetailLine(stringResource(R.string.viewer_detail_name), d.displayName)
+                        DetailLine(stringResource(R.string.viewer_detail_path), d.path)
+                        DetailLine(stringResource(R.string.viewer_detail_size), "${d.sizeBytes} B")
+                        DetailLine(
+                            stringResource(R.string.viewer_detail_resolution),
+                            if (d.width != null && d.height != null) "${d.width}×${d.height}" else "—",
+                        )
+                        DetailLine(stringResource(R.string.viewer_detail_modified), formatEpochMillis(d.modifiedAt))
+                        DetailLine(
+                            stringResource(R.string.viewer_detail_taken),
+                            d.takenAt?.let { formatEpochMillis(it) } ?: "—",
+                        )
+                        DetailLine(stringResource(R.string.viewer_detail_camera), d.camera ?: "—")
+                        DetailLine(stringResource(R.string.viewer_detail_exposure), d.exposure ?: "—")
+                        DetailLine(stringResource(R.string.viewer_detail_aperture), d.aperture ?: "—")
+                        DetailLine(stringResource(R.string.viewer_detail_iso), d.iso ?: "—")
+                        DetailLine(stringResource(R.string.viewer_detail_focal), d.focalLength ?: "—")
+                        DetailLine(stringResource(R.string.viewer_detail_duration), d.durationMs?.toString() ?: "—")
+                        DetailLine(stringResource(R.string.viewer_detail_artist), d.artist ?: "—")
+                        DetailLine(stringResource(R.string.viewer_detail_album), d.album ?: "—")
+                        if (d.latitude != null && d.longitude != null) {
+                            TextButton(onClick = {
+                                val uri = Uri.parse("geo:${d.latitude},${d.longitude}")
+                                try {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                } catch (_: ActivityNotFoundException) {
+                                    mapUnavailable = true
                                 }
+                            }) {
+                                Text(text = stringResource(R.string.viewer_open_map))
                             }
-                            if (detailsError) {
-                                Text(text = stringResource(R.string.viewer_details_partial_error))
-                            }
+                        }
+                        if (detailsError) {
+                            Text(text = stringResource(R.string.viewer_details_partial_error))
                         }
                     }
                 }
@@ -1561,10 +1525,11 @@ private fun ImagePage(
                                         mode = ViewerGestureMode.SwipeDismiss
                                     }
                                     ViewerGestureMode.Undecided -> {
-                                        if (abs(dy) > abs(dx) && dy < 0f &&
-                                            (abs(dx) > slop || abs(dy) > slop)
-                                        ) {
-                                            verticalDrag = true
+                                        // An upward drag is inert. It used to open the
+                                        // details sheet; now it must not become a tap
+                                        // either, or the chrome would hide on release.
+                                        if (abs(dx) > slop || abs(dy) > slop) {
+                                            movedPastSlop = true
                                         }
                                     }
                                     else -> Unit
@@ -2315,23 +2280,27 @@ private fun VideoPage(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         VIDEO_SPEED_CHOICES.forEach { speed ->
-                            TextButton(
-                                onClick = {
+                            ToggleButton(
+                                checked = selectedSpeed == speed,
+                                onCheckedChange = { checked ->
+                                    if (!checked) return@ToggleButton
                                     selectedSpeed = speed
                                     if (!holdState.holding) {
                                         holdState = endHold2x(beginHold2x(speed))
                                     }
                                 },
+                                modifier = Modifier.semantics { role = Role.RadioButton },
                             ) {
-                                Text(
-                                    text = stringResource(R.string.viewer_video_speed, speed),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
+                                Text(text = stringResource(R.string.viewer_video_speed, speed))
                             }
                         }
                     }
@@ -2350,6 +2319,7 @@ private fun VideoPage(
                                 else -> R.string.viewer_play
                             },
                         ),
+                        modifier = Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp),
                         onClick = {
                             when (
                                 nextPlayAction(
@@ -2366,12 +2336,6 @@ private fun VideoPage(
                             }
                         },
                     )
-                    TextButton(onClick = { openSystemVideo(context, item, prefs) }) {
-                        Text(
-                            text = stringResource(R.string.viewer_play_system),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
                 }
             }
         }
@@ -2395,6 +2359,7 @@ private fun ViewerAction(
     painter: Painter,
     label: String,
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val tint = if (enabled) {
@@ -2402,20 +2367,83 @@ private fun ViewerAction(
     } else {
         MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
     }
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(
+                enabled = enabled,
+                role = Role.Button,
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            )
+            .background(
+                if (pressed && enabled) {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                } else {
+                    Color.Transparent
+                },
+            )
             .padding(horizontal = 4.dp, vertical = 4.dp),
     ) {
-        Icon(painter = painter, contentDescription = label, tint = tint)
+        Icon(
+            painter = painter,
+            // The label below is the accessible name; a description here would
+            // make TalkBack read the action twice.
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(24.dp),
+        )
         Text(
             text = label,
             color = tint,
             style = MaterialTheme.typography.labelSmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** 48dp circular target for the viewer toolbar. The pressed disc shows the hit area. */
+@Composable
+private fun ViewerIconButton(
+    imageVector: ImageVector,
+    contentDescription: String,
+    enabled: Boolean,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(
+                enabled = enabled,
+                role = Role.Button,
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            )
+            .background(
+                if (pressed && enabled) {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                } else {
+                    Color.Transparent
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = imageVector,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(24.dp),
         )
     }
 }

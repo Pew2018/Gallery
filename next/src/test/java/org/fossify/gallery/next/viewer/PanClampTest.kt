@@ -15,65 +15,6 @@ class PanClampTest {
     }
 
     @Test
-    fun detailsSheetSettlesToHalfOrClosed() {
-        assertEquals(0f, settleDetailsSheetFraction(0.1f), 0f)
-        assertEquals(0.5f, settleDetailsSheetFraction(0.3f), 0f)
-        assertEquals(0.5f, settleDetailsSheetFraction(0.5f), 0f)
-    }
-
-    @Test
-    fun collapsedSheetLeavesSixteenByNineBandInPortrait() {
-        // 竖屏 1080 高：16:9 预览带 ≈ 607.5，收起锚点 top = 1080 − round(1080/1.7778)
-        val top = collapsedSheetTopPx(portrait = true, viewWidthPx = 0f, viewHeightPx = 1080f)
-        assertEquals(1080f - 608f, top, 1f)
-    }
-
-    @Test
-    fun collapsedSheetUsesThirdHeightInLandscape() {
-        val top = collapsedSheetTopPx(portrait = false, viewWidthPx = 0f, viewHeightPx = 900f)
-        // 横屏：band = round(900*0.3333) ≈ 300，top = 900 − 300 = 600
-        assertEquals(600f, top, 1f)
-    }
-
-    @Test
-    fun collapsedSheetNeverGoesNegative() {
-        // 高度极小时 band 可能超过 height，结果必须 clamp 到 0，不能为负。
-        assertEquals(0f, collapsedSheetTopPx(portrait = true, viewWidthPx = 0f, viewHeightPx = 1f), 0f)
-        // 正常高度下返回正值（100 高 → band=56，top=44）
-        assertEquals(44f, collapsedSheetTopPx(portrait = true, viewWidthPx = 0f, viewHeightPx = 100f), 0f)
-    }
-
-    @Test
-    fun expandedSheetCapsAtParentMinusSheet() {
-        // 展开 = min(collapsed, parent − sheetView)。sheet 很高时被 parent 限制。
-        assertEquals(200f, expandedSheetTopPx(collapsedTopPx = 600f, parentHeightPx = 1000f, sheetViewHeightPx = 800f), 0f)
-        // sheet 矮时取 collapsed
-        assertEquals(600f, expandedSheetTopPx(collapsedTopPx = 600f, parentHeightPx = 1000f, sheetViewHeightPx = 200f), 0f)
-    }
-
-    @Test
-    fun sheetSnapUsesVelocityThresholdAtTenPxPerSec() {
-        // 低于 10px/s：按 fraction 吸附
-        assertEquals(0f, settleSheetTarget(velocityPxPerSec = 5f, fraction = 0.4f), 0f)
-        assertEquals(1f, settleSheetTarget(velocityPxPerSec = 5f, fraction = 0.6f), 0f)
-        // 达到/超过 10px/s：按方向吸附（上滑 v>0 → 展开，下滑 v<0 → 收起）
-        assertEquals(1f, settleSheetTarget(velocityPxPerSec = 10f, fraction = 0.1f), 0f)
-        assertEquals(0f, settleSheetTarget(velocityPxPerSec = -10f, fraction = 0.9f), 0f)
-        assertEquals(1f, settleSheetTarget(velocityPxPerSec = 100f, fraction = 0f), 0f)
-        assertEquals(0f, settleSheetTarget(velocityPxPerSec = -100f, fraction = 1f), 0f)
-    }
-
-    @Test
-    fun nestedScrollChainHandsOffWhenContentCannotScroll() {
-        // 内容还能滚 → 全给内容，面板拿到 0
-        assertEquals(0f, nestedScrollChain(contentCanScroll = true, dy = 30f), 0f)
-        // 内容滚不动 → 结转给面板
-        assertEquals(30f, nestedScrollChain(contentCanScroll = false, dy = 30f), 0f)
-        assertEquals(-20f, nestedScrollChain(contentCanScroll = false, dy = -20f), 0f)
-        assertEquals(0f, nestedScrollChain(contentCanScroll = false, dy = 0f), 0f)
-    }
-
-    @Test
     fun panAtFitScaleIsZero() {
         val clamped = clampPanOffset(
             offset = ViewerOffset(80f, 40f),

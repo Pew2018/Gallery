@@ -119,10 +119,13 @@ internal fun destinationChangeTransform(
 
 /**
  * +1 when the folder leaves toward +X (the reverse of entering from +X).
- * A right-edge back gesture leaves the other way.
+ *
+ * The direction is a property of the navigation, not of the gesture: the system
+ * activity card that Settings closes with always travels the same way, so a
+ * left-edge and a right-edge back must produce the same exit. Only RTL mirrors
+ * it, through [slideSignForLayout] before this call.
  */
-internal fun activityMotionSign(layoutSign: Int, fromRightEdge: Boolean): Int =
-    if (fromRightEdge) -layoutSign else layoutSign
+internal fun hierarchicalExitSign(layoutSign: Int): Int = layoutSign
 
 /**
  * Predictive-back preview at travel 1.

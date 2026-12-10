@@ -75,64 +75,64 @@ fun PhotoConfigsHome(
             }
         }
         LibraryScanBar(active = sourcesReady && arranging)
-        if (!sourcesReady) {
-            LibraryLoading(modifier = Modifier.fillMaxSize())
-        } else if (configs.isEmpty()) {
-            Text(
-                text = stringResource(R.string.photo_empty),
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(
-                    start = 24.dp,
-                    top = 24.dp,
-                    end = 24.dp,
-                    bottom = 24.dp + navInset,
-                ),
-            )
-        } else {
-            LazyColumn(
-                state = rememberEphemeralLazyListState(placeKey = "photo-configs"),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = navInset),
-            ) {
-                items(configs, key = { it.id }) { config ->
-                    val resolved = resolvedById[config.id]
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpen(config) }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                    ) {
-                        Text(text = config.name, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            text = photoConfigSummary(
-                                config = config,
-                                folderNameByPath = folderNameByPath,
-                                favoritesLabel = favoritesLabel,
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        val statuses = resolved?.sources.orEmpty()
-                        if (statuses.any { it.status == SourceStatus.Unavailable }) {
+        LibraryLoadGate(ready = sourcesReady) {
+            if (configs.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.photo_empty),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(
+                        start = 24.dp,
+                        top = 24.dp,
+                        end = 24.dp,
+                        bottom = 24.dp + navInset,
+                    ),
+                )
+            } else {
+                LazyColumn(
+                    state = rememberEphemeralLazyListState(placeKey = "photo-configs"),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = navInset),
+                ) {
+                    items(configs, key = { it.id }) { config ->
+                        val resolved = resolvedById[config.id]
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpen(config) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            Text(text = config.name, style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = stringResource(R.string.source_unavailable),
-                                style = MaterialTheme.typography.bodySmall,
+                                text = photoConfigSummary(
+                                    config = config,
+                                    folderNameByPath = folderNameByPath,
+                                    favoritesLabel = favoritesLabel,
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                        }
-                        if (statuses.any { it.status == SourceStatus.Protected }) {
-                            Text(
-                                text = stringResource(R.string.source_protected),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Row {
-                            TextButton(onClick = { onEdit(config) }) {
-                                Text(text = stringResource(R.string.photo_edit))
+                            val statuses = resolved?.sources.orEmpty()
+                            if (statuses.any { it.status == SourceStatus.Unavailable }) {
+                                Text(
+                                    text = stringResource(R.string.source_unavailable),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
-                            TextButton(onClick = { pendingDelete = config.id }) {
-                                Text(text = stringResource(R.string.photo_delete))
+                            if (statuses.any { it.status == SourceStatus.Protected }) {
+                                Text(
+                                    text = stringResource(R.string.source_protected),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Row {
+                                TextButton(onClick = { onEdit(config) }) {
+                                    Text(text = stringResource(R.string.photo_edit))
+                                }
+                                TextButton(onClick = { pendingDelete = config.id }) {
+                                    Text(text = stringResource(R.string.photo_delete))
+                                }
                             }
                         }
                     }
