@@ -1327,7 +1327,7 @@ private fun DateScrubber(
                     .width(ScrubTrackWidth)
                     .fillMaxHeight()
                     .background(
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f),
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
                         RoundedCornerShape(2.dp),
                     ),
             )
@@ -1360,12 +1360,15 @@ private fun GroupHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp, horizontal = 4.dp),
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(vertical = 4.dp, horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = if (showCount && label.isNotEmpty()) "$label ($count)" else label,
             style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
         if (selecting) {
@@ -1509,6 +1512,7 @@ private fun MediaListRow(
             Text(
                 text = item.folderPath,
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

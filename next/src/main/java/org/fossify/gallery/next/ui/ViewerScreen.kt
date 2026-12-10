@@ -614,7 +614,7 @@ fun ViewerScreen(
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .then(chromeFade())
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.45f))
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
                     .statusBarsPadding()
                     .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -718,7 +718,7 @@ fun ViewerScreen(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .then(chromeFade())
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
                     .navigationBarsPadding()
                     .padding(horizontal = 4.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,

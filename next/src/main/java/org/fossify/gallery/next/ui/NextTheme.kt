@@ -3,6 +3,7 @@ package org.fossify.gallery.next.ui
 import android.app.Activity
 import android.os.Build
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -61,7 +62,12 @@ fun NextTheme(
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
             typography = AppTypography,
-            content = content,
-        )
+        ) {
+            // Pages paint a surface without a Surface composable, so text and
+            // icons would otherwise stay the default black in dark mode.
+            CompositionLocalProvider(LocalContentColor provides colorScheme.onSurface) {
+                content()
+            }
+        }
     }
 }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Night pairs for the day values in values/colors.xml. -->
+    <color name="photos_daynight_white">#FF121212</color>
+    <color name="photos_daynight_google_white">#FFE8E8E8</color>
+    <color name="photos_daynight_grey100">#FF1C1C1C</color>
+    <color name="photos_daynight_grey300">#FF2C2C2C</color>
+    <color name="photos_daynight_grey600">#FFBDBDBD</color>
+    <color name="photos_daynight_grey800">#FFE0E0E0</color>
+    <color name="photos_surface2">#FF1E1E1E</color>
+</resources>

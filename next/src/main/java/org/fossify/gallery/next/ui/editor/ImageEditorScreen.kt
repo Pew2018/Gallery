@@ -752,13 +752,20 @@ private fun DrawControls(
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
         colors.forEach { swatch ->
             val selected = mode == BrushMode.Color && swatch == color
+            val swatchColor = Color(swatch)
+            val swatchLuminance = swatchColor.red * 0.299f + swatchColor.green * 0.587f + swatchColor.blue * 0.114f
+            val restingRing = if (swatchLuminance > 0.6f) {
+                Color.Black.copy(alpha = 0.55f)
+            } else {
+                Color.White.copy(alpha = 0.9f)
+            }
             Box(
                 modifier = Modifier
                     .size(32.dp)
-                    .background(Color(swatch), CircleShape)
+                    .background(swatchColor, CircleShape)
                     .border(
                         width = if (selected) 3.dp else 1.dp,
-                        color = if (selected) MaterialTheme.colorScheme.primary else Color.Gray,
+                        color = if (selected) MaterialTheme.colorScheme.primary else restingRing,
                         shape = CircleShape,
                     )
                     .clickable { onColor(swatch) },

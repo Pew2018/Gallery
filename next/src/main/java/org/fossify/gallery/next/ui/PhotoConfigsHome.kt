@@ -104,18 +104,21 @@ fun PhotoConfigsHome(
                                 favoritesLabel = favoritesLabel,
                             ),
                             style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         val statuses = resolved?.sources.orEmpty()
                         if (statuses.any { it.status == SourceStatus.Unavailable }) {
                             Text(
                                 text = stringResource(R.string.source_unavailable),
                                 style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         if (statuses.any { it.status == SourceStatus.Protected }) {
                             Text(
                                 text = stringResource(R.string.source_protected),
                                 style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Row {

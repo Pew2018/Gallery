@@ -3,6 +3,7 @@ package org.fossify.gallery.next.ui
 import android.content.res.Configuration
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -576,6 +576,7 @@ internal fun AlbumListRow(
             Text(
                 text = stringResource(R.string.folders_count, album.count),
                 style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -609,6 +610,7 @@ private fun AlbumGridCell(
         Text(
             text = stringResource(R.string.folders_count, album.count),
             style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -619,10 +621,11 @@ private fun AlbumCover(
     modifier: Modifier = Modifier,
 ) {
     if (album.count == 0) {
+        val coverShape = RoundedCornerShape(THUMB_CORNER_DP.dp)
         Box(
             modifier = modifier
-                .clip(RoundedCornerShape(THUMB_CORNER_DP.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest, coverShape)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, coverShape),
         )
     } else {
         CoverThumbnail(path = album.coverPath, modifier = modifier)

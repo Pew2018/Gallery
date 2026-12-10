@@ -33,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
@@ -98,10 +99,10 @@ fun navSlotLabel(slot: HomeNavSlot): String = stringResource(
 )
 
 /**
- * M3 navigation-bar container elevation, level 2 (3dp). The toolbar's standard
- * FAB already uses this level, so the capsule and the search circle match.
+ * One step above the page. A 3dp shadow disappears on a dark surface, so the
+ * capsule also uses the highest surface tone.
  */
-private val NavBarElevation = 3.dp
+private val NavBarElevation = 6.dp
 
 /**
  * Real laid-out width of an icon-only [ShortNavigationBarItem] (material3 1.5.0).
@@ -153,13 +154,25 @@ fun GalleryBottomBar(
     onSearch: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val barColor = scheme.surfaceContainer
-    val iconColor = scheme.onSurfaceVariant
+    val barColor = scheme.surfaceContainerHighest
+    val iconColor = scheme.onSurface
+    val searchContainer = if (searchSelected) scheme.secondaryContainer else barColor
+    val searchContent = if (searchSelected) scheme.onSecondaryContainer else iconColor
+    val itemColors = ShortNavigationBarItemDefaults.colors(
+        selectedIconColor = scheme.onSecondaryContainer,
+        selectedTextColorTopIconPosition = scheme.onSecondaryContainer,
+        selectedTextColorStartIconPosition = scheme.onSecondaryContainer,
+        selectedIndicatorColor = scheme.secondaryContainer,
+        unselectedIconColor = iconColor,
+        unselectedTextColor = iconColor,
+        disabledIconColor = iconColor.copy(alpha = 0.38f),
+        disabledTextColor = iconColor.copy(alpha = 0.38f),
+    )
     val colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
         toolbarContainerColor = barColor,
         toolbarContentColor = iconColor,
-        fabContainerColor = barColor,
-        fabContentColor = iconColor,
+        fabContainerColor = searchContainer,
+        fabContentColor = searchContent,
     )
     Box(
         modifier = Modifier
@@ -176,8 +189,8 @@ fun GalleryBottomBar(
                 FloatingToolbarDefaults.StandardFloatingActionButton(
                     onClick = onSearch,
                     shape = CircleShape,
-                    containerColor = barColor,
-                    contentColor = iconColor,
+                    containerColor = searchContainer,
+                    contentColor = searchContent,
                 ) {
                     Icon(
                         imageVector = if (searchSelected) Icons.Filled.Search else Icons.Outlined.Search,
@@ -200,6 +213,7 @@ fun GalleryBottomBar(
                             selected = active,
                             onClick = { onSelect(slot) },
                             modifier = Modifier.width(NavSlotWidth),
+                            colors = itemColors,
                             icon = {
                                 Icon(
                                     imageVector = navSlotIcon(slot, selected = active),
@@ -280,7 +294,7 @@ private fun NavPreviewSlot(
             imageVector = navSlotIcon(slot, selected = selected),
             contentDescription = label,
             modifier = Modifier.size(NavIconSize),
-            tint = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
+            tint = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
         )
     }
 }
