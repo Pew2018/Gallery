@@ -645,3 +645,29 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 
 1. **如何合并 `main`（仍待用户明确要求）**：本分支没有 `app/`，直接合并会删除 `main` 上的 `app/`。可选：合并前从 `main` 恢复 `app/`；或只发版 `:next`、旧 `app/` 留在 `main` 历史。
 2. **旧 workflow**：本分支只保留 `rewrite.yml`（D003/D009）。若需要 Fossify 上游式 release 流水线，再从 `main` 取回改造。
+
+---
+
+## D040 多语言收口：单一数据源 + 复数 + 系统语言入口
+
+**背景**：首批只落了 85 条（19 个模块里的 6 个），其余 357 条在运行时静默回退中文；同时 29 条提示语硬编码在 `MediaChange`，小部件走系统语言，数量文案没有复数形态。
+
+**决定**：
+
+1. `tools/i18n/translations.tsv` 作为唯一数据源，一份表覆盖 508 条 key × 10 种语言；`tools/i18n/build.py` 生成全部 `strings.xml`。之前散落在 `out/` 的临时脚本不再参与构建。
+2. 数量文案改为 `<plurals>`：`folders_count`、`album_prop_count`、`photo_source_count`、`action_delete_confirm_message`、`action_delete_permanent_message`、`action_delete_permanent_warning`、`security_unlock_locked`；英/俄/阿在 `build.py` 里补 `one/few/many`（阿语另含 `zero/two`），其余语言只发 `other`。
+3. `MediaChangeResult.message: String?` 改为 `messageRes: Int?` + `messageCount: Int`；`MediaChange`、两个 repository 不再拼中文，统一在 `GalleryLibrary` 用 `getString(res, count)` 显示。
+4. 新增 `res/xml/locales_config.xml` 与 `android:localeConfig`，把 11 种语言暴露给 Android 13+ 系统「应用语言」。
+5. `FolderWidgetProvider` 取文案前先 `wrapAppLanguage`，小部件跟随 app 语言。
+6. 设置项右侧箭头按 `LocalLayoutDirection` 在 `ChevronRight/ChevronLeft` 间切换（`Icons.AutoMirrored` 没有 ChevronRight）。
+7. 语言选择器首项 `auto` 在运行时替换成「跟随系统」，数组仍是 `translatable="false"` 的自称。
+8. 新增 `StringResourceCoverageTest`，在 JVM 上守 key 对齐、占位符、`other`。
+
+**代价**：
+- 改文案必须先改 TSV 再生成，直接改 `strings.xml` 会被覆盖。
+- 繁體中文由 OpenCC `s2twp` 生成 + 术语覆盖；巴克蒂亚里语无权威词典，需母语者终审。
+- 语言资源从 85 条涨到 508 条 × 9 个目录，APK 体积增量约 1 MB 以内（未压缩文本）。
+
+**回滚**：恢复 `tools/i18n` 之前，`git checkout` 该目录与 `next/src/main/res/values*`；`MediaChangeResult` 回滚需同步 `GalleryLibrary` 的两处 `messageRes` 调用。
+
+---

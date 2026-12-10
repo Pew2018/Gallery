@@ -12,9 +12,11 @@ import android.widget.RemoteViews
 import java.io.File
 import org.fossify.gallery.next.NextActivity
 import org.fossify.gallery.next.R
+import org.fossify.gallery.next.backup.wrapAppLanguage
 import org.fossify.gallery.next.browse.isPathHidden
 import org.fossify.gallery.next.index.FileSnapshotCache
 import org.fossify.gallery.next.userdata.FileFolderUserStore
+import org.fossify.gallery.next.userdata.peekAppSettings
 
 class FolderWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(
@@ -66,6 +68,8 @@ class FolderWidgetProvider : AppWidgetProvider() {
 }
 
 internal fun updateWidget(context: Context, manager: AppWidgetManager, widgetId: Int) {
+    // Widget text must follow the in-app language, not the system locale.
+    val texts = context.widgetLocale()
     val prefs = context.getSharedPreferences(FOLDER_WIDGET_PREFS, Context.MODE_PRIVATE)
     val binding = readWidgetBinding(preferenceStrings(prefs.all), widgetId)
     val views = RemoteViews(context.packageName, R.layout.widget_folder)
@@ -73,7 +77,7 @@ internal fun updateWidget(context: Context, manager: AppWidgetManager, widgetId:
         views.setViewVisibility(R.id.widget_cover, View.GONE)
         views.setViewVisibility(R.id.widget_name, View.GONE)
         views.setViewVisibility(R.id.widget_empty, View.VISIBLE)
-        views.setTextViewText(R.id.widget_empty, context.getString(R.string.widget_folder_missing))
+        views.setTextViewText(R.id.widget_empty, texts.getString(R.string.widget_folder_missing))
         manager.updateAppWidget(widgetId, views)
         return
     }
@@ -94,7 +98,7 @@ internal fun updateWidget(context: Context, manager: AppWidgetManager, widgetId:
         views.setViewVisibility(R.id.widget_cover, View.GONE)
         views.setViewVisibility(R.id.widget_name, View.GONE)
         views.setViewVisibility(R.id.widget_empty, View.VISIBLE)
-        views.setTextViewText(R.id.widget_empty, context.getString(R.string.widget_folder_missing))
+        views.setTextViewText(R.id.widget_empty, texts.getString(R.string.widget_folder_missing))
     } else {
         views.setViewVisibility(R.id.widget_empty, View.GONE)
         views.setViewVisibility(R.id.widget_cover, View.VISIBLE)
@@ -118,6 +122,9 @@ internal fun updateWidget(context: Context, manager: AppWidgetManager, widgetId:
         // The host may drop a widget while we are drawing it.
     }
 }
+
+private fun Context.widgetLocale(): Context =
+    wrapAppLanguage(peekAppSettings(File(filesDir, "userdata")))
 
 /**
  * True when the bound folder is hidden. Reads the same store the library does,

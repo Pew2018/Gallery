@@ -40,7 +40,7 @@ fun presentAlbums(
     randomSeed: Long,
     hiddenPaths: Set<String> = emptySet(),
     recycleRoot: String? = null,
-    recycleLabel: String = "回收站",
+    recycleLabel: String = "",
 ): List<PresentedAlbum> {
     val recycle = recycleRoot?.let { org.fossify.gallery.next.index.normalizeAbsolutePath(it) }
     val visibleItems = snapshot.items.filter { item ->

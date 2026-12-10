@@ -28,7 +28,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -307,7 +310,7 @@ fun SettingsListItem(
             {
                 Box(modifier = Modifier.width(52.dp), contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Filled.ChevronRight,
+                        imageVector = if (LocalLayoutDirection.current == LayoutDirection.Rtl) Icons.Filled.ChevronLeft else Icons.Filled.ChevronRight,
                         contentDescription = null,
                         tint = if (enabled) {
                             MaterialTheme.colorScheme.onSurfaceVariant

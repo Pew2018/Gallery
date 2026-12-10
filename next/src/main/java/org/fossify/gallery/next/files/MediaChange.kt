@@ -1,6 +1,7 @@
 package org.fossify.gallery.next.files
 
 import java.io.File
+import org.fossify.gallery.next.R
 import org.fossify.gallery.next.index.IndexSnapshot
 import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
@@ -33,7 +34,9 @@ sealed class MediaChange {
 
 data class MediaChangeResult(
     val ok: Boolean,
-    val message: String? = null,
+    /** Localised message; [messageCount] fills its %1$d when needed. */
+    val messageRes: Int? = null,
+    val messageCount: Int = 0,
     val affectedFolderPaths: Set<String> = emptySet(),
     /** User-table-only changes (hide/exclude) — no snapshot patch. */
     val userOnly: Boolean = false,
@@ -211,12 +214,13 @@ class FileMediaChangeExecutor(
             affected.add(moved.folderPath)
         }
         if (removed.isEmpty() && upserted.isEmpty()) {
-            return MediaChangeResult(ok = false, message = "无法移入回收站") to null
+            return MediaChangeResult(ok = false, messageRes = R.string.error_recycle_move_failed) to null
         }
-        val message = if (failures > 0) "部分项目未能移入回收站（$failures）" else null
+        val messageRes = if (failures > 0) R.string.error_recycle_move_partial else null
         return MediaChangeResult(
             ok = true,
-            message = message,
+            messageRes = messageRes,
+            messageCount = failures,
             affectedFolderPaths = affected,
             pathRemap = remap,
         ) to DiskMutationEffect(removedIds = removed, upserted = upserted, pathRemap = remap)
@@ -238,12 +242,13 @@ class FileMediaChangeExecutor(
             }
         }
         if (removed.isEmpty()) {
-            return MediaChangeResult(ok = false, message = "无法删除") to null
+            return MediaChangeResult(ok = false, messageRes = R.string.error_delete_failed) to null
         }
-        val message = if (failures > 0) "部分项目未能删除（$failures）" else null
+        val messageRes = if (failures > 0) R.string.error_delete_partial else null
         return MediaChangeResult(
             ok = true,
-            message = message,
+            messageRes = messageRes,
+            messageCount = failures,
             affectedFolderPaths = affected,
             removedIds = removed,
         ) to DiskMutationEffect(removedIds = removed)
@@ -296,12 +301,13 @@ class FileMediaChangeExecutor(
             affected.add(restored.folderPath)
         }
         if (removed.isEmpty()) {
-            return MediaChangeResult(ok = false, message = "无法恢复") to null
+            return MediaChangeResult(ok = false, messageRes = R.string.error_restore_failed) to null
         }
-        val message = if (failures > 0) "部分项目未能恢复（$failures）" else null
+        val messageRes = if (failures > 0) R.string.error_restore_partial else null
         return MediaChangeResult(
             ok = true,
-            message = message,
+            messageRes = messageRes,
+            messageCount = failures,
             affectedFolderPaths = affected,
             pathRemap = remap,
         ) to DiskMutationEffect(removedIds = removed, upserted = upserted, pathRemap = remap)
@@ -320,7 +326,7 @@ class FileMediaChangeExecutor(
                 if (!deleteRecursivelyQuiet(File(item.id))) ok = false
             }
             if (!ok && removed.isEmpty()) {
-                return MediaChangeResult(ok = false, message = "无法清空回收站") to null
+                return MediaChangeResult(ok = false, messageRes = R.string.error_empty_recycle_failed) to null
             }
         }
         root.mkdirs()
@@ -366,11 +372,12 @@ class FileMediaChangeExecutor(
             )
         }
         if (upserted.isEmpty()) {
-            return MediaChangeResult(ok = false, message = "无法复制") to null
+            return MediaChangeResult(ok = false, messageRes = R.string.error_copy_failed) to null
         }
         return MediaChangeResult(
             ok = true,
-            message = if (failures > 0) "部分项目未能复制（$failures）" else null,
+            messageRes = if (failures > 0) R.string.error_copy_partial else null,
+            messageCount = failures,
             affectedFolderPaths = affected,
         ) to DiskMutationEffect(upserted = upserted)
     }
@@ -415,11 +422,12 @@ class FileMediaChangeExecutor(
             affected.add(parentFolderPath(id))
         }
         if (removed.isEmpty()) {
-            return MediaChangeResult(ok = false, message = "无法移动") to null
+            return MediaChangeResult(ok = false, messageRes = R.string.error_move_failed) to null
         }
         return MediaChangeResult(
             ok = true,
-            message = if (failures > 0) "部分项目未能移动（$failures）" else null,
+            messageRes = if (failures > 0) R.string.error_move_partial else null,
+            messageCount = failures,
             affectedFolderPaths = affected,
             pathRemap = remap,
         ) to DiskMutationEffect(removedIds = removed, upserted = upserted, pathRemap = remap)
@@ -433,15 +441,15 @@ class FileMediaChangeExecutor(
         val id = normalizeAbsolutePath(path)
         val name = newDisplayName.trim()
         if (name.isEmpty() || name.contains('/') || name == "." || name == "..") {
-            return MediaChangeResult(ok = false, message = "文件名无效") to null
+            return MediaChangeResult(ok = false, messageRes = R.string.error_name_invalid) to null
         }
         val source = File(id)
         if (!source.isFile) {
-            return MediaChangeResult(ok = false, message = "文件不存在") to null
+            return MediaChangeResult(ok = false, messageRes = R.string.error_file_missing) to null
         }
         val dest = uniqueDestination(File(source.parentFile, name))
         if (!moveFilePreservingTime(source, dest)) {
-            return MediaChangeResult(ok = false, message = "无法重命名") to null
+            return MediaChangeResult(ok = false, messageRes = R.string.error_rename_failed) to null
         }
         val old = snapshot.items.find { it.id == id }
         val renamed = mediaItemFromFile(
@@ -469,10 +477,10 @@ class FileMediaChangeExecutor(
         snapshot: IndexSnapshot,
     ): Pair<MediaChangeResult, DiskMutationEffect?> {
         val editor = imageEditor
-            ?: return MediaChangeResult(ok = false, message = "当前环境无法旋转图片") to null
+            ?: return MediaChangeResult(ok = false, messageRes = R.string.error_rotate_unavailable) to null
         val degrees = ((degreesClockwise % 360) + 360) % 360
         if (degrees == 0) {
-            return MediaChangeResult(ok = true, message = "无需旋转") to DiskMutationEffect()
+            return MediaChangeResult(ok = true, messageRes = R.string.error_rotate_noop) to DiskMutationEffect()
         }
         val byId = snapshot.items.associateBy { it.id }
         val upserted = ArrayList<MediaItem>()
@@ -499,11 +507,12 @@ class FileMediaChangeExecutor(
             affected.add(item.folderPath)
         }
         if (upserted.isEmpty()) {
-            return MediaChangeResult(ok = false, message = "无法旋转") to null
+            return MediaChangeResult(ok = false, messageRes = R.string.error_rotate_failed) to null
         }
         return MediaChangeResult(
             ok = true,
-            message = if (failures > 0) "部分项目未能旋转（$failures）" else null,
+            messageRes = if (failures > 0) R.string.error_rotate_partial else null,
+            messageCount = failures,
             affectedFolderPaths = affected,
         ) to DiskMutationEffect(upserted = upserted)
     }
@@ -515,9 +524,9 @@ class FileMediaChangeExecutor(
         snapshot: IndexSnapshot,
     ): Pair<MediaChangeResult, DiskMutationEffect?> {
         val editor = imageEditor
-            ?: return MediaChangeResult(ok = false, message = "当前环境无法改尺寸") to null
+            ?: return MediaChangeResult(ok = false, messageRes = R.string.error_resize_unavailable) to null
         if (maxWidth <= 0 || maxHeight <= 0) {
-            return MediaChangeResult(ok = false, message = "尺寸无效") to null
+            return MediaChangeResult(ok = false, messageRes = R.string.error_resize_invalid) to null
         }
         val byId = snapshot.items.associateBy { it.id }
         val upserted = ArrayList<MediaItem>()
@@ -544,11 +553,12 @@ class FileMediaChangeExecutor(
             affected.add(item.folderPath)
         }
         if (upserted.isEmpty()) {
-            return MediaChangeResult(ok = false, message = "无法改尺寸") to null
+            return MediaChangeResult(ok = false, messageRes = R.string.error_resize_failed) to null
         }
         return MediaChangeResult(
             ok = true,
-            message = if (failures > 0) "部分项目未能改尺寸（$failures）" else null,
+            messageRes = if (failures > 0) R.string.error_resize_partial else null,
+            messageCount = failures,
             affectedFolderPaths = affected,
         ) to DiskMutationEffect(upserted = upserted)
     }
@@ -577,11 +587,12 @@ class FileMediaChangeExecutor(
             affected.add(item.folderPath)
         }
         if (upserted.isEmpty()) {
-            return MediaChangeResult(ok = false, message = "无法修正拍摄时间") to null
+            return MediaChangeResult(ok = false, messageRes = R.string.error_taken_failed) to null
         }
         return MediaChangeResult(
             ok = true,
-            message = if (failures > 0) "部分项目未能修正（$failures）" else null,
+            messageRes = if (failures > 0) R.string.error_taken_partial else null,
+            messageCount = failures,
             affectedFolderPaths = affected,
         ) to DiskMutationEffect(upserted = upserted)
     }
@@ -614,11 +625,12 @@ class FileMediaChangeExecutor(
             affected.add(parentFolderPath(path))
         }
         if (affected.isEmpty() && failures > 0) {
-            return MediaChangeResult(ok = false, message = "无法删除空文件夹") to null
+            return MediaChangeResult(ok = false, messageRes = R.string.error_empty_folder_delete_failed) to null
         }
         return MediaChangeResult(
             ok = true,
-            message = if (failures > 0) "部分空文件夹未能删除（$failures）" else null,
+            messageRes = if (failures > 0) R.string.error_empty_folder_delete_partial else null,
+            messageCount = failures,
             affectedFolderPaths = affected,
         ) to DiskMutationEffect()
     }
@@ -652,7 +664,7 @@ class FileMediaChangeExecutor(
             // Copy directory tree media recursively from disk.
             val files = listMediaFilesRecursively(File(sourceFolder))
             if (files.isEmpty()) {
-                return MediaChangeResult(ok = false, message = "文件夹没有可复制的媒体") to null
+                return MediaChangeResult(ok = false, messageRes = R.string.error_folder_copy_empty) to null
             }
             File(destFolder).mkdirs()
             val upserted = ArrayList<MediaItem>()
@@ -663,7 +675,7 @@ class FileMediaChangeExecutor(
                 upserted.add(mediaItemFromFile(copied))
             }
             if (upserted.isEmpty()) {
-                return MediaChangeResult(ok = false, message = "无法复制文件夹") to null
+                return MediaChangeResult(ok = false, messageRes = R.string.error_folder_copy_failed) to null
             }
             return MediaChangeResult(
                 ok = true,
@@ -687,7 +699,7 @@ class FileMediaChangeExecutor(
             it.folderPath == sourceFolder || it.id.startsWith("$sourceFolder/")
         }.map { it.id }
         if (ids.isEmpty()) {
-            return MediaChangeResult(ok = false, message = "文件夹没有可移动的媒体") to null
+            return MediaChangeResult(ok = false, messageRes = R.string.error_folder_move_empty) to null
         }
         File(destFolder).mkdirs()
         val result = moveItems(ids, destFolder, snapshot)

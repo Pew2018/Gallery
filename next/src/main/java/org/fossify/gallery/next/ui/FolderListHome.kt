@@ -56,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -527,7 +528,7 @@ fun FolderListHome(
                 Column {
                     Text(text = stringResource(R.string.album_prop_name, props.name))
                     Text(text = stringResource(R.string.album_prop_path, props.path))
-                    Text(text = stringResource(R.string.album_prop_count, props.count))
+                    Text(text = pluralStringResource(R.plurals.album_prop_count, props.count, props.count))
                     Text(text = stringResource(R.string.album_prop_size, props.sizeBytes))
                     Text(text = stringResource(R.string.album_prop_modified, props.modifiedAt))
                     Text(
@@ -580,7 +581,7 @@ internal fun AlbumListRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = stringResource(R.string.folders_count, album.count),
+                text = pluralStringResource(R.plurals.folders_count, album.count, album.count),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -614,7 +615,7 @@ private fun AlbumGridCell(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = stringResource(R.string.folders_count, album.count),
+            text = pluralStringResource(R.plurals.folders_count, album.count, album.count),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -135,6 +135,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -1035,7 +1036,8 @@ fun ContentGridScreen(
                 text = {
                     Text(
                         text = stringResource(
-                            R.string.action_delete_permanent_message,
+                            R.plurals.action_delete_permanent_message,
+                            selectedIds.size,
                             selectedIds.size,
                         ),
                     )
@@ -1099,7 +1101,7 @@ fun ContentGridScreen(
             text = {
                 Text(
                     text = stringResource(
-                        R.string.action_delete_permanent_warning,
+                        R.plurals.action_delete_permanent_warning,
                         selectedIds.size,
                     ),
                 )

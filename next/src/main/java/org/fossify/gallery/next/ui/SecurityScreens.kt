@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -171,7 +172,7 @@ fun LockPromptScreen(
         }
         if (locked) {
             Text(
-                text = stringResource(R.string.security_unlock_locked, lockSeconds),
+                text = pluralStringResource(R.plurals.security_unlock_locked, lockSeconds, lockSeconds),
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodyMedium,
             )

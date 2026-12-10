@@ -1,5 +1,6 @@
 package org.fossify.gallery.next.index
 
+import org.fossify.gallery.next.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,6 +46,6 @@ class EmptyMediaRepository(
     override fun cancel() = Unit
 
     override suspend fun applyChange(change: MediaChange): MediaChangeResult {
-        return MediaChangeResult(ok = false, message = "未就绪")
+        return MediaChangeResult(ok = false, messageRes = R.string.error_not_ready)
     }
 }

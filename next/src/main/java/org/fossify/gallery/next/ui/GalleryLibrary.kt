@@ -325,11 +325,16 @@ internal fun GalleryLibrary(
                     if (!result.ok) {
                         Toast.makeText(
                             activity,
-                            result.message ?: activity.getString(R.string.action_failed),
+                            result.messageRes?.let { activity.getString(it, result.messageCount) }
+                                ?: activity.getString(R.string.action_failed),
                             Toast.LENGTH_SHORT,
                         ).show()
-                    } else if (result.message != null) {
-                        Toast.makeText(activity, result.message, Toast.LENGTH_SHORT).show()
+                    } else if (result.messageRes != null) {
+                        Toast.makeText(
+                            activity,
+                            activity.getString(result.messageRes, result.messageCount),
+                            Toast.LENGTH_SHORT,
+                        ).show()
                     }
                 }
             }

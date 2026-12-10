@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
@@ -171,7 +172,7 @@ private fun photoConfigSummary(
 ): String {
     val labels = photoConfigSourceLabels(config.sources, folderNameByPath, favoritesLabel)
     return when {
-        labels.isEmpty() -> stringResource(R.string.photo_source_count, config.sources.size)
+        labels.isEmpty() -> pluralStringResource(R.plurals.photo_source_count, config.sources.size, config.sources.size)
         labels.size <= 3 -> labels.joinToString("、")
         else -> stringResource(
             R.string.photo_source_names_more,

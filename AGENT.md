@@ -95,5 +95,6 @@ CI 是 `.github/workflows/rewrite.yml`：push / PR 到 `rewrite/material3`。命
 | 与任务书不同的决定 | `docs/decisions.md`，追加一条，编号递增 |
 | 阶段完成 | `docs/roadmap.md` 的状态列 |
 | 规则变化 | 本文件 |
+| 新增或修改界面文案 | `tools/i18n/translations.tsv`，再跑 `python3 tools/i18n/build.py`；规范见 `docs/i18n.md` |
 
 文档只写当前事实，不写「计划中可能」。计划放 `docs/roadmap.md`。

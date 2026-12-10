@@ -108,6 +108,7 @@ import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -1051,7 +1052,7 @@ fun ViewerScreen(
                 onDismissRequest = { confirmDelete = false },
                 title = { Text(text = stringResource(R.string.action_delete_confirm_title)) },
                 text = {
-                    Text(text = stringResource(R.string.action_delete_permanent_message, 1))
+                    Text(text = pluralStringResource(R.plurals.action_delete_permanent_message, 1, 1))
                 },
                 confirmButton = {
                     TextButton(
@@ -1112,7 +1113,7 @@ fun ViewerScreen(
         AlertDialog(
             onDismissRequest = { confirmPermanent = false },
             title = { Text(text = stringResource(R.string.action_delete_permanent_title)) },
-            text = { Text(text = stringResource(R.string.action_delete_permanent_warning, 1)) },
+            text = { Text(text = pluralStringResource(R.plurals.action_delete_permanent_warning, 1, 1)) },
             confirmButton = {
                 TextButton(
                     onClick = {

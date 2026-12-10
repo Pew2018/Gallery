@@ -13,7 +13,7 @@ fun buildDiagnosticsZip(
     entries["versions.txt"] = versionText.toByteArray(Charsets.UTF_8)
     val logs = collectLogFiles(logDirectory)
     if (logs.isEmpty()) {
-        entries["logs/none.txt"] = "没有日志文件\n".toByteArray(Charsets.UTF_8)
+        entries["logs/none.txt"] = "No log files\n".toByteArray(Charsets.UTF_8)
     } else {
         for ((name, bytes) in logs) {
             entries["logs/$name"] = bytes

@@ -19,7 +19,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -66,8 +69,12 @@ fun AppearanceSettingsPage(
     val paletteStyleId by ThemeManager.paletteStyleId.collectAsStateWithLifecycle()
     val uiModeNight by ThemeManager.themeMode.collectAsStateWithLifecycle()
 
-    val languageEntries = stringArrayResource(R.array.language_select).toList()
     val languageValues = stringArrayResource(R.array.language_select_value).toList()
+    val followSystemLabel = stringResource(R.string.settings_language_system)
+    val languageEntries = stringArrayResource(R.array.language_select).toList()
+        .mapIndexed { index, label ->
+            if (languageValues.getOrNull(index) == "auto") followSystemLabel else label
+        }
     val uiModeNightEntries = stringArrayResource(R.array.ui_mode_night).toList()
     val uiModeNightValues = stringArrayResource(R.array.ui_mode_night_value).toList()
     val dateEntries = listOf(
@@ -202,7 +209,7 @@ private fun ThemeCurrentPreview(source: String, onOpenColors: () -> Unit) {
             }
         }
         Icon(
-            imageVector = Icons.Filled.ChevronRight,
+            imageVector = if (LocalLayoutDirection.current == LayoutDirection.Rtl) Icons.Filled.ChevronLeft else Icons.Filled.ChevronRight,
             contentDescription = null,
             tint = scheme.primary,
             modifier = Modifier.size(24.dp),

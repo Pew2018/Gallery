@@ -1,5 +1,6 @@
 package org.fossify.gallery.next.index
 
+import org.fossify.gallery.next.R
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -140,7 +141,7 @@ class DefaultMediaRepository(
                 }
 
                 val executor = changeExecutor
-                    ?: return@withContext MediaChangeResult(ok = false, message = "无法执行文件操作")
+                    ?: return@withContext MediaChangeResult(ok = false, messageRes = R.string.error_file_op_failed)
                 val current = state.value
                 val (result, effect) = executor.apply(change, current)
                 if (!result.ok) return@withContext result

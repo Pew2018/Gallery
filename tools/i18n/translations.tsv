@@ -1,0 +1,509 @@
+key	module	zh	en	zhTW	vi	ru	fa	ar	az	bn	bqi
+app_name	应用标识	Gallery	Gallery	Gallery	Gallery	Gallery	Gallery	Gallery	Gallery	Gallery	Gallery
+access_need_title	应用与权限	需要访问照片和视频	Access your photos and videos	需要存取照片和影片	Cần quyền truy cập ảnh và video	Нужен доступ к фото и видео	برای عکس‌ها و ویدیوها به دسترسی نیاز است	يلزم الوصول إلى الصور ومقاطع الفيديو	Fotolara və videolara giriş lazımdır	ছবি ও ভিডিও অ্যাক্সেস করা প্রয়োজন	ره دست دأتن به عکس و ویدیو لازم ایسه
+access_media_explainer	应用与权限	普通权限只显示系统媒体库里的项目，标有 .nomedia 的文件夹不会出现。	Standard access shows only items in the system library. Folders marked .nomedia stay hidden.	一般權限只會顯示系統媒體庫中的項目，標有 .nomedia 的資料夾不會出現。	Quyền thông thường chỉ hiện mục trong thư viện hệ thống; thư mục có .nomedia sẽ không xuất hiện.	Обычный доступ показывает только элементы системной медиатеки. Папки с .nomedia не отображаются.	دسترسی معمولی فقط موارد کتابخانهٔ سیستم را نشان می‌دهد؛ پوشه‌های دارای .nomedia نمایش داده نمی‌شوند.	الوصول العادي يعرض عناصر مكتبة النظام فقط، ولا تظهر المجلدات المعلَّمة بـ .nomedia.	Adi giriş yalnız sistem kitabxanasındakı elementləri göstərir; .nomedia olan qovluqlar görünmür.	সাধারণ অ্যাক্সেস শুধু সিস্টেম লাইব্রেরির আইটেম দেখায়; .nomedia থাকা ফোল্ডার দেখা যায় না।	دسترسی عادی فقظ چیزهای کتابخانه سیستم ره پیش دأده؛ پوشه‌ی .nomediaدار پیدا نینه.
+access_all_files_explainer	应用与权限	要显示标有 .nomedia 的文件夹，请授予所有文件访问。	To show folders marked .nomedia, allow all files access.	如要顯示標有 .nomedia 的資料夾，請授予所有檔案存取權。	Để hiện thư mục có .nomedia, hãy cấp quyền truy cập mọi tệp.	Чтобы видеть папки с .nomedia, разрешите доступ ко всем файлам.	برای نمایش پوشه‌های دارای .nomedia، دسترسی به همهٔ فایل‌ها را بدهید.	لعرض المجلدات المعلَّمة بـ .nomedia، اسمح بالوصول إلى كل الملفات.	.nomedia olan qovluqları görmək üçün bütün fayllara giriş icazəsi verin.	.nomedia থাকা ফোল্ডার দেখতে সব ফাইলে অ্যাক্সেস দিন।	سی پوشه‌ی .nomediaدار ببینین، دَس دأتن به همه فایلا ره بدهین.
+access_partial	应用与权限	当前只能访问已选中的照片和视频。	Only the photos and videos you selected are available.	目前只能存取已選取的照片和影片。	Hiện chỉ truy cập được ảnh và video đã chọn.	Доступны только выбранные фото и видео.	فقط عکس‌ها و ویدیوهای انتخاب‌شده در دسترس‌اند.	الصور ومقاطع الفيديو المحددة فقط متاحة.	Yalnız seçilmiş foto və videolara giriş var.	শুধু নির্বাচিত ছবি ও ভিডিও পাওয়া যাচ্ছে।	فقظ عکس و ویدیوی انتخاب‌کرده پیدا بونه.
+access_request_media	应用与权限	允许访问照片和视频	Allow access to photos and videos	允許存取照片和影片	Cho phép truy cập ảnh và video	Разрешить доступ к фото и видео	اجازهٔ دسترسی به عکس‌ها و ویدیوها	السماح بالوصول إلى الصور ومقاطع الفيديو	Fotolara və videolara girişə icazə ver	ছবি ও ভিডিওতে অ্যাক্সেস দিন	اجازه بدن به عکس و ویدیو
+access_request_full	应用与权限	允许访问所有照片和视频	Allow access to all photos and videos	允許存取所有照片和影片	Cho phép truy cập mọi ảnh và video	Разрешить доступ ко всем фото и видео	اجازهٔ دسترسی به همهٔ عکس‌ها و ویدیوها	السماح بالوصول إلى كل الصور ومقاطع الفيديو	Bütün fotolara və videolara girişə icazə ver	সব ছবি ও ভিডিওতে অ্যাক্সেস দিন	اجازه بدن به همه عکس و ویدیو
+access_open_all_files	应用与权限	打开所有文件访问权限	Open all files access	開啟所有檔案存取權	Mở quyền truy cập mọi tệp	Открыть доступ ко всем файлам	باز کردن دسترسی به همهٔ فایل‌ها	فتح الوصول إلى كل الملفات	Bütün fayllara girişi aç	সব ফাইলে অ্যাক্সেস খুলুন	وا کردن دسترسی همه فایلا
+access_legacy_storage	应用与权限	这个系统版本用存储权限就能读取全部文件，包括 .nomedia 文件夹。	On this system version, storage permission is enough to read all files, including .nomedia folders.	這個系統版本只要儲存權限就能讀取全部檔案，包括 .nomedia 資料夾。	Trên phiên bản hệ thống này, quyền lưu trữ đủ để đọc mọi tệp, kể cả thư mục .nomedia.	В этой версии системы разрешения на хранение достаточно для чтения всех файлов, включая папки .nomedia.	در این نسخهٔ سیستم، مجوز حافظه برای خواندن همهٔ فایل‌ها کافی است، از جمله پوشه‌های .nomedia.	في هذا الإصدار من النظام، إذن التخزين يكفي لقراءة كل الملفات، بما فيها مجلدات .nomedia.	Bu sistem versiyasında yaddaş icazəsi bütün faylları oxumaq üçün kifayətdir, .nomedia qovluqları da daxil.	এই সিস্টেম ভার্সনে স্টোরেজ অনুমতিই সব ফাইল পড়ার জন্য যথেষ্ট, .nomedia ফোল্ডারসহ।	ای سیستم نسخه دله مجوز حافظه به همه فایلا خواندن وَسه کافی ایسه، .nomedia پوشه هم.
+access_api29_limit	应用与权限	这个版本最高只能获得普通媒体访问权限，.nomedia 文件夹需要 Android 11 或更高版本。	On this version, standard media access is the most you can get. .nomedia folders require Android 11 or later.	這個版本最高只能取得一般媒體存取權，.nomedia 資料夾需要 Android 11 以上。	Trên phiên bản này, cao nhất chỉ có quyền truy cập phương tiện thông thường; thư mục .nomedia cần Android 11 trở lên.	В этой версии доступен только обычный доступ к медиа. Папки .nomedia требуют Android 11 или новее.	در این نسخه حداکثر دسترسی معمولی به رسانه ممکن است؛ پوشه‌های .nomedia به Android 11 یا بالاتر نیاز دارند.	في هذا الإصدار أقصى ما يمكن هو الوصول العادي للوسائط؛ مجلدات .nomedia تتطلب Android 11 أو أحدث.	Bu versiyada ən çoxu adi media girişi mümkündür; .nomedia qovluqları Android 11 və ya daha yenisi tələb edir.	এই ভার্সনে সর্বোচ্চ সাধারণ মিডিয়া অ্যাক্সেস পাওয়া যায়; .nomedia ফোল্ডারের জন্য Android 11 বা নতুন দরকার।	ای نسخه دله نهایت دسترسی عادی به مدیا دأده؛ پوشه‌ی .nomedia به Android 11 یا بالاتر لازم داره.
+access_denied	应用与权限	未授予权限，无法显示内容。	Without permission, nothing can be shown.	未授予權限，無法顯示內容。	Chưa cấp quyền nên không thể hiển thị nội dung.	Разрешение не выдано, показывать нечего.	بدون مجوز چیزی نمایش داده نمی‌شود.	دون إذن، لا يمكن عرض أي شيء.	İcazə verilmədiyi üçün heç nə göstərilə bilmir.	অনুমতি না দিলে কিছু দেখানো যাবে না।	بی مجوز چیزی پیش دأته نینه.
+access_open_app_settings	应用与权限	打开应用设置	Open app settings	開啟應用程式設定	Mở cài đặt ứng dụng	Открыть настройки приложения	باز کردن تنظیمات برنامه	فتح إعدادات التطبيق	Tətbiq parametrlərini aç	অ্যাপ সেটিংস খুলুন	وا کردن تنظیمات برنامه
+access_all_files_unavailable	应用与权限	无法打开所有文件访问设置	Can't open all files access settings	無法開啟所有檔案存取權設定	Không mở được cài đặt truy cập mọi tệp	Не удаётся открыть настройки доступа ко всем файлам	باز کردن تنظیمات دسترسی به همهٔ فایل‌ها ممکن نشد	تعذّر فتح إعدادات الوصول إلى كل الملفات	Bütün fayllara giriş parametrlərini açmaq mümkün deyil	সব ফাইলে অ্যাক্সেস সেটিংস খোলা যাচ্ছে না	وا کردن تنظیمات دسترسی همه فایلا ممکن نبو
+access_app_settings_unavailable	应用与权限	无法打开应用设置	Can't open app settings	無法開啟應用程式設定	Không mở được cài đặt ứng dụng	Не удаётся открыть настройки приложения	باز کردن تنظیمات برنامه ممکن نشد	تعذّر فتح إعدادات التطبيق	Tətbiq parametrlərini açmaq mümkün deyil	অ্যাপ সেটিংস খোলা যাচ্ছে না	وا کردن تنظیمات برنامه ممکن نبو
+access_index_not_started	应用与权限	尚未开始扫描	Scanning hasn't started	尚未開始掃描	Chưa bắt đầu quét	Сканирование ещё не началось	پیمایش هنوز شروع نشده	لم يبدأ الفحص بعد	Skan başlamayıb	স্ক্যান শুরু হয়নি	ایسکن هنوز شروع نبو
+folders_empty	相册首页	暂无相册。下拉可重新扫描。	No albums yet. Pull down to scan again.	尚無相簿。下拉可重新掃描。	Chưa có album. Kéo xuống để quét lại.	Пока нет альбомов. Потяните вниз, чтобы просканировать снова.	هنوز آلبومی نیست. برای پیمایش دوباره پایین بکشید.	لا توجد ألبومات بعد. اسحب للأسفل لإعادة الفحص.	Hələ albom yoxdur. Yenidən skan üçün aşağı dartın.	এখনও কোনো অ্যালবাম নেই। আবার স্ক্যান করতে টেনে নামান।	هنو آلبومی نیه. سی پیمایش دوباره پایین بکشین.
+folders_empty_need_all_files	相册首页	照片如果在标有 .nomedia 的文件夹里，请授予所有文件访问。	If your photos are in a folder marked .nomedia, allow all files access.	如果照片位於標有 .nomedia 的資料夾，請授予所有檔案存取權。	Nếu ảnh nằm trong thư mục có .nomedia, hãy cấp quyền truy cập mọi tệp.	Если фото лежат в папке с .nomedia, разрешите доступ ко всем файлам.	اگر عکس‌ها در پوشه‌ای با .nomedia هستند، دسترسی به همهٔ فایل‌ها را بدهید.	إن كانت صورك في مجلد معلَّم بـ .nomedia، فاسمح بالوصول إلى كل الملفات.	Fotolarınız .nomedia olan qovluqdadırsa, bütün fayllara giriş icazəsi verin.	ছবি যদি .nomedia থাকা ফোল্ডারে থাকে, সব ফাইলে অ্যাক্সেস দিন।	اگه عکسا ای پوشه‌ی .nomediaدار دله ایسه، دَس دأتن به همه فایلا ره بدهین.
+album_sort	相册操作菜单	排序	Sort	排序	Sắp xếp	Сортировка	مرتب‌سازی	الترتيب	Sıralama	সাজান	مرتب کردن
+album_view	排序与视图	视图	View	檢視	Xem	Вид	نمایش	العرض	Görünüş	ভিউ	نمای
+album_layout_grid	排序与视图	网格	Grid	格狀	Dạng lưới	Сетка	شبکه	شبكة	Şəbəkə	গ্রিড	توری
+album_layout_list	排序与视图	列表	List	列表	Dạng danh sách	Список	فهرست	قائمة	Siyahı	তালিকা	فهرست
+album_columns_portrait	排序与视图	竖屏列数：%1$d	Portrait columns: %1$d	直向欄數：%1$d	Số cột dọc: %1$d	Столбцов в портрете: %1$d	ستون‌ها در حالت عمودی: %1$d	أعمدة الوضع الرأسي: %1$d	Şaquli sütunlar: %1$d	পোর্ট্রেট কলাম: %1$d	ستون عمودی: %1$d
+album_columns_landscape	排序与视图	横屏列数：%1$d	Landscape columns: %1$d	橫向欄數：%1$d	Số cột ngang: %1$d	Столбцов в альбомном режиме: %1$d	ستون‌ها در حالت افقی: %1$d	أعمدة الوضع الأفقي: %1$d	Üfüqi sütunlar: %1$d	ল্যান্ডস্কেপ কলাম: %1$d	ستون افقی: %1$d
+album_sort_name	排序与视图	名称	Name	名稱	Tên	Имя	نام	الاسم	Ad	নাম	نوم
+album_sort_name_numeric	排序与视图	名称（数字排序）	Name (numeric)	名稱（數字排序）	Tên (theo số)	Имя (числовая сортировка)	نام (ترتیب عددی)	الاسم (ترتيب رقمي)	Ad (rəqəmsal)	নাম (সংখ্যানুযায়ী)	نوم (ترتیب عددی)
+album_sort_path	排序与视图	路径	Path	路徑	Đường dẫn	Путь	مسیر	المسار	Yol	পাথ	مسیر
+album_sort_path_numeric	排序与视图	路径（数字排序）	Path (numeric)	路徑（數字排序）	Đường dẫn (theo số)	Путь (числовая сортировка)	مسیر (ترتیب عددی)	المسار (ترتيب رقمي)	Yol (rəqəmsal)	পাথ (সংখ্যানুযায়ী)	مسیر (ترتیب عددی)
+album_sort_size	排序与视图	大小	Size	大小	Dung lượng	Размер	اندازه	الحجم	Ölçü	আকার	اندازه
+album_sort_modified	排序与视图	修改时间	Date modified	修改時間	Ngày sửa	Изменён	تاریخ تغییر	تاريخ التعديل	Dəyişmə tarixi	পরিবর্তনের তারিখ	تاریخ تغییر
+album_sort_taken	排序与视图	拍摄时间	Date taken	拍攝時間	Ngày chụp	Дата съёмки	تاریخ عکس	تاريخ الالتقاط	Çəkiliş tarixi	তোলার তারিখ	تاریخ گرتن
+album_sort_count	排序与视图	数量	Item count	數量	Số lượng	Количество	تعداد	العدد	Say	সংখ্যা	تعداد
+album_sort_random	排序与视图	随机	Random	隨機	Ngẫu nhiên	Случайно	تصادفی	عشوائي	Təsadüfi	এলোমেলো	تصادفی
+album_sort_custom	排序与视图	自定义	Custom	自訂	Tùy chỉnh	Настраиваемая	سفارشی	مخصص	Fərdi	কাস্টম	دلخواه
+sort_ascending	排序与视图	升序	Ascending	升冪	Tăng dần	По возрастанию	صعودی	تصاعدي	Artan	ঊর্ধ্বক্রমে	صعودی
+sort_descending	排序与视图	降序	Descending	降冪	Giảm dần	По убыванию	نزولی	تنازلي	Azalan	অধঃক্রমে	نزولی
+sort_choice_with_direction	排序与视图	%1$s · %2$s	%1$s · %2$s	%1$s · %2$s	%1$s · %2$s	%1$s · %2$s	%1$s · %2$s	%1$s · %2$s	%1$s · %2$s	%1$s · %2$s	%1$s · %2$s
+album_pin	相册操作菜单	置顶	Pin	置頂	Ghim	Закрепить	سنجاق کردن	تثبيت	Saxla	পিন করুন	سنجاق کردن
+album_unpin	相册操作菜单	取消置顶	Unpin	取消置頂	Bỏ ghim	Открепить	برداشتن سنجاق	إلغاء التثبيت	Saxlamanı ləğv et	আনপিন করুন	سنجاق برداشتن
+album_move_up	相册操作菜单	上移	Move up	上移	Di chuyển lên	Вверх	بالا بردن	نقل لأعلى	Yuxarı çək	উপরে নিন	بالا بردن
+album_move_down	相册操作菜单	下移	Move down	下移	Di chuyển xuống	Вниз	پایین بردن	نقل لأسفل	Aşağı çək	নিচে নিন	پایین بردن
+album_cancel	相册操作菜单	取消	Cancel	取消	Hủy	Отмена	لغو	إلغاء	Ləğv et	বাতিল	لغو
+nav_albums	底栏与导航	相册	Albums	相簿	Album	Альбомы	آلبوم‌ها	الألبومات	Albomlar	অ্যালবাম	آلبومل
+nav_all	底栏与导航	全部	All	全部	Tất cả	Все	همه	الكل	Hamısı	সব	همه
+content_filter	内容网格与分组	筛选	Filter	篩選	Lọc	Фильтр	فیلتر	تصفية	Filtr	ফিল্টার	فیلتر
+content_group	内容网格与分组	分组	Group	分組	Nhóm	Группировка	گروه‌بندی	تجميع	Qruplaşdırma	গ্রুপিং	گروه‌بندی
+content_empty	内容网格与分组	这里没有可显示的内容。	Nothing to show here.	這裡沒有可顯示的內容。	Không có gì để hiển thị ở đây.	Здесь нечего показывать.	اینجا چیزی برای نمایش نیست.	لا شيء لعرضه هنا.	Burada göstəriləcək heç nə yoxdur.	এখানে দেখানোর কিছু নেই।	ایجا چیزی برای پیش دأتن نیه.
+content_show_filename	内容网格与分组	显示文件名	Show file names	顯示檔名	Hiện tên tệp	Показывать имена файлов	نمایش نام فایل‌ها	إظهار أسماء الملفات	Fayl adlarını göstər	ফাইলের নাম দেখান	نام فایلل ره پیش بده
+content_hide_filename	内容网格与分组	隐藏文件名	Hide file names	隱藏檔名	Ẩn tên tệp	Скрывать имена файлов	پنهان کردن نام فایل‌ها	إخفاء أسماء الملفات	Fayl adlarını gizlət	ফাইলের নাম লুকান	نام فایلل ره پنهو کو
+content_clear_selection	内容网格与分组	取消选择（%1$d）	Deselect (%1$d)	取消選取（%1$d）	Bỏ chọn (%1$d)	Снять выбор (%1$d)	لغو انتخاب (%1$d)	إلغاء التحديد (%1$d)	Seçimi ləğv et (%1$d)	নির্বাচন বাতিল (%1$d)	انتخاب لغو کردن (%1$d)
+content_selected_count	内容网格与分组	已选 %1$d	Selected %1$d	已選 %1$d	Đã chọn %1$d	Выбрано %1$d	%1$d انتخاب‌شده	%1$d محدَّد	%1$d seçildi	%1$dটি নির্বাচিত	%1$d انتخاب بوی
+content_select_group	内容网格与分组	选择此组	Select group	選取此組	Chọn nhóm này	Выбрать группу	انتخاب این گروه	تحديد المجموعة	Bu qrupu seç	এই গ্রুপ নির্বাচন করুন	ای گروه ره انتخاب کو
+content_group_none	内容网格与分组	不分组	No grouping	不分组	Không nhóm	Без группировки	بدون گروه‌بندی	بلا تجميع	Qruplaşdırma yoxdur	গ্রুপ ছাড়া	بی گروه
+content_group_day	内容网格与分组	按日	By day	按日	Theo ngày	По дням	بر اساس روز	حسب اليوم	Gün üzrə	দিন অনুযায়ী	روزانه
+content_group_month	内容网格与分组	按月	By month	按月	Theo tháng	По месяцам	بر اساس ماه	حسب الشهر	Ay üzrə	মাস অনুযায়ী	ماهانه
+content_group_year	内容网格与分组	按年	By year	按年	Theo năm	По годам	بر اساس سال	حسب السنة	İl üzrə	বছর অনুযায়ী	سالانه
+content_group_unknown	内容网格与分组	未知拍摄时间	Unknown date	未知拍攝時間	Ngày chụp không rõ	Дата съёмки неизвестна	تاریخ عکس نامشخص	تاريخ غير معروف	Çəkiliş tarixi bilinmir	তোলার তারিখ অজানা	تاریخ گرتن نامعلوم
+content_group_today	内容网格与分组	今天	Today	今天	Hôm nay	Сегодня	امروز	اليوم	Bugün	আজ	امرو
+content_group_yesterday	内容网格与分组	昨天	Yesterday	昨天	Hôm qua	Вчера	دیروز	أمس	Dünən	গতকাল	دیروز
+content_group_show_count	内容网格与分组	显示分组数量	Show group counts	顯示分組數量	Hiện số lượng nhóm	Показывать число в группах	نمایش تعداد گروه‌ها	إظهار عدد العناصر	Qrup saylarını göstər	গ্রুপ সংখ্যা দেখান	تعداد گروهل ره پیش بده
+content_shortcuts_config	内容网格与分组	配置快捷操作	Configure shortcuts	設定快速動作	Tùy chỉnh phím tắt	Настроить быстрые действия	تنظیم میان‌برها	تخصيص الاختصارات	Qısayolları ayarla	শর্টকাট কনফিগার করুন	میانبر چیدن
+content_shortcuts_limit	内容网格与分组	最多选择 %1$d 个，多选时显示在工具栏。	Pick up to %1$d. They appear in the toolbar when you select items.	最多選擇 %1$d 個，多選時顯示在工具列。	Chọn tối đa %1$d; sẽ hiện trên thanh công cụ khi chọn nhiều mục.	Не более %1$d. Появляются на панели при выборе нескольких элементов.	حداکثر %1$d مورد؛ هنگام انتخاب چند مورد در نوار ابزار نشان داده می‌شوند.	بحد أقصى %1$d، وتظهر في شريط الأدوات عند تحديد عدة عناصر.	Ən çoxu %1$d; çox seçimdə alət panelində görünür.	সর্বোচ্চ %1$dটি; একাধিক নির্বাচনে টুলবারে দেখাবে।	نهایت %1$d تا؛ وقتِ چنچند انتخاب کردن دله نوار ابزار دله پیش دأته بونه.
+content_shortcuts_too_many	内容网格与分组	最多 5 个快捷操作	Up to 5 shortcuts	最多 5 個快速動作	Tối đa 5 phím tắt	Не более 5 быстрых действий	حداکثر ۵ میان‌بر	بحد أقصى 5 اختصارات	Ən çoxu 5 qısayol	সর্বোচ্চ ৫টি শর্টকাট	نهایت ۵ میانبر
+content_shortcuts_reset	内容网格与分组	恢复默认	Reset to defaults	恢復預設	Khôi phục mặc định	Сбросить по умолчанию	بازنشانی به پیش‌فرض	إعادة الضبط الافتراضي	Standart vəziyyətə qaytar	ডিফল্টে ফিরুন	بازگرداندن به پیش‌فرض
+kind_image	媒体类型	图片	Photo	照片	Ảnh	Фото	عکس	صورة	Şəkil	ছবি	عکس
+kind_video	媒体类型	视频	Video	影片	Video	Видео	ویدیو	فيديو	Video	ভিডিও	ویدیو
+kind_gif	媒体类型	GIF	GIF	GIF	GIF	GIF	GIF	GIF	GIF	GIF	GIF
+kind_raw	媒体类型	RAW	RAW	RAW	RAW	RAW	RAW	RAW	RAW	RAW	RAW
+kind_svg	媒体类型	SVG	SVG	SVG	SVG	SVG	SVG	SVG	SVG	SVG	SVG
+kind_portrait	媒体类型	人像	Portrait	人像	Chân dung	Портрет	پرتره	صورة شخصية	Portret	পোর্ট্রেট	پرتره
+viewer_details	查看器	详情	Details	詳情	Chi tiết	Сведения	جزئیات	التفاصيل	Təfərrüatlar	বিস্তারিত	جزئیات
+viewer_one_to_one	查看器	1:1	1:1	1:1	1:1	1:1	۱:۱	1:1	1:1	1:1	۱:۱
+viewer_rotate	查看器	旋转	Rotate	旋轉	Xoay	Поворот	چرخش	تدوير	Fırlat	ঘোরান	چرخش
+viewer_play	查看器	播放	Play	播放	Phát	Воспроизвести	پخش	تشغيل	Oynat	চালান	پخش
+viewer_pause	查看器	暂停	Pause	暫停	Tạm dừng	Пауза	توقف	إيقاف مؤقت	Fasilə	বিরতি	توقف
+viewer_replay	查看器	重播	Replay	重播	Phát lại	Повторить	پخش دوباره	إعادة	Yenidən oynat	আবার চালান	دوباره پخش
+viewer_play_system	查看器	用系统播放器打开	Open in the system player	用系統播放器開啟	Mở bằng trình phát hệ thống	Открыть в системном плеере	باز کردن با پخش‌کنندهٔ سیستم	الفتح في مشغل النظام	Sistem pleyerində aç	সিস্টেম প্লেয়ারে খুলুন	با سیستم پخش‌کن باز کو
+viewer_close	查看器	关闭	Close	關閉	Đóng	Закрыть	بستن	إغلاق	Bağla	বন্ধ	بستن
+viewer_missing	查看器	这个文件已经不在这里了	This file is no longer here	這個檔案已經不在這裡了	Tệp này không còn ở đây	Этот файл больше не здесь	این فایل دیگر اینجا نیست	هذا الملف لم يعد هنا	Bu fayl artıq burada deyil	এই ফাইল আর এখানে নেই	ای فایل دیگر ایجا نیه
+viewer_decode_failed	查看器	无法解码此文件	Can't decode this file	無法解碼此檔案	Không giải mã được tệp này	Не удалось декодировать файл	این فایل رمزگشایی نشد	تعذّر فك ترميز هذا الملف	Bu fayl deşifrə olunmur	এই ফাইল ডিকোড করা যায়নি	ای فایل رمزگشایی نبو
+viewer_folder_count	查看器	所在相册 %1$d 个	In %1$d albums	所在相簿 %1$d 個	Trong %1$d album	В альбомах: %1$d	در %1$d آلبوم	في %1$d ألبوم	%1$d albomda	%1$dটি অ্যালবামে	%1$d آلبوم دله
+viewer_details_unavailable	查看器	无法读取详情	Can't read details	無法讀取詳情	Không đọc được chi tiết	Не удалось прочитать сведения	جزئیات خوانده نشد	تعذّرت قراءة التفاصيل	Təfərrüatlar oxunmur	বিস্তারিত পড়া যায়নি	جزئیات خوانده نبو
+viewer_details_partial_error	查看器	部分信息无法读取	Some info couldn't be read	部分資訊無法讀取	Một phần thông tin không đọc được	Часть сведений не прочитана	بخشی از اطلاعات خوانده نشد	تعذّرت قراءة بعض المعلومات	Bəzi məlumat oxunmadı	কিছু তথ্য পড়া যায়নি	یه تیکه اطلاعات خوانده نبو
+viewer_detail_name	查看器	文件名	File name	檔名	Tên tệp	Имя файла	نام فایل	اسم الملف	Fayl adı	ফাইলের নাম	نام فایل
+viewer_detail_path	查看器	路径	Path	路徑	Đường dẫn	Путь	مسیر	المسار	Yol	পথ	مسیر
+viewer_detail_size	查看器	大小	Size	大小	Kích thước	Размер	اندازه	الحجم	Ölçü	আকার	اندازه
+viewer_detail_resolution	查看器	分辨率	Resolution	解析度	Độ phân giải	Разрешение	رزولوشن	الدقة	Ölçünlük	রেজলিউশন	رزولوشن
+viewer_detail_modified	查看器	修改时间	Modified	修改時間	Đã sửa	Изменён	تاریخ تغییر	تاريخ التعديل	Dəyişdirilmə	সংশোধিত	تاریخ تغییر
+viewer_detail_taken	查看器	拍摄时间	Taken	拍攝時間	Ngày chụp	Снято	تاریخ عکاسی	تاريخ الالتقاط	Çəkilib	তোলা হয়েছে	تاریخ عکاسی
+viewer_detail_camera	查看器	相机	Camera	相機	Máy ảnh	Камера	دوربین	الكاميرا	Kamera	ক্যামেরা	دوربین
+viewer_detail_exposure	查看器	曝光	Exposure	曝光	Phơi sáng	Экспозиция	نوردهی	التعريض	Ekspozisiya	এক্সপোজার	نوردهی
+viewer_detail_aperture	查看器	光圈	Aperture	光圈	Khẩu độ	Диафрагма	دیافراگم	فتحة العدسة	Diyafram	অ্যাপারচার	دیافراگم
+viewer_detail_iso	查看器	ISO	ISO	ISO	ISO	ISO	ISO	ISO	ISO	ISO	ISO
+viewer_detail_focal	查看器	焦距	Focal length	焦距	Tiêu cự	Фокусное расстояние	فاصلهٔ کانونی	البعد البؤري	Fokus məsafəsi	ফোকাল দৈর্ঘ্য	فاصله کانونی
+viewer_detail_duration	查看器	时长	Duration	時長	Thời lượng	Длительность	مدت	المدة	Müddət	দৈর্ঘ্য	مدت
+viewer_detail_artist	查看器	艺术家	Artist	藝術家	Nghệ sĩ	Исполнитель	هنرمند	الفنان	İfaçı	শিল্পী	هنرمند
+viewer_detail_album	查看器	专辑	Album	專輯	Album	Альбом	آلبوم	الألبوم	Albom	অ্যালবাম	آلبوم
+viewer_open_map	查看器	在地图中打开	Open in Maps	在地圖中開啟	Mở trong Bản đồ	Открыть на карте	باز کردن در نقشه	الفتح في الخرائط	Xəritədə aç	মানচিত্রে খুলুন	نقشه دله وا کو
+viewer_map_unavailable	查看器	没有可打开地图的应用	No app can open maps	沒有可開啟地圖的應用	Không có ứng dụng mở bản đồ	Нет приложения для карт	برنامه‌ای برای باز کردن نقشه نیست	لا يوجد تطبيق يفتح الخرائط	Xəritə açan tətbiq yoxdur	মানচিত্র খোলার অ্যাপ নেই	نقشه وا کردن برنامه نیه
+recycle_bin	查看器	回收站	Recycle bin	回收桶	Thùng rác	Корзина	سطل بازیافت	سلة المحذوفات	Səbət	রিসাইকেল বিন	سطل
+action_share	操作与删除	分享	Share	分享	Chia sẻ	Поделиться	هم‌بهره	مشاركة	Paylaş	শেয়ার	هم‌بهره
+action_open_with	操作与删除	用其他应用打开	Open with	用其他應用開啟	Mở bằng ứng dụng khác	Открыть с помощью	باز کردن با برنامهٔ دیگر	الفتح بتطبيق آخر	Başqa tətbiqlə aç	অন্য অ্যাপে খুলুন	با برنامه دیگر وا کو
+action_set_as	操作与删除	设为	Set as	設為	Đặt làm	Установить как	تنظیم به‌عنوان	تعيين كـ	Kimi təyin et	হিসেবে সেট করুন	تنظیم کو
+action_copy_clipboard	操作与删除	复制路径	Copy path	複製路徑	Sao chép đường dẫn	Копировать путь	کپی مسیر	نسخ المسار	Yolu kopyala	পথ কপি করুন	مسیر کپی کو
+action_copied_clipboard	操作与删除	已复制到剪贴板	Copied to clipboard	已複製到剪貼簿	Đã sao chép vào bộ nhớ tạm	Скопировано в буфер	در کلیپ‌بورد کپی شد	نُسخ إلى الحافظة	Panoya kopyalandı	ক্লিপবোর্ডে কপি হয়েছে	کلیپ‌بورد دله کپی بوی
+action_copy	操作与删除	复制到…	Copy to…	複製到…	Sao chép đến…	Копировать в…	کپی به…	نسخ إلى…	…-a kopyala	…-এ কপি	کپی به…
+action_move	操作与删除	移动到…	Move to…	移動到…	Di chuyển đến…	Переместить в…	انتقال به…	نقل إلى…	…-a köçür	…-এ সরান	انتقال به…
+action_rename	操作与删除	重命名	Rename	重新命名	Đổi tên	Переименовать	تغییر نام	إعادة تسمية	Adını dəyiş	নাম বদলান	نوم عوض کو
+action_delete	操作与删除	删除	Delete	刪除	Xóa	Удалить	حذف	حذف	Sil	মুছুন	پاک کو
+action_restore	操作与删除	恢复	Restore	恢復	Khôi phục	Восстановить	بازیابی	استعادة	Bərpa et	পুনরুদ্ধার	وارگرداندن
+action_restore_all	操作与删除	恢复全部	Restore all	恢復全部	Khôi phục tất cả	Восстановить всё	بازیابی همه	استعادة الكل	Hamısını bərpa et	সব পুনরুদ্ধার	همه ره وارگرداندن
+album_delete_confirm_title	相册操作菜单	删除这个相册？	Delete this album?	刪除這個相簿？	Xóa album này?	Удалить этот альбом?	این آلبوم حذف شود؟	حذف هذا الألبوم؟	Bu albom silinsin?	এই অ্যালবাম মুছবেন?	ای آلبوم پاک بوه؟
+album_delete_confirm_message	相册操作菜单	「%1$s」将移入回收站。	“%1$s” will move to the recycle bin.	「%1$s」將移入回收桶。	“%1$s” sẽ vào thùng rác.	«%1$s» будет перемещён в корзину.	«%1$s» به سطل بازیافت می‌رود.	سينتقل «%1$s» إلى سلة المحذوفات.	“%1$s” səbətə köçürüləcək.	“%1$s” রিসাইকেল বিনে যাবে।	«%1$s» به سطل منتقل بونه.
+album_delete_empty	相册操作菜单	删除空文件夹	Delete empty folder	刪除空資料夾	Xóa thư mục trống	Удалить пустую папку	حذف پوشهٔ خالی	حذف المجلد الفارغ	Boş qovluğu sil	খালি ফোল্ডার মুছুন	پوشه خالی پاک کو
+action_empty_recycle	操作与删除	清空回收站	Empty recycle bin	清空回收桶	Làm trống thùng rác	Очистить корзину	خالی کردن سطل	تفريغ السلة	Səbəti boşalt	রিসাইকেল বিন খালি করুন	سطل خالی کو
+action_print	操作与删除	打印	Print	列印	In	Печать	چاپ	طباعة	Çap et	প্রিন্ট	چاپ
+action_print_failed	操作与删除	无法打印此文件	Can't print this file	無法列印此檔案	Không in được tệp này	Не удалось напечатать файл	این فایل چاپ نشد	تعذّرت طباعة هذا الملف	Bu fayl çap olunmur	এই ফাইল প্রিন্ট করা যায়নি	ای فایل چاپ نبو
+action_rotate	操作与删除	旋转 90°	Rotate 90°	旋轉 90°	Xoay 90°	Повернуть на 90°	چرخش ۹۰ درجه	تدوير 90°	90° fırlat	৯০° ঘোরান	۹۰ درجه چرخش
+action_resize	操作与删除	改尺寸	Resize	改尺寸	Đổi kích thước	Изменить размер	تغییر اندازه	تغيير الحجم	Ölçünü dəyiş	আকার বদলান	اندازه عوض کو
+action_fix_taken	操作与删除	修正拍摄时间	Fix capture date	修正拍攝時間	Sửa ngày chụp	Исправить дату съёмки	اصلاح تاریخ عکاسی	تصحيح تاريخ الالتقاط	Çəkiliş tarixini düzəlt	তোলার তারিখ ঠিক করুন	تاریخ عکاسی اصلاح کو
+action_hide	操作与删除	隐藏	Hide	隱藏	Ẩn	Скрыть	پنهان کردن	إخفاء	Gizlət	লুকান	پنهو کو
+action_unhide	操作与删除	取消隐藏	Unhide	取消隱藏	Hiện lại	Показать	نمایش دادن	إظهار	Göstər	দেখান	پیش بده
+action_exclude	操作与删除	排除	Exclude	排除	Loại trừ	Исключить	حذف کردن	استبعاد	Xaric et	বাদ দিন	حذف کو
+action_properties	操作与删除	属性	Properties	屬性	Thuộc tính	Свойства	ویژگی	الخصائص	Xüsusiyyətlər	বৈশিষ্ট্য	ویژگی
+action_more	操作与删除	更多	More	更多	Thêm	Ещё	بیشتر	المزيد	Daha çox	আরও	بیشتر
+action_shortcut	操作与删除	快捷方式	Shortcut	快捷方式	Lối tắt	Ярлык	میانبر	اختصار	Qısayol	শর্টকাট	میانبر
+action_shortcut_hint	操作与删除	长按桌面上的应用图标可以添加快捷方式	Long-press the app icon on your home screen to add a shortcut.	長按桌面上的應用圖示可以新增快捷方式	Nhấn giữ biểu tượng ứng dụng trên màn hình chính để thêm lối tắt.	Удерживайте значок приложения на главном экране, чтобы добавить ярлык.	برای افزودن میانبر، آیکون برنامه را در صفحهٔ اصلی نگه دارید.	اضغط مطوّلًا على أيقونة التطبيق في الشاشة الرئيسية لإضافة اختصار.	Əsas ekranda tətbiq ikonunu basılı saxlayaraq qısayol əlavə edin.	হোম স্ক্রিনে অ্যাপ আইকন চেপে ধরে শর্টকাট যোগ করুন।	سی اضافه کردن میانبر، آیکون برنامه ره صفحه اصلی دله نگه دارین.
+action_shortcut_unsupported	操作与删除	当前启动器不支持固定快捷方式	Your launcher doesn't support pinned shortcuts	當前啟動器不支援固定快捷方式	Trình khởi chạy không hỗ trợ lối tắt cố định	Лаунчер не поддерживает закрепление ярлыков	لانچر فعلی از میانبر ثابت پشتیبانی نمی‌کند	المشغّل الحالي لا يدعم الاختصارات المثبتة	Launcher sabit qısayolları dəstəkləmir	বর্তমান লঞ্চার পিন করা শর্টকাট সমর্থন করে না	لانچر فعلی میانبر ثابت ره پشتیبانی نکنه
+action_shortcut_failed	操作与删除	无法创建快捷方式	Couldn't create the shortcut	無法建立快捷方式	Không tạo được lối tắt	Не удалось создать ярлык	میانبر ساخته نشد	تعذّر إنشاء الاختصار	Qısayol yaradıla bilmədi	শর্টকাট তৈরি করা যায়নি	میانبر ساخته نبو
+action_delete_confirm_title	操作与删除	移入回收站？	Move to the recycle bin?	移入回收桶？	Chuyển vào thùng rác?	Переместить в корзину?	به سطل بازیافت منتقل شود؟	النقل إلى سلة المحذوفات؟	Səbətə köçürülsün?	রিসাইকেল বিনে নেবেন?	به سطل منتقل بوه؟
+action_delete_choice_message	操作与删除	移入回收站后可以恢复；直接删除不可恢复。	In the recycle bin you can restore them. Deleting for good can't be undone.	移入回收桶後可以恢復；直接刪除不可恢復。	Trong thùng rác có thể khôi phục; xóa hẳn thì không.	Из корзины можно восстановить; удаление навсегда — нет.	از سطل بازیافت می‌توان بازگرداند؛ حذف قطعی بازگشت ندارد.	يمكن الاستعادة من السلة؛ الحذف النهائي لا رجعة فيه.	Səbətdən bərpa etmək olar; tam silmək geri qaytarılmır.	রিসাইকেল বিন থেকে ফেরানো যায়; স্থায়ীভাবে মুছলে ফেরা যায় না।	از سطل وارگرداندن ممکن ایسه؛ پاک کردن قطعی برنمیگرده.
+action_delete_to_recycle	操作与删除	移入回收站	Move to recycle bin	移入回收桶	Chuyển vào thùng rác	Переместить в корзину	انتقال به سطل	النقل إلى السلة	Səbətə köçür	রিসাইকেল বিনে নিন	به سطل منتقل کو
+action_delete_permanent	操作与删除	直接删除	Delete permanently	直接刪除	Xóa vĩnh viễn	Удалить навсегда	حذف قطعی	حذف نهائي	Həmişəlik sil	স্থায়ীভাবে মুছুন	قطعی پاک کو
+album_search_hint	搜索	相册名称	Album name	相簿名稱	Tên album	Название альбома	نام آلبوم	اسم الألبوم	Albom adı	অ্যালবামের নাম	نوم آلبوم
+folder_search_hint	搜索	此相册中的文件	Files in this album	此相簿中的檔案	Tệp trong album này	Файлы в этом альбоме	فایل‌های این آلبوم	ملفات هذا الألبوم	Bu albomdakı fayllar	এই অ্যালবামের ফাইল	ای آلبوم فایل‌ها
+favorites_search_hint	收藏	搜索收藏	Search favorites	搜尋收藏	Tìm trong yêu thích	Поиск в избранном	جستجو در دلخواه‌ها	ابحث في المفضلة	Seçilmişlərdə axtar	পছন্দে খুঁজুন	دلخواه‌ها دله بگرد
+album_search_empty	搜索	没有匹配的相册	No matching albums	沒有匹配的相簿	Không có album phù hợp	Нет подходящих альбомов	آلبومی مطابقت ندارد	لا ألبومات مطابقة	Uyğun albom yoxdur	মিলে যাওয়া অ্যালবাম নেই	آلبومی پیدا نینه
+search_folders_prompt	搜索	搜索相册	Search albums	搜尋相簿	Tìm album	Поиск альбомов	جستجوی آلبوم‌ها	ابحث في الألبومات	Albomlarda axtar	অ্যালবাম খুঁজুন	آلبوم‌ها ره بگرد
+action_empty_recycle_confirm	操作与删除	清空回收站？此操作不可撤销。	Empty the recycle bin? This can't be undone.	清空回收桶？此操作不可撤銷。	Làm trống thùng rác? Không thể hoàn tác.	Очистить корзину? Отменить нельзя.	سطل بازیافت خالی شود؟ بازگشت ندارد.	تفريغ السلة؟ لا يمكن التراجع.	Səbət boşaldılsın? Geri qaytarılmır.	রিসাইকেল বিন খালি করবেন? ফেরানো যাবে না।	سطل خالی بوه؟ وارگرداندن نیه.
+action_rename_label	操作与删除	新文件名	New file name	新檔名	Tên tệp mới	Новое имя файла	نام فایل جدید	اسم الملف الجديد	Yeni fayl adı	নতুন ফাইলের নাম	نوم فایل جدید
+action_resize_label	操作与删除	最大边长（像素）	Longest side (pixels)	最大邊長（畫素）	Cạnh dài nhất (pixel)	Длинная сторона (пикс.)	بلندترین ضلع (پیکسل)	الضلع الأطول (بكسل)	Ən uzun tərəf (piksel)	দীর্ঘতম বাহু (পিক্সেল)	بلندترین ضلع (پیکسل)
+action_dest_folder_label	操作与删除	目标文件夹路径	Destination folder path	目標資料夾路徑	Đường dẫn thư mục đích	Путь папки назначения	مسیر پوشهٔ مقصد	مسار المجلد الوجهة	Hədəf qovluq yolu	গন্তব্য ফোল্ডারের পথ	مسیر پوشه مقصد
+action_confirm	操作与删除	确定	Done	確定	Xong	Готово	انجام شد	تم	Hazır	সম্পন্ন	تموم بوی
+action_failed	操作与删除	操作失败	Couldn't do that	操作失敗	Không thực hiện được	Не удалось	انجام نشد	تعذّر ذلك	Alınmadı	সম্পন্ন হয়নি	انجام نبو
+album_favorite	相册操作菜单	收藏相册	Favorite album	收藏相簿	Yêu thích album	В избранное	افزودن به دلخواه	إضافة إلى المفضلة	Albomu seçilmişlərə at	অ্যালবাম পছন্দ করুন	آلبوم ره دلخواه کو
+album_hide	相册操作菜单	隐藏此相册	Hide album	隱藏此相簿	Ẩn album	Скрыть альбом	پنهان کردن این آلبوم	إخفاء الألبوم	Bu albomu gizlət	এই অ্যালবাম লুকান	ای آلبوم ره پنهو کو
+album_exclude	相册操作菜单	排除此相册	Exclude album	排除此相簿	Loại trừ album	Исключить альбом	حذف این آلبوم از نمایش	استبعاد الألبوم	Bu albomu xaric et	এই অ্যালবাম বাদ দিন	ای آلبوم ره حذف کو
+album_delete	相册操作菜单	删除相册	Delete album	刪除相簿	Xóa album	Удалить альбом	حذف این آلبوم	حذف الألبوم	Albomu sil	এই অ্যালবাম মুছুন	ای آلبوم ره پاک کو
+album_properties	相册操作菜单	属性	Properties	屬性	Thuộc tính	Свойства	ویژگی‌ها	الخصائص	Xüsusiyyətlər	বৈশিষ্ট্য	ویژگی
+album_folder_dest_hint	相册操作菜单	目标文件夹的完整路径	Full path of the destination folder	目標資料夾的完整路徑	Đường dẫn đầy đủ của thư mục đích	Полный путь к целевой папке	مسیر کامل پوشهٔ مقصد	المسار الكامل للمجلد الهدف	Hədəf qovluğun tam yolu	গন্তব্য ফোল্ডারের সম্পূর্ণ পথ	مسیر کامل پوشه مقصد
+album_prop_name	相册操作菜单	名称：%1$s	Name: %1$s	名稱：%1$s	Tên: %1$s	Имя: %1$s	نام: %1$s	الاسم: %1$s	Ad: %1$s	নাম: %1$s	نوم: %1$s
+album_prop_path	相册操作菜单	路径：%1$s	Path: %1$s	路徑：%1$s	Đường dẫn: %1$s	Путь: %1$s	مسیر: %1$s	المسار: %1$s	Yol: %1$s	পাথ: %1$s	مسیر: %1$s
+album_prop_size	相册操作菜单	大小：%1$d 字节	Size: %1$d bytes	大小：%1$d 位元組	Dung lượng: %1$d byte	Размер: %1$d байт	اندازه: %1$d بایت	الحجم: %1$d بايت	Ölçü: %1$d bayt	আকার: %1$d বাইট	اندازه: %1$d بایت
+album_prop_modified	相册操作菜单	修改时间：%1$s	Date modified: %1$s	修改時間：%1$s	Ngày sửa: %1$s	Изменён: %1$s	تاریخ تغییر: %1$s	تاريخ التعديل: %1$s	Dəyişmə tarixi: %1$s	পরিবর্তনের তারিখ: %1$s	تاریخ تغییر: %1$s
+album_prop_hidden_yes	相册操作菜单	已隐藏	Hidden	已隱藏	Đã ẩn	Скрыто	پنهان	مخفي	Gizlədilib	লুকানো	پنهو بوی
+album_prop_hidden_no	相册操作菜单	未隐藏	Not hidden	未隱藏	Không ẩn	Не скрыто	پنهان نیست	غير مخفي	Gizli deyil	লুকানো নয়	پنهو نبو
+album_prop_excluded_yes	相册操作菜单	已排除	Excluded	已排除	Đã loại trừ	Исключено	حذف‌شده	مستبعَد	Xaric edilib	বাদ দেওয়া হয়েছে	حذف بوی
+album_prop_excluded_no	相册操作菜单	未排除	Not excluded	未排除	Không loại trừ	Не исключено	حذف نشده	غير مستبعَد	Xaric edilməyib	বাদ দেওয়া হয়নি	حذف نبو
+nav_favorites	底栏与导航	收藏	Favorites	收藏	Yêu thích	Избранное	دلخواه	المفضلة	Seçilmişlər	পছন্দের	دلخواه
+nav_photos	底栏与导航	照片	Photos	照片	Ảnh	Фото	عکس‌ها	الصور	Şəkillər	ছবি	عکس‌ها
+favorites_files	收藏	照片	Photos	照片	Ảnh	Фото	عکس‌ها	الصور	Şəkillər	ছবি	عکس‌ها
+favorites_folders	收藏	相册	Albums	相簿	Album	Альбомы	آلبوم‌ها	الألبومات	Albomlar	অ্যালবাম	آلبوم‌ها
+favorites_empty_files	收藏	还没有收藏的照片。	No favorite photos yet.	還沒有收藏的照片。	Chưa có ảnh yêu thích.	Пока нет избранных фото.	هنوز عکس دلخواهی نیست.	لا صور مفضلة بعد.	Hələ seçilmiş şəkil yoxdur.	এখনও পছন্দের ছবি নেই।	هنو عکس دلخواهی نیه.
+favorites_empty_folders	收藏	还没有收藏的相册。	No favorite albums yet.	還沒有收藏的相簿。	Chưa có album yêu thích.	Пока нет избранных альбомов.	هنوز آلبوم دلخواهی نیست.	لا ألبومات مفضلة بعد.	Hələ seçilmiş albom yoxdur.	এখনও পছন্দের অ্যালবাম নেই।	هنو آلبوم دلخواهی نیه.
+source_unavailable	照片配置	来源不可用	Source unavailable	來源不可用	Nguồn không dùng được	Источник недоступен	منبع در دسترس نیست	المصدر غير متاح	Mənbə əlçatmaz	উৎস পাওয়া যাচ্ছে না	منبع دأردست نیه
+source_protected	照片配置	受保护，暂不显示	Protected, not shown	受保護，暫不顯示	Được bảo vệ, chưa hiện	Защищено, не показывается	محافظت‌شده، نمایش داده نمی‌شود	محمي، غير معروض	Qorunur, göstərilmir	সুরক্ষিত, দেখানো হচ্ছে না	محافظت‌بوی، پیش دأته نینه
+photo_source_protect	照片配置	保护	Protect	保護	Bảo vệ	Защитить	محافظت	حماية	Qoru	সুরক্ষিত করুন	محافظت کو
+photo_new	照片配置	新建配置	New config	新建配置	Cấu hình mới	Новая настройка	تنظیم جدید	إعداد جديد	Yeni parametr	নতুন কনফিগ	تنظیم جدید
+photo_edit	照片配置	编辑	Edit	編輯	Chỉnh sửa	Изменить	ویرایش	تحرير	Redaktə et	সম্পাদনা	ویرایش
+photo_name	照片配置	名称	Name	名稱	Tên	Название	نام	الاسم	Ad	নাম	نوم
+photo_save	照片配置	保存	Save	儲存	Lưu	Сохранить	ذخیره	حفظ	Saxla	সংরক্ষণ	ذخیره کو
+photo_delete	照片配置	删除配置	Delete config	刪除配置	Xóa cấu hình	Удалить настройку	حذف تنظیم	حذف الإعداد	Parametri sil	কনফিগ মুছুন	تنظیم پاک کو
+photo_delete_confirm	照片配置	只删除这个配置，不删除文件。	Only the config is deleted. Your photos stay.	只刪除這個配置，不刪除檔案。	Chỉ xóa cấu hình, ảnh vẫn còn.	Удаляется только настройка, файлы остаются.	فقط تنظیم حذف می‌شود؛ عکس‌ها می‌مانند.	يُحذف الإعداد فقط، وتبقى صورك.	Yalnız parametr silinir, şəkillər qalır.	শুধু কনফিগ মুছবে, ছবি থাকবে।	فقظ تنظیم پاک بونه؛ عکس‌ها مونن.
+photo_source_favorites	照片配置	已收藏的文件	Favorite items	已收藏的檔案	Mục yêu thích	Избранное	موارد دلخواه	المفضلة	Seçilmişlər	পছন্দের আইটেম	موارد دلخواه
+photo_source_names_more	照片配置	%1$s 等 %2$d 个	%1$s and %2$d more	%1$s 等 %2$d 個	%1$s và %2$d nữa	%1$s и ещё %2$d	%1$s و %2$d مورد دیگر	%1$s و%2$d أخرى	%1$s və daha %2$d	%1$s ও আরও %2$d	%1$s و %2$d تا دیگر
+photo_empty	照片配置	还没有照片配置。	No photo configs yet.	還沒有照片配置。	Chưa có cấu hình ảnh.	Пока нет настроек фото.	هنوز تنظیم عکسی نیست.	لا إعدادات صور بعد.	Hələ foto parametri yoxdur.	এখনও ছবির কনফিগ নেই।	هنو تنظیم عکسی نیه.
+photo_name_required	照片配置	请填写名称	Name is required	請填寫名稱	Nhập tên	Введите название	نام لازم است	الاسم مطلوب	Ad lazımdır	নাম দিতে হবে	نوم لازم ایسه
+photo_sources_required	照片配置	请至少选择一个相册	Pick at least one album	請至少選擇一個相簿	Chọn ít nhất một album	Выберите хотя бы один альбом	حداقل یک آلبوم انتخاب کنید	اختر ألبومًا واحدًا على الأقل	Ən azı bir albom seç	অন্তত একটি অ্যালবাম বাছুন	حداقل یک آلبوم انتخاب کوین
+photo_switch	照片配置	配置	Configs	配置	Cấu hình	Настройки	تنظیم‌ها	الإعدادات	Parametrlər	কনফিগ	تنظیم‌ها
+action_favorite	操作与删除	收藏	Add to favorites	收藏	Thêm vào yêu thích	В избранное	افزودن به دلخواه	أضف إلى المفضلة	Seçilmişlərə əlavə et	পছন্দে যোগ করুন	دلخواه کو
+action_unfavorite	操作与删除	取消收藏	Remove from favorites	取消收藏	Bỏ yêu thích	Убрать из избранного	حذف از دلخواه	إزالة من المفضلة	Seçilmişlərdən çıxar	পছন্দ থেকে সরান	از دلخواه بردار
+search_open	搜索	搜索	Search	搜尋	Tìm kiếm	Поиск	جستجو	بحث	Axtarış	অনুসন্ধান	جستجو
+search_hint	搜索	文件名	File names	檔名	Tên tệp	Имена файлов	نام فایل‌ها	أسماء الملفات	Fayl adları	ফাইলের নাম	نام فایل‌ها
+search_back	搜索	返回	Back	返回	Quay lại	Назад	بازگشت	رجوع	Geri	ফিরুন	وارگرد
+search_clear	搜索	清除	Clear	清除	Xóa	Очистить	پاک کردن	مسح	Təmizlə	মুছুন	پاک کو
+search_empty_none	搜索	没有匹配的文件名	No matching file names	沒有匹配的檔名	Không có tên tệp phù hợp	Нет подходящих имён файлов	نام فایلی مطابقت ندارد	لا أسماء ملفات مطابقة	Uyğun fayl adı yoxdur	মিলে যাওয়া ফাইলের নাম নেই	نام فایلی پیدا نینه
+security_open	安全锁	安全	Security	安全	Bảo mật	Безопасность	امنیت	الأمان	Təhlükəsizlik	নিরাপত্তা	امنیت
+security_title	安全锁	安全锁	App lock	安全鎖	Khóa ứng dụng	Блокировка приложения	قفل برنامه	قفل التطبيق	Tətbiq kilidi	অ্যাপ লক	قفل برنامه
+security_back	安全锁	返回	Back	返回	Quay lại	Назад	بازگشت	رجوع	Geri	ফিরুন	وارگرد
+security_cancel	安全锁	取消	Cancel	取消	Hủy	Отмена	لغو	إلغاء	Ləğv et	বাতিল	لغو
+security_continue	安全锁	继续	Continue	繼續	Tiếp tục	Продолжить	ادامه	متابعة	Davam et	চালিয়ে যান	ادامه
+security_lock_app	安全锁	整个应用	Whole app	整個應用	Toàn bộ ứng dụng	Всё приложение	کل برنامه	التطبيق كله	Bütün tətbiq	পুরো অ্যাপ	همه برنامه
+security_lock_hidden	安全锁	隐藏项	Hidden items	隱藏項	Mục ẩn	Скрытые элементы	موارد پنهان	العناصر المخفية	Gizli elementlər	লুকানো আইটেম	موارد پنهو
+security_lock_excluded	安全锁	排除项是否可见	Excluded items	排除項是否可見	Mục loại trừ	Исключённые элементы	موارد حذف‌شده	العناصر المستبعدة	Xaric edilmişlər	বাদ দেওয়া আইটেম	موارد حذف‌بوی
+security_lock_delete	安全锁	删除	Deleting	刪除	Xóa	Удаление	حذف	الحذف	Sil mə	হটানো	پاک کردن
+security_lock_favorites	安全锁	收藏	Favorites	收藏	Yêu thích	Избранное	دلخواه	المفضلة	Seçilmişlər	পছন্দের	دلخواه
+security_lock_photos	安全锁	照片配置	Photo configs	照片配置	Cấu hình ảnh	Настройки фото	تنظیمات عکس	إعدادات الصور	Foto parametrləri	ছবির কনফিগ	تنظیمات عکس
+security_hint_app	安全锁	打开应用时需要解锁	Unlock when the app opens	開啟應用時需要解鎖	Mở khóa khi mở ứng dụng	Разблокировка при открытии приложения	هنگام باز شدن برنامه قفل باز شود	فتح القفل عند فتح التطبيق	Tətbiq açılarkən kilid açılsın	অ্যাপ খুললে আনলক	وقتِ وا بون برنامه قفل وا بوه
+security_hint_hidden	安全锁	解锁后把隐藏项显示 5 分钟	Show hidden items for 5 minutes after unlocking	解鎖後把隱藏項顯示 5 分鐘	Hiện mục ẩn 5 phút sau khi mở khóa	Показывать скрытые элементы 5 минут после разблокировки	پس از رفع قفل، موارد پنهان ۵ دقیقه نمایش داده شوند	إظهار العناصر المخفية 5 دقائق بعد فتح القفل	Kilid açılandan sonra gizli elementlər 5 dəqiqə görünsün	আনলকের পর ৫ মিনিট লুকানো আইটেম দেখান	بعد رفع قفل، موارد پنهو ۵ دقیقه پیش دأته بون
+security_hint_excluded	安全锁	解锁后才能查看和更改排除列表	View and change excluded items after unlocking	解鎖後才能檢視和更改排除列表	Xem và sửa mục loại trừ sau khi mở khóa	Просмотр и изменение исключённых после разблокировки	مشاهده و تغییر موارد حذف‌شده پس از رفع قفل	عرض وتعديل المستبعدة بعد فتح القفل	Kilid açılandan sonra xaric edilmişlərə bax və dəyiş	আনলকের পর বাদ দেওয়া আইটেম দেখা ও বদলানো	بعد رفع قفل، موارد حذف‌بوی ره ببینن و عوض کوین
+security_hint_delete	安全锁	删除进回收站之前需要解锁	Unlock before moving to the recycle bin	刪除進回收桶之前需要解鎖	Mở khóa trước khi chuyển vào thùng rác	Разблокировка перед удалением в корзину	پیش از حذف به سطل، قفل باز شود	فتح القفل قبل النقل إلى سلة المحذوفات	Səbətə silməzdən əvvəl kilidi aç	রিসাইকেল বিনে নেওয়ার আগে আনলক	قبلِ پاک کردن به سطل، قفل وا بوه
+security_hint_favorites	安全锁	打开收藏之前需要解锁	Unlock before opening favorites	開啟收藏之前需要解鎖	Mở khóa trước khi mở mục yêu thích	Разблокировка перед открытием избранного	پیش از باز کردن دلخواه‌ها قفل باز شود	فتح القفل قبل فتح المفضلة	Seçilmişləri açmazdan əvvəl kilidi aç	পছন্দ খোলার আগে আনলক	قبلِ وا کردن دلخواهها قفل وا بوه
+security_hint_photos	安全锁	打开照片配置之前需要解锁	Unlock before opening photo configs	開啟照片配置之前需要解鎖	Mở khóa trước khi mở cấu hình ảnh	Разблокировка перед открытием настроек фото	پیش از باز کردن تنظیمات عکس قفل باز شود	فتح القفل قبل فتح إعدادات الصور	Foto parametrlərini açmazdan əvvəl kilidi aç	ছবির কনফিগ খোলার আগে আনলক	قبلِ وا کردن تنظیمات عکس قفل وا بوه
+security_method_off	安全锁	关闭	Off	關閉	Tắt	Выкл.	خاموش	إيقاف	Bağlı	বন্ধ	خاموش
+security_method_pin	安全锁	PIN	PIN	PIN	PIN	PIN	پین	رمز PIN	PIN	পিন	پین
+security_method_pattern	安全锁	图案	Pattern	圖案	Hình mở khóa	Графический ключ	الگو	النمط	Naxış	প্যাটার্ন	الگو
+security_method_biometric	安全锁	生物识别	Biometrics	生物識別	Sinh trắc học	Биометрия	زیست‌سنجی	التحقق الحيوي	Biometriya	বায়োমেট্রিক্স	زیست‌سنجی
+security_method_biometric_pin	安全锁	生物识别（备用 PIN）	Biometrics + PIN	生物識別（備用 PIN）	Sinh trắc học + PIN	Биометрия + PIN	زیست‌سنجی + پین	التحقق الحيوي + PIN	Biometriya + PIN	বায়োমেট্রিক্স + পিন	زیست‌سنجی + پین
+security_method_biometric_pattern	安全锁	生物识别（备用图案）	Biometrics + pattern	生物識別（備用圖案）	Sinh trắc học + hình	Биометрия + ключ	زیست‌سنجی + الگو	التحقق الحيوي + النمط	Biometriya + naxış	বায়োমেট্রিক্স + প্যাটার্ন	زیست‌سنجی + الگو
+security_unlock_title	安全锁	解锁	Unlock	解鎖	Mở khóa	Разблокировать	رفع قفل	فتح القفل	Kilidi aç	আনলক	رفع قفل
+security_unlock_note	安全锁	解锁只在本次使用期间有效。	Unlocking lasts only for this session.	解鎖只在本次使用期間有效。	Chỉ có hiệu lực trong lần dùng này.	Разблокировка действует до конца сеанса.	رفع قفل فقط تا پایان همین استفاده معتبر است.	يفتح القفل لهذه الجلسة فقط.	Kilid yalnız bu sessiya üçün açılır.	আনলক শুধু এই সেশনের জন্য।	رفع قفل فقظ تا آخر ای استفاده ایسه.
+security_unlock_app	安全锁	解锁后才能查看相册	Unlock to view your albums	解鎖後才能檢視相簿	Mở khóa để xem album	Разблокируйте, чтобы открыть альбомы	برای دیدن آلبوم‌ها قفل را باز کنید	افتح القفل لعرض الألبومات	Albomları görmək üçün kilidi aç	অ্যালবাম দেখতে আনলক করুন	سی دیدن آلبومل قفل ره وا کوین
+security_unlock_hidden	安全锁	解锁后临时显示隐藏项 5 分钟	Unlock to show hidden items for 5 minutes	解鎖後臨時顯示隱藏項 5 分鐘	Mở khóa để hiện mục ẩn trong 5 phút	Разблокируйте, чтобы показать скрытые на 5 минут	برای نمایش ۵ دقیقه‌ای موارد پنهان قفل را باز کنید	افتح القفل لإظهار المخفية 5 دقائق	5 dəqiqə gizli elementləri görmək üçün kilidi aç	৫ মিনিট লুকানো আইটেম দেখতে আনলক	سی پیش دأتن ۵ دقیقه‌ای موارد پنهو قفل ره وا کوین
+security_unlock_excluded	安全锁	更改排除项前需要解锁	Unlock to change excluded items	更改排除項前需要解鎖	Mở khóa để sửa mục loại trừ	Разблокируйте, чтобы изменить исключённые	برای تغییر موارد حذف‌شده قفل را باز کنید	افتح القفل لتعديل المستبعدة	Xaric edilmişləri dəyişmək üçün kilidi aç	বাদ দেওয়া আইটেম বদলাতে আনলক	سی عوض کردن موارد حذف‌بوی قفل ره وا کوین
+security_unlock_delete	安全锁	删除前需要解锁	Unlock to delete	刪除前需要解鎖	Mở khóa để xóa	Разблокируйте, чтобы удалить	برای حذف قفل را باز کنید	افتح القفل للحذف	Silmək üçün kilidi aç	হটাতে আনলক	سی پاک کردن قفل ره وا کوین
+security_unlock_favorites	安全锁	解锁后才能查看收藏	Unlock to view favorites	解鎖後才能檢視收藏	Mở khóa để xem mục yêu thích	Разблокируйте, чтобы открыть избранное	برای دیدن دلخواه‌ها قفل را باز کنید	افتح القفل لعرض المفضلة	Seçilmişləri görmək üçün kilidi aç	পছন্দ দেখতে আনলক	سی دیدن دلخواهها قفل ره وا کوین
+security_unlock_photos	安全锁	解锁后才能查看照片配置	Unlock to view photo configs	解鎖後才能檢視照片配置	Mở khóa để xem cấu hình ảnh	Разблокируйте, чтобы открыть настройки фото	برای دیدن تنظیمات عکس قفل را باز کنید	افتح القفل لعرض إعدادات الصور	Foto parametrlərini görmək üçün kilidi aç	ছবির কনফিগ দেখতে আনলক	سی دیدن تنظیمات عکس قفل ره وا کوین
+security_pin_hint	安全锁	输入 4 到 8 位数字	Enter 4–8 digits	輸入 4 到 8 位數字	Nhập 4–8 chữ số	Введите 4–8 цифр	۴ تا ۸ رقم وارد کنید	أدخل 4–8 أرقام	4–8 rəqəm daxil edin	৪–৮ সংখ্যা দিন	۴ تا ۸ رقم وارد کوین
+security_pin_confirm	安全锁	再次输入 PIN	Enter the PIN again	再次輸入 PIN	Nhập lại PIN	Введите PIN ещё раз	پین را دوباره وارد کنید	أدخل رمز PIN مرة أخرى	PIN-i yenidən daxil edin	আবার পিন দিন	پین ره دوباره وارد کوین
+security_pin_mismatch	安全锁	两次输入不一致	The PINs don't match	兩次輸入不一致	PIN không khớp	PIN не совпадают	پین‌ها یکی نیستند	رمزا PIN غير متطابقين	PIN-lər uyğun gəlmir	পিন মেলেনি	پینل یکی نینه
+security_pin_invalid	安全锁	PIN 需要 4 到 8 位数字	PIN must be 4–8 digits	PIN 需要 4 到 8 位數字	PIN phải có 4–8 chữ số	PIN — от 4 до 8 цифр	پین باید ۴ تا ۸ رقم باشد	يجب أن يكون PIN من 4 إلى 8 أرقام	PIN 4–8 rəqəm olmalıdır	পিন ৪–৮ সংখ্যার হতে হবে	پین باید ۴ تا ۸ رقم بوه
+security_pin_wrong	安全锁	PIN 不正确	Wrong PIN	PIN 不正確	PIN không đúng	Неверный PIN	پین نادرست	رمز PIN غير صحيح	PIN yanlışdır	পিন ভুল	پین نادرست ایسه
+security_pattern_hint	安全锁	连接至少 4 个点	Connect at least 4 dots	連線至少 4 個點	Nối ít nhất 4 điểm	Соедините минимум 4 точки	حداقل ۴ نقطه را وصل کنید	صِل 4 نقاط على الأقل	Ən azı 4 nöqtə birləşdirin	অন্তত ৪টি বিন্দু জোড়া দিন	حداقل ۴ نقطه ره وصل کوین
+security_pattern_confirm	安全锁	再次绘制图案	Draw the pattern again	再次繪製圖案	Vẽ lại hình mở khóa	Повторите графический ключ	الگو را دوباره بکشید	ارسم النمط مرة أخرى	Naxışı yenidən çək	আবার প্যাটার্ন আঁকুন	الگو ره دوباره بکشین
+security_pattern_mismatch	安全锁	两次图案不一致	The patterns don't match	兩次圖案不一致	Hình không khớp	Ключи не совпадают	الگوها یکی نیستند	النمطان غير متطابقين	Naxışlar uyğun gəlmir	প্যাটার্ন মেলেনি	الگوهل یکی نینه
+security_pattern_short	安全锁	图案至少连接 4 个点	Connect at least 4 dots	圖案至少連線 4 個點	Nối ít nhất 4 điểm	Соедините минимум 4 точки	حداقل ۴ نقطه را وصل کنید	صِل 4 نقاط على الأقل	Ən azı 4 nöqtə birləşdirin	অন্তত ৪টি বিন্দু জোড়া দিন	حداقل ۴ نقطه ره وصل کوین
+security_pattern_wrong	安全锁	图案不正确	Wrong pattern	圖案不正確	Hình không đúng	Неверный ключ	الگو نادرست	النمط غير صحيح	Naxış yanlışdır	প্যাটার্ন ভুল	الگو نادرست ایسه
+security_biometric_prompt_title	安全锁	验证身份	Verify it's you	驗證身份	Xác minh bạn	Подтвердите личность	هویت خود را تأیید کنید	تحقق من هويتك	Kimliyini təsdiqlə	আপনি কে যাচাই করুন	هویت خوتون ره تأیید کوین
+security_biometric_prompt_subtitle	安全锁	使用指纹或面容解锁	Use fingerprint or face to unlock	使用指紋或面容解鎖	Dùng vân tay hoặc khuôn mặt	Отпечаток или лицо	با اثر انگشت یا چهره باز کنید	استخدم البصمة أو الوجه	Barmaq izi və ya üzlə aç	আঙুলের ছাপ বা মুখ দিয়ে আনলক	با انگشت یا چهره قفل ره وا کوین
+security_biometric_negative	安全锁	使用备用方式	Use fallback	使用備用方式	Dùng cách dự phòng	Другой способ	از روش جایگزین استفاده کنید	استخدم البديل	Ehtiyat üsuldan istifadə et	বিকল্প ব্যবহার করুন	از جایگزین استفاده کوین
+security_biometric_unavailable	安全锁	此设备无法使用生物识别	Biometrics aren't available on this device	此裝置無法使用生物識別	Thiết bị này không hỗ trợ sinh trắc học	Биометрия недоступна на этом устройстве	زیست‌سنجی در این دستگاه در دسترس نیست	التحقق الحيوي غير متاح على هذا الجهاز	Bu cihazda biometriya yoxdur	এই ডিভাইসে বায়োমেট্রিক্স নেই	زیست‌سنجی ای دستگاه دله نیه
+security_biometric_waiting	安全锁	请完成系统的生物识别	Finish the system prompt	請完成系統的生物識別	Hoàn tất hộp thoại hệ thống	Завершите системный запрос	پنجرهٔ سیستم را کامل کنید	أكمل مطالبة النظام	Sistem pəncərəsini tamamla	সিস্টেম প্রম্পট শেষ করুন	پنجره سیستم ره تموم کوین
+security_biometric_cancelled	安全锁	已取消生物识别	Biometric check cancelled	已取消生物識別	Đã hủy sinh trắc học	Биометрия отменена	زیست‌سنجی لغو شد	أُلغي التحقق الحيوي	Biometriya ləğv edildi	বায়োমেট্রিক্স বাতিল	زیست‌سنجی لغو بوی
+security_backup_title	安全锁	生物识别必须设置备用 PIN 或图案	Biometrics need a fallback PIN or pattern	生物識別必須設定備用 PIN 或圖案	Sinh trắc học cần PIN hoặc hình dự phòng	Для биометрии нужен резервный PIN или ключ	زیست‌سنجی به پین یا الگوی جایگزین نیاز دارد	التحقق الحيوي يحتاج PIN أو نمطًا بديلًا	Biometriya üçün ehtiyat PIN və ya naxış lazımdır	বায়োমেট্রিক্সের জন্য বিকল্প পিন বা প্যাটার্ন দরকার	زیست‌سنجی پین یا الگوی جایگزین لازم داره
+security_backup_pin	安全锁	备用 PIN	Fallback PIN	備用 PIN	PIN dự phòng	Резервный PIN	پین جایگزین	PIN بديل	Ehtiyat PIN	বিকল্প পিন	پین جایگزین
+security_backup_pattern	安全锁	备用图案	Fallback pattern	備用圖案	Hình dự phòng	Резервный ключ	الگوی جایگزین	نمط بديل	Ehtiyat naxış	বিকল্প প্যাটার্ন	الگوی جایگزین
+security_verify_biometric	安全锁	验证生物识别并保存	Verify and save	驗證生物識別並儲存	Xác minh và lưu	Подтвердить и сохранить	تأیید و ذخیره	تحقق واحفظ	Təsdiqlə və yadda saxla	যাচাই করে সংরক্ষণ	تأیید و ذخیره کو
+security_retry	安全锁	重试	Try again	重試	Thử lại	Повторить	تلاش دوباره	إعادة المحاولة	Yenidən cəhd et	আবার চেষ্টা করুন	دوباره تلاش
+security_use_backup	安全锁	使用备用方式	Use fallback	使用備用方式	Dùng cách dự phòng	Другой способ	روش جایگزین	استخدام البديل	Ehtiyat üsul	বিকল্প ব্যবহার	جایگزین
+security_no_backup	安全锁	没有可用的备用 PIN 或图案	No fallback PIN or pattern for this lock	沒有可用的備用 PIN 或圖案	Không có PIN hoặc hình dự phòng cho khóa này	Для этой блокировки нет резервного PIN или ключа	برای این قفل پین یا الگوی جایگزین نیست	لا يوجد PIN أو نمط بديل لهذا القفل	Bu kilid üçün ehtiyat PIN və ya naxış yoxdur	এই লকের বিকল্প পিন বা প্যাটার্ন নেই	ای قفل سی پین یا الگوی جایگزین نیه
+security_save_failed	安全锁	无法保存这把锁	Couldn't save this lock	無法儲存這把鎖	Không lưu được khóa này	Не удалось сохранить блокировку	این قفل ذخیره نشد	تعذّر حفظ هذا القفل	Bu kilid yadda saxlanıla bilmədi	এই লক সংরক্ষণ করা যায়নি	ای قفل ذخیره نبو
+security_current	安全锁	当前：%1$s	Current: %1$s	當前：%1$s	Hiện tại: %1$s	Сейчас: %1$s	فعلی: %1$s	الحالي: %1$s	Hazırda: %1$s	বর্তমান: %1$s	ایسایی: %1$s
+security_set_credential	安全锁	设置解锁	Set unlock	設定解鎖	Đặt cách mở khóa	Задать разблокировку	تعیین روش رفع قفل	إعداد فتح القفل	Kilidi qur	আনলক সেট করুন	رفع قفل چیدن
+security_change_credential	安全锁	更改	Change	更改	Đổi	Изменить	تغییر	تغيير	Dəyiş	বদলান	عوض کردن
+security_clear_credential	安全锁	关闭解锁	Turn off unlock	關閉解鎖	Tắt mở khóa	Отключить разблокировку	خاموش کردن رفع قفل	إيقاف فتح القفل	Kilidi söndür	আনলক বন্ধ করুন	رفع قفل خاموش کو
+security_credential_section	安全锁	解锁方式	Unlock method	解鎖方式	Cách mở khóa	Способ разблокировки	روش رفع قفل	طريقة فتح القفل	Kilid açma üsulu	আনলকের পদ্ধতি	روش رفع قفل
+security_switches_section	安全锁	需要解锁的操作	Requires unlock	需要解鎖的操作	Cần mở khóa	Требуют разблокировки	نیازمند رفع قفل	يتطلب فتح القفل	Kilid tələb edir	আনলক দরকার	رفع قفل لازم داره
+security_merged_title	安全锁	解锁方式已合并	Unlock methods merged	解鎖方式已合併	Cách mở khóa đã gộp	Способы разблокировки объединены	روش‌های رفع قفل یکی شدند	تم دمج طرق فتح القفل	Kilid açma üsulları birləşdirildi	আনলকের পদ্ধতি একত্র হয়েছে	روش‌های رفع قفل یکجا بوی
+security_merged_body	安全锁	原先开着的锁用了不同的 PIN，现在共用一套。	The locks you had used different PINs. They now share one.	原先開著的鎖用了不同的 PIN，現在共用一套。	Các khóa trước dùng PIN khác nhau, nay dùng chung một PIN.	Раньше блокировки использовали разные PIN, теперь общий.	قفل‌های قبلی پین‌های جدا داشتند؛ حالا یک پین مشترک دارند.	كانت الأقفال تستخدم رموزًا مختلفة، والآن تشترك في رمز واحد.	Əvvəlkilər fərqli PIN istifadə edirdi, indi biri hamıya aiddir.	আগের লকগুলো আলাদা পিন ব্যবহার করত, এখন একটি পিন শেয়ার করে।	قفل‌های قبل پین‌های جدا داشتن؛ ایسا یک پین مشترک دارن.
+security_merged_ack	安全锁	知道了	Got it	知道了	Đã hiểu	Понятно	فهمیدم	فهمت	Anladım	বুঝেছি	فهمیدم
+security_reveal_hidden	安全锁	临时显示隐藏项	Show hidden items	臨時顯示隱藏項	Hiện mục ẩn	Показать скрытые	نمایش موارد پنهان	إظهار العناصر المخفية	Gizli elementləri göstər	লুকানো আইটেম দেখান	موارد پنهو ره پیش بده
+security_hidden_off	安全锁	这把锁关闭时，隐藏项保持隐藏。	While this lock is off, hidden items stay hidden.	這把鎖關閉時，隱藏項保持隱藏。	Khi tắt khóa này, mục ẩn vẫn ẩn.	Пока блокировка выключена, скрытые элементы остаются скрытыми.	وقتی این قفل خاموش است، موارد پنهان پنهان می‌مانند.	عند إيقاف هذا القفل تبقى العناصر المخفية مخفية.	Bu kilid bağlıykən gizli elementlər gizli qalır.	এই লক বন্ধ থাকলে লুকানো আইটেম লুকানোই থাকে।	وقتی ای قفل خاموش ایسه، موارد پنهو پنهو مونن.
+security_hidden_shown	安全锁	隐藏项正在临时显示，到点后恢复隐藏。	Hidden items are showing temporarily; they'll hide again when time's up.	隱藏項正在臨時顯示，到點後恢復隱藏。	Mục ẩn đang hiện tạm; hết giờ sẽ ẩn lại.	Скрытые элементы показаны временно и снова скроются.	موارد پنهان موقتاً نمایش داده می‌شوند و پس از پایان زمان پنهان می‌شوند.	العناصر المخفية ظاهرة مؤقتًا وستُخفى عند انتهاء الوقت.	Gizli elementlər müvəqqəti görünür; vaxt bitəndə yenə gizlənir.	লুকানো আইটেম সাময়িকভাবে দেখা যাচ্ছে; সময় শেষে আবার লুকাবে।	موارد پنهو موقت پیش دأته بونده؛ وقت تموم بوه دوباره پنهو بونن.
+security_excluded_title	安全锁	排除项	Excluded items	排除項	Mục loại trừ	Исключённые элементы	موارد حذف‌شده	العناصر المستبعدة	Xaric edilmişlər	বাদ দেওয়া আইটেম	موارد حذف‌بوی
+security_excluded_locked	安全锁	排除列表已锁定。解锁后才能查看和更改。	Excluded items are locked. Unlock to view or change them.	排除列表已鎖定。解鎖後才能檢視和更改。	Danh sách loại trừ đã khóa. Mở khóa để xem hoặc sửa.	Исключённые заблокированы. Разблокируйте для просмотра и изменений.	موارد حذف‌شده قفل است. برای دیدن یا تغییر قفل را باز کنید.	العناصر المستبعدة مقفلة. افتح القفل لعرضها أو تعديلها.	Xaric edilmişlər kilidlidir. Görmək və dəyişmək üçün kilidi aç.	বাদ দেওয়া আইটেম লক করা। দেখতে বা বদলাতে আনলক করুন।	موارد حذف‌بوی قفل ایسه. سی دیدن یا عوض کردن قفل ره وا کوین.
+security_excluded_note	安全锁	这些位置不会出现在相册里。解锁后可以查看或取消排除。	These locations don't appear in albums. Unlock to view or include them again.	這些位置不會出現在相簿裡。解鎖後可以檢視或取消排除。	Vị trí này không hiện trong album. Mở khóa để xem hoặc bỏ loại trừ.	Эти места не видны в альбомах. Разблокируйте, чтобы просмотреть или вернуть.	این مسیرها در آلبوم‌ها دیده نمی‌شوند. برای دیدن یا برگرداندن قفل را باز کنید.	هذه المواقع لا تظهر في الألبومات. افتح القفل لعرضها أو إعادتها.	Bu yerlər albomlarda görünmür. Görmək və ya geri qaytarmaq üçün kilidi aç.	এই জায়গাগুলো অ্যালবামে দেখা যায় না। দেখতে বা ফেরাতে আনলক করুন।	ای مسیرها آلبومل دله پیدا نینن. سی دیدن یا وارگرداندن قفل ره وا کوین.
+security_excluded_empty	安全锁	没有排除前缀	Nothing excluded	沒有排除字首	Không có mục loại trừ	Ничего не исключено	چیزی حذف نشده	لا شيء مستبعد	Xaric edilən yoxdur	কিছু বাদ দেওয়া নেই	چیزی حذف نبو
+security_excluded_remove	安全锁	取消排除	Include again	取消排除	Bỏ loại trừ	Вернуть	برگرداندن	إعادة الإدراج	Geri qaytar	ফেরান	وارگرداندن
+security_excluded_unlock	安全锁	解锁排除项	Unlock	解鎖排除項	Mở khóa	Разблокировать	رفع قفل	فتح القفل	Kilidi aç	আনলক	رفع قفل
+system_pick_hint	系统集成	点按一项，把这个文件返回给应用。	Tap an item to return that file.	點按一項，把這個檔案返回給應用。	Chạm một mục để trả tệp đó.	Коснитесь элемента, чтобы вернуть файл.	یک مورد را بزنید تا همان فایل برگردانده شود.	اضغط عنصرًا لإرجاع ذلك الملف.	Faylı qaytarmaq üçün bir elementə toxun.	ফাইলটি ফেরাতে একটি আইটেমে ট্যাপ করুন।	یه مورد ره بزنید تا همو فایل وارگرده.
+system_wallpaper_hint	系统集成	点按一张图片，设为壁纸。	Tap a photo to set it as wallpaper.	點按一張圖片，設為桌布。	Chạm một ảnh để đặt làm hình nền.	Коснитесь фото, чтобы поставить обои.	یک عکس را بزنید تا پس‌زمینه شود.	اضغط صورة لتعيينها خلفية.	Divar kağızı üçün bir şəklə toxun.	ওয়ালপেপার করতে একটি ছবিতে ট্যাপ করুন।	یه عکس ره بزنید تا والپیپر بوه.
+system_wallpaper_failed	系统集成	无法设置壁纸	Couldn't set wallpaper	無法設定桌布	Không đặt được hình nền	Не удалось поставить обои	پس‌زمینه تنظیم نشد	تعذّر تعيين الخلفية	Divar kağızı qoyula bilmədi	ওয়ালপেপার সেট করা যায়নি	والپیپر تنظیم نبو
+system_wallpaper_done	系统集成	已设为壁纸	Wallpaper set	已設為桌布	Đã đặt hình nền	Обои установлены	پس‌زمینه تنظیم شد	تم تعيين الخلفية	Divar kağızı qoyuldu	ওয়ালপেপার সেট হয়েছে	والپیپر تنظیم بوی
+system_view_failed_title	系统集成	无法打开	Can't open	無法開啟	Không mở được	Не удалось открыть	باز نشد	تعذّر الفتح	Açıla bilmir	খোলা যায়নি	وا نبو
+system_view_failed_body	系统集成	这个链接没有指向单个文件，所以没有打开。	The link didn't point to a single file, so nothing was opened.	這個連結沒有指向單個檔案，所以沒有開啟。	Liên kết không trỏ tới một tệp duy nhất nên không mở.	Ссылка не указывала на один файл, поэтому ничего не открыто.	این پیوند به یک فایل مشخص اشاره نداشت، پس چیزی باز نشد.	لم يكن الرابط يشير إلى ملف واحد، لذا لم يُفتح شيء.	Keçid tək fayla işarə etmədiyi üçün heç nə açılmadı.	লিংকটি একক ফাইল দেখায়নি, তাই কিছু খোলা হয়নি।	ای لینک به یک فایل اشاره نکرد، پس چیزی وا نبو.
+system_close	系统集成	关闭	Close	關閉	Đóng	Закрыть	بستن	إغلاق	Bağla	বন্ধ	بستن
+system_pick_failed	系统集成	无法返回这个文件	Couldn't return this file	無法返回這個檔案	Không trả được tệp này	Не удалось вернуть файл	این فایل برگردانده نشد	تعذّر إرجاع هذا الملف	Bu fayl qaytarıla bilmədi	এই ফাইল ফেরানো যায়নি	ای فایل وارگردانده نبو
+edit_title	图片编辑器	编辑	Edit	編輯	Chỉnh sửa	Редактирование	ویرایش	تحرير	Redaktə	সম্পাদনা	ویرایش
+edit_caption	图片编辑器	保存时会写回打开时的拍摄信息，像素已按当时的方向摆正。	Edits keep the capture info read when the image was opened, and pixels are already upright.	儲存時會寫回開啟時的拍攝資訊，畫素已按當時的方向擺正。	Khi lưu sẽ giữ thông tin chụp lúc mở ảnh; điểm ảnh đã được xoay đúng.	При сохранении сохраняется информация съёмки, прочитанная при открытии; пиксели уже выровнены.	هنگام ذخیره، اطلاعات عکاسی خوانده‌شده در زمان باز شدن حفظ می‌شود؛ پیکسل‌ها از قبل مرتب شده‌اند.	عند الحفظ تُحفظ معلومات الالتقاط المقروءة عند الفتح، والبكسلات مصححة مسبقًا.	Saxlanarkən açılışda oxunan çəkiliş məlumatı saxlanılır; piksellər artıq düzəldilib.	সংরক্ষণে খোলার সময় পড়া তোলার তথ্য থাকে; পিক্সেল আগেই সোজা করা।	وقتِ ذخیره، اطلاعات عکاسی که وقتِ وا کردن خوانده بوی حفظ بونه؛ پیکسل‌ها از قبل مرتب بوی.
+edit_video_rejected	图片编辑器	无法编辑视频	Can't edit videos	無法編輯影片	Không sửa được video	Видео не редактируется	ویدیو قابل ویرایش نیست	لا يمكن تحرير الفيديو	Videolar redaktə olunmur	ভিডিও সম্পাদনা করা যায় না	ویدیو ویرایش بونه نینه
+edit_video_rejected_body	图片编辑器	视频不能在图片编辑器里修改。	Videos can't be changed in the photo editor.	影片不能在圖片編輯器裡修改。	Video không sửa được trong trình sửa ảnh.	Видео нельзя изменить в редакторе фото.	ویدیو در ویرایشگر عکس تغییر نمی‌کند.	لا يمكن تغيير الفيديو في محرر الصور.	Videolar foto redaktorunda dəyişdirilmir.	ছবির এডিটরে ভিডিও বদলানো যায় না।	ویدیو ویرایشگر عکس دله عوض بونه نینه.
+edit_load_failed	图片编辑器	无法打开这张图片	Can't open this image	無法開啟這張圖片	Không mở được ảnh này	Не удалось открыть изображение	این عکس باز نشد	تعذّر فتح هذه الصورة	Bu şəkil açıla bilmir	এই ছবি খোলা যায়নি	ای عکس وا نبو
+edit_tool_filter	图片编辑器	滤镜	Filter	濾鏡	Bộ lọc	Фильтр	فیلتر	مرشح	Filtr	ফিল্টার	فیلتر
+edit_tool_crop	图片编辑器	裁剪	Crop	裁剪	Cắt	Обрезка	برش	اقتصاص	Kəsmə	ক্রপ	برش
+edit_tool_draw	图片编辑器	画笔	Brush	畫筆	Cọ	Кисть	قلم‌مو	فرشاة	Fırça	ব্রাশ	قلم
+edit_filter_none	图片编辑器	原图	Original	原圖	Gốc	Оригинал	اصلی	الأصل	Orijinal	আসল	اصلی
+edit_filter_gray	图片编辑器	灰度	Grayscale	灰度	Thang xám	Ч/б	خاکستری	تدرج رمادي	Boz ton	গ্রেস্কেল	خاکستری
+edit_filter_sepia	图片编辑器	怀旧	Sepia	懷舊	Nâu cũ	Сепия	سپیا	سيبيا	Sepiya	সেপিয়া	سپیا
+edit_filter_bright	图片编辑器	增亮	Brighter	增亮	Sáng hơn	Ярче	روشن‌تر	أكثر إشراقًا	Daha parlaq	উজ্জ্বলতর	روشن‌تر
+edit_filter_contrast	图片编辑器	对比	Contrast	對比	Tương phản	Контраст	کنتراست	تباين	Kontrast	কনট্রাস্ট	کنتراست
+edit_filter_cool	图片编辑器	冷色	Cool	冷色	Lạnh	Холодный	سرد	بارد	Soyuq	শীতল	سرد
+edit_filter_warm	图片编辑器	暖色	Warm	暖色	Ấm	Тёплый	گرم	دافئ	İsti	উষ্ণ	گرم
+edit_filter_invert	图片编辑器	反相	Invert	反相	Đảo màu	Инверсия	معکوس	عكس الألوان	İnversiya	ইনভার্ট	وارو
+edit_rotate	图片编辑器	旋转	Rotate	旋轉	Xoay	Поворот	چرخش	تدوير	Fırlat	ঘোরান	چرخش
+edit_flip_h	图片编辑器	水平翻转	Flip horizontally	水平翻轉	Lật ngang	Отразить по горизонтали	آینه افقی	قلب أفقي	Üfüqi çevir	অনুভূমিক উল্টান	افقی وارو
+edit_flip_v	图片编辑器	垂直翻转	Flip vertically	垂直翻轉	Lật dọc	Отразить по вертикали	آینه عمودی	قلب عمودي	Şaquli çevir	উল্লম্ব উল্টান	عمودی وارو
+edit_crop_apply	图片编辑器	应用裁剪	Apply crop	應用裁剪	Áp dụng cắt	Применить обрезку	اعمال برش	تطبيق الاقتصاص	Kəsmi tətbiq et	ক্রপ প্রয়োগ	برش اعمال کو
+edit_crop_left	图片编辑器	左	Left	左	Trái	Слева	چپ	يسار	Sol	বাম	چپ
+edit_crop_top	图片编辑器	上	Top	上	Trên	Сверху	بالا	أعلى	Üst	উপর	بالا
+edit_crop_right	图片编辑器	右	Right	右	Phải	Справа	راست	يمين	Sağ	ডান	راست
+edit_crop_bottom	图片编辑器	下	Bottom	下	Dưới	Снизу	پایین	أسفل	Alt	নিচে	پایین
+edit_aspect_free	图片编辑器	自由	Free	自由	Tự do	Свободно	آزاد	حر	Sərbəst	মুক্ত	آزاد
+edit_aspect_1_1	图片编辑器	1:1	1:1	1:1	1:1	1:1	۱:۱	1:1	1:1	1:1	۱:۱
+edit_aspect_4_3	图片编辑器	4:3	4:3	4:3	4:3	4:3	۴:۳	4:3	4:3	4:3	۴:۳
+edit_aspect_16_9	图片编辑器	16:9	16:9	16:9	16:9	16:9	۱۶:۹	16:9	16:9	16:9	۱۶:۹
+edit_resize_width	图片编辑器	宽	Width	寬	Rộng	Ширина	عرض	العرض	Genişlik	প্রস্থ	عرض
+edit_resize_height	图片编辑器	高	Height	高	Cao	Высота	ارتفاع	الارتفاع	Hündürlük	উচ্চতা	ارتفاع
+edit_resize_apply	图片编辑器	应用尺寸	Apply size	應用尺寸	Áp dụng kích thước	Применить размер	اعمال اندازه	تطبيق الحجم	Ölçünü tətbiq et	আকার প্রয়োগ	اندازه اعمال کو
+edit_resize_invalid	图片编辑器	宽和高需要大于 0 且不超过 8192	Width and height must be 1–8192	寬和高需要大於 0 且不超過 8192	Chiều rộng và cao phải từ 1–8192	Ширина и высота — от 1 до 8192	عرض و ارتفاع باید ۱ تا ۸۱۹۲ باشند	يجب أن يكون العرض والارتفاع 1–8192	En və hündürlük 1–8192 olmalıdır	প্রস্থ ও উচ্চতা ১–৮১৯২ হতে হবে	عرض و ارتفاع باید ۱ تا ۸۱۹۲ بون
+edit_brush_color	图片编辑器	颜色	Color	顏色	Màu	Цвет	رنگ	اللون	Rəng	রং	رنگ
+edit_brush_mosaic	图片编辑器	马赛克	Mosaic	馬賽克	Mosaic	Мозаика	موزاییک	فسيفساء	Mozaika	মোজাইক	موزاییک
+edit_brush_blur	图片编辑器	模糊	Blur	模糊	Làm mờ	Размытие	محو کردن	تمويه	Bulanıqlaşdırma	ব্লার	محو
+edit_brush_width	图片编辑器	笔宽	Brush size	筆寬	Độ lớn cọ	Толщина кисти	اندازهٔ قلم‌مو	حجم الفرشاة	Fırça ölçüsü	ব্রাশের আকার	اندازه قلم
+edit_undo	图片编辑器	撤销	Undo	撤銷	Hoàn tác	Отменить	واگرد	تراجع	Geri al	ফিরিয়ে নিন	وارگرد
+edit_overwrite	图片编辑器	覆盖原图	Replace original	覆蓋原圖	Thay ảnh gốc	Заменить оригинал	جایگزینی اصل	استبدال الأصل	Orijinali əvəz et	আসলটি প্রতিস্থাপন	اصل ره عوض کو
+edit_overwrite_confirm	图片编辑器	用编辑结果替换原文件？打开时读到的拍摄信息会写回去。	Replace the original file with your edits? The capture info read when it opened is written back.	用編輯結果替換原檔案？開啟時讀到的拍攝資訊會寫回去。	Thay tệp gốc bằng bản chỉnh sửa? Thông tin chụp lúc mở sẽ được ghi lại.	Заменить исходный файл результатом? Информация съёмки, прочитанная при открытии, будет записана.	فایل اصلی با نتیجهٔ ویرایش جایگزین شود؟ اطلاعات عکاسی خوانده‌شده نوشته می‌شود.	أتريد استبدال الملف الأصلي بالتحرير؟ ستُكتب معلومات الالتقاط المقروءة عند الفتح.	Orijinal fayl redaktə ilə əvəz edilsin? Açılışda oxunan çəkiliş məlumatı yazılacaq.	আসল ফাইলটি সম্পাদিত ছবি দিয়ে বদলাবেন? খোলার সময় পড়া তোলার তথ্য লেখা হবে।	فایل اصل با نتیجه ویرایش عوض بوه؟ اطلاعات عکاسی که وقتِ وا کردن خوانده بوی نوشته بونه.
+edit_overwrite_unsupported	图片编辑器	这种格式不能直接覆盖，请另存为 JPEG。	This format can't be replaced in place. Save it as JPEG.	這種格式不能直接覆蓋，請另存為 JPEG。	Định dạng này không ghi đè được. Hãy lưu thành JPEG.	Этот формат нельзя заменить на месте. Сохраните как JPEG.	این قالب درجا جایگزین نمی‌شود. آن را JPEG ذخیره کنید.	لا يمكن استبدال هذا التنسيق في مكانه. احفظه بصيغة JPEG.	Bu format yerində əvəz olunmur. JPEG kimi saxla.	এই ফরম্যাট সরাসরি বদলানো যায় না। JPEG হিসেবে সংরক্ষণ করুন।	ای قالب سرجاش عوض بونه نینه. JPEG ذخیره کوین.
+edit_save_as_folder	图片编辑器	另存到同目录	Save in the same folder	另存到同目錄	Lưu vào cùng thư mục	Сохранить в ту же папку	ذخیره در همان پوشه	الحفظ في المجلد نفسه	Eyni qovluğa saxla	একই ফোল্ডারে সংরক্ষণ	همو پوشه دله ذخیره کو
+edit_save_as_pick	图片编辑器	另存到其他位置	Save elsewhere	另存到其他位置	Lưu ở vị trí khác	Сохранить в другое место	ذخیره در جای دیگر	الحفظ في مكان آخر	Başqa yerə saxla	অন্য জায়গায় সংরক্ষণ	جای دیگر ذخیره کو
+edit_save_output	图片编辑器	保存给调用方	Save for the app	儲存給呼叫方	Lưu cho ứng dụng	Сохранить для приложения	ذخیره برای برنامه	الحفظ للتطبيق	Tətbiq üçün saxla	অ্যাপের জন্য সংরক্ষণ	سی برنامه ذخیره کو
+edit_saved	图片编辑器	已保存	Saved	已儲存	Đã lưu	Сохранено	ذخیره شد	تم الحفظ	Saxlandı	সংরক্ষিত হয়েছে	ذخیره بوی
+edit_save_failed	图片编辑器	无法保存	Couldn't save	無法儲存	Không lưu được	Не удалось сохранить	ذخیره نشد	تعذّر الحفظ	Saxlanıla bilmədi	সংরক্ষণ করা যায়নি	ذخیره نبو
+settings_open	设置	设置	Settings	設定	Cài đặt	Настройки	تنظیمات	الإعدادات	Parametrlər	সেটিংস	تنظیمات
+nav_bar_section	底栏与导航	底栏	Bottom bar	底欄	Thanh dưới	Нижняя панель	نوار پایین	الشريط السفلي	Alt panel	গোলাপাতা	نوار پایین
+nav_bar_hint	底栏与导航	从相册、全部、收藏、照片里选 2 到 4 个并排序，搜索始终在右侧。	Pick 2–4 of Albums, All, Favorites, and Photos, then arrange them. Search stays on the right.	從相簿、全部、收藏、照片裡選 2 到 4 個並排序，搜尋始終在右側。	Chọn 2–4 mục trong Album, Tất cả, Yêu thích, Ảnh và sắp xếp. Tìm kiếm luôn ở bên phải.	Выберите 2–4 вкладки из «Альбомы», «Все», «Избранное», «Фото» и расположите их. Поиск всегда справа.	۲ تا ۴ مورد از آلبوم‌ها، همه، دلخواه و عکس‌ها را انتخاب و مرتب کنید. جستجو همیشه سمت راست است.	اختر 2–4 من الألبومات والكل والمفضلة والصور ورتبها. البحث دائمًا على اليمين.	Albomlar, Hamısı, Seçilmişlər və Şəkillər-dən 2–4 seç və sırala. Axtarış həmişə sağdadır.	অ্যালবাম, সব, পছন্দের, ছবি থেকে ২–৪টি বেছে সাজান। অনুসন্ধান সবসময় ডানে।	۲ تا ۴ تا از آلبوم‌ها، همه، دلخواه و عکس‌ها انتخاب و مرتب کوین. جستجو همیشه دست راست ایسه.
+nav_move_up	底栏与导航	上移	Move up	上移	Lên	Выше	بالا	أعلى	Yuxarı	উপরে	بالا
+nav_move_down	底栏与导航	下移	Move down	下移	Xuống	Ниже	پایین	أسفل	Aşağı	নিচে	پایین
+settings_title	设置	设置	Settings	設定	Cài đặt	Настройки	تنظیمات	الإعدادات	Parametrlər	সেটিংস	تنظیمات
+settings_body	设置	备份、语言与日期格式、缩略图缓存和诊断都在这里。	Backup, language and date format, thumbnail cache, and diagnostics all live here.	備份、語言與日期格式、縮圖快取和診斷都在這裡。	Sao lưu, ngôn ngữ và định dạng ngày, bộ nhớ đệm ảnh thu nhỏ và chẩn đoán đều ở đây.	Резервная копия, язык и формат даты, кеш миниатюр и диагностика — здесь.	پشتیبان‌گیری، زبان و قالب تاریخ، حافظهٔ تصویرک‌ها و تشخیص‌ها اینجاست.	النسخ الاحتياطي واللغة وتنسيق التاريخ وذاكرة الصور المصغرة والتشخيص هنا.	Yedək, dil və tarix formatı, miniatür keşi və diaqnostika buradadır.	ব্যাকআপ, ভাষা ও তারিখের বিন্যাস, থাম্বনেইল ক্যাশে ও ডায়াগনস্টিকস এখানে।	پشتیبان، زوون و تاریخ قالب، تصویرک حافظه و تشخیص ایجا ایسه.
+settings_section_backup	设置	备份	Backup	備份	Sao lưu	Резервная копия	پشتیبان‌گیری	النسخ الاحتياطي	Yedək	ব্যাকআপ	پشتیبان
+settings_export_all	设置	导出全部（zip）	Export everything (ZIP)	匯出全部（zip）	Xuất tất cả (ZIP)	Экспорт всего (ZIP)	برون‌بری همه (ZIP)	تصدير الكل (ZIP)	Hamısını ixrac et (ZIP)	সব রপ্তানি (ZIP)	برون بردن همه (ZIP)
+settings_export_pick	设置	单独导出…	Export one thing…	單獨匯出…	Xuất riêng…	Экспорт по частям…	برون‌بری تکی…	تصدير جزء واحد…	Ayrıca ixrac et…	আলাদা রপ্তানি…	تکی برون بردن…
+settings_import_pick	设置	单独导入…	Import one thing…	單獨匯入…	Nhập riêng…	Импорт по частям…	درون‌بری تکی…	استيراد جزء واحد…	Ayrıca idxal et…	আলাদা আমদানি…	تکی درون بردن…
+settings_import	设置	导入	Import	匯入	Nhập	Импорт	درون‌بری	استيراد	İdxal	আমদানি	درون بردن
+settings_export_done	设置	已导出	Exported	已匯出	Đã xuất	Экспортировано	برون برده شد	تم التصدير	İxrac edildi	রপ্তানি হয়েছে	برون برده بوی
+settings_export_failed	设置	无法写出文件	Couldn't write the file	無法寫出檔案	Không ghi được tệp	Не удалось записать файл	فایل نوشته نشد	تعذّرت كتابة الملف	Fayl yazıla bilmədi	ফাইল লেখা যায়নি	فایل نوشته نبو
+settings_import_unreadable	设置	无法读取这份文件	Can't read this file	無法讀取這份檔案	Không đọc được tệp này	Не удалось прочитать файл	این فایل خوانده نشد	تعذّرت قراءة هذا الملف	Bu fayl oxuna bilmir	এই ফাইল পড়া যায়নি	ای فایل خوانده نبو
+settings_restore_title	设置	确认导入	Import this backup?	確認匯入	Nhập bản sao lưu này?	Импортировать эту копию?	این پشتیبان درون برده بشه؟	أتريد استيراد هذه النسخة؟	Bu yedək idxal edilsin?	এই ব্যাকআপ আমদানি করবেন?	ای پشتیبان درون برده بوه؟
+settings_restore_body	设置	每一类单独导入；某一类损坏时保持原样。	Each item is restored on its own. A damaged one is left as it is.	每一類單獨匯入；某一類損壞時保持原樣。	Mỗi mục được nhập riêng. Mục hỏng sẽ giữ nguyên.	Каждый раздел импортируется отдельно; повреждённый остаётся как есть.	هر بخش جداگانه درون برده می‌شود؛ بخش خراب دست‌نخورده می‌ماند.	يُستورد كل جزء على حدة، ويبقى التالف كما هو.	Hər hissə ayrıca bərpa olunur; zədəli olan olduğu kimi qalır.	প্রতিটি অংশ আলাদাভাবে আমদানি হয়; নষ্ট অংশ অপরিবর্তিত থাকে।	هر بخش سیخوری درون برده بونه؛ خرابِ بخش همینجوری مونه.
+settings_restore_confirm	设置	导入	Import	匯入	Nhập	Импорт	درون‌بری	استيراد	İdxal	আমদানি	درون بردن
+settings_restore_done	设置	已导入	Imported	已匯入	Đã nhập	Импортировано	درون برده شد	تم الاستيراد	İdxal edildi	আমদানি হয়েছে	درون برده بوی
+settings_restore_partial	设置	已导入部分内容；损坏的未改动	Imported part of it. Damaged items were left alone.	已匯入部分內容；損壞的未改動	Đã nhập một phần; mục hỏng được giữ nguyên.	Импортировано частично; повреждённые разделы не тронуты.	بخشی درون برده شد؛ بخش‌های خراب دست‌نخورده ماندند.	تم استيراد جزء منه؛ تُرك التالف دون تغيير.	Qismən idxal edildi; zədəli hissələr dəyişmədi.	আংশিক আমদানি হয়েছে; নষ্ট অংশ অপরিবর্তিত।	یه تیکه درون برده بوی؛ خراب‌هیل دست ناخورده بمونده.
+settings_restore_failed	设置	导入失败，收藏和设置未改动	Import failed. Your favorites and settings are unchanged.	匯入失敗，收藏和設定未改動	Nhập thất bại. Mục yêu thích và cài đặt vẫn giữ nguyên.	Импорт не удался. Избранное и настройки не изменились.	درون‌بری نشد. دلخواه‌ها و تنظیمات همان‌طور ماندند.	فشل الاستيراد. المفضلة والإعدادات كما هي.	İdxal alınmadı. Seçilmişlər və parametrlər dəyişmədi.	আমদানি ব্যর্থ। পছন্দ ও সেটিংস অপরিবর্তিত।	درون بردن نشد. دلخواهها و تنظیمات همینجوری بمونده.
+settings_count_file_favorites	设置	收藏的媒体 %1$d 项	%1$d favorite items	收藏的媒體 %1$d 項	%1$d mục yêu thích	Избранное: %1$d	%1$d مورد دلخواه	%1$d من المفضلة	%1$d seçilmiş	%1$d পছন্দের	%1$d دلخواه
+settings_count_folder_favorites	设置	收藏的相册 %1$d 个	%1$d favorite albums	收藏的相簿 %1$d 個	%1$d album yêu thích	Избранные альбомы: %1$d	%1$d آلبوم دلخواه	%1$d ألبوم مفضل	%1$d seçilmiş albom	%1$d পছন্দের অ্যালবাম	%1$d آلبوم دلخواه
+settings_count_settings	设置	包含设置	Includes settings	包含設定	Gồm cài đặt	Включая настройки	شامل تنظیمات	يتضمن الإعدادات	Parametrləri əhatə edir	সেটিংস অন্তর্ভুক্ত	تنظیمات همراه
+settings_count_content_sort	设置	内容排序 %1$d 项	%1$d content sort entries	內容排序 %1$d 項	%1$d mục sắp xếp nội dung	Сортировки: %1$d	%1$d ترتیب محتوا	%1$d ترتيب محتوى	%1$d məzmun sıralaması	%1$d কনটেন্ট সাজানো	%1$d محتوا مرتب
+settings_count_appearance	设置	包含外观设置	Includes appearance	包含外觀設定	Gồm giao diện	Включая оформление	شامل ظاهر	يتضمن المظهر	Görünüşü əhatə edir	চেহারা অন্তর্ভুক্ত	ظاهر همراه
+settings_count_browse	设置	包含浏览设置	Includes browsing	包含瀏覽設定	Gồm duyệt	Включая просмотр	شامل مرور	يتضمن التصفح	Gəzintini əhatə edir	ব্রাউজিং অন্তর্ভুক্ত	مرور همراه
+settings_count_viewer	设置	包含查看器设置	Includes viewer	包含檢視器設定	Gồm trình xem	Включая просмотрщик	شامل نمایشگر	يتضمن العارض	Görüntüləyicini əhatə edir	ভিউয়ার অন্তর্ভুক্ত	نمایشگر همراه
+settings_count_diagnostics	设置	包含诊断开关	Includes diagnostics	包含診斷開關	Gồm chẩn đoán	Включая диагностику	شامل تشخیص	يتضمن التشخيص	Diaqnostikanı əhatə edir	ডায়াগনস্টিকস অন্তর্ভুক্ত	تشخیص همراه
+settings_export_kind_title	设置	单独导出	Export one thing	單獨匯出	Xuất riêng	Экспорт по частям	برون‌بری تکی	تصدير جزء	Ayrıca ixrac	আলাদা রপ্তানি	تکی برون بردن
+settings_import_kind_title	设置	单独导入	Import one thing	單獨匯入	Nhập riêng	Импорт по частям	درون‌بری تکی	استيراد جزء	Ayrıca idxal	আলাদা আমদানি	تکی درون بردن
+settings_export_favorite_media	设置	收藏的媒体	Favorite media	收藏的媒體	Mục yêu thích	Избранное	موارد دلخواه	المفضلة	Seçilmişlər	পছন্দের আইটেম	دلخواهها
+settings_export_favorite_folders	设置	收藏的相册	Favorite albums	收藏的相簿	Album yêu thích	Избранные альбомы	آلبوم‌های دلخواه	الألبومات المفضلة	Seçilmiş albomlar	পছন্দের অ্যালবাম	آلبومهای دلخواه
+settings_export_settings	设置	设置	Settings	設定	Cài đặt	Настройки	تنظیمات	الإعدادات	Parametrlər	সেটিংস	تنظیمات
+settings_export_appearance	设置	外观设置	Appearance	外觀設定	Giao diện	Оформление	ظاهر	المظهر	Görünüş	চেহারা	ظاهر
+settings_export_browse	设置	浏览设置	Browsing	瀏覽設定	Duyệt	Просмотр	مرور	التصفح	Gəzinti	ব্রাউজিং	مرور
+settings_export_content_sort	设置	内容排序	Content sort	內容排序	Sắp xếp nội dung	Сортировка контента	ترتیب محتوا	ترتيب المحتوى	Məzmun sıralaması	কনটেন্ট সাজানো	محتوا مرتب
+settings_export_viewer	设置	查看器设置	Viewer	檢視器設定	Trình xem	Просмотрщик	نمایشگر	العارض	Görüntüləyici	ভিউয়ার	نمایشگر
+settings_export_diagnostics_pref	设置	诊断开关	Diagnostics	診斷開關	Chẩn đoán	Диагностика	تشخیص	التشخيص	Diaqnostika	ডায়াগনস্টিকস	تشخیص
+settings_viewer_orient_fixed	设置	固定方向	Fixed orientation	固定方向	Hướng cố định	Фиксированная ориентация	جهت ثابت	اتجاه ثابت	Sabit orientasiya	নির্দিষ্ট অভিমুখ	جهت ثابت
+settings_diagnostics_enabled	设置	记录诊断	Record diagnostics	記錄診斷	Ghi chẩn đoán	Вести диагностику	ثبت تشخیص	تسجيل التشخيص	Diaqnostikanı qeyd et	ডায়াগনস্টিকস রেকর্ড	تشخیص ثبت کو
+settings_section_language	设置	语言	Language	語言	Ngôn ngữ	Язык	زبان	اللغة	Dil	ভাষা	زوون
+settings_language_system	设置	跟随系统	Follow system	跟隨系統	Theo hệ thống	Как в системе	مثل سیستم	حسب النظام	Sistem kimi	সিস্টেম অনুযায়ী	مثل سیستم
+settings_language_zh	设置	中文	中文	中文	中文	中文	中文	中文	中文	中文	中文
+settings_section_date	设置	日期格式	Date format	日期格式	Định dạng ngày	Формат даты	قالب تاریخ	تنسيق التاريخ	Tarix formatı	তারিখের বিন্যাস	تاریخ قالب
+settings_date_system	设置	跟随系统	Follow system	跟隨系統	Theo hệ thống	Как в системе	مثل سیستم	حسب النظام	Sistem kimi	সিস্টেম অনুযায়ী	مثل سیستم
+settings_date_ymd	设置	年-月-日	Year-month-day	年-月-日	Năm-tháng-ngày	Год-месяц-день	سال-ماه-روز	سنة-شهر-يوم	İl-ay-gün	বছর-মাস-দিন	سال-ماه-روز
+settings_date_dmy	设置	日/月/年	Day/month/year	日/月/年	Ngày/tháng/năm	День/месяц/год	روز/ماه/سال	يوم/شهر/سنة	Gün/ay/il	দিন/মাস/বছর	روز/ماه/سال
+settings_date_mdy	设置	月/日/年	Month/day/year	月/日/年	Tháng/ngày/năm	Месяц/день/год	ماه/روز/سال	شهر/يوم/سنة	Ay/gün/il	মাস/দিন/বছর	ماه/روز/سال
+settings_section_load	设置	扫描优先级	Scan priority	掃描優先順序	Ưu tiên quét	Приоритет сканирования	اولویت پیمایش	أولوية الفحص	Skan prioriteti	স্ক্যান অগ্রাধিকার	اولویت ایسکن
+settings_load_phase2	设置	阶段 2 扫描	Phase 2 scan	階段 2 掃描	Quét giai đoạn 2	Сканирование фазы 2	پیمایش مرحلهٔ ۲	فحص المرحلة 2	Mərhələ 2 skanı	ধাপ ২ স্ক্যান	مرحله ۲ ایسکن
+settings_load_phase2_note	设置	与相册当前扫描方式相同。	Same scan as the library.	與相簿當前掃描方式相同。	Cùng cách quét với thư viện.	Тот же способ, что и в библиотеке.	همان روش پیمایش کتابخانه.	نفس فحص المكتبة.	Kitabxana ilə eyni skan.	লাইব্রেরির মতো একই স্ক্যান।	مثل کتابخانه پیمایش.
+settings_section_viewer	设置	查看器	Viewer	檢視器	Trình xem	Просмотрщик	نمایشگر	العارض	Görüntüləyici	ভিউয়ার	نمایشگر
+settings_viewer_zoom	设置	双指缩放	Pinch to zoom	雙指縮放	Chụm để phóng to	Масштаб двумя пальцами	بزرگ‌نمایی با دو انگشت	تكبير بإصبعين	İki barmaqla böyütmə	দুই আঙুলে জুম	دو انگشتی بزرگ
+settings_viewer_double_tap	设置	双击缩放	Double-tap to zoom	雙擊縮放	Nhấn đúp để phóng to	Масштаб двойным касанием	بزرگ‌نمایی با دو ضربه	تكبير بلمستين	İki toxunuşla böyütmə	ডাবল ট্যাপে জুম	دو تپه بزرگ
+settings_viewer_one_to_one	设置	显示 1:1 按钮	Show 1:1 button	顯示 1:1 按鈕	Hiện nút 1:1	Кнопка 1:1	دکمهٔ ۱:۱	زر 1:1	1:1 düyməsi	1:1 বোতাম	دکمه ۱:۱
+settings_viewer_rotate	设置	允许旋转	Allow rotation	允許旋轉	Cho phép xoay	Разрешить поворот	چرخش مجاز	السماح بالتدوير	Fırlatmaya icazə	ঘোরানোর অনুমতি	چرخش اجازه
+settings_viewer_swipe_down	设置	下滑关闭	Swipe down to close	下滑關閉	Vuốt xuống để đóng	Смахнуть вниз, чтобы закрыть	کشیدن به پایین برای بستن	اسحب لأسفل للإغلاق	Bağlamaq üçün aşağı sürüşdürün	বন্ধ করতে নিচে টানুন	پایین کشیدن سی بستن
+settings_viewer_max_brightness	设置	查看时最高亮度	Max brightness in viewer	檢視時最高亮度	Độ sáng tối đa khi xem	Максимальная яркость при просмотре	بیشترین روشنایی در نمایشگر	أقصى سطوع في العارض	Görüntüləyicidə maks. parlaqlıq	ভিউয়ারে সর্বোচ্চ উজ্জ্বলতা	نهایت روشنی نمایشگر دله
+settings_viewer_keep_screen_on	设置	保持亮屏	Keep screen on	保持亮屏	Giữ màn hình sáng	Не гасить экран	روشن ماندن صفحه	إبقاء الشاشة مضاءة	Ekranı açıq saxla	স্ক্রিন জাগিয়ে রাখুন	صفحه روشن بمانه
+settings_viewer_cutout	设置	显示到刘海区域	Extend into the notch	顯示到瀏海區域	Mở rộng vào phần khuyết	Заходить в вырез экрана	تا بریدگی صفحه	العرض داخل الفتحة	Çuxura qədər uzat	নচ পর্যন্ত প্রসারিত	تا بریدگی صفحه
+settings_viewer_orientation	设置	屏幕方向	Screen orientation	螢幕方向	Hướng màn hình	Ориентация экрана	جهت صفحه	اتجاه الشاشة	Ekran orientasiyası	স্ক্রিনের অভিমুখ	جهت صفحه
+settings_viewer_orient_system	设置	跟随系统	Follow system	跟隨系統	Theo hệ thống	Как в системе	مثل سیستم	حسب النظام	Sistem kimi	সিস্টেম অনুযায়ী	مثل سیستم
+settings_viewer_orient_device	设置	跟随设备	Follow device	跟隨裝置	Theo thiết bị	Как у устройства	مثل دستگاه	حسب الجهاز	Cihaz kimi	ডিভাইস অনুযায়ী	مثل دستگاه
+settings_viewer_orient_aspect	设置	按宽高比	Match aspect ratio	按寬高比	Theo tỉ lệ khung	По соотношению сторон	بر اساس نسبت ابعاد	حسب نسبة الأبعاد	Ölçü nisbətinə görə	অনুপাত অনুযায়ী	نسبت ابعاد
+settings_viewer_orient_portrait	设置	竖屏	Portrait	豎屏	Dọc	Портретная	عمودی	عمودي	Şaquli	পোর্ট্রেট	عمودی
+settings_viewer_orient_landscape	设置	横屏	Landscape	橫屏	Ngang	Альбомная	افقی	أفقي	Üfüqi	ল্যান্ডস্কেপ	افقی
+settings_viewer_orient_reverse_landscape	设置	反向横屏	Reverse landscape	反向橫屏	Ngang ngược	Обратная альбомная	افقی معکوس	أفقي معكوس	Tərs üfüqi	উল্টো ল্যান্ডস্কেপ	افقی وارو
+settings_viewer_system_video	设置	视频用系统播放器打开	Open videos in the system player	影片用系統播放器開啟	Mở video bằng trình phát hệ thống	Видео в системном плеере	ویدیو با پخش‌کنندهٔ سیستم	فتح الفيديو بمشغل النظام	Videoları sistem pleyerində aç	সিস্টেম প্লেয়ারে ভিডিও খুলুন	ویدیو با سیستم پخش‌کن باز بوه
+settings_viewer_video_autostart	设置	视频自动播放	Autoplay videos	影片自動播放	Tự động phát video	Автовоспроизведение видео	پخش خودکار ویدیو	تشغيل تلقائي للفيديو	Videolar avtomatik oynasın	ভিডিও স্বয়ংক্রিয় চালু	ویدیو خودکار پخش
+settings_viewer_video_loop	设置	视频循环	Loop videos	影片迴圈	Lặp video	Повтор видео	تکرار ویدیو	تكرار الفيديو	Videolar təkrar oynasın	ভিডিও লুপ	ویدیو تکرار
+settings_viewer_video_muted	设置	视频静音	Mute videos	影片靜音	Tắt tiếng video	Без звука	بی‌صدای ویدیو	كتم الفيديو	Videolar səssiz	ভিডিও নিঃশব্দ	ویدیو بی‌صدا
+viewer_video_speed	查看器	%1$.1fx	%1$.1fx	%1$.1fx	%1$.1fx	%1$.1fx	%1$.1fx	%1$.1fx	%1$.1fx	%1$.1fx	%1$.1fx
+settings_section_cache	设置	缓存	Cache	快取	Bộ nhớ đệm	Кеш	حافظهٔ موقت	الذاكرة المؤقتة	Keş	ক্যাশে	حافظه
+settings_clear_thumbs	设置	清除缩略图缓存	Clear thumbnail cache	清除縮圖快取	Xóa bộ nhớ đệm ảnh thu nhỏ	Очистить кеш миниатюр	پاک کردن حافظهٔ تصویرک‌ها	مسح ذاكرة الصور المصغرة	Miniatür keşini təmizlə	থাম্বনেইল ক্যাশে মুছুন	تصویرک حافظه پاک کو
+settings_thumbs_empty	设置	没有缩略图缓存	No thumbnail cache	沒有縮圖快取	Không có bộ nhớ đệm ảnh thu nhỏ	Кеш миниатюр пуст	حافظهٔ تصویرک خالی است	لا توجد ذاكرة صور مصغرة	Miniatür keşi yoxdur	থাম্বনেইল ক্যাশে নেই	تصویرک حافظه نیه
+settings_thumbs_cleared	设置	已清除缩略图文件 %1$d 个	Thumbnail files cleared: %1$d	已清除縮圖檔案 %1$d 個	Đã xóa tệp ảnh thu nhỏ: %1$d	Файлов миниатюр удалено: %1$d	تصویرک‌های پاک‌شده: %1$d	ملفات الصور المصغرة المحذوفة: %1$d	Miniatür faylları silindi: %1$d	থাম্বনেইল ফাইল মুছেছে: %1$d	تصویرک فایل‌های پاک‌بوی: %1$d
+settings_section_diagnostics	设置	诊断	Diagnostics	診斷	Chẩn đoán	Диагностика	تشخیص	التشخيص	Diaqnostika	ডায়াগনস্টিকস	تشخیص
+settings_export_diagnostics	设置	导出诊断日志	Export diagnostics	匯出診斷日誌	Xuất chẩn đoán	Экспорт диагностики	برون‌بری تشخیص	تصدير التشخيص	Diaqnostikanı ixrac et	ডায়াগনস্টিকস রপ্তানি	تشخیص برون بردن
+settings_diagnostics_done	设置	诊断已导出	Diagnostics exported	診斷已匯出	Đã xuất chẩn đoán	Диагностика экспортирована	تشخیص برون برده شد	تم تصدير التشخيص	Diaqnostika ixrac edildi	ডায়াগনস্টিকস রপ্তানি হয়েছে	تشخیص برون برده بوی
+settings_diagnostics_failed	设置	无法导出诊断	Couldn't export diagnostics	無法匯出診斷	Không xuất được chẩn đoán	Не удалось экспортировать диагностику	تشخیص برون برده نشد	تعذّر تصدير التشخيص	Diaqnostika ixrac edilə bilmədi	ডায়াগনস্টিকস রপ্তানি যায়নি	تشخیص برون برده نبو
+settings_section_other	设置	其他	Other	其他	Khác	Прочее	دیگر	أخرى	Digər	অন্যান্য	دیگر
+settings_entry_security	设置	应用锁	App lock	應用鎖	Khóa ứng dụng	Блокировка приложения	قفل برنامه	قفل التطبيق	Tətbiq kilidi	অ্যাপ লক	قفل برنامه
+settings_entry_permissions	设置	应用权限	App permissions	應用許可權	Quyền ứng dụng	Разрешения приложения	مجوزهای برنامه	أذونات التطبيق	Tətbiq icazələri	অ্যাপের অনুমতি	اجازه‌های برنامه
+widget_folder_label	桌面小部件	相册	Album	相簿	Album	Альбом	آلبوم	ألبوم	Albom	অ্যালবাম	آلبوم
+widget_folder_missing	桌面小部件	相册已删除	Album deleted	相簿已刪除	Album đã bị xóa	Альбом удалён	آلبوم حذف شد	حُذف الألبوم	Albom silindi	অ্যালবাম মুছে গেছে	آلبوم پاک بوی
+widget_cover	桌面小部件	相册封面	Album cover	相簿封面	Ảnh bìa album	Обложка альбома	جلد آلبوم	غلاف الألبوم	Albom qapağı	অ্যালবামের কভার	جلد آلبوم
+widget_configure_title	桌面小部件	选择要绑定的相册	Choose an album	選擇要繫結的相簿	Chọn album	Выберите альбом	یک آلبوم انتخاب کنید	اختر ألبومًا	Albom seç	একটি অ্যালবাম বাছুন	یک آلبوم انتخاب کوین
+widget_configure_note	桌面小部件	小部件显示这个相册的封面，名称可以关掉。	The widget shows this album's cover. You can hide the name.	小部件顯示這個相簿的封面，名稱可以關掉。	Tiện ích hiện ảnh bìa của album này; có thể ẩn tên.	Виджет показывает обложку альбома; имя можно скрыть.	ویجت جلد این آلبوم را نشان می‌دهد؛ نام را می‌توانید پنهان کنید.	يعرض الودجت غلاف هذا الألبوم؛ يمكنك إخفاء الاسم.	Vidjet bu albomun qapağını göstərir; adı gizlətmək olar.	উইজেট এই অ্যালবামের কভার দেখায়; নাম লুকানো যায়।	ویجت جلد ای آلبوم ره پیش دأده؛ نوم ره پنهو کوین.
+widget_show_name	桌面小部件	显示相册名称	Show album name	顯示相簿名稱	Hiện tên album	Показывать название	نمایش نام آلبوم	إظهار اسم الألبوم	Albom adını göstər	অ্যালবামের নাম দেখান	نوم آلبوم ره پیش بده
+widget_no_folders	桌面小部件	还没有可绑定的相册。	No albums to bind yet.	還沒有可繫結的相簿。	Chưa có album để gắn.	Пока нет альбомов для привязки.	هنوز آلبومی برای اتصال نیست.	لا ألبومات للربط بعد.	Hələ bağlanacaq albom yoxdur.	এখনও বাঁধার অ্যালবাম নেই।	هنو آلبومی سی وصل کردن نیه.
+settings_back	设置	返回	Back	返回	Quay lại	Назад	بازگشت	رجوع	Geri	ফিরুন	وارگرد
+action_ok	操作与删除	确定	OK	確定	OK	ОК	باشه	حسنًا	Oldu	ঠিক আছে	باشه
+action_cancel	操作与删除	取消	Cancel	取消	Hủy	Отмена	لغو	إلغاء	Ləğv et	বাতিল	لغو
+title_appearance_settings	外观与主题	外观	Appearance	外觀	Giao diện	Оформление	ظاهر	المظهر	Görünüş	চেহারা	ظاهر
+summary_appearance_settings	外观与主题	主题颜色、深色模式、语言和日期格式	Theme color, dark mode, language, and date format	主題顏色、深色模式、語言和日期格式	Màu chủ đề, chế độ tối, ngôn ngữ và định dạng ngày	Цвет темы, тёмный режим, язык и формат даты	رنگ زمینه، حالت تیره، زبان و قالب تاریخ	لون السمة والوضع الداكن واللغة وتنسيق التاريخ	Mövzu rəngi, qaranlıq rejim, dil və tarix formatı	থিম রং, ডার্ক মোড, ভাষা ও তারিখের বিন্যাস	رنگ زمینه، حالت تیره، زوون و تاریخ قالب
+title_browse_settings	外观与主题	浏览	Browsing	瀏覽	Duyệt	Просмотр	مرور	التصفح	Gəzinti	ব্রাউজিং	مرور
+summary_browse_settings	外观与主题	底栏显示哪些页面，以及它们的顺序	Which tabs the bottom bar shows, and their order	底欄顯示哪些頁面，以及它們的順序	Thanh dưới hiện trang nào và theo thứ tự nào	Какие вкладки и в каком порядке в нижней панели	کدام صفحه‌ها در نوار پایین و به چه ترتیبی	أي علامات تبويب تعرضها الشريط السفلي وبأي ترتيب	Alt paneldə hansı tablar və hansı sıra ilə	Gোলাপাতায় কোন ট্যাব ও কোন ক্রমে	کدوم صفحه‌ها نوار پایین دله و چه ترتیبی
+title_view_settings	外观与主题	查看	Viewing	檢視	Xem	Просмотр	نمایش	العرض	Görüntüləmə	দেখা	نمایش
+summary_view_settings	外观与主题	缩放、方向、亮度和视频播放	Zoom, orientation, brightness, and video playback	縮放、方向、亮度和影片播放	Phóng, hướng, độ sáng và phát video	Масштаб, ориентация, яркость и видео	بزرگ‌نمایی، جهت، روشنایی و پخش ویدیو	التكبير والاتجاه والسطوع وتشغيل الفيديو	Böyütmə, orientasiya, parlaqlıq və video	জুম, অভিমুখ, উজ্জ্বলতা ও ভিডিও	بزرگ‌نمایی، جهت، روشنی و ویدیو
+title_security_settings	外观与主题	安全	Security	安全	Bảo mật	Безопасность	امنیت	الأمان	Təhlükəsizlik	নিরাপত্তা	امنیت
+summary_security_settings	外观与主题	应用锁和系统应用权限	App lock and app permissions	應用鎖和系統應用許可權	Khóa ứng dụng và quyền ứng dụng	Блокировка и разрешения приложения	قفل برنامه و مجوزهای آن	قفل التطبيق وأذوناته	Tətbiq kilidi və icazələr	অ্যাপ লক ও অনুমতি	قفل برنامه و اجازه‌هاش
+title_data_settings	外观与主题	数据	Data	資料	Dữ liệu	Данные	داده‌ها	البيانات	Məlumatlar	ডেটা	داده‌ها
+summary_data_settings	外观与主题	备份、缩略图缓存和诊断日志	Backup, thumbnail cache, and diagnostics	備份、縮圖快取和診斷日誌	Sao lưu, bộ nhớ đệm ảnh thu nhỏ và chẩn đoán	Резервная копия, кеш миниатюр и диагностика	پشتیبان، حافظهٔ تصویرک و تشخیص	النسخ الاحتياطي وذاكرة الصور المصغرة والتشخيص	Yedək, miniatür keşi və diaqnostika	ব্যাকআপ, থাম্বনেইল ক্যাশে ও ডায়াগনস্টিকস	پشتیبان، تصویرک حافظه و تشخیص
+settings_section_video	设置	视频	Video	影片	Video	Видео	ویدیو	الفيديو	Video	ভিডিও	ویدیو
+appearance_group_theme	外观与主题	主题	Theme	主題	Chủ đề	Тема	زمینه	السمة	Mövzu	থিম	زمینه
+appearance_group_display	外观与主题	显示	Display	顯示	Hiển thị	Экран	نمایش	العرض	Ekran	ডিসপ্লে	نمایش
+title_language	外观与主题	语言	Language	語言	Ngôn ngữ	Язык	زبان	اللغة	Dil	ভাষা	زوون
+title_pref_ui_mode_night	外观与主题	深色模式	Dark mode	深色模式	Chế độ tối	Тёмный режим	حالت تیره	الوضع الداكن	Qaranlıq rejim	ডার্ক মোড	حالت تیره
+title_theme_color_source	外观与主题	主题配色	Theme color	主題配色	Màu chủ đề	Цвет темы	رنگ زمینه	لون السمة	Mövzu rəngi	থিম রং	رنگ زمینه
+theme_color_monet	外观与主题	跟随系统	Follow system	跟隨系統	Theo hệ thống	Как в системе	مثل سیستم	حسب النظام	Sistem kimi	সিস্টেম অনুযায়ী	مثل سیستم
+theme_color_custom	外观与主题	自定义 HEX	Custom HEX	自定義 HEX	HEX tùy chỉnh	Свой HEX	HEX سفارشی	HEX مخصص	Fərdi HEX	কাস্টম HEX	HEX دلخواه
+title_custom_accent_hex	外观与主题	自定义强调色	Custom accent color	自定義強調色	Màu nhấn tùy chỉnh	Свой акцентный цвет	رنگ تأکید سفارشی	لون تمييز مخصص	Fərdi vurğu rəngi	কাস্টম অ্যাকসেন্ট রং	رنگ تأکید دلخواه
+error_invalid_accent_hex	外观与主题	请输入 #RRGGBB 格式的 HEX 颜色。	Enter a HEX color like #RRGGBB.	請輸入 #RRGGBB 格式的 HEX 顏色。	Nhập màu HEX dạng #RRGGBB.	Введите цвет HEX вида #RRGGBB.	یک رنگ HEX مانند #RRGGBB وارد کنید.	أدخل لون HEX مثل #RRGGBB.	#RRGGBB kimi HEX rəng daxil edin.	#RRGGBB এর মতো HEX রং দিন.	یه رنگ HEX مثل #RRGGBB وارد کوین.
+theme_choose_colors_action	外观与主题	选择主题配色	Choose theme color	選擇主題配色	Chọn màu chủ đề	Выбрать цвет темы	انتخاب رنگ زمینه	اختيار لون السمة	Mövzu rəngini seç	থিম রং বাছুন	رنگ زمینه انتخاب کو
+theme_style_heading	外观与主题	配色风格	Color style	配色風格	Kiểu màu	Стиль цвета	سبک رنگ	نمط اللون	Rəng üslubu	রঙের ধরন	سبک رنگ
+theme_style_monet_hint	外观与主题	配色风格适用于预设及自定义颜色，壁纸取色由 Android 系统控制。	Color style applies to presets and custom colors; wallpaper colors come from Android.	配色風格適用於預設及自定義顏色，桌布取色由 Android 系統控制。	Kiểu màu áp dụng cho màu đặt trước và màu tùy chỉnh; màu từ hình nền do Android quyết định.	Стиль применяется к пресетам и своим цветам; цвета обоев задаёт Android.	سبک رنگ روی پیش‌فرض‌ها و رنگ‌های سفارشی اعمال می‌شود؛ رنگ از تصویر پس‌زمینه را اندروید تعیین می‌کند.	ينطبق نمط اللون على الألوان الجاهزة والمخصصة؛ ألوان الخلفية يحددها Android.	Rəng üslubu hazır və fərdi rənglərə aiddir; divar kağızı rəngini Android seçir.	রঙের ধরন প্রিসেট ও কাস্টম রঙে প্রযোজ্য; ওয়ালপেপার রং Android ঠিক করে।	سبک رنگ سی پیش‌فرض‌ها و رنگ‌های دلخواه اعمال بونه؛ رنگ والپیپر ره اندروید تعیین کونه.
+theme_category_sweet	外观与主题	甜点系	Dessert	甜點系	Món ngọt	Десерты	دسر	الحلويات	Şirniyyat	মিষ্টান্ন	شیرینی
+theme_category_nature	外观与主题	自然系	Nature	自然系	Thiên nhiên	Природа	طبیعت	الطبيعة	Təbiət	প্রকৃতি	طبیعت
+theme_category_dream	外观与主题	梦幻系	Dreamy	夢幻系	Mơ mộng	Грёзы	رؤیایی	حالم	Xəyali	স্বপ্নময়	خوابی
+theme_category_pride	外观与主题	骄傲主题	Pride	驕傲主題	Niềm tự hào	Гордость	افتخار	الفخر	Qürur	গর্ব	افتخار
+theme_custom_heading	外观与主题	自定义颜色	Custom color	自定義顏色	Màu tùy chỉnh	Свой цвет	رنگ سفارشی	لون مخصص	Fərdi rəng	কাস্টম রং	رنگ دلخواه
+theme_preset_strawberry_cream	外观与主题	草莓奶霜	Strawberry Cream	草莓奶霜	Kem dâu	Клубничный крем	خامه توتفرنگی	كريمة الفراولة	Çiyələk kremi	স্ট্রবেরি ক্রিম	خامه توتفرنگی
+theme_preset_sakura_oolong	外观与主题	樱花乌龙	Sakura Oolong	櫻花烏龍	Trà ô long anh đào	Сакура улун	اولانگ ساکورا	أولونغ الساكورا	Sakura oolong	সাকুরা উলং	اولانگ ساکورا
+theme_preset_peach_soda	外观与主题	桃子气泡	Peach Soda	桃子氣泡	Soda đào	Персиковая газировка	سودای هلو	صودا الخوخ	Şaftalı sodası	পিচ সোডা	سودای هلو
+theme_preset_almond_pudding	外观与主题	杏仁布丁	Almond Pudding	杏仁布丁	Bánh pudding hạnh nhân	Миндальный пудинг	پودینگ بادام	بودنغ اللوز	Badam pudinqi	বাদাম পুডিং	پودینگ بادوم
+theme_preset_honey_yuzu	外观与主题	蜂蜜柚子	Honey Yuzu	蜂蜜柚子	Yuzu mật ong	Медовый юдзу	یوزوی عسلی	يوزو بالعسل	Ballı yuzu	মধু ইউজু	یوزوی عسلی
+theme_preset_matcha_cloud	外观与主题	抹茶云朵	Matcha Cloud	抹茶雲朵	Mây matcha	Облако матча	ابر ماچا	سحابة الماتشا	Matcha buludu	মাতচা মেঘ	ابر ماچا
+theme_preset_lime_soda	外观与主题	青柠苏打	Lime Soda	青檸蘇打	Soda chanh xanh	Лаймовая газировка	سودای لایم	صودا الليمون	Laym sodası	লাইম সোডা	سودای لایم
+theme_preset_mint_jelly	外观与主题	薄荷果冻	Mint Jelly	薄荷果凍	Thạch bạc hà	Мятное желе	ژلهٔ نعناع	جيلي النعناع	Nanə jelesi	মিন্ট জেলি	ژله نعناع
+theme_preset_sea_salt_breeze	外观与主题	海盐微风	Sea Salt Breeze	海鹽微風	Gió muối biển	Морской бриз	نسیم نمک دریا	نسمة ملح البحر	Dəniz duzu mehi	সমুদ্র লবণ বাতাস	نسیم نمک دریا
+theme_preset_rainwashed_celadon	外观与主题	雨后青瓷	Rainwashed Celadon	雨後青瓷	Men ngọc sau mưa	Селадон после дождя	سلادونِ بعد از باران	سيلادون بعد المطر	Yağışdan sonra seladon	বৃষ্টিধোয়া সেলাডন	سلادون بعد بارون
+theme_preset_blueberry_foam	外观与主题	蓝莓奶盖	Blueberry Foam	藍莓奶蓋	Kem xốp việt quất	Черничная пенка	کف بلوبری	رغوة التوت الأزرق	Qaragilə köpüyü	ব্লুবেরি ফেনা	کف بلوبری
+theme_preset_cloudy_sky	外观与主题	云朵晴蓝	Cloudy Sky	雲朵晴藍	Trời xanh mây	Небо в облаках	آسمانِ ابری	سماء غائمة	Buludlu səma	মেঘলা আকাশ	آسمون ابری
+theme_preset_lavender_dream	外观与主题	薰衣草梦	Lavender Dream	薰衣草夢	Giấc mơ oải hương	Лавандовый сон	رؤیای اسطوخودوس	حلم اللافندر	Lavanda yuxusu	ল্যাভেন্ডার স্বপ্ন	خوِ لوندر
+theme_preset_grape_nebula	外观与主题	葡萄星云	Grape Nebula	葡萄星雲	Tinh vân nho	Виноградная туманность	سحابی انگور	سديم العنب	Üzüm dumanlığı	আঙুর নীহারিকা	سحابی انگور
+theme_preset_moonlit_iris	外观与主题	月光鸢尾	Moonlit Iris	月光鳶尾	Diên vĩ dưới trăng	Ирис при луне	زنبقِ مهتابی	زهرة السوسن بالقمر	Aylı iris	জ্যোৎস্না আইরিস	زنبق مهتابی
+theme_preset_rainbow_pride	外观与主题	彩虹骄傲	Rainbow Pride	彩虹驕傲	Cầu vồng tự hào	Радужная гордость	افتخار رنگینکمان	فخر قوس قزح	Göy qurşağı qüruru	রেইনবো গর্ব	افتخار رنگینکمان
+theme_preset_lesbian_pride	外观与主题	女同性恋骄傲	Lesbian Pride	女同性戀驕傲	Tự hào đồng tính nữ	Гордость лесбиянок	افتخار لزبین‌ها	فخر المثليات	Lezbiyan qüruru	লেসবিয়ান গর্ব	افتخار لزبین‌ها
+theme_preset_gay_men_pride	外观与主题	男同性恋骄傲	Gay Pride	男同性戀驕傲	Tự hào đồng tính nam	Гордость геев	افتخار همجنس‌گرایان مرد	فخر المثليين	Gey qüruru	গে গর্ব	افتخار مردهای همجنس‌گرا
+theme_preset_bisexual_pride	外观与主题	双性恋骄傲	Bi Pride	雙性戀驕傲	Tự hào song tính	Гордость бисексуалов	افتخار دوجنس‌گرایان	فخر ثنائيي الميل	Biseksual qürur	বাইসেক্সুয়াল গর্ব	افتخار دوجنس‌گراها
+theme_preset_transgender_pride	外观与主题	跨性别骄傲	Trans Pride	跨性別驕傲	Tự hào chuyển giới	Гордость транслюдей	افتخار ترنس‌ها	فخر المتحولين جنسيًا	Trans qürur	ট্রান্স গর্ব	افتخار ترنس‌ها
+theme_style_tonal_spot	外观与主题	柔和	Soft	柔和	Dịu	Мягкий	ملایم	هادئ	Yumşaq	নরম	نرم
+theme_style_desc_tonal_spot	外观与主题	低饱和、轻柔的色彩关系。	Soft, low-saturation colors.	低飽和、輕柔的色彩關係。	Màu dịu, độ bão hòa thấp.	Мягкие цвета с низкой насыщенностью.	رنگ‌های ملایم با اشباع کم.	ألوان هادئة منخفضة التشبع.	Yumşaq, aşağı doyumlu rənglər.	নরম, কম স্যাচুরেশনের রং.	رنگ‌های نرم با اشباع کم.
+theme_style_vibrant	外观与主题	鲜活	Vibrant	鮮活	Rực rỡ	Яркий	پرنشاط	زاهٍ	Canlı	প্রাণবন্ত	شاد
+theme_style_desc_vibrant	外观与主题	鲜明明快，让主题更有活力。	Bright and lively.	鮮明明快，讓主題更有活力。	Trong trẻo và sống động.	Яркие и живые цвета.	روشن و سرزنده.	مشرق وحيوي.	Parlaq və canlı.	উজ্জ্বল ও প্রাণবন্ত.	روشن و سرزنده.
+theme_style_expressive	外观与主题	灵动	Expressive	靈動	Biểu cảm	Выразительный	گویا	معبّر	Ekspressiv	ভাবব্যঞ্জক	گویا
+theme_style_desc_expressive	外观与主题	大胆但协调的色相关系。	Bold yet harmonious colors.	大膽但協調的色相關係。	Màu táo bạo nhưng hài hòa.	Смелые, но гармоничные цвета.	رنگ‌های جسور اما هماهنگ.	ألوان جريئة لكن متناغمة.	Cəsarətli, amma ahəngdar rənglər.	সাহসী অথচ সামঞ্জস্যপূর্ণ রং.	رنگ‌های دلیر اما هماهنگ.
+theme_style_rainbow	外观与主题	彩虹	Rainbow	彩虹	Cầu vồng	Радуга	رنگینکمان	قوس قزح	Göy qurşağı	রেইনবো	رنگینکمان
+theme_style_desc_rainbow	外观与主题	趣味色相组合，不等同于骄傲旗。	Playful hues, not a pride flag.	趣味色相組合，不等同於驕傲旗。	Màu vui tươi, không phải cờ tự hào.	Игривые оттенки, не флаг гордости.	رنگ‌های بازیگوشانه، نه پرچم افتخار.	ألوان مرحة، لا علم فخر.	Şən çalarlar, qürur bayrağı deyil.	মজার রং, গর্বের পতাকা নয়.	رنگ‌های شاد، نه پرچم افتخار.
+theme_style_fruit_salad	外观与主题	水果沙拉	Fruit Salad	水果沙拉	Salad trái cây	Фруктовый салат	سالاد میوه	سلطة فواكه	Meyvə salatı	ফলের সালাদ	سالاد میوه
+theme_style_desc_fruit_salad	外观与主题	活泼而出人意料的颜色搭配。	Lively, unexpected color pairings.	活潑而出人意料的顏色搭配。	Màu tươi vui, bất ngờ.	Живые и неожиданные сочетания.	ترکیب رنگ‌های شاد و غیرمنتظره.	ألوان مرحة وغير متوقعة.	Şən və gözlənilməz rənglər.	প্রাণবন্ত, অপ্রত্যাশিত রঙ.	ترکیب رنگ‌های شاد و غیرمنتظره.
+theme_style_neutral	外观与主题	素雅	Neutral	素雅	Trung tính	Нейтральный	خنثی	محايد	Neytral	নিরপেক্ষ	خنثی
+theme_style_desc_neutral	外观与主题	克制、安静的低彩度风格。	Quiet, restrained, low chroma.	剋制、安靜的低彩度風格。	Nhẹ nhàng, tiết chế, ít màu.	Сдержанные, спокойные, малоцветные.	آرام، خویشتن‌دار و کم‌رنگ.	هادئ ومتحفظ ومنخفض التشبع.	Sakit, təmkinli, az rəngli.	শান্ত, সংযত, কম রঙিন.	آروم، خوددار و کم‌رنگ.
+action_delete_permanent_title	新增	永久删除？	Delete permanently?	永久刪除？	Xóa vĩnh viễn?	Удалить навсегда?	برای همیشه حذف شود؟	حذف نهائي؟	Həmişəlik silinsin?	স্থায়ীভাবে মুছবেন?	همیشه‌سی پاک بوه؟
+action_delete_permanent_action	新增	永久删除	Delete permanently	永久刪除	Xóa vĩnh viễn	Удалить навсегда	حذف قطعی	حذف نهائي	Həmişəlik sil	স্থায়ীভাবে মুছুন	قطعی پاک کو
+security_clear_confirm_title	新增	关闭全部锁？	Turn off all locks?	關閉全部鎖？	Tắt tất cả khóa?	Отключить все блокировки?	همهٔ قفل‌ها خاموش شوند؟	إيقاف كل الأقفال؟	Bütün kilidlər söndürülsün?	সব লক বন্ধ করবেন?	همه قفل‌ها خاموش بون؟
+security_clear_confirm_body	新增	这会删除已保存的密码，六把锁一起关闭，之后需要重新设置。	This removes the saved PIN and turns off all six locks. You'll need to set them up again.	這會刪除已儲存的密碼，六把鎖一起關閉，之後需要重新設定。	Thao tác này xóa PIN đã lưu và tắt cả sáu khóa; bạn sẽ phải thiết lập lại.	Сохранённый PIN удаляется, все шесть блокировок отключаются. Их нужно будет настроить заново.	پین ذخیره‌شده پاک و هر شش قفل خاموش می‌شوند؛ باید دوباره تنظیم کنید.	سيُحذف رمز PIN المحفوظ وتُوقف الأقفال الستة؛ ستحتاج إلى إعدادها مجددًا.	Saxlanmış PIN silinir və altı kilid söndürülür; yenidən qurmalı olacaqsınız.	সংরক্ষিত পিন মুছে যাবে ও ছয়টি লক বন্ধ হবে; আবার সেটআপ করতে হবে।	پین ذخیره‌بوی پاک و هر شش قفل خاموش بون؛ باید دوباره تنظیم کوین.
+error_recycle_move_failed	新增	无法移入回收站	Couldn't move to the recycle bin	無法移入回收桶	Không chuyển được vào thùng rác	Не удалось переместить в корзину	به سطل بازیافت منتقل نشد	تعذّر النقل إلى سلة المحذوفات	Səbətə köçürülə bilmədi	রিসাইকেল বিনে নেওয়া যায়নি	به سطل منتقل نبو
+error_recycle_move_partial	新增	%1$d 项未能移入回收站	%1$d items couldn't move to the recycle bin	%1$d 項未能移入回收桶	%1$d mục không chuyển được vào thùng rác	%1$d элементов не перемещены в корзину	%1$d مورد به سطل منتقل نشد	%1$d عنصر لم يُنقل إلى السلة	%1$d element səbətə köçürülmədi	%1$dটি আইটেম রিসাইকেল বিনে যায়নি	%1$d مورد به سطل منتقل نبو
+error_delete_failed	新增	无法删除	Couldn't delete	無法刪除	Không xóa được	Не удалось удалить	حذف نشد	تعذّر الحذف	Silinə bilmədi	মুছে ফেলা যায়নি	پاک نبو
+error_delete_partial	新增	%1$d 项未能删除	%1$d items couldn't be deleted	%1$d 項未能刪除	%1$d mục không xóa được	%1$d элементов не удалены	%1$d مورد حذف نشد	%1$d عنصر لم يُحذف	%1$d element silinmədi	%1$dটি আইটেম মোছা যায়নি	%1$d مورد پاک نبو
+error_restore_failed	新增	无法恢复	Couldn't restore	無法恢復	Không khôi phục được	Не удалось восстановить	بازیابی نشد	تعذّرت الاستعادة	Bərpa oluna bilmədi	ফেরানো যায়নি	وارگردانده نبو
+error_restore_partial	新增	%1$d 项未能恢复	%1$d items couldn't be restored	%1$d 項未能恢復	%1$d mục không khôi phục được	%1$d элементов не восстановлены	%1$d مورد بازیابی نشد	%1$d عنصر لم يُستعد	%1$d element bərpa olunmadı	%1$dটি আইটেম ফেরানো যায়নি	%1$d مورد وارگردانده نبو
+error_empty_recycle_failed	新增	无法清空回收站	Couldn't empty the recycle bin	無法清空回收桶	Không làm trống được thùng rác	Не удалось очистить корзину	سطل خالی نشد	تعذّر تفريغ السلة	Səbət boşaldıla bilmədi	রিসাইকেল বিন খালি করা যায়নি	سطل خالی نبو
+error_copy_failed	新增	无法复制	Couldn't copy	無法複製	Không sao chép được	Не удалось скопировать	کپی نشد	تعذّر النسخ	Kopyalana bilmədi	কপি করা যায়নি	کپی نبو
+error_copy_partial	新增	%1$d 项未能复制	%1$d items couldn't be copied	%1$d 項未能複製	%1$d mục không sao chép được	%1$d элементов не скопированы	%1$d مورد کپی نشد	%1$d عنصر لم يُنسخ	%1$d element kopyalanmadı	%1$dটি আইটেম কপি হয়নি	%1$d مورد کپی نبو
+error_move_failed	新增	无法移动	Couldn't move	無法移動	Không di chuyển được	Не удалось переместить	منتقل نشد	تعذّر النقل	Köçürülə bilmədi	সরানো যায়নি	منتقل نبو
+error_move_partial	新增	%1$d 项未能移动	%1$d items couldn't be moved	%1$d 項未能移動	%1$d mục không di chuyển được	%1$d элементов не перемещены	%1$d مورد منتقل نشد	%1$d عنصر لم يُنقل	%1$d element köçürülmədi	%1$dটি আইটেম সরানো যায়নি	%1$d مورد منتقل نبو
+error_name_invalid	新增	文件名无效	That file name won't work	檔名無效	Ten tệp không hợp lệ	Недопустимое имя файла	نام فایل معتبر نیست	اسم الملف غير صالح	Fayl adı uyğun deyil	ফাইলের নামটি বৈধ নয়	نوم فایل درست نیه
+error_file_missing	新增	文件不存在	The file is gone	檔案不存在	Không còn tệp	Файла больше нет	فایل دیگر نیست	الملف لم يعد موجودًا	Fayl artıq yoxdur	ফাইলটি নেই	فایل دیگر نیه
+error_rename_failed	新增	无法重命名	Couldn't rename	無法重新命名	Không đổi tên được	Не удалось переименовать	نام تغییر نکرد	تعذّرت إعادة التسمية	Adı dəyişdirilə bilmədi	নাম বদলানো যায়নি	نوم عوض نبو
+error_rotate_unavailable	新增	当前无法旋转这张图片	This image can't be rotated here	當前無法旋轉這張圖片	Không xoay được ảnh này ở đây	Здесь это изображение не повернуть	این عکس اینجا چرخانده نمی‌شود	لا يمكن تدوير هذه الصورة هنا	Bu şəkil burada fırladıla bilmir	এই ছবি এখানে ঘোরানো যায় না	ای عکس ایجا چرخانده نینه
+error_rotate_noop	新增	无需旋转	No need to rotate	無需旋轉	Không cần xoay	Поворот не нужен	نیازی به چرخش نیست	لا حاجة للتدوير	Fırlatmağa ehtiyac yoxdur	ঘোরানোর দরকার নেই	چرخش لازم نیه
+error_rotate_failed	新增	无法旋转	Couldn't rotate	無法旋轉	Không xoay được	Не удалось повернуть	چرخش نشد	تعذّر التدوير	Fırladıla bilmədi	ঘোরানো যায়নি	چرخش نبو
+error_rotate_partial	新增	%1$d 项未能旋转	%1$d items couldn't be rotated	%1$d 項未能旋轉	%1$d mục không xoay được	%1$d элементов не повёрнуты	%1$d مورد چرخانده نشد	%1$d عنصر لم يُدوّر	%1$d element fırladılmadı	%1$dটি আইটেম ঘোরানো যায়নি	%1$d مورد چرخانده نبو
+error_resize_unavailable	新增	当前无法改尺寸	Can't resize here	當前無法改尺寸	Không đổi kích thước ở đây	Здесь размер не изменить	تغییر اندازه اینجا ممکن نیست	لا يمكن تغيير الحجم هنا	Burada ölçü dəyişdirilmir	এখানে আকার বদলানো যায় না	ایجا اندازه عوض بونه نینه
+error_resize_invalid	新增	尺寸无效	That size won't work	尺寸無效	Kích thước không hợp lệ	Недопустимый размер	اندازه معتبر نیست	الحجم غير صالح	Ölçü uyğun deyil	আকারটি বৈধ নয়	اندازه درست نیه
+error_resize_failed	新增	无法改尺寸	Couldn't resize	無法改尺寸	Không đổi kích thước được	Не удалось изменить размер	اندازه تغییر نکرد	تعذّر تغيير الحجم	Ölçü dəyişdirilə bilmədi	আকার বদলানো যায়নি	اندازه عوض نبو
+error_resize_partial	新增	%1$d 项未能改尺寸	%1$d items couldn't be resized	%1$d 項未能改尺寸	%1$d mục không đổi được kích thước	%1$d элементов не изменены	%1$d مورد اندازه‌اش عوض نشد	%1$d عنصر لم يُغيّر حجمه	%1$d element ölçüsü dəyişmədi	%1$dটি আইটেমের আকার বদলায়নি	%1$d مورد اندازه‌اش عوض نبو
+error_taken_failed	新增	无法修正拍摄时间	Couldn't fix the capture date	無法修正拍攝時間	Không sửa được ngày chụp	Не удалось исправить дату съёмки	تاریخ عکاسی اصلاح نشد	تعذّر تصحيح تاريخ الالتقاط	Çəkiliş tarixi düzəldilə bilmədi	তোলার তারিখ ঠিক করা যায়নি	تاریخ عکاسی اصلاح نبو
+error_taken_partial	新增	%1$d 项未能修正	%1$d items couldn't be fixed	%1$d 項未能修正	%1$d mục không sửa được	%1$d элементов не исправлены	%1$d مورد اصلاح نشد	%1$d عنصر لم يُصحح	%1$d element düzəldilmədi	%1$dটি আইটেম ঠিক করা যায়নি	%1$d مورد اصلاح نبو
+error_empty_folder_delete_failed	新增	无法删除空文件夹	Couldn't delete the empty folder	無法刪除空資料夾	Không xóa được thư mục trống	Не удалось удалить пустую папку	پوشهٔ خالی حذف نشد	تعذّر حذف المجلد الفارغ	Boş qovluq silinə bilmədi	খালি ফোল্ডার মোছা যায়নি	پوشه خالی پاک نبو
+error_empty_folder_delete_partial	新增	%1$d 个空文件夹未能删除	%1$d empty folders couldn't be deleted	%1$d 個空資料夾未能刪除	%1$d thư mục trống không xóa được	%1$d пустых папок не удалены	%1$d پوشهٔ خالی حذف نشد	%1$d مجلد فارغ لم يُحذف	%1$d boş qovluq silinmədi	%1$dটি খালি ফোল্ডার মোছা যায়নি	%1$d پوشه خالی پاک نبو
+error_folder_copy_empty	新增	相册里没有可复制的内容	Nothing in this album to copy	相簿裡沒有可複製的內容	Album không có gì để sao chép	В альбоме нечего копировать	آلبوم چیزی برای کپی ندارد	لا شيء في هذا الألبوم لنسخه	Bu albomda kopyalanacaq bir şey yoxdur	এই অ্যালবামে কপি করার কিছু নেই	ای آلبوم چیزی سی کپی نداره
+error_folder_copy_failed	新增	无法复制相册	Couldn't copy the album	無法複製相簿	Không sao chép được album	Не удалось скопировать альбом	آلبوم کپی نشد	تعذّر نسخ الألبوم	Albom kopyalana bilmədi	অ্যালবাম কপি করা যায়নি	آلبوم کپی نبو
+error_folder_move_empty	新增	相册里没有可移动的内容	Nothing in this album to move	相簿裡沒有可移動的內容	Album không có gì để di chuyển	В альбоме нечего перемещать	آلبوم چیزی برای انتقال ندارد	لا شيء في هذا الألبوم لنقله	Bu albomda köçürüləcək bir şey yoxdur	এই অ্যালবামে সরানোর কিছু নেই	ای آلبوم چیزی سی انتقال نداره
+error_not_ready	新增	还在准备中	Still getting ready	還在準備中	Đang chuẩn bị	Ещё готовится	هنوز آماده می‌شود	لا يزال يستعد	Hələ hazırlanır	এখনও প্রস্তুত হচ্ছে	هنو آماده بونه
+error_file_op_failed	新增	无法执行文件操作	That file action didn't work	無法執行檔案操作	Thao tác tệp không thực hiện được	Действие с файлом не удалось	عملیات فایل انجام نشد	تعذّر إجراء الملف	Fayl əməliyyatı alınmadı	ফাইল কাজটি হয়নি	فایل کار انجام نبو
+diagnostics_no_logs	新增	没有日志文件	No log files	沒有日誌檔案	Không có tệp nhật ký	Нет файлов журнала	فایل لاگی نیه	لا ملفات سجل	Jurnal faylı yoxdur	কোনো লগ ফাইল নেই	فایل لاگی نیه
+folders_count	相册首页	%1$d 个相册	%1$d albums	%1$d 個相簿	%1$d album	%1$d альбомов	%1$d آلبوم	%1$d ألبوم	%1$d albom	%1$dটি অ্যালবাম	%1$d آلبوم
+action_delete_confirm_message	操作与删除	选中的 %1$d 项将移入回收站。	%1$d items will move to the recycle bin.	選中的 %1$d 項將移入回收桶。	%1$d mục sẽ vào thùng rác.	%1$d элементов будут перемещены в корзину.	%1$d مورد به سطل بازیافت منتقل می‌شود.	سينتقل %1$d عنصر إلى سلة المحذوفات.	%1$d element səbətə köçürüləcək.	%1$dটি আইটেম রিসাইকেল বিনে যাবে।	%1$d مورد به سطل منتقل بونه.
+action_delete_permanent_message	操作与删除	选中的 %1$d 项将永久删除。	%1$d items will be deleted permanently.	選中的 %1$d 項將永久刪除。	%1$d mục sẽ bị xóa vĩnh viễn.	%1$d элементов будут удалены навсегда.	%1$d مورد برای همیشه حذف می‌شود.	سيُحذف %1$d عنصر نهائيًا.	%1$d element həmişəlik silinəcək.	%1$dটি আইটেম স্থায়ীভাবে মুছবে।	%1$d مورد همیشه‌سی پاک بونه.
+album_prop_count	相册操作菜单	数量：%1$d	Items: %1$d	數量：%1$d	Số lượng: %1$d	Элементов: %1$d	تعداد: %1$d	العدد: %1$d	Say: %1$d	সংখ্যা: %1$d	تعداد: %1$d
+photo_source_count	照片配置	%1$d 个来源	%1$d sources	%1$d 個來源	%1$d nguồn	Источников: %1$d	%1$d منبع	%1$d مصادر	%1$d mənbə	%1$dটি উৎস	%1$d منبع
+action_delete_permanent_warning	新增	选中的 %1$d 项将被永久删除，此操作不可恢复。	%1$d items will be deleted permanently. This can't be undone.	選中的 %1$d 項將被永久刪除，此操作不可恢復。	%1$d mục sẽ bị xóa vĩnh viễn, không thể hoàn tác.	%1$d элементов будут удалены навсегда. Отменить нельзя.	%1$d مورد برای همیشه حذف می‌شود؛ بازگشتی نیست.	سيُحذف %1$d عنصر نهائيًا. لا يمكن التراجع.	%1$d element həmişəlik silinəcək. Geri qaytarılmır.	%1$dটি আইটেম স্থায়ীভাবে মুছবে। ফেরানো যাবে না।	%1$d مورد همیشه‌سی پاک بونه؛ وارگرداندن نیه.
+security_unlock_locked	新增	尝试次数过多，请 %1$d 秒后再试	Too many attempts. Try again in %1$d seconds.	嘗試次數過多，請 %1$d 秒後再試	Thử quá nhiều lần. Thử lại sau %1$d giây.	Слишком много попыток. Повторите через %1$d с.	تلاش‌ها زیاد شد. %1$d ثانیه بعد دوباره تلاش کنید.	محاولات كثيرة. أعد المحاولة بعد %1$d ثانية.	Çox cəhd edildi. %1$d saniyə sonra yenidən cəhd edin.	অনেকবার চেষ্টা হয়েছে। %1$d সেকেন্ড পরে আবার চেষ্টা করুন।	تلاش‌ها زیاد بوی. %1$d ثانیه بعد دوباره تلاش کوین.

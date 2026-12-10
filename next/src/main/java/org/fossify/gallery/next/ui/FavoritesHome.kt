@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -180,7 +181,7 @@ fun FavoritesHome(
                             ) {
                                 Text(text = folder.name, style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    text = stringResource(R.string.folders_count, folder.count),
+                                    text = pluralStringResource(R.plurals.folders_count, folder.count, folder.count),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
