@@ -330,6 +330,9 @@ private const val ScanBarMinVisibleMs = 300L
 /** Fade of the scan bar; short enough to read as part of the same gesture. */
 private const val ScanBarFadeMs = 150
 
+/** Reserved height of the bar slot, matching the indicator so it never clips. */
+private val ScanBarSlotHeight = 4.dp
+
 /**
  * "A scan is running" bar for a library page.
  *
@@ -363,11 +366,20 @@ internal fun LibraryScanBar(active: Boolean, modifier: Modifier = Modifier) {
     }
     // Composed only while it can be seen: an indeterminate indicator keeps an
     // infinite transition running, which is wasted frames on an idle page.
-    if (alpha.value > 0.001f) {
-        LinearProgressIndicator(
-            modifier = modifier
-                .fillMaxWidth()
-                .alpha(alpha.value),
-        )
+    // The slot keeps its height either way, so a scan starting or ending never
+    // nudges the grid underneath by four pixels.
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(ScanBarSlotHeight),
+    ) {
+        if (alpha.value > 0.001f) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.Center)
+                    .alpha(alpha.value),
+            )
+        }
     }
 }
