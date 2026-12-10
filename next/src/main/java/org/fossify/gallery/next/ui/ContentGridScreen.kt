@@ -4,10 +4,12 @@ import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -106,6 +108,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -117,6 +120,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
@@ -129,6 +135,7 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -150,13 +157,11 @@ import org.fossify.gallery.next.browse.ContentShortcutAction
 import org.fossify.gallery.next.browse.GroupSpan
 import org.fossify.gallery.next.browse.columnsForPinch
 import org.fossify.gallery.next.browse.dateKeyForFirstVisible
-import org.fossify.gallery.next.browse.flatIndexForScrub
-import org.fossify.gallery.next.browse.groupIndexForScrub
+import org.fossify.gallery.next.browse.flatIndexForSlot
 import org.fossify.gallery.next.browse.isDateGroupMode
-import org.fossify.gallery.next.browse.lazyIndexForFlatMedia
-import org.fossify.gallery.next.browse.lazyIndexForGroup
 import org.fossify.gallery.next.browse.scrubPrefetchLimit
-import org.fossify.gallery.next.browse.scrubUsesGroupScale
+import org.fossify.gallery.next.browse.scrubTargetIndex
+import org.fossify.gallery.next.browse.scrubWindow
 import org.fossify.gallery.next.browse.timeGroupKey
 import org.fossify.gallery.next.browse.lazySlots
 import org.fossify.gallery.next.viewer.THUMB_CORNER_DP
@@ -263,6 +268,7 @@ fun ContentGridScreen(
     var scrubbing by remember { mutableStateOf(false) }
     var scrubKey by remember { mutableStateOf<String?>(null) }
     var scrubJob by remember { mutableStateOf<Job?>(null) }
+    var warmJob by remember { mutableStateOf<Job?>(null) }
     var lastScrubIndex by remember { mutableStateOf<Int?>(null) }
     val groupGranularity = effectiveGroupGranularity(prefs.sort, prefs.groupGranularity)
     val showGroupControl = contentSortAllowsGrouping(prefs.sort)
@@ -774,23 +780,33 @@ fun ContentGridScreen(
                     }
                     } else {
                     val slots = lazySlots(spans, showHeaders)
-                    val useGroupScale = scrubUsesGroupScale(showDate, spans.size)
-                    val chipKey = if (scrubbing) {
-                        scrubKey?.takeIf { it.isNotEmpty() }
-                    } else if (showDate) {
-                        dateKeyForFirstVisible(
-                            slots,
-                            gridState.firstVisibleItemIndex,
-                        )
-                    } else {
-                        browse.flatItems.getOrNull(gridState.firstVisibleItemIndex)
+                    // Day label for a lazy slot. Without headers the slot index is
+                    // already the flat media index, so this works in both modes.
+                    fun dayKeyAt(slot: Int): String? {
+                        if (showDate) {
+                            dateKeyForFirstVisible(slots, slot)
+                                ?.takeIf { it.isNotEmpty() }
+                                ?.let { return it }
+                        }
+                        return browse.flatItems.getOrNull(slot)
                             ?.let { scrubItemDayKey(it, prefs.sort) }
                             ?.takeIf { it.isNotEmpty() }
                     }
+                    val chipKey = if (scrubbing) {
+                        scrubKey?.takeIf { it.isNotEmpty() }
+                    } else {
+                        dayKeyAt(gridState.firstVisibleItemIndex)
+                    }
+                    // Jump first, warm second. The old order decoded up to four rows
+                    // of thumbnails *before* scrolling, and since every drag event
+                    // cancelled the previous job, the scroll never ran: dragging only
+                    // moved the label.
                     fun launchScrub(lazyIndex: Int, warm: List<MediaItem>) {
                         scrubJob?.cancel()
-                        scrubJob = scope.launch {
-                            warm.forEach { item ->
+                        scrubJob = scope.launch { gridState.scrollToItem(lazyIndex) }
+                        warmJob?.cancel()
+                        warmJob = scope.launch {
+                            for (item in warm) {
                                 prefetchCoverThumbnail(
                                     resolver = context.contentResolver,
                                     path = item.id,
@@ -798,7 +814,6 @@ fun ContentGridScreen(
                                     video = item.kind == MediaKind.Video,
                                 )
                             }
-                            gridState.scrollToItem(lazyIndex)
                         }
                     }
                     Box(
@@ -923,42 +938,42 @@ fun ContentGridScreen(
                             }
                         }
                         val gridOverflow = gridState.canScrollForward || gridState.canScrollBackward
+                        val scrubThumb by remember(gridState) {
+                            derivedStateOf {
+                                val layout = gridState.layoutInfo
+                                scrubWindow(
+                                    firstVisibleIndex = layout.visibleItemsInfo.firstOrNull()?.index ?: 0,
+                                    visibleSlotCount = layout.visibleItemsInfo.size,
+                                    totalSlotCount = layout.totalItemsCount,
+                                )
+                            }
+                        }
                         if (gridOverflow || scrubbing) {
                             ContentScrubber(
                                 label = if (scrubbing) scrubKey?.takeIf { it.isNotEmpty() } else null,
+                                thumbTop = scrubThumb.top,
+                                thumbLength = scrubThumb.length,
+                                active = scrubbing || gridState.isScrollInProgress,
                                 onScrub = { fraction ->
                                     scrubbing = true
-                                    if (useGroupScale) {
-                                        val index = groupIndexForScrub(fraction, spans.size)
-                                        scrubKey = spans.getOrNull(index)?.key?.takeIf { it.isNotEmpty() }
-                                        if (index == lastScrubIndex) return@ContentScrubber
-                                        lastScrubIndex = index
-                                        launchScrub(
-                                            lazyIndex = lazyIndexForGroup(spans, index, showHeaders),
-                                            warm = browse.groups.getOrNull(index)
-                                                ?.items
-                                                ?.take(scrubPrefetchLimit(columns))
-                                                .orEmpty(),
-                                        )
-                                    } else {
-                                        val flatIndex = flatIndexForScrub(fraction, browse.flatItems.size)
-                                        scrubKey = browse.flatItems.getOrNull(flatIndex)
-                                            ?.let { scrubItemDayKey(it, prefs.sort) }
-                                            ?.takeIf { it.isNotEmpty() }
-                                        if (flatIndex == lastScrubIndex) return@ContentScrubber
-                                        val lazyIndex = lazyIndexForFlatMedia(
-                                            spans,
-                                            showHeaders,
-                                            flatIndex,
-                                        ) ?: return@ContentScrubber
-                                        lastScrubIndex = flatIndex
-                                        launchScrub(
-                                            lazyIndex = lazyIndex,
-                                            warm = browse.flatItems
-                                                .drop(flatIndex)
-                                                .take(scrubPrefetchLimit(columns)),
-                                        )
-                                    }
+                                    val layout = gridState.layoutInfo
+                                    val target = scrubTargetIndex(
+                                        fraction = fraction,
+                                        totalSlotCount = layout.totalItemsCount,
+                                        visibleSlotCount = layout.visibleItemsInfo.size,
+                                    )
+                                    scrubKey = dayKeyAt(target)
+                                    if (target == lastScrubIndex) return@ContentScrubber
+                                    lastScrubIndex = target
+                                    val flat = flatIndexForSlot(spans, showHeaders, target)
+                                        ?: flatIndexForSlot(spans, showHeaders, target + 1)
+                                        ?: 0
+                                    launchScrub(
+                                        lazyIndex = target,
+                                        warm = browse.flatItems
+                                            .drop(flat)
+                                            .take(scrubPrefetchLimit(columns)),
+                                    )
                                 },
                                 onScrubEnd = {
                                     scrubbing = false
@@ -1339,43 +1354,70 @@ private fun scrubItemDayKey(item: MediaItem, sort: ContentSortMode): String =
         zoneId = ZoneId.systemDefault(),
     )
 
-/** Visible scrub track width. */
-private val ScrubTrackWidth = 4.dp
+/** Visible scrub track width. Deliberately hairline: it is a track, not a bar. */
+private val ScrubTrackWidth = 3.dp
+
+/** Thumb width, and the width it grows to while the user has a finger on it. */
+private val ScrubThumbWidth = 3.dp
+private val ScrubThumbActiveWidth = 7.dp
+
+/** Shortest thumb, so a long album still shows a grabbable handle. */
+private val ScrubMinThumbHeight = 28.dp
 
 /**
  * Touch target around the track. Narrower than the old full-height 36.dp edge
  * strip so dragging the rightmost thumbnails still scrolls the grid.
  */
-private val ScrubHitWidth = 28.dp
+private val ScrubHitWidth = 20.dp
 
 /** Inset from the viewport's trailing edge to the track's trailing edge. */
-private val ScrubTrackEndPadding = 8.dp
+private val ScrubTrackEndPadding = 6.dp
 
 /**
- * Fast-jump track for the content grid. Grouping changes the scale and the
- * label, not whether the track is available.
+ * Scroll indicator + fast-jump track for the content grid.
+ *
+ * Grouping changes the jump scale and the label, not whether the track is
+ * available. The thumb length and position come from [thumbTop] /
+ * [thumbLength] (fractions of the track) so the control reads as a scrollbar
+ * instead of a fixed full-height strip.
  */
 @Composable
 private fun ContentScrubber(
     label: String?,
+    thumbTop: Float,
+    thumbLength: Float,
+    active: Boolean,
     onScrub: (Float) -> Unit,
     onScrubEnd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val currentOnScrub by rememberUpdatedState(onScrub)
     val currentOnScrubEnd by rememberUpdatedState(onScrubEnd)
-    // Outer box is layout-only (pill + track). Pointer input lives on the track
-    // hit target so the right screen edge / thumbnail column stay scrollable.
+    val strength by animateFloatAsState(
+        targetValue = if (active) 1f else 0f,
+        animationSpec = tween(180),
+        label = "scrub-strength",
+    )
+    val density = LocalDensity.current
+    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f + 0.08f * strength)
+    val thumbColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.34f + 0.34f * strength)
+    val thumbWidthPx = with(density) {
+        val idle = ScrubThumbWidth.toPx()
+        val grabbed = ScrubThumbActiveWidth.toPx()
+        idle + (grabbed - idle) * strength
+    }
+    val trackWidthPx = with(density) { ScrubTrackWidth.toPx() }
+    val minThumbPx = with(density) { ScrubMinThumbHeight.toPx() }
+    // Outer box is layout-only (chip + track) and wraps the chip, so a long date
+    // is never squeezed into the strip's width.
     Box(
         modifier = modifier
             .fillMaxHeight()
-            .width(ScrubHitWidth + ScrubTrackEndPadding + 40.dp)
-            .padding(vertical = 24.dp),
+            .padding(start = 0.dp, top = 24.dp, end = ScrubTrackEndPadding, bottom = 24.dp),
+        contentAlignment = Alignment.CenterEnd,
     ) {
-        Box(
+        Canvas(
             modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .padding(end = ScrubTrackEndPadding)
                 .width(ScrubHitWidth)
                 .fillMaxHeight()
                 .pointerInput(Unit) {
@@ -1408,16 +1450,24 @@ private fun ContentScrubber(
                         }
                     }
                 },
-            contentAlignment = Alignment.CenterEnd,
         ) {
-            Box(
-                modifier = Modifier
-                    .width(ScrubTrackWidth)
-                    .fillMaxHeight()
-                    .background(
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
-                        RoundedCornerShape(2.dp),
-                    ),
+            // Track and thumb share the trailing edge, so the thumb grows
+            // leftward over the track instead of drifting off it.
+            drawRoundRect(
+                color = trackColor,
+                topLeft = Offset(size.width - trackWidthPx, 0f),
+                size = Size(trackWidthPx, size.height),
+                cornerRadius = CornerRadius(trackWidthPx / 2f),
+            )
+            val thumbHeight = (size.height * thumbLength.coerceIn(0f, 1f))
+                .coerceIn(minThumbPx.coerceAtMost(size.height), size.height)
+            val thumbY = (size.height * thumbTop.coerceIn(0f, 1f))
+                .coerceIn(0f, size.height - thumbHeight)
+            drawRoundRect(
+                color = thumbColor,
+                topLeft = Offset(size.width - thumbWidthPx, thumbY),
+                size = Size(thumbWidthPx, thumbHeight),
+                cornerRadius = CornerRadius(thumbWidthPx / 2f),
             )
         }
         if (label != null) {
@@ -1425,7 +1475,7 @@ private fun ContentScrubber(
                 keyText = label,
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .padding(end = ScrubHitWidth + ScrubTrackEndPadding),
+                    .padding(end = ScrubHitWidth),
             )
         }
     }

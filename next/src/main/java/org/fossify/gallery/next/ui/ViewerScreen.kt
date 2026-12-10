@@ -197,7 +197,6 @@ import org.fossify.gallery.next.viewer.offsetCenteringFocal
 import org.fossify.gallery.next.viewer.onScreenRect
 import org.fossify.gallery.next.viewer.pointerSpan
 import org.fossify.gallery.next.viewer.FastSettleBezier
-import org.fossify.gallery.next.viewer.FastSettleBezier
 import org.fossify.gallery.next.viewer.SlowSettleBezier
 import org.fossify.gallery.next.viewer.useFastSettle
 import org.fossify.gallery.next.viewer.stepScale
@@ -259,7 +258,6 @@ fun ViewerScreen(
     var photoAlpha by remember { mutableFloatStateOf(1f) }
     var heroFit by remember { mutableStateOf<ViewerRect?>(null) }
     var viewerOrigin by remember { mutableStateOf(Offset.Zero) }
-    val openFlightStarted = remember { mutableStateOf(false) }
     val gestureViewport = remember { FloatArray(5) }
     val fitHolder = remember { arrayOf(ViewerRect.Zero) }
     fun viewportFallback(): ViewerRect {
@@ -307,28 +305,47 @@ fun ViewerScreen(
         dismiss = DismissDrag.Zero
         onClose()
     }
+
+    /**
+     * Terminal state of the open flight: the overlay is fully on screen, the
+     * page is revealed, and pager/playback are unlocked. Every open path must
+     * reach it, including a cancelled or timed-out flight — otherwise the
+     * overlay stays at alpha 0 and silently eats every tap.
+     */
+    fun settleOpenFlight() {
+        flightRect = null
+        liveScrim = 1f
+        clipRadius = 0f
+        transitionSettled = true
+    }
+
     fun requestClose() {
         if (closing) return
         closing = true
         dismiss = DismissDrag.Zero
         chromeVisible = false
         scope.launch {
-            val viewport = currentViewport()
-            val fit = fitHolder[0].takeIf { it.width > 1f } ?: viewport
-            val cell = landingCell()
-            val aspect = photoAspect(orientedSize, fit)
-            val startScrim = liveScrim
-            val startCorner = clipRadius
-            animate(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec = tween(OPEN_FLIGHT_MS, easing = OpenFlightEasing),
-            ) { t, _ ->
-                flightRect = flyingPhotoRect(cell, fit, aspect, 1f - t)
-                liveScrim = lerpUnit(startScrim, 0f, t)
-                clipRadius = lerpUnit(startCorner, THUMB_CORNER_DP, t)
+            try {
+                val viewport = currentViewport()
+                val fit = fitHolder[0].takeIf { it.width > 1f } ?: viewport
+                val cell = landingCell()
+                val aspect = photoAspect(orientedSize, fit)
+                val startScrim = liveScrim
+                val startCorner = clipRadius
+                animate(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = tween(OPEN_FLIGHT_MS, easing = OpenFlightEasing),
+                ) { t, _ ->
+                    flightRect = flyingPhotoRect(cell, fit, aspect, 1f - t)
+                    liveScrim = lerpUnit(startScrim, 0f, t)
+                    clipRadius = lerpUnit(startCorner, THUMB_CORNER_DP, t)
+                }
+            } finally {
+                // A cancelled close flight must still dismiss, or `closing` stays
+                // true and both the back handler and the overlay lock up.
+                finishClose()
             }
-            finishClose()
         }
     }
     BackHandler(enabled = !closing) {
@@ -421,25 +438,28 @@ fun ViewerScreen(
         dismiss = DismissDrag.Zero
         chromeVisible = false
         scope.launch {
-            val cell = landingCell()
-            val aspect = photoAspect(orientedSize, rect)
-            val startScrim = scrimFraction.coerceIn(0f, 1f)
-            val dismissFastPx = gestureViewport[4]
-            val easing = if (useFastSettle(velocityPxPerSec, dismissFastPx)) {
-                FastDismissEasing
-            } else {
-                SlowDismissEasing
+            try {
+                val cell = landingCell()
+                val aspect = photoAspect(orientedSize, rect)
+                val startScrim = scrimFraction.coerceIn(0f, 1f)
+                val dismissFastPx = gestureViewport[4]
+                val easing = if (useFastSettle(velocityPxPerSec, dismissFastPx)) {
+                    FastDismissEasing
+                } else {
+                    SlowDismissEasing
+                }
+                animate(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = tween(DISMISS_SETTLE_MS, easing = easing),
+                ) { t, _ ->
+                    flightRect = flyingPhotoRect(cell, rect, aspect, 1f - t)
+                    liveScrim = lerpUnit(startScrim, 0f, t)
+                    clipRadius = lerpUnit(cornerDp, THUMB_CORNER_DP, t)
+                }
+            } finally {
+                finishClose()
             }
-            animate(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec = tween(DISMISS_SETTLE_MS, easing = easing),
-            ) { t, _ ->
-                flightRect = flyingPhotoRect(cell, rect, aspect, 1f - t)
-                liveScrim = lerpUnit(startScrim, 0f, t)
-                clipRadius = lerpUnit(cornerDp, THUMB_CORNER_DP, t)
-            }
-            finishClose()
         }
     }
 
@@ -515,39 +535,58 @@ fun ViewerScreen(
             imageWidthPx = orientedSize.width,
             imageHeightPx = orientedSize.height,
         )
-        // Cell → fit open flight once the page reports an oriented size.
-        LaunchedEffect(fitReady, orientedSize.width, orientedSize.height, viewportW, viewportH) {
-            if (!openWithHero || openFlightStarted.value || closing) return@LaunchedEffect
-            if (!fitReady && orientedSize.width <= 0) return@LaunchedEffect
-            val fit = fitNow.takeIf { it.width > 1f && it.height > 1f } ?: return@LaunchedEffect
-            fitHolder[0] = fit
-            openFlightStarted.value = true
-            val cell = heroStartRect(toViewerSpace(session.heroCell), ViewerRect(0f, 0f, viewportW, viewportH))
-            val aspect = photoAspect(orientedSize, fit)
-            flightRect = flyingPhotoRect(cell, fit, aspect, 0f)
-            animate(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec = tween(OPEN_FLIGHT_MS, easing = OpenFlightEasing),
-            ) { t, _ ->
-                flightRect = flyingPhotoRect(cell, fit, aspect, t)
-                liveScrim = t
-                clipRadius = lerpUnit(THUMB_CORNER_DP, 0f, t)
+        // Cell → fit open flight. Keyed on Unit, i.e. once per viewer entry, on
+        // purpose: the previous version also keyed on fitReady/orientedSize, so
+        // the page reporting its decoded size a frame into the flight restarted
+        // the effect, cancelled `animate` mid-way, and left the overlay at alpha
+        // 0. An alpha-0 overlay draws nothing but still consumes every tap —
+        // which is exactly "tapping a photo does not open the viewer". Keeping
+        // `session` out of the key also stops a page swipe (which rewrites the
+        // session index) from replaying the flight.
+        LaunchedEffect(Unit) {
+            if (!openWithHero) {
+                settleOpenFlight()
+                return@LaunchedEffect
             }
-            flightRect = null
-            liveScrim = 1f
-            clipRadius = 0f
-            transitionSettled = true
-        }
-        LaunchedEffect(openWithHero) {
-            if (!openWithHero) return@LaunchedEffect
-            delay(600)
-            if (!openFlightStarted.value && !closing) {
-                openFlightStarted.value = true
-                flightRect = null
-                liveScrim = 1f
-                clipRadius = 0f
-                transitionSettled = true
+            val hero = session.heroCell
+            // Small bounded wait: the page reports its oriented size from disk.
+            val ready = withTimeoutOrNull(OPEN_FLIGHT_WAIT_MS) {
+                snapshotFlow { fitReady || orientedSize.width > 0 }.first { it }
+            }
+            // Back pressed while waiting: the close flight owns the scrim now.
+            if (closing) return@LaunchedEffect
+            val viewport = ViewerRect(0f, 0f, viewportW, viewportH)
+            val fit = centeredFitRect(
+                viewportWidth = viewportW,
+                viewportHeight = viewportH,
+                imageWidthPx = orientedSize.width,
+                imageHeightPx = orientedSize.height,
+            ).takeIf { it.width > 1f && it.height > 1f } ?: viewport
+            fitHolder[0] = fit
+            if (ready == null || hero == null || viewport.width <= 1f) {
+                // Undecodable file or unknown cell: show at once, never animate
+                // from an invisible start.
+                settleOpenFlight()
+                return@LaunchedEffect
+            }
+            val cell = heroStartRect(toViewerSpace(hero), viewport)
+            val aspect = photoAspect(orientedSize, fit)
+            try {
+                animate(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = tween(OPEN_FLIGHT_MS, easing = OpenFlightEasing),
+                ) { t, _ ->
+                    if (!closing) {
+                        flightRect = flyingPhotoRect(cell, fit, aspect, t)
+                        liveScrim = t
+                        clipRadius = lerpUnit(THUMB_CORNER_DP, 0f, t)
+                    }
+                }
+            } finally {
+                // Reached on completion AND on cancellation. Skipped when a close
+                // flight already took over, so it cannot force the scrim back to 1.
+                if (!closing) settleOpenFlight()
             }
         }
         // 尺寸/内边距变化时，fit 从旧值 165ms 过渡到新值（文档 §6.2），避免瞬间跳位。
@@ -2189,6 +2228,12 @@ private fun VideoPage(
 
 /** Non-gesture open/close flight (D016 / shared-element clock). */
 private const val OPEN_FLIGHT_MS = 320
+
+/**
+ * Longest the open flight waits for the page to report its oriented size
+ * before giving up and showing the viewer without the cell animation.
+ */
+private const val OPEN_FLIGHT_WAIT_MS = 400L
 
 private val OpenFlightEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 

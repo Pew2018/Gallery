@@ -6,6 +6,11 @@ import org.junit.Test
 
 class GridChromeTest {
 
+    /** Float comparison through the double overload, which every JUnit 4 has. */
+    private fun assertClose(expected: Float, actual: Float, delta: Float = 0.0001f) {
+        assertEquals(expected.toDouble(), actual.toDouble(), delta.toDouble())
+    }
+
     @Test
     fun pinchOutReducesColumnsAndPinchInIncreasesThem() {
         assertEquals(2, columnsForPinch(startColumns = 4, zoom = 2f))
@@ -32,65 +37,56 @@ class GridChromeTest {
     }
 
     @Test
-    fun flatScrubMapsFractionToItemIndex() {
-        assertEquals(0, flatIndexForScrub(0f, 5))
-        assertEquals(4, flatIndexForScrub(1f, 5))
-        assertEquals(2, flatIndexForScrub(0.5f, 5))
-        assertEquals(0, flatIndexForScrub(Float.NaN, 5))
-        assertEquals(0, flatIndexForScrub(0.5f, 0))
-        assertEquals(0, flatIndexForScrub(0.9f, 1))
+    fun scrubTargetIndexLandsInsideTheScrollableRange() {
+        // 50 slots, 10 visible -> the first slot can travel 0..40.
+        assertEquals(0, scrubTargetIndex(0f, totalSlotCount = 50, visibleSlotCount = 10))
+        assertEquals(40, scrubTargetIndex(1f, totalSlotCount = 50, visibleSlotCount = 10))
+        assertEquals(20, scrubTargetIndex(0.5f, totalSlotCount = 50, visibleSlotCount = 10))
+        assertEquals(0, scrubTargetIndex(Float.NaN, totalSlotCount = 50, visibleSlotCount = 10))
+        // Content that fits: nothing to travel, always the top.
+        assertEquals(0, scrubTargetIndex(0.9f, totalSlotCount = 8, visibleSlotCount = 8))
+        // Degenerate windows stay at the top instead of throwing.
+        assertEquals(0, scrubTargetIndex(0.5f, totalSlotCount = 0, visibleSlotCount = 0))
+        assertEquals(0, scrubTargetIndex(0.5f, totalSlotCount = 3, visibleSlotCount = 9))
     }
 
     @Test
-    fun scrubScaleUsesGroupsOnlyWhenDateGroupedAndSeveral() {
-        assertEquals(true, scrubUsesGroupScale(dateGrouped = true, groupCount = 2))
-        assertEquals(false, scrubUsesGroupScale(dateGrouped = true, groupCount = 1))
-        assertEquals(false, scrubUsesGroupScale(dateGrouped = true, groupCount = 0))
-        assertEquals(false, scrubUsesGroupScale(dateGrouped = false, groupCount = 3))
+    fun scrubWindowKeepsTheThumbInsideTheTrack() {
+        assertEquals(ScrubWindow.Full, scrubWindow(0, 0, 0))
+        assertEquals(ScrubWindow.Full, scrubWindow(0, 10, 10))
+        val top = scrubWindow(firstVisibleIndex = 0, visibleSlotCount = 10, totalSlotCount = 100)
+        assertClose(0f, top.top)
+        assertClose(0.1f, top.length)
+        val middle = scrubWindow(firstVisibleIndex = 45, visibleSlotCount = 10, totalSlotCount = 100)
+        assertClose(0.45f, middle.top)
+        assertClose(0.1f, middle.length)
+        val end = scrubWindow(firstVisibleIndex = 90, visibleSlotCount = 10, totalSlotCount = 100)
+        assertClose(1f - middle.length, end.top)
+        // A very long album still gets a grabbable thumb.
+        val long = scrubWindow(firstVisibleIndex = 0, visibleSlotCount = 10, totalSlotCount = 10000)
+        assertClose(MIN_SCRUB_THUMB_FRACTION, long.length)
     }
 
     @Test
-    fun flatScrubIndexSkipsHeaders() {
+    fun flatIndexForSlotSkipsHeaders() {
         val groups = listOf(
             GroupSpan(key = "a", count = 2),
             GroupSpan(key = "b", count = 1),
         )
-        val flat = flatIndexForScrub(1f, itemCount = 3)
-        assertEquals(2, flat)
-        assertEquals(4, lazyIndexForFlatMedia(groups, showHeaders = true, flatIndex = flat))
-        assertEquals(2, lazyIndexForFlatMedia(groups, showHeaders = false, flatIndex = flat))
-    }
-
-    @Test
-    fun scrubMapsFractionToGroupAndLazyIndex() {
-        val groups = listOf(
-            GroupSpan(key = "2024-01", count = 3),
-            GroupSpan(key = "2024-02", count = 2),
-            GroupSpan(key = "2024-03", count = 1),
-        )
-        assertEquals(0, groupIndexForScrub(0f, groups.size))
-        assertEquals(2, groupIndexForScrub(1f, groups.size))
-        assertEquals(1, groupIndexForScrub(0.5f, groups.size))
-        assertEquals(0, lazyIndexForGroup(groups, groupIndex = 0, showHeaders = true))
-        assertEquals(4, lazyIndexForGroup(groups, groupIndex = 1, showHeaders = true))
-        assertEquals(3, lazyIndexForGroup(groups, groupIndex = 1, showHeaders = false))
-    }
-
-    @Test
-    fun flatMediaIndexSkipsHeaders() {
-        val groups = listOf(
-            GroupSpan(key = "a", count = 2),
-            GroupSpan(key = "b", count = 1),
-        )
-        assertEquals(1, lazyIndexForFlatMedia(groups, showHeaders = true, flatIndex = 0))
-        assertEquals(2, lazyIndexForFlatMedia(groups, showHeaders = true, flatIndex = 1))
-        assertEquals(4, lazyIndexForFlatMedia(groups, showHeaders = true, flatIndex = 2))
-        assertNull(lazyIndexForFlatMedia(groups, showHeaders = true, flatIndex = 3))
-        assertNull(lazyIndexForFlatMedia(groups, showHeaders = true, flatIndex = -1))
-        assertEquals(0, lazyIndexForFlatMedia(groups, showHeaders = false, flatIndex = 0))
-        assertEquals(2, lazyIndexForFlatMedia(groups, showHeaders = false, flatIndex = 2))
+        // Slot 0 is header "a", 1..2 are its items, 3 is header "b", 4 is its item.
+        assertNull(flatIndexForSlot(groups, showHeaders = true, slot = 0))
+        assertEquals(0, flatIndexForSlot(groups, showHeaders = true, slot = 1))
+        assertEquals(1, flatIndexForSlot(groups, showHeaders = true, slot = 2))
+        assertNull(flatIndexForSlot(groups, showHeaders = true, slot = 3))
+        assertEquals(2, flatIndexForSlot(groups, showHeaders = true, slot = 4))
+        assertNull(flatIndexForSlot(groups, showHeaders = true, slot = 5))
+        assertNull(flatIndexForSlot(groups, showHeaders = true, slot = -1))
+        // Without headers the slot index is already the flat index.
+        assertEquals(0, flatIndexForSlot(groups, showHeaders = false, slot = 0))
+        assertEquals(2, flatIndexForSlot(groups, showHeaders = false, slot = 2))
+        // An unkeyed single group never spends a slot on a header.
         val blank = listOf(GroupSpan(key = "", count = 2))
-        assertEquals(0, lazyIndexForFlatMedia(blank, showHeaders = true, flatIndex = 0))
+        assertEquals(1, flatIndexForSlot(blank, showHeaders = true, slot = 1))
     }
 
     @Test

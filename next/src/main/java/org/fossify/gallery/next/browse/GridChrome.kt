@@ -39,40 +39,6 @@ fun dateKeyForFirstVisible(slots: List<LazyGroupSlot>, firstVisibleIndex: Int): 
     return null
 }
 
-fun lazyIndexForGroup(groups: List<GroupSpan>, groupIndex: Int, showHeaders: Boolean): Int {
-    if (groups.isEmpty()) return 0
-    val target = groupIndex.coerceIn(0, groups.lastIndex)
-    var index = 0
-    for (cursor in 0 until target) {
-        val group = groups[cursor]
-        if (showHeaders && group.key.isNotEmpty()) index += 1
-        index += group.count.coerceAtLeast(0)
-    }
-    return index
-}
-
-/**
- * Lazy index of the media at [flatIndex] in group order (headers skipped in the flat count).
- * Returns null when [flatIndex] is outside the media items.
- */
-fun lazyIndexForFlatMedia(
-    groups: List<GroupSpan>,
-    showHeaders: Boolean,
-    flatIndex: Int,
-): Int? {
-    if (flatIndex < 0) return null
-    var seen = 0
-    var lazy = 0
-    for (group in groups) {
-        if (showHeaders && group.key.isNotEmpty()) lazy += 1
-        val count = group.count.coerceAtLeast(0)
-        if (flatIndex < seen + count) return lazy + (flatIndex - seen)
-        seen += count
-        lazy += count
-    }
-    return null
-}
-
 /**
  * Whether [itemStartPx]..+[itemSizePx] already sits inside the viewport.
  * Partial visibility counts as on-screen: the close flight can land on the
@@ -112,30 +78,72 @@ fun revealCenterDelta(
     )
 }
 
-fun groupIndexForScrub(fraction: Float, groupCount: Int): Int {
-    if (groupCount <= 0) return 0
-    if (groupCount == 1) return 0
+/**
+ * First lazy slot for a scrub position, in the *scrollable* range: 0 lands at
+ * the top, 1 lands with the last screenful at the bottom. Mapping the fraction
+ * straight onto an item index (the old behaviour) put the last item at the top
+ * of the viewport, so the end of the album was unreachable by dragging.
+ */
+fun scrubTargetIndex(
+    fraction: Float,
+    totalSlotCount: Int,
+    visibleSlotCount: Int,
+): Int {
+    val travel = (totalSlotCount - visibleSlotCount).coerceAtLeast(0)
+    if (travel == 0) return 0
     val clamped = if (fraction.isNaN()) 0f else fraction.coerceIn(0f, 1f)
-    return (clamped * (groupCount - 1)).roundToInt().coerceIn(0, groupCount - 1)
+    return (clamped * travel).roundToInt().coerceIn(0, travel)
+}
+
+/** Scroll indicator geometry: [top] and [length] are fractions of the track. */
+data class ScrubWindow(val top: Float, val length: Float) {
+    companion object {
+        val Full = ScrubWindow(0f, 1f)
+    }
+}
+
+/** Shortest thumb, so a huge album still shows a grabbable handle. */
+const val MIN_SCRUB_THUMB_FRACTION = 0.06f
+
+/**
+ * Thumb geometry for the given lazy window. Uses slot counts only, so it never
+ * needs per-item pixel heights: visible slots over total slots is the thumb
+ * length, and the first visible slot over the remaining travel is its position.
+ */
+fun scrubWindow(
+    firstVisibleIndex: Int,
+    visibleSlotCount: Int,
+    totalSlotCount: Int,
+): ScrubWindow {
+    if (totalSlotCount <= 0 || visibleSlotCount <= 0) return ScrubWindow.Full
+    if (visibleSlotCount >= totalSlotCount) return ScrubWindow.Full
+    val length = (visibleSlotCount.toFloat() / totalSlotCount)
+        .coerceIn(MIN_SCRUB_THUMB_FRACTION, 1f)
+    val travel = (totalSlotCount - visibleSlotCount).coerceAtLeast(1)
+    val top = (firstVisibleIndex.toFloat() / travel).coerceIn(0f, 1f) * (1f - length)
+    return ScrubWindow(top = top, length = length)
 }
 
 /**
- * Flat media index for a scrub position. [itemCount] is media items, not lazy
- * slots. Zero or one item always lands on 0.
+ * Index in flat media order for a lazy slot, or null when the slot is a group
+ * header or past the end. Headers occupy a slot but carry no media item.
  */
-fun flatIndexForScrub(fraction: Float, itemCount: Int): Int {
-    if (itemCount <= 0) return 0
-    if (itemCount == 1) return 0
-    val clamped = if (fraction.isNaN()) 0f else fraction.coerceIn(0f, 1f)
-    return (clamped * (itemCount - 1)).roundToInt().coerceIn(0, itemCount - 1)
+fun flatIndexForSlot(groups: List<GroupSpan>, showHeaders: Boolean, slot: Int): Int? {
+    if (slot < 0) return null
+    var lazy = 0
+    var flat = 0
+    for (group in groups) {
+        if (showHeaders && group.key.isNotEmpty()) {
+            if (slot == lazy) return null
+            lazy += 1
+        }
+        val count = group.count.coerceAtLeast(0)
+        if (slot < lazy + count) return flat + (slot - lazy)
+        lazy += count
+        flat += count
+    }
+    return null
 }
-
-/**
- * Group scale only when date grouping produced more than one stop.
- * One group, or no grouping, jumps by item instead.
- */
-fun scrubUsesGroupScale(dateGrouped: Boolean, groupCount: Int): Boolean =
-    dateGrouped && groupCount > 1
 
 /** How many items to warm around a scrub landing. About four rows. */
 fun scrubPrefetchLimit(columns: Int, rows: Int = 4): Int =

@@ -579,6 +579,25 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 
 ---
 
+## D037 入场飞行一次性执行，拖动条改为滚动条语义
+
+**背景**：`ce4467733` 给查看器加入「缩略图 → 全屏」飞行、把右侧日期拖动条改成常驻后出现两处回归。其一，飞行写在 `LaunchedEffect(fitReady, orientedSize, viewport)` 里，页面在飞行第一帧报告解码尺寸就把该 effect 重启，`animate` 被取消，`liveScrim` 停在 0：全屏层不绘制却仍占满屏并吃点击，表现就是「点图片进不去」。其二，拖动条是一条整屏高、`onSurface` 62% 不透明的 4dp 实心条，没有 thumb；而 `onScrub` 先串行解码最多四行缩略图才 `scrollToItem`，每次拖动又取消上一个 job，于是拖动只更新标签、内容不跟手。
+
+**决定**：
+1. 入场飞行改 `LaunchedEffect(Unit)`，一次进入只跑一次；用 `snapshotFlow` + 400ms 上限等待页面报告尺寸，等不到就跳过飞行直接落终态。终态收敛到 `settleOpenFlight()`，并在 `finally` 里执行，取消除外。
+2. `requestClose` / `commitDismiss` 的收尾也放进 `finally`，飞行被取消时仍能 `close()`，不让 `closing` 卡死返回键。
+3. 拖动条改为「轨道 + 比例 thumb」：thumb 长度 = 可见槽位/总槽位，位置 = 首个可见槽位/可滚动余量；拖动时才加粗到 7dp 并提高对比，静止时是 3dp、`onSurface` 10% 的细轨。日期胶囊由外层包裹测量，不再被压进 76dp 的窄框。
+4. `onScrub` 改为先 `scrollToItem`（单独 job，可被下一次拖动取消）再异步预热缩略图（另一个 job），落点按可滚动槽位映射，滑到底即最后一屏在底部。
+5. 删除 `groupIndexForScrub`、`flatIndexForScrub`、`lazyIndexForGroup`、`lazyIndexForFlatMedia`、`scrubUsesGroupScale`；新增 `scrubTargetIndex`、`scrubWindow`、`flatIndexForSlot`，三者都是纯函数并配 JVM 单测。
+
+**代价**：
+- 日期分组下拖动不再按「组」整段跳，而是按内容比例连续跳；标签仍显示落点所在日，所以分组语义从「跳到某组开头」变成「拖到某天附近」。
+- 内容不足一屏（含刚好铺满）时仍不显示拖动条，符合滚动条语义，但旧版「日期分组 > 1 组就显示」的入口没了。
+
+**回滚**：`ViewerScreen` 恢复两段 effect（一段飞行、一段 600ms 兜底）并去掉 `settleOpenFlight`；`ContentGridScreen` 恢复分组/条目两条 scrub 分支与预取在前的 `launchScrub`。
+
+---
+
 ## D007 待确认事项
 
 1. **如何合并 `main`（仍待用户明确要求）**：本分支没有 `app/`，直接合并会删除 `main` 上的 `app/`。可选：合并前从 `main` 恢复 `app/`；或只发版 `:next`、旧 `app/` 留在 `main` 历史。
