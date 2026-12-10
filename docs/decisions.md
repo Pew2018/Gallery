@@ -562,6 +562,8 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 
 ## D036 预测返回用居中缩放，点按仍走 4% 活动轴
 
+> 第 2、4 条已被 **D039** 推翻：文件夹点按进入不再走 `m3e_activity_*`，改回 in-app 卡片 + M3E 弹簧；`m3e_activity_*` 只剩搜索、编辑器、设置与冷启动文件夹在用。
+
 **背景**：对照 MaterialNG 录屏（576×1280）。点开设置时只有约一帧能看到上一页贴着左缘的一条（约屏宽的 4%），220ms 内收到位，不是大滑。手指预测返回停住时，前景缩到约 0.90、左右各留白约 30px（各约 5%）、圆角，上一页几乎居中露出；松手后卡片在大约 130–180ms 内变透明然后消失。相册把同一段 4% 平移既用于点按，也用于手指进度，所以子页和文件夹的预测返回几乎不动。设置首页进入是 250ms 淡入加 16dp 上移，外层离开再加一段屏高 1/8 的纵向滑出。底栏胶囊按项的固有宽度 48dp 排，实际指示器是 56dp，四项时最后一个图标被圆角裁成一条。
 
 **决定**：
@@ -615,6 +617,27 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 - 扫描短于 300ms 时，条会多留一段尾巴（最多 300ms）。
 
 **回滚**：恢复 `isRefreshing = scanning`；各页回到自绘的 `if` + `LinearProgressIndicator`；去掉固定槽位与 `LibraryScanBar`。
+
+---
+
+## D039 文件夹层级改回 in-app 卡片，动效对齐 M3E 弹簧（推翻 D036 第 2/4 条）
+
+**背景**：动效审计对照 M3E 发现三处硬伤：①进入是 `m3e_activity_enter` 的 220ms 窗口位移（`fast_out_slow_in`，即 M2 曲线），返回由系统预测卡片生成，两个方向来自两套系统，几何/时长/缓动都不成对；②窗口过渡不可 seek，进入过程中起手返回只能硬跳，违反"转场可中断、可反向"；③全仓没有 `ANIMATOR_DURATION_SCALE` 读取，无障碍"移除动画"只归零 animator scale，窗口转场仍会播 220ms。XML 调参无法解决①②——M3E 的运动是弹簧，不是时长+贝塞尔。而 `PredictiveBackDismissBox` 的 `ActivityShift` 卡片层、`sharedProgress`、`HierarchicalDismissController` 都还在，只是被 `usesCardExit() = false` 关掉了。
+
+**决定**：
+1. `LibraryMode.Tabs` 下的 `openFolder` 改为 `navigateTo(GalleryDestination.Folder(...))`，文件夹留在标签 Activity 内；widget / 通知冷启动仍走 `FolderActivity`（无父页可揭开，不需要入场）。
+2. `usesCardExit()` 改为 `this is GalleryDestination.Folder`。`dismissStyle` 随之变为 `ActivityShift`，`openedForward` 让 travel 从 2 起步，工具栏箭头经 `LocalHierarchicalDismissController` 驱动同一张卡片。
+3. 新增 `HierarchicalTravelSpec = spring(dampingRatio = 0.9f, stiffness = 300f)`（M3E standard 方案 slow-spatial token，约 484ms 落定），删除 `HierarchicalEnter`、`HIERARCHICAL_ENTER_MS`、`hierarchicalCommitMs`、`hierarchicalCancelMs`。进入（2→0）、提交（0→2）、取消回弹共用这一条 spec，方向互为反演而非三段手调。
+4. 删除 `StandardDecelerateEasing`（`CubicBezierEasing(0,0,0,1)` 本来也不是 M3 的 `standardDecelerate`，后者是 `(0,0,0.2,1)`）；随三条时长函数一起无引用。
+5. `installHierarchicalTransitions` 开头加 `animationsEnabled()` 守卫（`ValueAnimator.areAnimatorsEnabled()` 与 `ANIMATOR_DURATION_SCALE > 0` 同时成立才播），关闭时 OPEN/CLOSE 都置 `0,0`。Compose 侧不动：`spring`/`tween` 走 `MotionDurationScale`，系统开关自动归零。
+6. `m3e_activity_enter/exit` 保留给搜索、编辑器、设置与冷启动文件夹；不再承担标签栈内的文件夹层级。
+
+**代价**：
+- 进入时要同时组合父网格与子网格（`movableContentOf` 双份），首帧比单 Activity 重；`Page` 的 `cellBounds` 等状态在两张网格间共享。
+- 抽屉深度靠 `destinationHistory`，进程被杀后只能回到 `LibrarySession` 记录的那一页，不再有每文件夹一个 Activity 的天然栈。
+- 弹簧 0.9 阻尼几乎没有回弹；M3E expressive slow token（0.8 / 200，约 600ms）会让 travel 越过 0，而 `hierarchicalPeek/Leave` 在 0 处夹紧，回弹会被吃掉，所以没选它。
+
+**回滚**：`openFolder` 恢复 `launchHierarchical(FolderActivity.intent(...))`；`usesCardExit()` 恢复 `false`；`HierarchicalTravelSpec` 换回 `tween(280, CubicBezierEasing(0,0,0,1))` 并恢复 `hierarchicalCommitMs/CancelMs`；`GalleryBackNavTest` 的文件夹断言改回 `assertFalse`。
 
 ---
 

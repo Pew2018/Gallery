@@ -3,6 +3,7 @@ package org.fossify.gallery.next.ui
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.SpringSpec
 import org.fossify.gallery.next.browse.DEFAULT_NAV_SLOTS
 import org.fossify.gallery.next.browse.HomeNavSlot
 import org.junit.Assert.assertEquals
@@ -279,19 +280,14 @@ class ShellMotionTest {
     }
 
     @Test
-    fun hierarchicalCommitAndCancelDurationsFollowRemainingTravel() {
-        assertEquals(320, hierarchicalCommitMs(0f))
-        assertEquals(240, hierarchicalCommitMs(0.5f))
-        assertEquals(160, hierarchicalCommitMs(1f))
-        assertEquals(140, hierarchicalCommitMs(2f))
-        assertEquals(90, hierarchicalCancelMs(0f))
-        assertEquals(90, hierarchicalCancelMs(0.5f))
-        assertEquals(180, hierarchicalCancelMs(1f))
-        assertEquals(180, hierarchicalCancelMs(2f))
-        assertEquals(280, HIERARCHICAL_ENTER_MS)
-        assertEquals(0f, StandardDecelerateEasing.transform(0f), 0.001f)
-        assertEquals(1f, StandardDecelerateEasing.transform(1f), 0.001f)
-        assertTrue(StandardDecelerateEasing.transform(0.2f) > 0.4f)
+    fun hierarchicalTravelIsOneM3ESpringForEnterCommitAndCancel() {
+        // D039: enter, commit, and cancel all run this spec, so the three are the
+        // same motion over different distances instead of three hand-tuned ramps.
+        val spec = HierarchicalTravelSpec
+        assertTrue(spec is SpringSpec<Float>)
+        spec as SpringSpec<Float>
+        assertEquals(0.9f, spec.dampingRatio, 0.001f)
+        assertEquals(300f, spec.stiffness, 0.001f)
     }
 
     @Test

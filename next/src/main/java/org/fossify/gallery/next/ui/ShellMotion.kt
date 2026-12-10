@@ -3,11 +3,10 @@ package org.fossify.gallery.next.ui
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,23 +18,25 @@ import org.fossify.gallery.next.browse.HomeNavSlot
 /** Shared clock for the bottom bar, tab pages, and overlay enter. */
 internal const val SHELL_MOTION_MS = 250
 
-/** Material standard decelerate `(0, 0, 0, 1)`. Settles a spatial move that is already on screen. */
-internal val StandardDecelerateEasing: Easing = CubicBezierEasing(0f, 0f, 0f, 1f)
-
 /**
  * Hierarchical card travel. 0 is full bleed, 1 is the predictive-back preview,
  * 2 is off screen. The foreground stays opaque for the whole trip.
  */
 internal const val HIERARCHICAL_TRAVEL_END = 2f
-internal const val HIERARCHICAL_ENTER_MS = 280
 internal const val HIERARCHICAL_LEAVE_MARGIN_DP = 24f
 
-internal fun hierarchicalCommitMs(t: Float): Int =
-    ((HIERARCHICAL_TRAVEL_END - t.coerceIn(0f, HIERARCHICAL_TRAVEL_END)) * 160f).toInt()
-        .coerceIn(140, 320)
-
-internal fun hierarchicalCancelMs(t: Float): Int =
-    (t.coerceIn(0f, HIERARCHICAL_TRAVEL_END) * 180f).toInt().coerceIn(90, 180)
+/**
+ * M3E motion token: standard scheme, slow spatial spring (damping 0.9, stiffness
+ * 300, about 484 ms to settle). Full-screen hierarchy travel is the case M3E calls
+ * a slow spatial move; a duration-and-curve pair cannot express it.
+ *
+ * One spec drives enter, commit, and cancel, so the three are the same motion run
+ * over different distances. Damping stays at 0.9: the expressive slow token
+ * (0.8 / 200, about 600 ms) bounces past the target, and the travel accessors
+ * clamp below 0, which would swallow the bounce anyway.
+ */
+internal val HierarchicalTravelSpec: FiniteAnimationSpec<Float> =
+    spring(dampingRatio = 0.9f, stiffness = 300f)
 
 internal fun <T> shellTween(): FiniteAnimationSpec<T> =
     tween(durationMillis = SHELL_MOTION_MS, easing = FastOutSlowInEasing)

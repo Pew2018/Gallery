@@ -1,10 +1,12 @@
 package org.fossify.gallery.next
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -41,7 +43,33 @@ fun Context.launchHierarchical(intent: Intent) {
  * the page on top of them: animating each of those opens stacks window
  * transitions and is what leaves a stale close animation behind.
  */
+/**
+ * False when the user asked the system to remove animations.
+ *
+ * The accessibility toggle zeroes the animator scale, which is what Compose reads.
+ * Window transitions are scaled by the transition scale instead, so a window
+ * animation would keep playing for someone who asked for no motion. Read both and
+ * let a zero on either one win.
+ */
+private fun Context.animationsEnabled(): Boolean =
+    ValueAnimator.areAnimatorsEnabled() &&
+        Settings.Global.getFloat(
+            contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        ) > 0f
+
 fun ComponentActivity.installHierarchicalTransitions(animateOpen: Boolean = true) {
+    if (!animationsEnabled()) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(Activity.OVERRIDE_TRANSITION_OPEN, 0, 0)
+            overrideActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
+        return
+    }
     if (Build.VERSION.SDK_INT >= 34) {
         if (animateOpen) {
             overrideActivityTransition(

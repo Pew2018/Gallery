@@ -134,8 +134,8 @@ fun siblingTabAlpha(@Suppress("UNUSED_PARAMETER") progress: Float): Float = 1f
 /**
  * Card is a modal sheet (search, editor, lock). It may fade on commit.
  * SiblingSlide is two bottom-bar items on one level.
- * ActivityShift is the opaque hierarchical card: folders, settings, and
- * photo-config edit. Travel 0 is full bleed, 1 is the preview, 2 is off screen.
+ * ActivityShift is the opaque hierarchical card: folders. Travel 0 is full bleed,
+ * 1 is the preview, 2 is off screen.
  */
 enum class BackDismissStyle { Card, SiblingSlide, ActivityShift }
 
@@ -151,11 +151,6 @@ private val PredictiveBackSettle = tween<Float>(durationMillis = 160, easing = L
 
 /** Card fade after the settle; Google Photos takes about 180 ms. */
 private val PredictiveBackFade = tween<Float>(durationMillis = 180, easing = FastOutSlowInEasing)
-
-private val HierarchicalEnter = tween<Float>(
-    durationMillis = HIERARCHICAL_ENTER_MS,
-    easing = StandardDecelerateEasing,
-)
 
 /**
  * One-shot fade and short rise used when an overlay first appears.
@@ -349,9 +344,9 @@ fun PredictiveBackDismissBox(
     fadeButtonBack: Boolean = false,
     controller: HierarchicalDismissController? = null,
     /**
-     * Bottom-bar siblings slide a full width together. Hierarchical pages
-     * (folders, settings, photo-config edit) use one opaque card for the finger,
-     * the toolbar, and the enter. Search and modal sheets keep [BackDismissStyle.Card].
+     * Bottom-bar siblings slide a full width together. Folders use one opaque
+     * card for the finger, the toolbar, and the enter.
+     * Search and modal sheets keep [BackDismissStyle.Card].
      */
     style: BackDismissStyle = BackDismissStyle.Card,
     siblingExitSign: Int = 1,
@@ -430,7 +425,7 @@ fun PredictiveBackDismissBox(
     LaunchedEffect(resetKey) {
         if (style != BackDismissStyle.ActivityShift) return@LaunchedEffect
         if (progress.value <= 0.001f) return@LaunchedEffect
-        progress.animateTo(0f, animationSpec = HierarchicalEnter)
+        progress.animateTo(0f, HierarchicalTravelSpec)
     }
 
     suspend fun commitDismiss() {
@@ -440,15 +435,11 @@ fun PredictiveBackDismissBox(
         try {
             if (style == BackDismissStyle.ActivityShift) {
                 // Hold the vertical drift, then slide the opaque card off screen.
+                // The same spring as the enter, over the same distance, so back is
+                // the exact reverse of forward instead of a second hand-tuned ramp.
                 val released = progress.value
                 publishVerticalLock(released.coerceIn(0f, 1f))
-                progress.animateTo(
-                    HIERARCHICAL_TRAVEL_END,
-                    tween(
-                        durationMillis = hierarchicalCommitMs(released),
-                        easing = StandardDecelerateEasing,
-                    ),
-                )
+                progress.animateTo(HIERARCHICAL_TRAVEL_END, HierarchicalTravelSpec)
             } else {
                 if (progress.value < 1f) {
                     progress.animateTo(1f, animationSpec = PredictiveBackSettle)
@@ -508,10 +499,9 @@ fun PredictiveBackDismissBox(
             if (!settled) {
                 publishVerticalLock(Float.NaN)
                 val restore = if (style == BackDismissStyle.ActivityShift) {
-                    tween<Float>(
-                        durationMillis = hierarchicalCancelMs(progress.value),
-                        easing = StandardDecelerateEasing,
-                    )
+                    // Same spring back to full bleed: a cancelled gesture and an
+                    // enter are the same move, so they share one spec.
+                    HierarchicalTravelSpec
                 } else {
                     PredictiveBackSettle
                 }
@@ -626,13 +616,15 @@ internal fun hideDepartingDestination(
 ): Boolean = (snapFrom == animated && snapTo == current) || exitState == EnterExitState.PostExit
 
 /**
- * In-app card exit is unused. The config list, the editor, search, and folders
- * are their own activities and finish with the system predictive-back animation.
- * The photo grid is a bottom-bar sibling and slides with the other tabs.
+ * Folders are the in-app card: the parent grid stays composed underneath, and the
+ * card travels from off screen to full bleed on one clock (D039).
+ * The config list, the editor, and search are their own activities and finish with
+ * the system predictive-back animation. The photo grid is a bottom-bar sibling and
+ * slides with the other tabs.
  */
 internal fun GalleryDestination.usesCardExit(
     @Suppress("UNUSED_PARAMETER") history: List<GalleryDestination> = emptyList(),
-): Boolean = false
+): Boolean = this is GalleryDestination.Folder
 
 @Composable
 fun PredictiveBackDestinationLayers(

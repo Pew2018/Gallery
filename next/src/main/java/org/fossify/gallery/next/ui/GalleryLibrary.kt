@@ -202,6 +202,14 @@ internal fun GalleryLibrary(
         return true
     }
     fun openFolder(path: String, name: String) {
+        // A folder opened from the tab stack stays in this activity so the open,
+        // the finger, and the toolbar arrow all drive one travel clock (D039).
+        // Cold starts (widget, notification) still open FolderActivity: they have
+        // no parent page to lift the card away from.
+        if (mode is LibraryMode.Tabs) {
+            navigateTo(GalleryDestination.Folder(path, name))
+            return
+        }
         activity.launchHierarchical(FolderActivity.intent(activity, path, name))
         // Search sits on the tab activity. Finishing it leaves the folder above
         // that activity, so back from the folder does not return to search.

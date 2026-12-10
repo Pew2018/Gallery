@@ -294,9 +294,11 @@ class GalleryBackNavTest {
     }
 
     @Test
-    fun listEditorAndSearchAreNotInAppCards() {
+    fun onlyFoldersAreInAppCards() {
         val grid = GalleryDestination.PhotoConfigView("1", "Trip")
-        assertFalse(GalleryDestination.Folder("/a", "A").usesCardExit())
+        // D039: folders lift off the tab grid in-app; everything else is its own
+        // activity, so the system plays its close.
+        assertTrue(GalleryDestination.Folder("/a", "A").usesCardExit())
         assertFalse(grid.usesCardExit())
         assertFalse(GalleryDestination.Albums.usesCardExit())
         assertFalse(GalleryDestination.Search.usesCardExit())
