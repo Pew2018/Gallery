@@ -31,13 +31,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -63,6 +65,9 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -96,6 +101,12 @@ import androidx.activity.compose.PredictiveBackHandler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 
+/**
+ * Full-screen editor. [LoadingIndicator] is still an experimental material3 API in
+ * 1.5.0, so the opt-in sits on the screen rather than being spread over two call
+ * sites. D040.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ImageEditorScreen(
     path: String,
@@ -237,7 +248,7 @@ fun ImageEditorScreen(
                 val shown = model.preview ?: model.base
                 when {
                     model.loading && shown == null -> {
-                        CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                        LoadingIndicator(modifier = Modifier.align(Alignment.Center))
                     }
                     model.loadFailed || shown == null -> {
                         Text(
@@ -345,7 +356,7 @@ fun ImageEditorScreen(
                             )
                         }
                         if (model.saving) {
-                            CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                            LoadingIndicator(modifier = Modifier.align(Alignment.Center))
                         }
                     }
                 }
@@ -595,11 +606,15 @@ private fun FilterRow(selected: EditorFilter, onSelect: (EditorFilter) -> Unit) 
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         filters.forEach { (filter, label) ->
-            FilterChip(
-                selected = filter == selected,
-                onClick = { onSelect(filter) },
-                label = { Text(text = stringResource(label)) },
-            )
+            // Radio semantics: exactly one filter is applied at a time, so this is
+            // a selection group, not a set of independent toggles. D040.
+            ToggleButton(
+                checked = filter == selected,
+                onCheckedChange = { if (it) onSelect(filter) },
+                modifier = Modifier.semantics { role = Role.RadioButton },
+            ) {
+                Text(text = stringResource(label))
+            }
         }
     }
 }
@@ -625,6 +640,9 @@ private fun CropControls(
         modifier = Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // Kept as chips on purpose: `selected` is hard-coded false, so these are
+        // one-shot actions (apply this ratio), not a selection state. A ToggleButton
+        // would invent a checked state that no crop edit ever resets. D040.
         FilterChip(
             selected = false,
             onClick = onFree,
@@ -724,21 +742,28 @@ private fun DrawControls(
         modifier = Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        FilterChip(
-            selected = mode == BrushMode.Color,
-            onClick = { onMode(BrushMode.Color) },
-            label = { Text(text = stringResource(R.string.edit_brush_color)) },
-        )
-        FilterChip(
-            selected = mode == BrushMode.Mosaic,
-            onClick = { onMode(BrushMode.Mosaic) },
-            label = { Text(text = stringResource(R.string.edit_brush_mosaic)) },
-        )
-        FilterChip(
-            selected = mode == BrushMode.Blur,
-            onClick = { onMode(BrushMode.Blur) },
-            label = { Text(text = stringResource(R.string.edit_brush_blur)) },
-        )
+        // Radio semantics: the brush has one mode at a time. D040.
+        ToggleButton(
+            checked = mode == BrushMode.Color,
+            onCheckedChange = { if (it) onMode(BrushMode.Color) },
+            modifier = Modifier.semantics { role = Role.RadioButton },
+        ) {
+            Text(text = stringResource(R.string.edit_brush_color))
+        }
+        ToggleButton(
+            checked = mode == BrushMode.Mosaic,
+            onCheckedChange = { if (it) onMode(BrushMode.Mosaic) },
+            modifier = Modifier.semantics { role = Role.RadioButton },
+        ) {
+            Text(text = stringResource(R.string.edit_brush_mosaic))
+        }
+        ToggleButton(
+            checked = mode == BrushMode.Blur,
+            onCheckedChange = { if (it) onMode(BrushMode.Blur) },
+            modifier = Modifier.semantics { role = Role.RadioButton },
+        ) {
+            Text(text = stringResource(R.string.edit_brush_blur))
+        }
     }
     val colors = listOf(
         0xFFFFFFFF.toInt(),

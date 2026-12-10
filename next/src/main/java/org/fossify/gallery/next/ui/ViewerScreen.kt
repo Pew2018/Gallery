@@ -239,6 +239,10 @@ fun ViewerScreen(
     val context = LocalContext.current
     val activity = context as? android.app.Activity
     val scope = rememberCoroutineScope()
+    // Motion tokens for every flight in this screen. Read once here: the animation
+    // lambdas are launched coroutines, not composition, so they cannot read the
+    // theme themselves. D041.
+    val motion = MaterialTheme.motionScheme
     val rotations by viewModel.rotations.collectAsStateWithLifecycle()
     val pagerState = rememberPagerState(
         initialPage = session.index,
@@ -346,7 +350,9 @@ fun ViewerScreen(
                 animate(
                     initialValue = 0f,
                     targetValue = 1f,
-                    animationSpec = tween(OPEN_FLIGHT_MS, easing = OpenFlightEasing),
+                    // Container transform (thumb -> full screen): default spatial spring.
+                    // The curve that was here is the same shape the token encodes.
+                    animationSpec = motion.defaultSpatialSpec<Float>(),
                 ) { t, _ ->
                     flightRect = flyingPhotoRect(cell, fit, aspect, 1f - t)
                     liveScrim = lerpUnit(startScrim, 0f, t)
@@ -460,15 +466,17 @@ fun ViewerScreen(
                 val aspect = photoAspect(orientedSize, rect)
                 val startScrim = scrimFraction.coerceIn(0f, 1f)
                 val dismissFastPx = gestureViewport[4]
-                val easing = if (useFastSettle(velocityPxPerSec, dismissFastPx)) {
-                    FastDismissEasing
-                } else {
-                    SlowDismissEasing
-                }
+                val fastSettle = useFastSettle(velocityPxPerSec, dismissFastPx)
                 animate(
                     initialValue = 0f,
                     targetValue = 1f,
-                    animationSpec = tween(DISMISS_SETTLE_MS, easing = easing),
+                    // The original picked one of two curves by fling velocity, so it
+                    // keeps two springs for the same reason. D041.
+                    animationSpec = if (fastSettle) {
+                        motion.fastSpatialSpec<Float>()
+                    } else {
+                        motion.slowSpatialSpec<Float>()
+                    },
                 ) { t, _ ->
                     flightRect = flyingPhotoRect(cell, rect, aspect, 1f - t)
                     liveScrim = lerpUnit(startScrim, 0f, t)
@@ -487,7 +495,7 @@ fun ViewerScreen(
                 animate(
                     0f,
                     1f,
-                    animationSpec = tween(DISMISS_SETTLE_MS, easing = SlowDismissEasing),
+                    animationSpec = motion.slowSpatialSpec<Float>(),
                 ) { t, _ ->
                     dismiss = DismissDrag(
                         lerpUnit(dismissStart.x, 0f, t),
@@ -503,7 +511,7 @@ fun ViewerScreen(
                 animate(
                     start,
                     target,
-                    animationSpec = tween(DETAILS_SHEET_SETTLE_MS, easing = FastDismissEasing),
+                    animationSpec = motion.fastSpatialSpec<Float>(),
                 ) { value, _ ->
                     sheetFraction = value
                 }
@@ -520,7 +528,7 @@ fun ViewerScreen(
             animate(
                 start,
                 DETAILS_SHEET_HALF,
-                animationSpec = tween(DETAILS_SHEET_SETTLE_MS, easing = FastDismissEasing),
+                animationSpec = motion.fastSpatialSpec<Float>(),
             ) { value, _ ->
                 sheetFraction = value
             }
@@ -592,7 +600,9 @@ fun ViewerScreen(
                 animate(
                     initialValue = 0f,
                     targetValue = 1f,
-                    animationSpec = tween(OPEN_FLIGHT_MS, easing = OpenFlightEasing),
+                    // Container transform (thumb -> full screen): default spatial spring.
+                    // The curve that was here is the same shape the token encodes.
+                    animationSpec = motion.defaultSpatialSpec<Float>(),
                 ) { t, _ ->
                     if (!closing) {
                         flightRect = flyingPhotoRect(cell, fit, aspect, t)
@@ -762,7 +772,7 @@ fun ViewerScreen(
                                 animate(
                                     0f,
                                     1f,
-                                    animationSpec = tween(DISMISS_SETTLE_MS, easing = SlowDismissEasing),
+                                    animationSpec = motion.slowSpatialSpec<Float>(),
                                 ) { t, _ ->
                                     dismiss = DismissDrag(
                                         lerpUnit(start.x, 0f, t),
@@ -1917,11 +1927,13 @@ private fun RevealedCropBitmap(
 ) {
     val image = remember(bitmap) { bitmap?.asImageBitmap() }
     val reveal = remember { Animatable(0f) }
+    // Read outside the effect: its block is a coroutine, not composition. D041.
+    val revealFade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     LaunchedEffect(image, crossfade) {
         if (image == null || reveal.value >= 1f) return@LaunchedEffect
         // A fade during the flight swaps the thumb for the decode mid-morph.
         // Snap it on while the rect is moving; crossfade only after the pose settles.
-        if (crossfade) reveal.animateTo(1f, tween(150)) else reveal.snapTo(1f)
+        if (crossfade) reveal.animateTo(1f, revealFade) else reveal.snapTo(1f)
     }
     val current = image
     if (current != null && reveal.value > 0f) {
@@ -2213,7 +2225,7 @@ private fun VideoPage(
     // bright full-screen placeholder for the duration of the new frame decode.
     val playerAlpha by animateFloatAsState(
         targetValue = if (hasFrame) 1f else 0f,
-        animationSpec = tween(160),
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "video-first-frame",
     )
     Box(modifier = framed) {
@@ -2368,32 +2380,13 @@ private fun VideoPage(
 }
 
 
-/** Non-gesture open/close flight (D016 / shared-element clock). */
-private const val OPEN_FLIGHT_MS = 320
-
 /**
  * Longest the open flight waits for the page to report its oriented size
  * before giving up and showing the viewer without the cell animation.
  */
 private const val OPEN_FLIGHT_WAIT_MS = 400L
 
-private val OpenFlightEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-
 private val ZoomDecelerateEasing = Easing { fraction -> decelerate(fraction) }
-
-private val FastDismissEasing = CubicBezierEasing(
-    FastSettleBezier.x1,
-    FastSettleBezier.y1,
-    FastSettleBezier.x2,
-    FastSettleBezier.y2,
-)
-
-private val SlowDismissEasing = CubicBezierEasing(
-    SlowSettleBezier.x1,
-    SlowSettleBezier.y1,
-    SlowSettleBezier.x2,
-    SlowSettleBezier.y2,
-)
 
 /** 程序化翻页曲线（文档 §11.1）。 */
 

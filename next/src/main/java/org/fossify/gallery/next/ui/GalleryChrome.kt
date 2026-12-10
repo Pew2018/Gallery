@@ -3,7 +3,6 @@ package org.fossify.gallery.next.ui
 import android.os.SystemClock
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,13 +28,13 @@ import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material.icons.outlined.PhotoAlbum
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShortNavigationBarItem
@@ -158,7 +157,6 @@ private fun navSlotIcon(slot: HomeNavSlot, selected: Boolean): ImageVector = whe
  * when `fillMaxWidth` has already forced `minWidth == maxWidth == screen`.
  * Each slot is [NavSlotWidth] so the intrinsic width matches the 56dp indicator.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun GalleryBottomBar(
     slots: List<HomeNavSlot>,
@@ -317,20 +315,26 @@ private fun NavPreviewSlot(
 fun floatingNavBottomInset(): Dp = LocalFloatingNavBottomInset.current
 
 /** First load of a library page. Later refreshes keep the previous rows and use a bar. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun LibraryLoading(modifier: Modifier = Modifier) {
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator()
+        // Expressive loading indicator: the polygons morph between shapes instead
+        // of spinning a fixed arc. Same footprint, so layout is untouched. D040.
+        LoadingIndicator()
     }
 }
 
 /** Longest the scan bar holds after a short refresh, so cached scans cannot blink. */
 private const val ScanBarMinVisibleMs = 300L
 
-/** Fade of the scan bar; short enough to read as part of the same gesture. */
-private const val ScanBarFadeMs = 150
-
-/** Reserved height of the bar slot, matching the indicator so it never clips. */
+/**
+ * Reserved height of the bar slot, matching the indicator so it never clips.
+ *
+ * A wavy indicator was tried here and rejected: the crests need a 10dp slot and
+ * read as decoration on a progress bar that exists to say "a scan is running".
+ * The flat bar stays. D041.
+ */
 private val ScanBarSlotHeight = 4.dp
 
 /**
@@ -345,6 +349,10 @@ private val ScanBarSlotHeight = 4.dp
  * The bar holds for [ScanBarMinVisibleMs] after [active] drops, because a refresh
  * that resolves from cache can finish in a frame or two, and a four-frame flash of
  * indeterminate progress reads as a glitch.
+ *
+ * The fade is an opacity change, so it takes the fast effects spring rather than a
+ * duration-and-curve pair: effects springs never overshoot, and the token keeps the
+ * fade in step with the rest of the product's motion. D040.
  */
 @Composable
 internal fun LibraryScanBar(active: Boolean, modifier: Modifier = Modifier) {
@@ -360,9 +368,10 @@ internal fun LibraryScanBar(active: Boolean, modifier: Modifier = Modifier) {
             hold = false
         }
     }
+    val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     val alpha = remember { Animatable(0f) }
     LaunchedEffect(active, hold) {
-        alpha.animateTo(if (active || hold) 1f else 0f, tween(ScanBarFadeMs))
+        alpha.animateTo(if (active || hold) 1f else 0f, fade)
     }
     // Composed only while it can be seen: an indeterminate indicator keeps an
     // infinite transition running, which is wasted frames on an idle page.

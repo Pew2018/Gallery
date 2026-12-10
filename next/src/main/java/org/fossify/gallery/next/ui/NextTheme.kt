@@ -3,9 +3,9 @@ package org.fossify.gallery.next.ui
 import android.app.Activity
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
@@ -24,7 +24,6 @@ import org.fossify.gallery.next.ui.settings.ThemeColorUtils
 import org.fossify.gallery.next.ui.settings.ThemeManager
 import org.fossify.gallery.next.ui.settings.resolveDarkTheme
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun NextTheme(
     darkTheme: Boolean = resolveDarkTheme(),
@@ -71,6 +70,10 @@ fun NextTheme(
     CompositionLocalProvider(LocalDarkTheme provides darkTheme) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
+            // Pinned rather than inherited: the theme's default scheme is the
+            // expressive one, but a silent upstream default change would move
+            // every spring in the app. D040.
+            motionScheme = MotionScheme.expressive(),
             typography = AppTypography,
         ) {
             // Pages paint a surface without a Surface composable, so text and

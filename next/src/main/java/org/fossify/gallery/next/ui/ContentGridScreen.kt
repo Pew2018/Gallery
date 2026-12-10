@@ -264,6 +264,8 @@ fun ContentGridScreen(
     var shortcutDraft by remember { mutableStateOf(prefs.shortcuts) }
     var shortcutError by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    // Pinch settle runs inside a launched coroutine, which cannot read the theme. D041.
+    val pinchSettle = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     // Ephemeral: cold start / process death must open at top; warm resume keeps scroll.
     val gridState = rememberEphemeralLazyGridState(placeKey = "$folderKey#grid")
     val listState = rememberEphemeralLazyListState(placeKey = "$folderKey#list")
@@ -734,7 +736,8 @@ fun ContentGridScreen(
                 } else {
                   Crossfade(
                       targetState = prefs.layout,
-                      animationSpec = tween(220),
+                      // Layout swap is a crossfade, so it takes the effects spring. D041.
+                      animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
                       label = "content-layout",
                   ) { layout ->
                     if (layout == AlbumLayout.List) {
@@ -867,7 +870,7 @@ fun ContentGridScreen(
                                                         animate(
                                                             initialValue = from,
                                                             targetValue = 1f,
-                                                            animationSpec = tween(180),
+                                                            animationSpec = pinchSettle,
                                                         ) { value, _ ->
                                                             pinchScale = value
                                                         }
@@ -1442,7 +1445,10 @@ private fun ContentScrubber(
     val currentOnScrubEnd by rememberUpdatedState(onScrubEnd)
     val strength by animateFloatAsState(
         targetValue = if (active) 1f else 0f,
-        animationSpec = tween(180),
+        // One value drives both the colour alphas and the thumb width. Effects is the
+        // right call: the visible change is the track and thumb darkening, and the
+        // effects spring keeps the 170ms response the old 180ms curve had. D041.
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "scrub-strength",
     )
     val density = LocalDensity.current

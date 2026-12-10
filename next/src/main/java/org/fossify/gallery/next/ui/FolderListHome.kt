@@ -254,7 +254,8 @@ fun FolderListHome(
                     else -> {
                         Crossfade(
                             targetState = prefs.layout,
-                            animationSpec = tween(220),
+                            // Layout swap is a crossfade, so it takes the effects spring. D041.
+                            animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
                             label = "album-layout",
                         ) { layout ->
                             if (layout == AlbumLayout.List) {

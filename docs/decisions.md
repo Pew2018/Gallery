@@ -671,3 +671,40 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 **回滚**：恢复 `tools/i18n` 之前，`git checkout` 该目录与 `next/src/main/res/values*`；`MediaChangeResult` 回滚需同步 `GalleryLibrary` 的两处 `messageRes` 调用。
 
 ---
+
+## D041 加载、进度与编辑器选择控件迁移到 Material 3 Expressive
+
+**背景**：控件盘点（`out/Gallery-Next-M3控件清单.md`）显示主题层与菜单/底栏/按钮组已在 Expressive，但加载反馈（4 处 `CircularProgressIndicator`、1 处 `LinearProgressIndicator`）和编辑器面板选择（8 处 `FilterChip`）仍是 baseline，同一界面出现两种控件语言。
+
+**决定**：
+
+1. `NextTheme` 显式传 `motionScheme = MotionScheme.expressive()`。此前依赖主题默认值，行为正确但上游默认一变就会静默漂移。
+2. 首屏加载、编辑器（加载与保存蒙层）、桌面小部件配置页的 `CircularProgressIndicator` 换成 `LoadingIndicator`（形状循环变形）。同尺寸，不牵动布局。
+3. 扫描条**保持 `LinearProgressIndicator` 与 `4.dp` 槽位**。中途曾改用 `LinearWavyProgressIndicator` 并把槽位提到 `LinearContainerHeight`（10dp），2026-12-11 判定「波浪在进度条上读作装饰、不适合本项目」而回退；D038 的「保留高度、不位移内容」与「不可见时不组合」两条不变。
+4. 扫描条淡入从 `tween(150)` 换成 `motionScheme.fastEffectsSpec<Float>()`。透明度属于 effects 弹簧，不涉及位移，因此不碰查看器手感。
+5. 编辑器滤镜组与画笔模式（共 4 个 `ToggleButton`）改 `FilterChip` → `ToggleButton`，并加 `Role.RadioButton` 语义（都是单选）。裁剪比例那 4 枚 `FilterChip` **保留**：它们的 `selected` 恒为 `false`，是一次性动作（应用某个比例），`ToggleButton` 会伪造一个永不复位的选中态。
+6. `LoadingIndicator` 在 material3 1.5.0 仍是实验 API，`@OptIn` 只留在 `LibraryLoading`；`MaterialExpressiveTheme`、`MotionScheme`、`ToggleButton`、`ButtonGroup*`、`FloatingToolbar*`、`ShortNavigationBar*` 经 jar 注解核对均已稳定，相应 `@OptIn` 与未使用的 import 一并删除。
+7. 查看器与网格的 `tween` 逐点迁移到 motion token（无真机，按语义判断而非按时长照搬）：
+   - 入场飞行（缩略图 → 全屏，2 处）→ `defaultSpatialSpec`，container transform 的档位。
+   - 关闭回缩（4 处）→ 保留原「按 fling 速度选快/慢」，改为 `fastSpatialSpec` / `slowSpatialSpec` 二选一，而不是压成单条曲线。
+   - 详情卡吸附（2 处）→ `fastSpatialSpec`。
+   - 解码揭示与视频首帧淡入（2 处）→ `fastEffectsSpec`（纯透明度）。
+   - 网格捏合回弹（1 处）→ `fastSpatialSpec`。
+   - 两处布局切换 `Crossfade`（网格/列表）→ `defaultEffectsSpec`。
+   - 拖动条 `scrub-strength` → `fastEffectsSpec`：该值同时驱动颜色 alpha 与 thumb 宽度，取可见的颜色为主，且 effects 的 170ms 与原 180ms 接近。
+   - **保留** `animateZoom`（签名带 `durationMs`，双击缩放需要可预测时长，改弹簧会破坏 `durationMs <= 0` 的立即分支）与 `ShellMotion.HierarchicalTravelSpec`（D039）。
+   - 随之删除已无引用的 `OPEN_FLIGHT_MS`、`OpenFlightEasing`、`FastDismissEasing`、`SlowDismissEasing` 与两个冗余 import。
+
+**代价**：
+- 扫描条槽位维持 4dp，不再有 6dp 的内容下移（波浪方案已回退）。
+- `ToggleButton` 的默认容器色与 `FilterChip` 不完全一致（未选中为无填充 + 边框），编辑器黑底上的观感需真机确认。
+- 裁剪比例组因此与相邻控件不同源，属于有意的例外，已在代码处注明原因。
+- **全部动效替换均未经真机验证**。弹簧没有时长概念，原 320ms 入场、150ms 退场现在分别是 460ms、620ms 的稳定时间，查看器的跟手程度与「预测性返回」衔接需真机复核后才算完成。
+
+**不做（2026-12-11 明确决定）**：
+- 设置列表的 segmented `ListItem`：会一次性改变外观/浏览/查看/安全/数据全部设置页观感，**永久不做**。
+- `MaterialShapes` 形状库与 shape-morph：**暂不做**。网格缩略图共用 `THUMB_CORNER_DP` 且 `ContentGridScreen` 的选中边框依赖同一 shape，几十个轮廓并排会成为视觉噪音。
+
+**回滚**：控件改动（1–6）与动效改动（7）在同一次提交内，但互不依赖；回滚动效时恢复删除的四个曲线常量，并把 8 处 `motion.*Spec` 换回 `tween(...)` 即可。
+
+---

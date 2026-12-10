@@ -9,7 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -48,6 +49,7 @@ fun ExternalViewFailedScreen(onClose: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WidgetConfigureScreen(
     albums: List<PresentedAlbum>,
@@ -85,7 +87,7 @@ fun WidgetConfigureScreen(
                 Switch(checked = showName, onCheckedChange = onShowNameChange)
             }
             if (!foldersReady) {
-                CircularProgressIndicator()
+                LoadingIndicator()
             } else if (albums.isEmpty()) {
                 Text(
                     text = stringResource(R.string.widget_no_folders),
