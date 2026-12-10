@@ -789,7 +789,10 @@ fun ContentGridScreen(
                         }
                     }
                     } else {
-                    val slots = lazySlots(spans, showHeaders)
+                    // Remembered: a scrub drag recomposes on every pointer event,
+                    // and building one slot object per media item each time is a
+                    // steady allocation on a large folder.
+                    val slots = remember(spans, showHeaders) { lazySlots(spans, showHeaders) }
                     // Day label for a lazy slot. Without headers the slot index is
                     // already the flat media index, so this works in both modes.
                     fun dayKeyAt(slot: Int): String? {
@@ -960,7 +963,6 @@ fun ContentGridScreen(
                         }
                         if (gridOverflow || scrubbing) {
                             ContentScrubber(
-                                label = if (scrubbing) scrubKey?.takeIf { it.isNotEmpty() } else null,
                                 thumbTop = scrubThumb.top,
                                 thumbLength = scrubThumb.length,
                                 active = scrubbing || gridState.isScrollInProgress,
@@ -1416,14 +1418,17 @@ private val ScrubTrackEndPadding = 6.dp
 /**
  * Scroll indicator + fast-jump track for the content grid.
  *
- * Grouping changes the jump scale and the label, not whether the track is
- * available. The thumb length and position come from [thumbTop] /
- * [thumbLength] (fractions of the track) so the control reads as a scrollbar
- * instead of a fixed full-height strip.
+ * Grouping changes the jump scale, not whether the track is available. The
+ * thumb length and position come from [thumbTop] / [thumbLength] (fractions of
+ * the track) so the control reads as a scrollbar instead of a fixed full-height
+ * strip.
+ *
+ * The date label lives in the top chip only. It used to be drawn here too, at a
+ * fixed vertical centre that neither followed the thumb nor the finger, and it
+ * duplicated the chip word for word.
  */
 @Composable
 private fun ContentScrubber(
-    label: String?,
     thumbTop: Float,
     thumbLength: Float,
     active: Boolean,
@@ -1448,8 +1453,6 @@ private fun ContentScrubber(
     }
     val trackWidthPx = with(density) { ScrubTrackWidth.toPx() }
     val minThumbPx = with(density) { ScrubMinThumbHeight.toPx() }
-    // Outer box is layout-only (chip + track) and wraps the chip, so a long date
-    // is never squeezed into the strip's width.
     Box(
         modifier = modifier
             .fillMaxHeight()
@@ -1508,14 +1511,6 @@ private fun ContentScrubber(
                 topLeft = Offset(size.width - thumbWidthPx, thumbY),
                 size = Size(thumbWidthPx, thumbHeight),
                 cornerRadius = CornerRadius(thumbWidthPx / 2f),
-            )
-        }
-        if (label != null) {
-            DateChip(
-                keyText = label,
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(end = ScrubHitWidth),
             )
         }
     }

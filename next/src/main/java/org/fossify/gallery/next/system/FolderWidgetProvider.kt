@@ -12,7 +12,9 @@ import android.widget.RemoteViews
 import java.io.File
 import org.fossify.gallery.next.NextActivity
 import org.fossify.gallery.next.R
+import org.fossify.gallery.next.browse.isPathHidden
 import org.fossify.gallery.next.index.FileSnapshotCache
+import org.fossify.gallery.next.userdata.FileFolderUserStore
 
 class FolderWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(
@@ -77,11 +79,15 @@ internal fun updateWidget(context: Context, manager: AppWidgetManager, widgetId:
     }
     val folderPath = binding.folderPath
     val directoryExists = File(folderPath).isDirectory
-    val cover = if (directoryExists) lookupCover(context, folderPath) else null
+    // A hidden folder must not advertise itself on the home screen. Reported as
+    // missing on purpose: the widget should not reveal that the folder still
+    // exists behind the hidden-items lock.
+    val hidden = isBoundFolderHidden(context, folderPath)
+    val cover = if (directoryExists && !hidden) lookupCover(context, folderPath) else null
     val model = renderFolderWidget(
         folderPath = folderPath,
         showName = binding.showName,
-        directoryExists = directoryExists,
+        directoryExists = directoryExists && !hidden,
         coverPath = cover,
     )
     if (model.missing) {
@@ -111,6 +117,15 @@ internal fun updateWidget(context: Context, manager: AppWidgetManager, widgetId:
     } catch (_: Exception) {
         // The host may drop a widget while we are drawing it.
     }
+}
+
+/**
+ * True when the bound folder is hidden. Reads the same store the library does,
+ * on the background thread [updateWidget] already runs on.
+ */
+private fun isBoundFolderHidden(context: Context, folderPath: String): Boolean {
+    val state = FileFolderUserStore(File(context.filesDir, "userdata")).state.value
+    return isPathHidden(folderPath, state.hiddenPaths)
 }
 
 private fun lookupCover(context: Context, folderPath: String): String? {

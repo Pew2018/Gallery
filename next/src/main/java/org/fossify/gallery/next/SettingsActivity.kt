@@ -57,10 +57,12 @@ import org.fossify.gallery.next.security.BiometricAuthenticator
 import org.fossify.gallery.next.security.LockKind
 import org.fossify.gallery.next.security.SecurityViewModel
 import org.fossify.gallery.next.security.changeBlocked
+import org.fossify.gallery.next.security.accessBlocked
 import org.fossify.gallery.next.security.lockOf
 import org.fossify.gallery.next.ui.LocalDateFormatStyle
 import org.fossify.gallery.next.ui.LockPromptScreen
 import org.fossify.gallery.next.ui.NextTheme
+import org.fossify.gallery.next.ui.clearViewerBitmapCache
 import org.fossify.gallery.next.ui.SettingsPage
 import org.fossify.gallery.next.ui.SettingsScreen
 import org.fossify.gallery.next.userdata.FavoriteFolderAdded
@@ -156,11 +158,31 @@ class SettingsActivity : FragmentActivity() {
             val unlockedKinds = LockKind.entries.mapNotNull { kind ->
                 if (unlockGen >= 0 && securityViewModel.isUnlocked(kind, nowMs)) kind else null
             }.toSet()
+            // Settings can clear every lock, so it must not be a way around the app
+            // lock. This activity is exported for APPLICATION_PREFERENCES as well.
+            val appBlocked = accessBlocked(
+                lockState.lockOf(LockKind.App),
+                unlockGen >= 0 && securityViewModel.isUnlocked(LockKind.App, nowMs),
+            )
             CompositionLocalProvider(
                 LocalDateFormatStyle provides appSettings.resolvedDateFormat(),
             ) {
                 NextTheme {
                     Box(modifier = Modifier.fillMaxSize()) {
+                        if (appBlocked) {
+                            LockPromptScreen(
+                                kind = LockKind.App,
+                                config = lockState.lockOf(LockKind.App),
+                                allowCancel = true,
+                                onCancel = { finish() },
+                                onUnlocked = {
+                                    securityViewModel.grant(LockKind.App, System.currentTimeMillis())
+                                },
+                                onRequestBiometric = ::requestBiometric,
+                                onCancelBiometric = { biometric.cancel() },
+                            )
+                            return@Box
+                        }
                         SettingsScreen(
                             language = appSettings.resolvedLanguage(),
                             dateFormat = appSettings.resolvedDateFormat(),
@@ -202,6 +224,7 @@ class SettingsActivity : FragmentActivity() {
                                 runtime.appSettingsStore.setDiagnosticsEnabled(enabled)
                             },
                             onClearThumbs = {
+                                clearViewerBitmapCache()
                                 val cleared = clearThumbnailCache(filesDir)
                                 cacheMessage = if (cleared.removedFiles == 0) {
                                     getString(R.string.settings_thumbs_empty)

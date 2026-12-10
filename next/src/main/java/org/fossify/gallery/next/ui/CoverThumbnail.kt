@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import android.net.Uri
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.fossify.gallery.next.editor.applyOrientation
 import org.fossify.gallery.next.editor.orientationDegrees
@@ -41,6 +43,18 @@ import org.fossify.gallery.next.viewer.THUMB_CORNER_DP
 private const val DECODE_TARGET_PX = 256
 private const val CACHE_KB = 24 * 1024
 
+/**
+ * Viewer decodes are far larger than covers, so they get their own budget:
+ * a quarter of the heap, clamped so a small device still keeps two pages and
+ * a tablet does not hold the whole album.
+ */
+private const val VIEWER_CACHE_FRACTION = 4
+private const val VIEWER_CACHE_MIN_KB = 16 * 1024
+private const val VIEWER_CACHE_MAX_KB = 128 * 1024
+
+/** Decoders at once. A fling must not start ten 12 MB decodes in parallel. */
+private const val VIEWER_DECODE_PARALLELISM = 2
+
 private val videoExtensions = setOf(
     "mp4", "mkv", "webm", "3gp", "mov", "avi", "m4v", "ts", "mpeg", "mpg",
 )
@@ -49,6 +63,53 @@ private val thumbnailCache = object : LruCache<String, Bitmap>(CACHE_KB) {
     override fun sizeOf(key: String, value: Bitmap): Int {
         return (value.byteCount / 1024).coerceAtLeast(1)
     }
+}
+
+private val viewerDecodeGate = Semaphore(VIEWER_DECODE_PARALLELISM)
+
+/**
+ * Viewer bitmaps, keyed by path + decode target. The page itself keeps a strong
+ * reference while it is composed; this cache is what makes a back-swipe and the
+ * neighbour prefetch share one decode instead of decoding the same file twice.
+ */
+private val viewerBitmapCache = object : LruCache<String, Bitmap>(viewerCacheKb()) {
+    override fun sizeOf(key: String, value: Bitmap): Int {
+        return (value.byteCount / 1024).coerceAtLeast(1)
+    }
+}
+
+private fun viewerCacheKb(): Int {
+    val maxKb = (Runtime.getRuntime().maxMemory() / 1024L).toInt()
+    return (maxKb / VIEWER_CACHE_FRACTION).coerceIn(VIEWER_CACHE_MIN_KB, VIEWER_CACHE_MAX_KB)
+}
+
+private fun viewerCacheKey(path: String, target: Int): String = "$target|$path"
+
+/**
+ * Decoded viewer bitmap at [target] long edge.
+ *
+ * [cache] is false for the zoom-time high-resolution decode: it is both rare and
+ * large enough to evict every base page if it were kept.
+ */
+internal suspend fun loadViewerBitmap(
+    path: String,
+    target: Int,
+    cache: Boolean = true,
+): Bitmap? {
+    val key = viewerCacheKey(path, target)
+    if (cache) viewerBitmapCache.get(key)?.let { return it }
+    val decoded = viewerDecodeGate.withPermit {
+        withContext(Dispatchers.IO) {
+            runCatching { decodeViewerBitmap(path, target) }.getOrNull()
+        }
+    } ?: return null
+    if (cache) viewerBitmapCache.put(key, decoded)
+    return decoded
+}
+
+/** Drops every decoded viewer bitmap. Used by the settings "clear thumbnails" action. */
+internal fun clearViewerBitmapCache() {
+    viewerBitmapCache.evictAll()
 }
 
 private val placeholderTones = intArrayOf(
@@ -71,6 +132,11 @@ fun CoverThumbnail(
     contentScale: ContentScale = ContentScale.Crop,
     cornerRadius: Dp = THUMB_CORNER_DP.dp,
     drawPlaceholder: Boolean = true,
+    /**
+     * Overrides the hashed photo placeholder. Video uses black so a seek never
+     * flashes a bright rectangle on a dark screen.
+     */
+    placeholderColor: Color? = null,
 ) {
     val context = LocalContext.current
     val cachedOnCompose = remember(path) { path?.let { thumbnailCache.get(it) } }
@@ -94,7 +160,7 @@ fun CoverThumbnail(
         }
     }
     val hashedPlaceholder = remember(path) { path?.let { placeholderColorFor(it) } }
-    val placeholder = hashedPlaceholder ?: MaterialTheme.colorScheme.surfaceVariant
+    val placeholder = placeholderColor ?: hashedPlaceholder ?: MaterialTheme.colorScheme.surfaceVariant
     val bmp = bitmap
     Box(
         modifier = modifier

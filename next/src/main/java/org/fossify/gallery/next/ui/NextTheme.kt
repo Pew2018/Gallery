@@ -1,6 +1,7 @@
 package org.fossify.gallery.next.ui
 
 import android.app.Activity
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalContentColor
@@ -15,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowCompat
 import org.fossify.gallery.next.ui.settings.AppTypography
 import org.fossify.gallery.next.ui.settings.LocalDarkTheme
@@ -50,8 +52,16 @@ fun NextTheme(
     }
     val view = LocalView.current
     if (!view.isInEditMode) {
+        // The window background comes from a resource that follows the *system*
+        // night mode, while the theme can be forced dark in-app. Painting it with
+        // the resolved surface keeps a cold start or an activity transition from
+        // flashing white behind a dark UI.
+        val windowBackground = remember(colorScheme.surface) {
+            ColorDrawable(colorScheme.surface.toArgb())
+        }
         SideEffect {
             val activity = view.context as? Activity ?: return@SideEffect
+            activity.window.setBackgroundDrawable(windowBackground)
             WindowCompat.getInsetsController(activity.window, view).apply {
                 isAppearanceLightStatusBars = !darkTheme
                 isAppearanceLightNavigationBars = !darkTheme

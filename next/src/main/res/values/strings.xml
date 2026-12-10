@@ -252,6 +252,9 @@
     <string name="security_set_credential">设置密码</string>
     <string name="security_change_credential">更改</string>
     <string name="security_clear_credential">关闭密码</string>
+    <string name="security_clear_confirm_title">关闭全部锁？</string>
+    <string name="security_clear_confirm_body">这会删除已保存的密码，六把锁一起关闭，之后需要重新设置。此操作不可撤销。</string>
+    <string name="security_unlock_locked">尝试次数过多，请 %1$d 秒后重试</string>
     <string name="security_credential_section">解锁方式</string>
     <string name="security_switches_section">需要密码的操作</string>
     <string name="security_merged_title">密码已合并</string>

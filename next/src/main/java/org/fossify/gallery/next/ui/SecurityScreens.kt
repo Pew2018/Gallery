@@ -37,6 +37,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,6 +64,10 @@ import org.fossify.gallery.next.security.isEngaged
 import org.fossify.gallery.next.security.isValidPattern
 import org.fossify.gallery.next.security.isValidPin
 import org.fossify.gallery.next.security.lockOf
+import org.fossify.gallery.next.security.UnlockAttempts
+import org.fossify.gallery.next.security.unlockLocked
+import org.fossify.gallery.next.security.unlockLockoutSecondsLeft
+import kotlinx.coroutines.delay
 
 typealias BiometricRequest = (
     onSuccess: () -> Unit,
@@ -85,6 +90,27 @@ fun LockPromptScreen(
     var useBackup by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     var reset by remember { mutableIntStateOf(0) }
+    // Wrong guesses are rate limited: four in a row are free, then the wait
+    // doubles from 30s up to five minutes. The counter is process-wide, so
+    // dismissing and reopening the prompt does not hand out a fresh budget.
+    var lockedUntil by remember { mutableLongStateOf(UnlockAttempts.lockedUntil()) }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(lockedUntil) {
+        while (lockedUntil > System.currentTimeMillis()) {
+            nowMs = System.currentTimeMillis()
+            delay(250)
+        }
+        nowMs = System.currentTimeMillis()
+    }
+    val locked = unlockLocked(nowMs, lockedUntil)
+    val lockSeconds = unlockLockoutSecondsLeft(nowMs, lockedUntil)
+    fun registerFailure() {
+        lockedUntil = UnlockAttempts.registerFailure(System.currentTimeMillis())
+    }
+    fun succeed() {
+        UnlockAttempts.clear()
+        onUnlocked()
+    }
     val wrongPin = stringResource(R.string.security_pin_wrong)
     val wrongPattern = stringResource(R.string.security_pattern_wrong)
 
@@ -92,7 +118,7 @@ fun LockPromptScreen(
         onDispose { onCancelBiometric() }
     }
     LaunchedEffect(config.method) {
-        if (config.method == LockMethod.Off) onUnlocked()
+        if (config.method == LockMethod.Off) succeed()
     }
     LaunchedEffect(attempt, useBackup, config.method) {
         if (config.method != LockMethod.Biometric || useBackup) {
@@ -100,7 +126,7 @@ fun LockPromptScreen(
             return@LaunchedEffect
         }
         onRequestBiometric(
-            { onUnlocked() },
+            { succeed() },
             { useBackup = true },
             { message -> error = message },
         )
@@ -143,6 +169,14 @@ fun LockPromptScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
         }
+        if (locked) {
+            Text(
+                text = stringResource(R.string.security_unlock_locked, lockSeconds),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
         when {
             config.method == LockMethod.Biometric && !useBackup -> {
                 Text(
@@ -167,12 +201,13 @@ fun LockPromptScreen(
                 (config.method == LockMethod.Biometric &&
                     useBackup &&
                     config.biometricBackup == BackupMethod.Pin) -> {
-                PinForm(resetKey = reset, confirm = false) { pin ->
+                PinForm(resetKey = reset, confirm = false, enabled = !locked) { pin ->
                     if (config.acceptsPin(pin)) {
-                        onUnlocked()
+                        succeed()
                     } else {
                         reset += 1
                         error = wrongPin
+                        registerFailure()
                     }
                 }
             }
@@ -185,12 +220,13 @@ fun LockPromptScreen(
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                PatternPad(resetKey = reset) { pattern ->
+                PatternPad(resetKey = reset, enabled = !locked) { pattern ->
                     if (config.acceptsPattern(pattern)) {
-                        onUnlocked()
+                        succeed()
                     } else {
                         reset += 1
                         error = wrongPattern
+                        registerFailure()
                     }
                 }
             }
@@ -232,6 +268,33 @@ internal fun SecuritySettingsContent(
     onCancelBiometric: () -> Unit,
 ) {
     var editing by remember { mutableStateOf(false) }
+    // Turning every lock off deletes the only credential, so it costs a second tap.
+    var confirmClear by remember { mutableStateOf(false) }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text(text = stringResource(R.string.security_clear_confirm_title)) },
+            text = { Text(text = stringResource(R.string.security_clear_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClear = false
+                        onClearCredential()
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.security_clear_credential),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) {
+                    Text(text = stringResource(R.string.security_cancel))
+                }
+            },
+        )
+    }
     if (showMergedNote) {
         AlertDialog(
             onDismissRequest = onAcknowledgeMerged,
@@ -280,7 +343,7 @@ internal fun SecuritySettingsContent(
                             TextButton(onClick = { editing = true }) {
                                 Text(text = stringResource(R.string.security_change_credential))
                             }
-                            TextButton(onClick = onClearCredential) {
+                            TextButton(onClick = { confirmClear = true }) {
                                 Text(text = stringResource(R.string.security_clear_credential))
                             }
                         }
@@ -628,6 +691,7 @@ private fun CredentialSetup(
 private fun PinForm(
     resetKey: Int,
     confirm: Boolean,
+    enabled: Boolean = true,
     onSubmit: (String) -> Unit,
 ) {
     var pin by remember(resetKey) { mutableStateOf("") }
@@ -636,6 +700,7 @@ private fun PinForm(
         onValueChange = { next ->
             pin = next.filter { it in '0'..'9' }.take(MAX_PIN_LENGTH)
         },
+        enabled = enabled,
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
@@ -651,7 +716,7 @@ private fun PinForm(
     Spacer(modifier = Modifier.height(12.dp))
     Button(
         onClick = { onSubmit(pin) },
-        enabled = isValidPin(pin),
+        enabled = enabled && isValidPin(pin),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(text = stringResource(R.string.security_continue))
@@ -661,6 +726,7 @@ private fun PinForm(
 @Composable
 private fun PatternPad(
     resetKey: Int,
+    enabled: Boolean = true,
     onComplete: (List<Int>) -> Unit,
 ) {
     var selected by remember(resetKey) { mutableStateOf<List<Int>>(emptyList()) }
@@ -672,34 +738,40 @@ private fun PatternPad(
             modifier = Modifier
                 .size(side)
                 .align(Alignment.Center)
-                .pointerInput(resetKey) {
-                    detectDragGestures(
-                        onDragStart = { offset ->
-                            val hit = patternDotIndex(
-                                offset.x,
-                                offset.y,
-                                size.width.toFloat(),
-                                size.height.toFloat(),
+                .then(
+                    if (enabled) {
+                        Modifier.pointerInput(resetKey) {
+                            detectDragGestures(
+                                onDragStart = { offset ->
+                                    val hit = patternDotIndex(
+                                        offset.x,
+                                        offset.y,
+                                        size.width.toFloat(),
+                                        size.height.toFloat(),
+                                    )
+                                    selected = if (hit == null) emptyList() else listOf(hit)
+                                },
+                                onDrag = { change, _ ->
+                                    change.consume()
+                                    val hit = patternDotIndex(
+                                        change.position.x,
+                                        change.position.y,
+                                        size.width.toFloat(),
+                                        size.height.toFloat(),
+                                    )
+                                    if (hit != null && hit !in selected) {
+                                        selected = selected + hit
+                                    }
+                                },
+                                onDragEnd = {
+                                    if (selected.isNotEmpty()) onComplete(selected)
+                                },
                             )
-                            selected = if (hit == null) emptyList() else listOf(hit)
-                        },
-                        onDrag = { change, _ ->
-                            change.consume()
-                            val hit = patternDotIndex(
-                                change.position.x,
-                                change.position.y,
-                                size.width.toFloat(),
-                                size.height.toFloat(),
-                            )
-                            if (hit != null && hit !in selected) {
-                                selected = selected + hit
-                            }
-                        },
-                        onDragEnd = {
-                            if (selected.isNotEmpty()) onComplete(selected)
-                        },
-                    )
-                },
+                        }
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val cellW = size.width / 3f

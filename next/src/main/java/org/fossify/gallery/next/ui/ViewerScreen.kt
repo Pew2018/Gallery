@@ -3,7 +3,6 @@ package org.fossify.gallery.next.ui
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ActivityInfo
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.SystemClock
 import android.view.WindowManager
@@ -16,6 +15,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.TargetBasedAnimation
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -93,6 +93,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -178,6 +179,9 @@ import org.fossify.gallery.next.viewer.classifyZoomRelease
 import org.fossify.gallery.next.viewer.computeOneToOneScale
 import org.fossify.gallery.next.viewer.decelerate
 import org.fossify.gallery.next.viewer.decodeKindFor
+import org.fossify.gallery.next.viewer.viewerDecodeTarget
+import org.fossify.gallery.next.viewer.viewerHiResDecodeTarget
+import org.fossify.gallery.next.viewer.VIEWER_HIRES_ZOOM_SCALE
 import org.fossify.gallery.next.viewer.dismissPose
 import org.fossify.gallery.next.viewer.dismissProgress
 import org.fossify.gallery.next.viewer.dismissProgressVelocity
@@ -370,22 +374,28 @@ fun ViewerScreen(
         pageZoomed = false
     }
 
-    DisposableEffect(prefs.orientation, pagerState.currentPage, session.ids) {
+    // Restore the window orientation once, when the viewer leaves.
+    DisposableEffect(prefs.orientation) {
         val previous = activity?.requestedOrientation
-        val item = itemsById[session.ids.getOrNull(pagerState.currentPage)]
-        var width = 0
-        var height = 0
-        if (item != null && prefs.orientation == ViewerOrientationMode.AspectRatio) {
-            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(item.id, options)
-            width = options.outWidth
-            height = options.outHeight
-        }
-        activity?.requestedOrientation = orientationFlag(prefs.orientation, width, height)
         onDispose {
             if (previous != null) activity?.requestedOrientation = previous
             else activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
+    }
+
+    // The size probe used to run on the main thread inside the page effect above,
+    // i.e. a disk read on every swipe. It now runs off the main thread and only
+    // writes the orientation when the value actually changes.
+    LaunchedEffect(prefs.orientation, pagerState.currentPage) {
+        val host = activity ?: return@LaunchedEffect
+        val item = itemsById[session.ids.getOrNull(pagerState.currentPage)]
+        val size = if (item != null && prefs.orientation == ViewerOrientationMode.AspectRatio) {
+            withContext(Dispatchers.IO) { runCatching { readOrientedImageSize(item.id) }.getOrNull() }
+        } else {
+            null
+        }
+        val next = orientationFlag(prefs.orientation, size?.first ?: 0, size?.second ?: 0)
+        if (host.requestedOrientation != next) host.requestedOrientation = next
     }
 
     DisposableEffect(prefs.maxBrightness, prefs.keepScreenOn, prefs.showInCutout) {
@@ -727,7 +737,8 @@ fun ViewerScreen(
                     clipRadiusDp = if (isCurrent) poseCorner else 0f,
                     shadowElevationDp = if (isCurrent) closeElevation else 0f,
                     reveal = revealMedia,
-                    crossfadeDecoded = transitionSettled && posed == null,
+                    crossfadeDecoded = transitionSettled && posed == null &&
+                        !pagerState.isScrollInProgress,
                     onOrientedSize = { size ->
                         if (isCurrent) orientedSize = size
                     },
@@ -1182,6 +1193,10 @@ private fun ImagePage(
     val offsetX = remember(item.id) { Animatable(0f) }
     val offsetY = remember(item.id) { Animatable(0f) }
     var failed by remember(item.id) { mutableStateOf(false) }
+    // Once the page is zoomed past the point where the base decode softens it
+    // swaps in the high-resolution copy. Latched: zooming back out keeps it, so
+    // a pinch in and out does not decode the same file twice.
+    var hiRes by remember(item.id) { mutableStateOf(false) }
     var viewSize by remember(item.id) { mutableStateOf(IntSize.Zero) }
     var imageSize by remember(item.id) { mutableStateOf(IntSize.Zero) }
     val scope = rememberCoroutineScope()
@@ -1282,6 +1297,13 @@ private fun ImagePage(
     LaunchedEffect(item.id, isCurrent) {
         if (!isCurrent) return@LaunchedEffect
         snapshotFlow { scale.value > 1.05f }.collect { zoomed -> onZoomedChanged(zoomed) }
+    }
+
+    LaunchedEffect(item.id, isCurrent) {
+        if (!isCurrent) return@LaunchedEffect
+        snapshotFlow { scale.value >= VIEWER_HIRES_ZOOM_SCALE }.collect { zoomed ->
+            if (zoomed) hiRes = true
+        }
     }
 
     LaunchedEffect(oneToOneTick, isCurrent, imageSize, viewSize) {
@@ -1769,6 +1791,7 @@ private fun ImagePage(
                         item = item,
                         isCurrent = isCurrent,
                         crossfade = crossfadeDecoded,
+                        hiRes = hiRes,
                         modifier = Modifier.fillMaxSize(),
                         onFailed = { failed = true },
                     )
@@ -1783,30 +1806,29 @@ private fun DecodedMedia(
     item: MediaItem,
     isCurrent: Boolean,
     crossfade: Boolean,
+    hiRes: Boolean,
     modifier: Modifier = Modifier,
     onFailed: () -> Unit,
 ) {
     val kind = remember(item.id, item.mime) { decodeKindFor(item.id, item.mime) }
     val context = LocalContext.current
-    val decodeTarget = remember(context) {
-        val metrics = context.resources.displayMetrics
-        minOf(maxOf(metrics.widthPixels, metrics.heightPixels), 2048)
+    val metrics = context.resources.displayMetrics
+    val baseTarget = remember(metrics) {
+        viewerDecodeTarget(metrics.widthPixels, metrics.heightPixels)
     }
+    val hiResTarget = remember(metrics) {
+        viewerHiResDecodeTarget(metrics.widthPixels, metrics.heightPixels)
+    }
+    val target = if (hiRes) hiResTarget else baseTarget
     when (kind) {
         DecodeKind.PlatformBitmap, DecodeKind.RawPlatform -> {
-            var bitmap by remember(item.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
-            LaunchedEffect(item.id) {
-                val decoded = withContext(Dispatchers.IO) {
-                    runCatching { decodeViewerBitmap(item.id, decodeTarget) }.getOrNull()
-                }
-                bitmap = decoded
-                if (decoded == null) onFailed()
-            }
-            RevealedCropBitmap(
-                bitmap = bitmap,
-                contentDescription = item.displayName,
+            ViewerBitmapMedia(
+                item = item,
+                target = target,
+                cache = !hiRes,
                 crossfade = crossfade,
                 modifier = modifier,
+                onFailed = onFailed,
             )
         }
         DecodeKind.Gif, DecodeKind.Apng, DecodeKind.AnimatedWebp, DecodeKind.AnimatedAvif, DecodeKind.Svg -> {
@@ -1840,25 +1862,49 @@ private fun DecodedMedia(
             )
         }
         DecodeKind.JpegXl -> {
-            var bitmap by remember(item.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
-            LaunchedEffect(item.id) {
-                val decoded = withContext(Dispatchers.IO) {
-                    runCatching { decodeViewerBitmap(item.id, decodeTarget) }.getOrNull()
-                }
-                bitmap = decoded
-                if (decoded == null) onFailed()
-            }
-            RevealedCropBitmap(
-                bitmap = bitmap,
-                contentDescription = item.displayName,
+            ViewerBitmapMedia(
+                item = item,
+                target = target,
+                cache = !hiRes,
                 crossfade = crossfade,
                 modifier = modifier,
+                onFailed = onFailed,
             )
         }
         DecodeKind.Unsupported -> {
             LaunchedEffect(Unit) { onFailed() }
         }
     }
+}
+
+/**
+ * One decoded page. The bitmap is kept across a target change, so the zoom-time
+ * high-resolution decode swaps in without blanking the page first.
+ */
+@Composable
+private fun ViewerBitmapMedia(
+    item: MediaItem,
+    target: Int,
+    cache: Boolean,
+    crossfade: Boolean,
+    modifier: Modifier,
+    onFailed: () -> Unit,
+) {
+    var bitmap by remember(item.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(item.id, target) {
+        val decoded = loadViewerBitmap(item.id, target, cache = cache)
+        if (decoded != null) {
+            bitmap = decoded
+        } else if (bitmap == null) {
+            onFailed()
+        }
+    }
+    RevealedCropBitmap(
+        bitmap = bitmap,
+        contentDescription = item.displayName,
+        crossfade = crossfade,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -2002,6 +2048,7 @@ private fun VideoPage(
             contentScale = ContentScale.Fit,
             cornerRadius = 0.dp,
             drawPlaceholder = false,
+            placeholderColor = Color.Black,
             modifier = framed,
         )
         return@Box
@@ -2020,6 +2067,7 @@ private fun VideoPage(
                 contentScale = ContentScale.Fit,
                 cornerRadius = 0.dp,
                 drawPlaceholder = false,
+                placeholderColor = Color.Black,
                 modifier = Modifier.fillMaxSize(),
             )
             if (chromeVisible) {
@@ -2031,6 +2079,9 @@ private fun VideoPage(
         return@Box
     }
     val progressMap by viewModel.videoProgress.collectAsStateWithLifecycle()
+    // prepare() is deferred until this page is the current one: a page one step
+    // away must not warm a decoder while the user is still looking at a photo.
+    var prepared by remember(item.id) { mutableStateOf(false) }
     val player = remember(item.id) {
         ExoPlayer.Builder(context).build().apply {
             repeatMode = if (prefs.videoLoop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
@@ -2051,27 +2102,35 @@ private fun VideoPage(
                 ExoMediaItem.fromUri(uri)
             }
             setMediaItem(media)
-            prepare()
-            val start = progressMap[item.id] ?: 0L
-            if (start > 0) {
-                // First frame after a resume seek is not ready yet; keep the cover up.
-                seekTo(start)
-            }
-            playWhenReady = prefs.videoAutostart && isCurrent
+            // Nothing is buffered or decoded until this page becomes current.
+            playWhenReady = false
         }
     }
     DisposableEffect(item.id) {
         onDispose {
-            // An ended player rests at the duration. Persisting that would reopen the video on the
-            // last frame, where play() cannot resume (ENDED only restarts after a seek). Store the
-            // top instead so the next open plays from the beginning.
-            val position =
-                if (player.playbackState == Player.STATE_ENDED) 0L else player.currentPosition
-            viewModel.saveVideoProgress(item.id, position)
+            // A page that was never prepared has no progress worth storing; saving
+            // here would overwrite a resume point with 0.
+            if (prepared) {
+                // An ended player rests at the duration. Persisting that would reopen the video on
+                // the last frame, where play() cannot resume (ENDED only restarts after a seek).
+                // Store the top instead so the next open plays from the beginning.
+                val position =
+                    if (player.playbackState == Player.STATE_ENDED) 0L else player.currentPosition
+                viewModel.saveVideoProgress(item.id, position)
+            }
             player.release()
         }
     }
-    LaunchedEffect(isCurrent, prefs.videoAutostart) {
+    LaunchedEffect(player, isCurrent, prefs.videoAutostart) {
+        if (isCurrent && !prepared) {
+            prepared = true
+            val start = progressMap[item.id] ?: 0L
+            if (start > 0) {
+                // First frame after a resume seek is not ready yet; keep the cover up.
+                player.seekTo(start)
+            }
+            player.prepare()
+        }
         player.playWhenReady = prefs.videoAutostart && isCurrent
         if (!isCurrent) player.pause()
     }
@@ -2092,9 +2151,11 @@ private fun VideoPage(
     var ended by remember(item.id) {
         mutableStateOf(player.playbackState == Player.STATE_ENDED)
     }
-    var frameReady by remember(item.id) { mutableStateOf(false) }
+    // First frame of this page. Unlike the old `frameReady` flag it is never
+    // cleared on seek: the player keeps the frame it already rendered, so a
+    // replay does not fall back to the cover while the new frame decodes.
+    var hasFrame by remember(item.id) { mutableStateOf(false) }
     fun seekVideo(position: Long) {
-        frameReady = false
         positionMs = position
         player.seekTo(position)
     }
@@ -2111,7 +2172,7 @@ private fun VideoPage(
             }
 
             override fun onRenderedFirstFrame() {
-                frameReady = true
+                hasFrame = true
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -2147,16 +2208,23 @@ private fun VideoPage(
         player.setPlaybackSpeed(holdPlaybackSpeed(holdState.copy(baseSpeed = selectedSpeed)))
     }
 
+    // The cover is black, not the hashed photo tone: a seek used to expose a
+    // bright full-screen placeholder for the duration of the new frame decode.
+    val playerAlpha by animateFloatAsState(
+        targetValue = if (hasFrame) 1f else 0f,
+        animationSpec = tween(160),
+        label = "video-first-frame",
+    )
     Box(modifier = framed) {
-        if (!frameReady) {
+        if (!hasFrame || playerAlpha < 0.999f) {
             CoverThumbnail(
                 path = item.id,
                 mediaStoreId = item.mediaStoreId,
                 video = true,
                 contentScale = ContentScale.Fit,
                 cornerRadius = 0.dp,
-                // Dark hashed placeholder until the cover decode lands — never a void black frame.
                 drawPlaceholder = true,
+                placeholderColor = Color.Black,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -2176,7 +2244,7 @@ private fun VideoPage(
             },
             update = { view ->
                 if (view.player !== player) view.player = player
-                view.alpha = if (frameReady) 1f else 0f
+                view.alpha = playerAlpha
             },
             modifier = Modifier.fillMaxSize(),
         )
