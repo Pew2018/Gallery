@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,6 +39,8 @@ fun PhotoConfigsHome(
     configs: List<PhotoConfig>,
     resolvedById: Map<String, ResolvedPhotoConfig>,
     folders: List<Folder>,
+    arranging: Boolean = false,
+    sourcesReady: Boolean = true,
     onOpen: (PhotoConfig) -> Unit,
     onEdit: (PhotoConfig?) -> Unit,
     onDelete: (String) -> Unit,
@@ -71,7 +74,12 @@ fun PhotoConfigsHome(
                 Text(text = stringResource(R.string.photo_new))
             }
         }
-        if (configs.isEmpty()) {
+        if (arranging && sourcesReady) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+        if (!sourcesReady) {
+            LibraryLoading(modifier = Modifier.fillMaxSize())
+        } else if (configs.isEmpty()) {
             Text(
                 text = stringResource(R.string.photo_empty),
                 style = MaterialTheme.typography.bodyLarge,

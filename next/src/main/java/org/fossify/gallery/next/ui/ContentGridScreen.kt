@@ -2,6 +2,9 @@ package org.fossify.gallery.next.ui
 
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -108,6 +111,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -122,6 +126,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -130,6 +135,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.time.ZoneId
 import kotlin.math.abs
 import org.fossify.gallery.next.R
 import kotlinx.coroutines.Job
@@ -144,10 +150,14 @@ import org.fossify.gallery.next.browse.ContentShortcutAction
 import org.fossify.gallery.next.browse.GroupSpan
 import org.fossify.gallery.next.browse.columnsForPinch
 import org.fossify.gallery.next.browse.dateKeyForFirstVisible
+import org.fossify.gallery.next.browse.flatIndexForScrub
 import org.fossify.gallery.next.browse.groupIndexForScrub
 import org.fossify.gallery.next.browse.isDateGroupMode
+import org.fossify.gallery.next.browse.lazyIndexForFlatMedia
 import org.fossify.gallery.next.browse.lazyIndexForGroup
 import org.fossify.gallery.next.browse.scrubPrefetchLimit
+import org.fossify.gallery.next.browse.scrubUsesGroupScale
+import org.fossify.gallery.next.browse.timeGroupKey
 import org.fossify.gallery.next.browse.lazySlots
 import org.fossify.gallery.next.viewer.THUMB_CORNER_DP
 import org.fossify.gallery.next.browse.ContentSortMode
@@ -221,6 +231,9 @@ fun ContentGridScreen(
     /** True while a new sort, group, or filter is applied over the current rows. */
     arranging: Boolean = false,
     onShowPhotoConfigs: (() -> Unit)? = null,
+    cellBounds: CellBoundsStore? = null,
+    /** Hide this thumbnail while the viewer flies over it. */
+    hiddenItemId: String? = null,
 ) {
     val configuration = LocalConfiguration.current
     val context = LocalContext.current
@@ -701,7 +714,13 @@ fun ContentGridScreen(
                             style = MaterialTheme.typography.bodyLarge,
                         )
                     }
-                } else if (prefs.layout == AlbumLayout.List) {
+                } else {
+                  Crossfade(
+                      targetState = prefs.layout,
+                      animationSpec = tween(220),
+                      label = "content-layout",
+                  ) { layout ->
+                    if (layout == AlbumLayout.List) {
                     LazyColumn(
                         state = listState,
                         // 同一个 §13 photos_theme_padding = 16dp；底部再让出浮动底栏
@@ -741,6 +760,10 @@ fun ContentGridScreen(
                                     selected = item.id in selectedIds,
                                     showFileName = prefs.showFileName,
                                     selecting = selecting,
+                                    thumbAlpha = if (item.id == hiddenItemId) 0f else 1f,
+                                    onThumbPositioned = { coords ->
+                                        cellBounds?.update(item.id, coords)
+                                    },
                                     onClick = {
                                         if (selecting) onToggleSelect(item.id) else onOpenItem(item)
                                     },
@@ -749,15 +772,34 @@ fun ContentGridScreen(
                             }
                         }
                     }
-                } else {
+                    } else {
                     val slots = lazySlots(spans, showHeaders)
-                    val chipKey = if (showDate) {
-                        if (scrubbing) scrubKey else dateKeyForFirstVisible(
+                    val useGroupScale = scrubUsesGroupScale(showDate, spans.size)
+                    val chipKey = if (scrubbing) {
+                        scrubKey?.takeIf { it.isNotEmpty() }
+                    } else if (showDate) {
+                        dateKeyForFirstVisible(
                             slots,
                             gridState.firstVisibleItemIndex,
                         )
                     } else {
-                        null
+                        browse.flatItems.getOrNull(gridState.firstVisibleItemIndex)
+                            ?.let { scrubItemDayKey(it, prefs.sort) }
+                            ?.takeIf { it.isNotEmpty() }
+                    }
+                    fun launchScrub(lazyIndex: Int, warm: List<MediaItem>) {
+                        scrubJob?.cancel()
+                        scrubJob = scope.launch {
+                            warm.forEach { item ->
+                                prefetchCoverThumbnail(
+                                    resolver = context.contentResolver,
+                                    path = item.id,
+                                    mediaStoreId = item.mediaStoreId,
+                                    video = item.kind == MediaKind.Video,
+                                )
+                            }
+                            gridState.scrollToItem(lazyIndex)
+                        }
                     }
                     Box(
                         modifier = Modifier
@@ -781,12 +823,26 @@ fun ContentGridScreen(
                                         if (pressed == 0) {
                                             if (pinching) {
                                                 val next = columnsForPinch(columns, zoom)
-                                                pinchScale = 1f
                                                 if (next != columns) {
                                                     if (isLandscape) {
                                                         onSetColumnsLandscape(next)
                                                     } else {
                                                         onSetColumnsPortrait(next)
+                                                    }
+                                                }
+                                                val from = pinchScale
+                                                if (abs(from - 1f) < 0.01f) {
+                                                    pinchScale = 1f
+                                                } else {
+                                                    scope.launch {
+                                                        animate(
+                                                            initialValue = from,
+                                                            targetValue = 1f,
+                                                            animationSpec = tween(180),
+                                                        ) { value, _ ->
+                                                            pinchScale = value
+                                                        }
+                                                        pinchScale = 1f
                                                     }
                                                 }
                                             }
@@ -854,6 +910,10 @@ fun ContentGridScreen(
                                         selected = item.id in selectedIds,
                                         showFileName = prefs.showFileName,
                                         selecting = selecting,
+                                        thumbAlpha = if (item.id == hiddenItemId) 0f else 1f,
+                                        onThumbPositioned = { coords ->
+                                            cellBounds?.update(item.id, coords)
+                                        },
                                         onClick = {
                                             if (selecting) onToggleSelect(item.id) else onOpenItem(item)
                                         },
@@ -862,31 +922,41 @@ fun ContentGridScreen(
                                 }
                             }
                         }
-                        if (showDate && spans.size > 1) {
-                            DateScrubber(
-                                label = if (scrubbing) scrubKey else null,
+                        val gridOverflow = gridState.canScrollForward || gridState.canScrollBackward
+                        if (gridOverflow || scrubbing) {
+                            ContentScrubber(
+                                label = if (scrubbing) scrubKey?.takeIf { it.isNotEmpty() } else null,
                                 onScrub = { fraction ->
-                                    val index = groupIndexForScrub(fraction, spans.size)
                                     scrubbing = true
-                                    scrubKey = spans.getOrNull(index)?.key
-                                    if (index == lastScrubIndex) return@DateScrubber
-                                    lastScrubIndex = index
-                                    scrubJob?.cancel()
-                                    scrubJob = scope.launch {
-                                        val warm = browse.groups.getOrNull(index)
-                                            ?.items
-                                            ?.take(scrubPrefetchLimit(columns))
-                                            .orEmpty()
-                                        warm.forEach { item ->
-                                            prefetchCoverThumbnail(
-                                                resolver = context.contentResolver,
-                                                path = item.id,
-                                                mediaStoreId = item.mediaStoreId,
-                                                video = item.kind == MediaKind.Video,
-                                            )
-                                        }
-                                        gridState.scrollToItem(
-                                            lazyIndexForGroup(spans, index, showHeaders),
+                                    if (useGroupScale) {
+                                        val index = groupIndexForScrub(fraction, spans.size)
+                                        scrubKey = spans.getOrNull(index)?.key?.takeIf { it.isNotEmpty() }
+                                        if (index == lastScrubIndex) return@ContentScrubber
+                                        lastScrubIndex = index
+                                        launchScrub(
+                                            lazyIndex = lazyIndexForGroup(spans, index, showHeaders),
+                                            warm = browse.groups.getOrNull(index)
+                                                ?.items
+                                                ?.take(scrubPrefetchLimit(columns))
+                                                .orEmpty(),
+                                        )
+                                    } else {
+                                        val flatIndex = flatIndexForScrub(fraction, browse.flatItems.size)
+                                        scrubKey = browse.flatItems.getOrNull(flatIndex)
+                                            ?.let { scrubItemDayKey(it, prefs.sort) }
+                                            ?.takeIf { it.isNotEmpty() }
+                                        if (flatIndex == lastScrubIndex) return@ContentScrubber
+                                        val lazyIndex = lazyIndexForFlatMedia(
+                                            spans,
+                                            showHeaders,
+                                            flatIndex,
+                                        ) ?: return@ContentScrubber
+                                        lastScrubIndex = flatIndex
+                                        launchScrub(
+                                            lazyIndex = lazyIndex,
+                                            warm = browse.flatItems
+                                                .drop(flatIndex)
+                                                .take(scrubPrefetchLimit(columns)),
                                         )
                                     }
                                 },
@@ -924,6 +994,8 @@ fun ContentGridScreen(
                                 .padding(top = 12.dp),
                         )
                     }
+                    }
+                  }
                 }
             }
     }
@@ -1258,7 +1330,16 @@ private fun DateChip(keyText: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Visible date-scrub track width. */
+/** Day label for one item. Not a group header. */
+private fun scrubItemDayKey(item: MediaItem, sort: ContentSortMode): String =
+    timeGroupKey(
+        item = item,
+        granularity = ContentGroupGranularity.Day,
+        sort = sort,
+        zoneId = ZoneId.systemDefault(),
+    )
+
+/** Visible scrub track width. */
 private val ScrubTrackWidth = 4.dp
 
 /**
@@ -1270,13 +1351,19 @@ private val ScrubHitWidth = 28.dp
 /** Inset from the viewport's trailing edge to the track's trailing edge. */
 private val ScrubTrackEndPadding = 8.dp
 
+/**
+ * Fast-jump track for the content grid. Grouping changes the scale and the
+ * label, not whether the track is available.
+ */
 @Composable
-private fun DateScrubber(
+private fun ContentScrubber(
     label: String?,
     onScrub: (Float) -> Unit,
     onScrubEnd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val currentOnScrub by rememberUpdatedState(onScrub)
+    val currentOnScrubEnd by rememberUpdatedState(onScrubEnd)
     // Outer box is layout-only (pill + track). Pointer input lives on the track
     // hit target so the right screen edge / thumbnail column stay scrollable.
     Box(
@@ -1295,7 +1382,6 @@ private fun DateScrubber(
                     val trackHeight = size.height.toFloat().coerceAtLeast(1f)
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        down.consume()
                         var dragging = false
                         val touchSlop = viewConfiguration.touchSlop
                         try {
@@ -1304,19 +1390,21 @@ private fun DateScrubber(
                                 val change = event.changes.firstOrNull { it.id == down.id }
                                     ?: break
                                 if (!change.pressed) break
-                                change.consume()
                                 val dx = change.position.x - down.position.x
                                 val dy = change.position.y - down.position.y
                                 if (!dragging) {
                                     if (abs(dx) < touchSlop && abs(dy) < touchSlop) continue
-                                    // Started on the bar but mostly horizontal: ignore scrub.
+                                    // Mostly horizontal: not a scrub, and do not consume.
                                     if (abs(dx) > abs(dy)) break
                                     dragging = true
                                 }
-                                onScrub((change.position.y / trackHeight).coerceIn(0f, 1f))
+                                change.consume()
+                                currentOnScrub(
+                                    (change.position.y / trackHeight).coerceIn(0f, 1f),
+                                )
                             }
                         } finally {
-                            if (dragging) onScrubEnd()
+                            if (dragging) currentOnScrubEnd()
                         }
                     }
                 },
@@ -1415,6 +1503,8 @@ private fun MediaGridCell(
     selecting: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    thumbAlpha: Float = 1f,
+    onThumbPositioned: ((androidx.compose.ui.layout.LayoutCoordinates) -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -1429,6 +1519,10 @@ private fun MediaGridCell(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .graphicsLayer { alpha = thumbAlpha }
+                    .onGloballyPositioned { coordinates ->
+                        onThumbPositioned?.invoke(coordinates)
+                    }
                     .clip(RoundedCornerShape(THUMB_CORNER_DP.dp))
                     .then(
                         if (selected) {
@@ -1474,6 +1568,8 @@ private fun MediaListRow(
     selecting: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    thumbAlpha: Float = 1f,
+    onThumbPositioned: ((androidx.compose.ui.layout.LayoutCoordinates) -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -1488,6 +1584,10 @@ private fun MediaListRow(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .graphicsLayer { alpha = thumbAlpha }
+                    .onGloballyPositioned { coordinates ->
+                        onThumbPositioned?.invoke(coordinates)
+                    }
                     .clip(RoundedCornerShape(THUMB_CORNER_DP.dp)),
             ) {
                 CoverThumbnail(

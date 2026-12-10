@@ -1,6 +1,8 @@
 package org.fossify.gallery.next.ui
 
 import android.content.res.Configuration
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -251,47 +253,54 @@ fun FolderListHome(
                             onOpenAllFilesSettings = onOpenAllFilesSettings,
                         )
                     }
-                    prefs.layout == AlbumLayout.List -> {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(
-                                start = 16.dp,
-                                top = 8.dp,
-                                end = 16.dp,
-                                bottom = 8.dp + navInset,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            items(albums, key = { it.path }) { album ->
-                                AlbumListRow(
-                                    album = album,
-                                    onClick = { onOpenFolder(album) },
-                                    onLongClick = { menuAlbum = album },
-                                )
-                            }
-                        }
-                    }
                     else -> {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(columns),
-                            state = gridState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(
-                                start = 12.dp,
-                                top = 8.dp,
-                                end = 12.dp,
-                                bottom = 8.dp + navInset,
-                            ),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            items(albums, key = { it.path }) { album ->
-                                AlbumGridCell(
-                                    album = album,
-                                    onClick = { onOpenFolder(album) },
-                                    onLongClick = { menuAlbum = album },
-                                )
+                        Crossfade(
+                            targetState = prefs.layout,
+                            animationSpec = tween(220),
+                            label = "album-layout",
+                        ) { layout ->
+                            if (layout == AlbumLayout.List) {
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(
+                                        start = 16.dp,
+                                        top = 8.dp,
+                                        end = 16.dp,
+                                        bottom = 8.dp + navInset,
+                                    ),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    items(albums, key = { it.path }) { album ->
+                                        AlbumListRow(
+                                            album = album,
+                                            onClick = { onOpenFolder(album) },
+                                            onLongClick = { menuAlbum = album },
+                                        )
+                                    }
+                                }
+                            } else {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Fixed(columns),
+                                    state = gridState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(
+                                        start = 12.dp,
+                                        top = 8.dp,
+                                        end = 12.dp,
+                                        bottom = 8.dp + navInset,
+                                    ),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    items(albums, key = { it.path }) { album ->
+                                        AlbumGridCell(
+                                            album = album,
+                                            onClick = { onOpenFolder(album) },
+                                            onLongClick = { menuAlbum = album },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

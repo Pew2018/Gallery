@@ -23,10 +23,20 @@ class ViewerViewModel : ViewModel() {
     var refreshCallCount: Int = 0
         private set
 
-    fun open(folderKey: String, ids: List<String>, currentId: String) {
+    fun open(
+        folderKey: String,
+        ids: List<String>,
+        currentId: String,
+        heroCell: ViewerRect? = null,
+    ) {
         if (ids.isEmpty()) return
         val index = ids.indexOf(currentId).coerceAtLeast(0)
-        sessionState.value = ViewerSession(folderKey = folderKey, ids = ids, index = index)
+        sessionState.value = ViewerSession(
+            folderKey = folderKey,
+            ids = ids,
+            index = index,
+            heroCell = heroCell,
+        )
     }
 
     fun close() {

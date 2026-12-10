@@ -4,6 +4,8 @@ data class ViewerSession(
     val folderKey: String,
     val ids: List<String>,
     val index: Int,
+    /** Grid/list cell in root space when the viewer opened; null skips the open flight. */
+    val heroCell: ViewerRect? = null,
 ) {
     init {
         require(ids.isNotEmpty()) { "viewer session needs at least one id" }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Tab
@@ -50,9 +51,13 @@ fun FavoritesHome(
     onToggleFavorite: (List<String>) -> Unit = {},
     contentLayoutReady: Boolean = true,
     arranging: Boolean = false,
+    /** True while favorite folders are re-resolved over the current list. */
+    foldersArranging: Boolean = false,
     sourcesReady: Boolean = true,
     nameQuery: String = "",
     onNameQueryChange: (String) -> Unit = {},
+    cellBounds: CellBoundsStore? = null,
+    hiddenItemId: String? = null,
     contentActions: ContentGridActions,
 ) {
     var tab by remember { mutableIntStateOf(0) }
@@ -142,57 +147,64 @@ fun FavoritesHome(
                         pageActive = pageActive,
                         layoutReady = contentLayoutReady,
                         arranging = arranging,
+                        cellBounds = cellBounds,
+                        hiddenItemId = hiddenItemId,
                     )
                 }
             }
             else -> {
                 val navInset = floatingNavBottomInset()
-                LazyColumn(
-                    state = rememberEphemeralLazyListState(placeKey = "favorites#folders"),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = navInset),
-                ) {
-                    if (!sourcesReady) {
-                        item { LibraryLoading(modifier = Modifier.fillParentMaxSize()) }
-                    } else if (resolved.folders.isEmpty() && resolved.unavailableFolders.isEmpty()) {
-                        item {
-                            Text(
-                                text = stringResource(R.string.favorites_empty_folders),
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.padding(24.dp),
-                            )
-                        }
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (foldersArranging && sourcesReady) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
-                    items(resolved.folders, key = { it.path }) { folder ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onOpenFolder(folder) }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                        ) {
-                            Text(text = folder.name, style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                text = stringResource(R.string.folders_count, folder.count),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                    LazyColumn(
+                        state = rememberEphemeralLazyListState(placeKey = "favorites#folders"),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = navInset),
+                    ) {
+                        if (!sourcesReady) {
+                            item { LibraryLoading(modifier = Modifier.fillParentMaxSize()) }
+                        } else if (resolved.folders.isEmpty() && resolved.unavailableFolders.isEmpty()) {
+                            item {
+                                Text(
+                                    text = stringResource(R.string.favorites_empty_folders),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.padding(24.dp),
+                                )
+                            }
                         }
-                    }
-                    if (resolved.unavailableFolders.isNotEmpty()) {
-                        item {
-                            Text(
-                                text = stringResource(R.string.source_unavailable),
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(16.dp),
-                            )
+                        items(resolved.folders, key = { it.path }) { folder ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenFolder(folder) }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                            ) {
+                                Text(text = folder.name, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = stringResource(R.string.folders_count, folder.count),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
-                        items(resolved.unavailableFolders) { path ->
-                            Text(
-                                text = path,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                            )
+                        if (resolved.unavailableFolders.isNotEmpty()) {
+                            item {
+                                Text(
+                                    text = stringResource(R.string.source_unavailable),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.padding(16.dp),
+                                )
+                            }
+                            items(resolved.unavailableFolders) { path ->
+                                Text(
+                                    text = path,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                )
+                            }
                         }
                     }
                 }

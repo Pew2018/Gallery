@@ -162,6 +162,7 @@ import org.fossify.gallery.next.viewer.DISMISS_RANGE_DP
 import org.fossify.gallery.next.viewer.DISMISS_SETTLE_MS
 import org.fossify.gallery.next.viewer.DismissDrag
 import org.fossify.gallery.next.viewer.PAN_CLAMP_MS
+import org.fossify.gallery.next.viewer.THUMB_CORNER_DP
 import org.fossify.gallery.next.viewer.ViewerGestureMode
 import org.fossify.gallery.next.viewer.ViewerRect
 import org.fossify.gallery.next.viewer.ViewerReleaseAction
@@ -178,6 +179,10 @@ import org.fossify.gallery.next.viewer.dismissPose
 import org.fossify.gallery.next.viewer.dismissProgress
 import org.fossify.gallery.next.viewer.dismissProgressVelocity
 import org.fossify.gallery.next.viewer.doubleTapSlopPx
+import org.fossify.gallery.next.viewer.flightRect as flyingPhotoRect
+import org.fossify.gallery.next.viewer.heroStartRect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import org.fossify.gallery.next.viewer.doubleTapTargetScale
 import org.fossify.gallery.next.viewer.flingDistancePx
 import org.fossify.gallery.next.viewer.flingDurationMs
@@ -192,8 +197,9 @@ import org.fossify.gallery.next.viewer.offsetCenteringFocal
 import org.fossify.gallery.next.viewer.onScreenRect
 import org.fossify.gallery.next.viewer.pointerSpan
 import org.fossify.gallery.next.viewer.FastSettleBezier
+import org.fossify.gallery.next.viewer.FastSettleBezier
 import org.fossify.gallery.next.viewer.SlowSettleBezier
-import org.fossify.gallery.next.viewer.settleBezier
+import org.fossify.gallery.next.viewer.useFastSettle
 import org.fossify.gallery.next.viewer.stepScale
 import org.fossify.gallery.next.viewer.orientationFlag
 import org.fossify.gallery.next.viewer.restoreCutoutMode
@@ -220,6 +226,8 @@ fun ViewerScreen(
     recycleRoot: String? = null,
     onToggleFavorite: (List<String>) -> Unit = {},
     favoriteIds: Set<String> = emptySet(),
+    /** Live cell bounds in root space for the close flight after the grid scrolls. */
+    resolveCell: (String) -> ViewerRect? = { null },
 ) {
     val context = LocalContext.current
     val activity = context as? android.app.Activity
@@ -240,15 +248,18 @@ fun ViewerScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var sheetFraction by remember { mutableFloatStateOf(0f) }
     var dismiss by remember { mutableStateOf(DismissDrag.Zero) }
-    var transitionSettled by remember { mutableStateOf(true) }
+    val openWithHero = session.heroCell != null
+    var transitionSettled by remember { mutableStateOf(!openWithHero) }
     var fitReady by remember { mutableStateOf(false) }
-    var liveScrim by remember { mutableFloatStateOf(1f) }
-    var clipRadius by remember { mutableFloatStateOf(0f) }
+    var liveScrim by remember { mutableFloatStateOf(if (openWithHero) 0f else 1f) }
+    var clipRadius by remember { mutableFloatStateOf(if (openWithHero) THUMB_CORNER_DP else 0f) }
     var closeElevation by remember { mutableFloatStateOf(0f) }
     var flightRect by remember { mutableStateOf<ViewerRect?>(null) }
     var orientedSize by remember { mutableStateOf(IntSize.Zero) }
     var photoAlpha by remember { mutableFloatStateOf(1f) }
     var heroFit by remember { mutableStateOf<ViewerRect?>(null) }
+    var viewerOrigin by remember { mutableStateOf(Offset.Zero) }
+    val openFlightStarted = remember { mutableStateOf(false) }
     val gestureViewport = remember { FloatArray(5) }
     val fitHolder = remember { arrayOf(ViewerRect.Zero) }
     fun viewportFallback(): ViewerRect {
@@ -260,6 +271,29 @@ fun ViewerScreen(
         if (size.width > 0 && size.height > 0) return size.width.toFloat() / size.height.toFloat()
         return fallback.aspect.takeIf { it > 0.01f } ?: 1f
     }
+    fun toViewerSpace(root: ViewerRect?): ViewerRect? {
+        if (root == null) return null
+        return ViewerRect(
+            left = root.left - viewerOrigin.x,
+            top = root.top - viewerOrigin.y,
+            right = root.right - viewerOrigin.x,
+            bottom = root.bottom - viewerOrigin.y,
+        )
+    }
+    fun currentViewport(): ViewerRect {
+        val width = gestureViewport[0]
+        val height = gestureViewport[1]
+        return if (width > 1f && height > 1f) {
+            ViewerRect(0f, 0f, width, height)
+        } else {
+            ViewerRect.Zero
+        }
+    }
+    fun landingCell(): ViewerRect {
+        val id = session.ids.getOrNull(pagerState.currentPage)
+        val root = id?.let(resolveCell) ?: session.heroCell
+        return heroStartRect(toViewerSpace(root), currentViewport())
+    }
     LaunchedEffect(pagerState, session.ids, transitionSettled) {
         snapshotFlow {
             Triple(pagerState.isScrollInProgress, pagerState.currentPage, closing)
@@ -269,11 +303,33 @@ fun ViewerScreen(
             if (!scrolling && fit.width > 1f && fit.height > 1f) heroFit = fit
         }
     }
+    fun finishClose() {
+        dismiss = DismissDrag.Zero
+        onClose()
+    }
     fun requestClose() {
         if (closing) return
         closing = true
         dismiss = DismissDrag.Zero
-        onClose()
+        chromeVisible = false
+        scope.launch {
+            val viewport = currentViewport()
+            val fit = fitHolder[0].takeIf { it.width > 1f } ?: viewport
+            val cell = landingCell()
+            val aspect = photoAspect(orientedSize, fit)
+            val startScrim = liveScrim
+            val startCorner = clipRadius
+            animate(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = tween(OPEN_FLIGHT_MS, easing = OpenFlightEasing),
+            ) { t, _ ->
+                flightRect = flyingPhotoRect(cell, fit, aspect, 1f - t)
+                liveScrim = lerpUnit(startScrim, 0f, t)
+                clipRadius = lerpUnit(startCorner, THUMB_CORNER_DP, t)
+            }
+            finishClose()
+        }
     }
     BackHandler(enabled = !closing) {
         if (sheetFraction > 0.05f) {
@@ -360,7 +416,31 @@ fun ViewerScreen(
     }
 
     fun commitDismiss(rect: ViewerRect, cornerDp: Float, scrimFraction: Float, velocityPxPerSec: Float) {
-        requestClose()
+        if (closing) return
+        closing = true
+        dismiss = DismissDrag.Zero
+        chromeVisible = false
+        scope.launch {
+            val cell = landingCell()
+            val aspect = photoAspect(orientedSize, rect)
+            val startScrim = scrimFraction.coerceIn(0f, 1f)
+            val dismissFastPx = gestureViewport[4]
+            val easing = if (useFastSettle(velocityPxPerSec, dismissFastPx)) {
+                FastDismissEasing
+            } else {
+                SlowDismissEasing
+            }
+            animate(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = tween(DISMISS_SETTLE_MS, easing = easing),
+            ) { t, _ ->
+                flightRect = flyingPhotoRect(cell, rect, aspect, 1f - t)
+                liveScrim = lerpUnit(startScrim, 0f, t)
+                clipRadius = lerpUnit(cornerDp, THUMB_CORNER_DP, t)
+            }
+            finishClose()
+        }
     }
 
     fun settleVerticalDrag(velocityPxPerSec: Float = 0f) {
@@ -411,7 +491,12 @@ fun ViewerScreen(
     }
 
     BoxWithConstraints(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { coordinates ->
+                val root = coordinates.positionInRoot()
+                viewerOrigin = Offset(root.x, root.y)
+            },
     ) {
         val viewportW = constraints.maxWidth.toFloat()
         val viewportH = constraints.maxHeight.toFloat()
@@ -430,6 +515,41 @@ fun ViewerScreen(
             imageWidthPx = orientedSize.width,
             imageHeightPx = orientedSize.height,
         )
+        // Cell → fit open flight once the page reports an oriented size.
+        LaunchedEffect(fitReady, orientedSize.width, orientedSize.height, viewportW, viewportH) {
+            if (!openWithHero || openFlightStarted.value || closing) return@LaunchedEffect
+            if (!fitReady && orientedSize.width <= 0) return@LaunchedEffect
+            val fit = fitNow.takeIf { it.width > 1f && it.height > 1f } ?: return@LaunchedEffect
+            fitHolder[0] = fit
+            openFlightStarted.value = true
+            val cell = heroStartRect(toViewerSpace(session.heroCell), ViewerRect(0f, 0f, viewportW, viewportH))
+            val aspect = photoAspect(orientedSize, fit)
+            flightRect = flyingPhotoRect(cell, fit, aspect, 0f)
+            animate(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = tween(OPEN_FLIGHT_MS, easing = OpenFlightEasing),
+            ) { t, _ ->
+                flightRect = flyingPhotoRect(cell, fit, aspect, t)
+                liveScrim = t
+                clipRadius = lerpUnit(THUMB_CORNER_DP, 0f, t)
+            }
+            flightRect = null
+            liveScrim = 1f
+            clipRadius = 0f
+            transitionSettled = true
+        }
+        LaunchedEffect(openWithHero) {
+            if (!openWithHero) return@LaunchedEffect
+            delay(600)
+            if (!openFlightStarted.value && !closing) {
+                openFlightStarted.value = true
+                flightRect = null
+                liveScrim = 1f
+                clipRadius = 0f
+                transitionSettled = true
+            }
+        }
         // 尺寸/内边距变化时，fit 从旧值 165ms 过渡到新值（文档 §6.2），避免瞬间跳位。
         // 仅在不飞行、不关闭、非预测返回时启用，否则直接 snap，防止与飞行矩形争用。
         LaunchedEffect(viewportW, viewportH, orientedSize.width, orientedSize.height) {
@@ -2066,6 +2186,11 @@ private fun VideoPage(
     }
 }
 
+
+/** Non-gesture open/close flight (D016 / shared-element clock). */
+private const val OPEN_FLIGHT_MS = 320
+
+private val OpenFlightEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 private val ZoomDecelerateEasing = Easing { fraction -> decelerate(fraction) }
 

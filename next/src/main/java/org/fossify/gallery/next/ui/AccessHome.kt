@@ -152,10 +152,18 @@ fun AccessHome(
     contentArranging: Boolean = false,
     /** True while a new album order is applied over the current list. */
     albumsArranging: Boolean = false,
+    /** True while favorite folders are re-resolved over the current list. */
+    favoritesArranging: Boolean = false,
+    /** True while photo-config sources are re-resolved over the current list. */
+    photoArranging: Boolean = false,
     /** False until favorite files and folders have been resolved once. */
     favoritesReady: Boolean = true,
+    /** False until photo-config sources have been resolved once. */
+    photoConfigsReady: Boolean = true,
     /** False until the media index has published (hydrate or first scan). */
     indexReady: Boolean = true,
+    cellBounds: CellBoundsStore? = null,
+    hiddenItemId: String? = null,
 ) {
     when (access.level) {
         AccessLevel.None, AccessLevel.Partial -> AccessExplanation(
@@ -234,9 +242,12 @@ fun AccessHome(
                             onToggleFavorite = onToggleFavoriteFiles,
                             contentLayoutReady = contentLayoutReady,
                             arranging = contentArranging,
+                            foldersArranging = favoritesArranging,
                             sourcesReady = favoritesReady,
                             nameQuery = localNameQuery,
                             onNameQueryChange = onLocalNameQueryChange,
+                            cellBounds = cellBounds,
+                            hiddenItemId = hiddenItemId,
                             contentActions = ContentGridActions(
                                 onSetSort = onSetContentSort,
                                 onReshuffleRandom = onReshuffleContentRandom,
@@ -268,6 +279,8 @@ fun AccessHome(
                             configs = photoConfigs,
                             resolvedById = resolvedPhotoById,
                             folders = folders,
+                            arranging = photoArranging,
+                            sourcesReady = photoConfigsReady,
                             onOpen = onOpenPhotoConfig,
                             onEdit = onEditPhotoConfig,
                             onDelete = onDeletePhotoConfig,
@@ -367,6 +380,8 @@ fun AccessHome(
                                 } else {
                                     null
                                 },
+                                cellBounds = cellBounds,
+                                hiddenItemId = hiddenItemId,
                             )
                         }
                     }

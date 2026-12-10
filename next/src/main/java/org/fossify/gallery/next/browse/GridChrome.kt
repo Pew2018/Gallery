@@ -119,7 +119,25 @@ fun groupIndexForScrub(fraction: Float, groupCount: Int): Int {
     return (clamped * (groupCount - 1)).roundToInt().coerceIn(0, groupCount - 1)
 }
 
-/** How many items to warm before a date-scrub jump into [groupIndex]. */
+/**
+ * Flat media index for a scrub position. [itemCount] is media items, not lazy
+ * slots. Zero or one item always lands on 0.
+ */
+fun flatIndexForScrub(fraction: Float, itemCount: Int): Int {
+    if (itemCount <= 0) return 0
+    if (itemCount == 1) return 0
+    val clamped = if (fraction.isNaN()) 0f else fraction.coerceIn(0f, 1f)
+    return (clamped * (itemCount - 1)).roundToInt().coerceIn(0, itemCount - 1)
+}
+
+/**
+ * Group scale only when date grouping produced more than one stop.
+ * One group, or no grouping, jumps by item instead.
+ */
+fun scrubUsesGroupScale(dateGrouped: Boolean, groupCount: Int): Boolean =
+    dateGrouped && groupCount > 1
+
+/** How many items to warm around a scrub landing. About four rows. */
 fun scrubPrefetchLimit(columns: Int, rows: Int = 4): Int =
     (columns.coerceAtLeast(1) * rows.coerceAtLeast(1)).coerceAtLeast(1)
 

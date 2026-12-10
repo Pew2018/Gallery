@@ -32,6 +32,36 @@ class GridChromeTest {
     }
 
     @Test
+    fun flatScrubMapsFractionToItemIndex() {
+        assertEquals(0, flatIndexForScrub(0f, 5))
+        assertEquals(4, flatIndexForScrub(1f, 5))
+        assertEquals(2, flatIndexForScrub(0.5f, 5))
+        assertEquals(0, flatIndexForScrub(Float.NaN, 5))
+        assertEquals(0, flatIndexForScrub(0.5f, 0))
+        assertEquals(0, flatIndexForScrub(0.9f, 1))
+    }
+
+    @Test
+    fun scrubScaleUsesGroupsOnlyWhenDateGroupedAndSeveral() {
+        assertEquals(true, scrubUsesGroupScale(dateGrouped = true, groupCount = 2))
+        assertEquals(false, scrubUsesGroupScale(dateGrouped = true, groupCount = 1))
+        assertEquals(false, scrubUsesGroupScale(dateGrouped = true, groupCount = 0))
+        assertEquals(false, scrubUsesGroupScale(dateGrouped = false, groupCount = 3))
+    }
+
+    @Test
+    fun flatScrubIndexSkipsHeaders() {
+        val groups = listOf(
+            GroupSpan(key = "a", count = 2),
+            GroupSpan(key = "b", count = 1),
+        )
+        val flat = flatIndexForScrub(1f, itemCount = 3)
+        assertEquals(2, flat)
+        assertEquals(4, lazyIndexForFlatMedia(groups, showHeaders = true, flatIndex = flat))
+        assertEquals(2, lazyIndexForFlatMedia(groups, showHeaders = false, flatIndex = flat))
+    }
+
+    @Test
     fun scrubMapsFractionToGroupAndLazyIndex() {
         val groups = listOf(
             GroupSpan(key = "2024-01", count = 3),

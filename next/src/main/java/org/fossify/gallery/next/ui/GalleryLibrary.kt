@@ -435,6 +435,7 @@ internal fun GalleryLibrary(
     var favoritesResolve by remember {
         mutableStateOf(if (derivesFavorites) null else EmptyResolvedFavorites)
     }
+    var favoritesArranging by remember { mutableStateOf(false) }
     val favoritesTicket = remember { RefreshTicket() }
     val favoriteToken = tokenOf(favoriteState)
     LaunchedEffect(
@@ -447,8 +448,10 @@ internal fun GalleryLibrary(
         val ticket = favoritesTicket.next()
         if (!derivesFavorites) {
             favoritesResolve = EmptyResolvedFavorites
+            favoritesArranging = false
             return@LaunchedEffect
         }
+        favoritesArranging = favoritesResolve != null
         val snapshot = library
         val favorites = favoriteState
         val hidden = hiddenForDisplay
@@ -462,8 +465,12 @@ internal fun GalleryLibrary(
             )
         }
         if (!favoritesTicket.isCurrent(ticket)) return@LaunchedEffect
-        if (!snapshot.isPublished()) return@LaunchedEffect
+        if (!snapshot.isPublished()) {
+            favoritesArranging = false
+            return@LaunchedEffect
+        }
         favoritesResolve = next
+        favoritesArranging = false
     }
     val resolvedFavorites = favoritesResolve ?: EmptyResolvedFavorites
     val favoritesReady = favoritesResolve != null
@@ -475,6 +482,7 @@ internal fun GalleryLibrary(
             if (derivesPhotoConfigs) null else emptyMap(),
         )
     }
+    var photoArranging by remember { mutableStateOf(false) }
     val photoTicket = remember { RefreshTicket() }
     val photoConfigToken = tokenOf(photoConfigs)
     LaunchedEffect(
@@ -489,8 +497,10 @@ internal fun GalleryLibrary(
         val ticket = photoTicket.next()
         if (!derivesPhotoConfigs) {
             photoResolve = emptyMap()
+            photoArranging = false
             return@LaunchedEffect
         }
+        photoArranging = photoResolve != null
         val snapshot = library
         val configs = photoConfigs
         val favoriteFiles = favoriteState.files
@@ -510,13 +520,18 @@ internal fun GalleryLibrary(
             }
         }
         if (!photoTicket.isCurrent(ticket)) return@LaunchedEffect
-        if (!snapshot.isPublished()) return@LaunchedEffect
+        if (!snapshot.isPublished()) {
+            photoArranging = false
+            return@LaunchedEffect
+        }
         photoResolve = next
+        photoArranging = false
     }
     val resolvedPhotoById = photoResolve.orEmpty()
     val photoResolveReady = photoResolve != null
     val viewerSession by viewerViewModel.session.collectAsStateWithLifecycle()
     val viewerPrefs by runtime.viewerPreferences.prefs.collectAsState(initial = ViewerPrefs())
+    val cellBounds = remember { CellBoundsStore() }
     val externalMedia = externalPath?.let { path ->
         if (surface == SystemSurface.ViewFile) mediaItemForExternalPath(path, externalMime, index.items) else null
     }
@@ -761,8 +776,13 @@ internal fun GalleryLibrary(
                         contentLayoutReady = prefsLoaded && scopeReady && browseReady,
                         contentArranging = arranging,
                         albumsArranging = albumsArranging,
+                        favoritesArranging = favoritesArranging,
+                        photoArranging = photoArranging,
                         favoritesReady = favoritesReady,
+                        photoConfigsReady = photoResolveReady,
                         indexReady = indexReady && albumsReady,
+                        cellBounds = cellBounds,
+                        hiddenItemId = viewerSession?.currentId,
                         selectedIds = selectedIds,
                         scanning = scanning,
                         sdkInt = Build.VERSION.SDK_INT,
@@ -913,6 +933,7 @@ internal fun GalleryLibrary(
                                         folderKey = key,
                                         ids = layerBrowse.flatItems.map { it.id },
                                         currentId = item.id,
+                                        heroCell = cellBounds.get(item.id),
                                     )
                                 }
                             }
@@ -1138,6 +1159,7 @@ internal fun GalleryLibrary(
                             recycleRoot = runtime.recycleRootPath,
                             onToggleFavorite = { paths -> toggleFavoriteFiles(runtime, paths) },
                             favoriteIds = favoriteState.files,
+                            resolveCell = { id -> cellBounds.get(id) },
                         )
                     }
                 }
