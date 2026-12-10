@@ -127,6 +127,16 @@ class GalleryBackNavTest {
             GalleryDestination.Favorites to emptyList<GalleryDestination>(),
             resolveNavigateUp(GalleryDestination.Photos, emptyList(), favoritesFirst),
         )
+        // The gesture reveals this parent. Committing with the default order
+        // (Albums first) lands on Albums after that animation.
+        assertEquals(
+            GalleryDestination.Favorites,
+            resolveNavigateUp(GalleryDestination.AllContent, emptyList(), favoritesFirst)?.first,
+        )
+        assertEquals(
+            GalleryDestination.Albums,
+            resolveNavigateUp(GalleryDestination.AllContent, emptyList())?.first,
+        )
     }
 
     @Test

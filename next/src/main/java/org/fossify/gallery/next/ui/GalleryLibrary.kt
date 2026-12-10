@@ -191,8 +191,10 @@ internal fun GalleryLibrary(
         if (clearSelection) selectedIds = emptySet()
         syncHostTab()
     }
-    fun navigateUpFromDestination(): Boolean {
-        val resolved = resolveNavigateUp(destination, destinationHistory, hostTab = hostTab) ?: return false
+    fun navigateUpFromDestination(navSlots: List<HomeNavSlot>): Boolean {
+        // The edge gesture reveals leftmostTab(navSlots). Committing against the
+        // default order (Albums first) plays that animation, then jumps to Albums.
+        val resolved = resolveNavigateUp(destination, destinationHistory, navSlots, hostTab) ?: return false
         destination = resolved.first
         destinationHistory = resolved.second
         selectedIds = emptySet()
@@ -821,7 +823,7 @@ internal fun GalleryLibrary(
                             if (mode !is LibraryMode.Tabs) {
                                 activity.performSystemBack()
                             } else if (cardDismiss?.dismiss() != true) {
-                                navigateUpFromDestination()
+                                navigateUpFromDestination(albumPrefs.navSlots)
                             }
                         },
                         onToggleSelect = { id ->
@@ -1020,7 +1022,7 @@ internal fun GalleryLibrary(
                         onCancelPhotoEdit = {
                             if (mode is LibraryMode.PhotoConfigEditor) {
                                 activity.performSystemBack()
-                            } else if (!navigateUpFromDestination()) {
+                            } else if (!navigateUpFromDestination(albumPrefs.navSlots)) {
                                 resetToDestination(GalleryDestination.Photos)
                             }
                         },
@@ -1041,7 +1043,7 @@ internal fun GalleryLibrary(
                         onCloseSearch = {
                             if (mode is LibraryMode.Search) {
                                 activity.performSystemBack()
-                            } else if (!navigateUpFromDestination()) {
+                            } else if (!navigateUpFromDestination(albumPrefs.navSlots)) {
                                 resetToDestination(leftmostTab(albumPrefs.navSlots))
                             }
                         },
@@ -1084,7 +1086,7 @@ internal fun GalleryLibrary(
                             enabled = selectedIds.isEmpty() &&
                                 session == null &&
                                 canNavigateUp(destination, destinationHistory, albumPrefs.navSlots, hostTab),
-                            onNavigateUp = { navigateUpFromDestination() },
+                            onNavigateUp = { navigateUpFromDestination(albumPrefs.navSlots) },
                             bottomBar = { chromeDestination ->
                                 if (access.level == AccessLevel.Media || access.level == AccessLevel.AllFiles) {
                                     GalleryBottomBar(
