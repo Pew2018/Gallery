@@ -138,6 +138,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -358,57 +359,101 @@ fun ContentGridScreen(
     // Set when a swipe close deferred its scroll: the grid is visible behind the shrinking
     // photo, so it waits until the viewer is gone.
     var deferredRevealId by remember(folderKey) { mutableStateOf<String?>(null) }
+    // Top of the scroll container in root space: the window centre is meaningless without
+    // it, because the grid starts below the title bar (D070).
+    var gridOriginY by remember { mutableFloatStateOf(0f) }
+
+    /** A lazy item's measured box, in the scroll container's viewport coordinates. */
+    fun geometryOf(index: Int): ItemGeometry? =
+        if (prefs.layout == AlbumLayout.List) {
+            listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+                ?.let { ItemGeometry(it.offset.toFloat(), it.size.toFloat()) }
+        } else {
+            gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+                ?.let { ItemGeometry(it.offset.y.toFloat(), it.size.height.toFloat()) }
+        }
+
+    /** layoutInfo offsets are measured from here, which is not always the container top. */
+    fun viewportStart(): Float =
+        if (prefs.layout == AlbumLayout.List) {
+            listState.layoutInfo.viewportStartOffset.toFloat()
+        } else {
+            gridState.layoutInfo.viewportStartOffset.toFloat()
+        }
+
+    suspend fun scrollToIndex(index: Int) {
+        if (prefs.layout == AlbumLayout.List) listState.scrollToItem(index)
+        else gridState.scrollToItem(index)
+    }
+
+    suspend fun scrollByPx(delta: Float) {
+        if (prefs.layout == AlbumLayout.List) listState.scrollBy(delta)
+        else gridState.scrollBy(delta)
+    }
+
+    suspend fun animateByPx(delta: Float) {
+        if (prefs.layout == AlbumLayout.List) listState.animateScrollBy(delta, revealSettle)
+        else gridState.animateScrollBy(delta, revealSettle)
+    }
 
     /**
      * Puts [targetId]'s thumbnail on the window centre and answers with the rect it ends
      * up at, in root space. Null when the item is no longer in this list.
      *
-     * One `scrollToItem` plus at most one corrective `scrollBy`. Both force a measure
-     * pass, so the bounds read back afterwards are the ones the next frame draws: the
-     * flight can start on this answer without a settling frame of its own. The
-     * correction only pays for rows whose height cannot be predicted (a list row with a
-     * wrapped file name).
+     * Geometry comes from `layoutInfo`, the result of the last measure pass, never from
+     * [CellBoundsStore]: the store is fed by `onGloballyPositioned`, which a scroll can
+     * leave for the next frame. Reading it after snapping the item to the top is what made
+     * the grid stop there instead of centring (D070).
+     *
+     * A thumbnail already in the viewport is moved with a single scroll — no snap-to-top
+     * step, so there is no intermediate state for a later read to pick up.
      */
     suspend fun revealCell(targetId: String, animateSettle: Boolean): ViewerRect? {
         val store = cellBounds ?: return null
-        val targetCenterY = windowBounds?.centerY ?: return null
-        val before = store.get(targetId)
-        if (before != null && centeringShiftPx(before.centerY, targetCenterY) == 0f) return before
+        val window = windowBounds ?: return null
         val flatIndex = browse.flatItems.indexOfFirst { it.id == targetId }
         if (flatIndex < 0) return null
         val slot = slotOfFlatIndex(spans, showHeaders, flatIndex) ?: return null
-        val listLayout = prefs.layout == AlbumLayout.List
-        val scrollTo: suspend (Int) -> Unit = { index ->
-            if (listLayout) listState.scrollToItem(index) else gridState.scrollToItem(index)
-        }
-        val scrollBy: suspend (Float) -> Unit = { delta ->
-            if (listLayout) listState.scrollBy(delta) else gridState.scrollBy(delta)
-        }
-        val animateBy: suspend (Float) -> Unit = { delta ->
-            if (listLayout) {
-                listState.animateScrollBy(delta, revealSettle)
+
+        // The window centre, expressed in the same space as layoutInfo offsets.
+        val targetCentre = (window.centerY - gridOriginY) - viewportStart()
+        fun shiftFor(geometry: ItemGeometry): Float =
+            centeringShiftPx(geometry.top + geometry.height / 2f, targetCentre)
+
+        suspend fun settle(shift: Float) {
+            if (animateSettle && abs(shift) <= window.height) {
+                animateByPx(shift)
             } else {
-                gridState.animateScrollBy(delta, revealSettle)
+                scrollByPx(shift)
             }
         }
-        scrollTo(slot)
-        val placed = store.get(targetId) ?: run {
-            // A brand new cell may report its bounds one frame after it is composed.
-            withFrameNanos { }
-            store.get(targetId)
-        } ?: return null
-        val shift = centeringShiftPx(placed.centerY, targetCenterY)
-        if (shift != 0f) {
-            // A short correction settles; a jump of more than a screen would read as the
-            // list sweeping, so it is cut instead.
-            val screen = windowBounds?.height ?: 0f
-            if (animateSettle && (screen <= 0f || abs(shift) <= screen)) {
-                animateBy(shift)
-            } else {
-                scrollBy(shift)
-            }
+
+        // The flight needs root coordinates, which only the positioned callbacks provide:
+        // give them a frame when this scroll did not dispatch them synchronously.
+        suspend fun settledRect(previous: ViewerRect?): ViewerRect? {
+            repeat(2) { if (store.get(targetId) == previous) withFrameNanos { } }
+            return store.get(targetId) ?: previous
         }
-        return store.get(targetId) ?: placed
+
+        val visible = geometryOf(slot)
+        if (visible != null) {
+            val shift = shiftFor(visible)
+            val previous = store.get(targetId)
+            // Already centred: no scroll, so the answer is whatever the store holds. When
+            // it holds nothing yet, the cell was composed this frame; wait for its bounds.
+            if (shift == 0f) return previous ?: settledRect(null)
+            settle(shift)
+            return settledRect(previous)
+        }
+
+        // Off screen: bring it in first, then correct from the measure result. Both scrolls
+        // happen inside one coroutine pass, so nothing is drawn in between.
+        scrollToIndex(slot)
+        val placed = geometryOf(slot) ?: return null
+        val previous = store.get(targetId)
+        val shift = shiftFor(placed)
+        if (shift != 0f) settle(shift)
+        return settledRect(previous)
     }
 
     LaunchedEffect(landingRequest?.token, folderKey) {
@@ -961,6 +1006,10 @@ fun ContentGridScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .onGloballyPositioned { coordinates ->
+                                val top = coordinates.positionInRoot().y
+                                if (top != gridOriginY) gridOriginY = top
+                            }
                             // Long press then drag paints a run. It runs while the grid is
                             // idle too: a long press must start the selection and keep going
                             // in one gesture, otherwise "drag to select 30 photos" first costs
@@ -1852,6 +1901,9 @@ private fun MediaListRow(
         )
     }
 }
+
+/** Measured box of one lazy item, in viewport coordinates (see [revealCell]). */
+private data class ItemGeometry(val top: Float, val height: Float)
 
 /**
  * Wash and hairline for a cell the drag is currently painting (D063/D069).

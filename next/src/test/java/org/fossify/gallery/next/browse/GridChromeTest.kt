@@ -100,6 +100,15 @@ class GridChromeTest {
     }
 
     @Test
+    fun aCellJustSnappedToTheTopNeedsTheFullUpwardShift() {
+        // The bug this pins: the shift used to be computed from the cell's *pre-scroll*
+        // centre, which sits near the window centre, so it came out as ~0 and the grid
+        // stayed wherever the snap left it — the top of the list (D070).
+        assertEquals(-850f, centeringShiftPx(itemCenterY = 350f, targetCenterY = 1200f), 0.01f)
+        assertEquals(850f, centeringShiftPx(itemCenterY = 2050f, targetCenterY = 1200f), 0.01f)
+    }
+
+    @Test
     fun centeringShiftCarriesDirectionOutsideTheDeadband() {
         // Below the centre: positive, which scrolls the item up.
         assertEquals(40f, centeringShiftPx(itemCenterY = 1040f, targetCenterY = 1000f))

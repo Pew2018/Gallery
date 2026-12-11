@@ -1202,3 +1202,19 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 **代价**：每个可见格子多一个 `animateFloatAsState`（目标值不变时不产生动画帧）；一次拖动重组的格子数与旧版同量级（旧版是整块覆盖层重组）。文件名为空时旧版与新版视觉一致，打开文件名后旧版的行间横线消失。
 
 **回滚**：恢复 `SelectionPaintOverlay` 与 `paintedRects`（含 `lazySlotOf`），把 `painted` 参数从两个格子组件上撤掉。
+
+## D070 关闭定位改成"看见就只滚一次"，几何只取测量结果
+
+**背景**：D067 的两段式滚动（先 `scrollToItem` 把格子顶到最上面，再按 `CellBoundsStore` 里的矩形算一次居中修正）在"进入时缩略图就在屏幕中"的情况下会把格子永久留在顶部。原因是修正量取自 `CellBoundsStore`，而它由 `onGloballyPositioned` 喂养；`scrollToItem` 虽然 `forceRemeasure()`，但 `AndroidComposeView.measureAndLayout(node, …)` 只在**没有待处理布局**时才同步派发 `dispatchOnPositionedCallbacks()`，滚动中新格子要组合，回调常被推到下一帧。于是修正量是按"滚动前的位置"算的：点在屏幕中部时 shift≈0，等于不修正，格子就停在顶部；而点在偏上/偏下时会得到一次与目标无关的小位移。翻到很远的图之所以正常，是因为那时格子在缓存里已被 `remove`，`get` 返回 null，代码会等一帧再读到新值。
+
+**决定**：
+
+1. **几何只取 `layoutInfo`**。`revealCell` 计算目标位置时读 `layoutInfo.visibleItemsInfo[index].offset/size` 与 `viewportStartOffset`——这是**测量结果**，`forceRemeasure` 返回时必定是新的，与 positioned 回调的派发时机无关。
+2. **看得见就只滚一次**。目标格已在 `visibleItemsInfo` 里时直接 `scrollBy(delta)`，不再有"顶到最上面"的中间态；只有不在视口里才 `scrollToItem(slot)` 再按测量结果修正，两次滚动在同一次协程里完成、同一帧内生效，中间不绘制。
+3. **窗口中心的换算基准落到容器**：新增 `gridOriginY`（滚动容器 `positionInRoot().y`）。目标中心 = `window.centerY - gridOriginY - viewportStartOffset`，与 `layoutInfo` 的坐标空间一致。
+4. **返回给飞行的矩形仍来自 `CellBoundsStore`**（飞行需要 root 坐标，只有 positioned 回调能提供），但读之前用 `settledRect` 最多等两帧，等的是"值发生变化"而不是固定延时；不需要滚动时零等待。
+5. `ViewerScreen.land()` 的 1px 死区判断保留：它只用 root 空间的 `resolveCell` 决定"要不要问"，即使值过期，最坏结果也只是多问一次，不会错误跳过。
+
+**代价**：`revealCell` 依赖 `prefs.layout` 分支取几何（两个 state 类型不同，因此有 `geometryOf`/`viewportStart`/三个滚动函数五个小包装）；真正发生滚动时，返回矩形最多多等 1–2 帧（约 16–33ms，且被不透明遮罩挡住）。
+
+**回滚**：把 `revealCell` 恢复为"`scrollTo` + 按 `CellBoundsStore` 修正"，并移除 `gridOriginY` 与 `ItemGeometry`。
