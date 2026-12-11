@@ -598,6 +598,14 @@
     <string name="picker_low_space_args">剩餘 %1$s，預計需要 %2$s</string>
     <string name="action_rename_batch_hint">將依此名稱重新命名 %1$d 項，序號自動加上</string>
     <string name="album_more_actions">單個相簿的操作</string>
+    <plurals name="selection_header_media">
+        <item quantity="other">已選 %1$d 項</item>
+    </plurals>
+    <plurals name="selection_header_folders">
+        <item quantity="other">已選 %1$d 個資料夾</item>
+    </plurals>
+    <string name="edit_about">關於編輯</string>
+    <string name="edit_saved_kept_exif">已儲存，拍攝資訊已保留</string>
     <string-array name="ui_mode_night">
         <item>跟隨系統</item>
         <item>淺色</item>

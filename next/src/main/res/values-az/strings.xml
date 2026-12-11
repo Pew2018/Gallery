@@ -598,6 +598,14 @@
     <string name="picker_low_space_args">%1$s boş, təxminən %2$s lazım</string>
     <string name="action_rename_batch_hint">%1$d element bu adla adlandırılacaq, nömrə əlavə olunacaq</string>
     <string name="album_more_actions">Tək albom əməliyyatları</string>
+    <plurals name="selection_header_media">
+        <item quantity="other">%1$d seçildi</item>
+    </plurals>
+    <plurals name="selection_header_folders">
+        <item quantity="other">%1$d qovluq seçildi</item>
+    </plurals>
+    <string name="edit_about">Redaktə haqqında</string>
+    <string name="edit_saved_kept_exif">Saxlandı, çəkiliş məlumatı qorundu</string>
     <string-array name="ui_mode_night">
         <item>Sistem kimi</item>
         <item>İşıq</item>

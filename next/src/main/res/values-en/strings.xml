@@ -605,6 +605,16 @@
     <string name="picker_low_space_args">%1$s free, about %2$s needed</string>
     <string name="action_rename_batch_hint">Renames %1$d items from this base; numbers are appended</string>
     <string name="album_more_actions">For this album</string>
+    <plurals name="selection_header_media">
+        <item quantity="one">%1$d item selected</item>
+        <item quantity="other">%1$d items selected</item>
+    </plurals>
+    <plurals name="selection_header_folders">
+        <item quantity="one">%1$d folder selected</item>
+        <item quantity="other">%1$d folders selected</item>
+    </plurals>
+    <string name="edit_about">About editing</string>
+    <string name="edit_saved_kept_exif">Saved with the capture info kept</string>
     <string-array name="ui_mode_night">
         <item>Follow system</item>
         <item>Light</item>

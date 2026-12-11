@@ -598,6 +598,14 @@
     <string name="picker_low_space_args">%1$s خالی، حدود %2$s لازم</string>
     <string name="action_rename_batch_hint">%1$d مورد با این نام تغییر نام می‌یابد؛ شماره خودکار اضافه می‌شود</string>
     <string name="album_more_actions">کارهای همین آلبوم</string>
+    <plurals name="selection_header_media">
+        <item quantity="other">%1$d مورد انتخاب‌شده</item>
+    </plurals>
+    <plurals name="selection_header_folders">
+        <item quantity="other">%1$d پوشه انتخاب‌شده</item>
+    </plurals>
+    <string name="edit_about">دربارهٔ ویرایش</string>
+    <string name="edit_saved_kept_exif">ذخیره شد، اطلاعات عکاسی حفظ شد</string>
     <string-array name="ui_mode_night">
         <item>مثل سیستم</item>
         <item>روشن</item>

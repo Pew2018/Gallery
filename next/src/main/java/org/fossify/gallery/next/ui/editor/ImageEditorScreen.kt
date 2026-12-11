@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -39,6 +40,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.AlertDialog
@@ -53,6 +55,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -170,7 +173,11 @@ fun ImageEditorScreen(
     var saveMenuOpen by remember { mutableStateOf(false) }
     var widthText by remember { mutableStateOf("") }
     var heightText by remember { mutableStateOf("") }
-    val savedMessage = stringResource(R.string.edit_saved)
+    // The two sentences the removed caption used to carry, shown on demand instead.
+    val aboutTitle = stringResource(R.string.edit_about)
+    val aboutBody = stringResource(R.string.edit_caption)
+    var aboutOpen by remember { mutableStateOf(false) }
+    val savedMessage = stringResource(R.string.edit_saved_kept_exif)
     val failedMessage = stringResource(R.string.edit_save_failed)
     val unsupportedMessage = stringResource(R.string.edit_overwrite_unsupported)
     val invalidSizeMessage = stringResource(R.string.edit_resize_invalid)
@@ -251,6 +258,20 @@ fun ImageEditorScreen(
             }
         }
     }
+    if (aboutOpen) {
+        @OptIn(ExperimentalMaterial3Api::class)
+        ModalBottomSheet(onDismissRequest = { aboutOpen = false }) {
+            Column(modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+                Text(text = aboutTitle, style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = aboutBody,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+    }
     Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
         Column(
             modifier = Modifier
@@ -258,24 +279,33 @@ fun ImageEditorScreen(
                 .padding(padding)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
+            // D063: the caption that used to sit here explained a promise ("saving keeps the
+            // capture info, pixels are already upright") the user cannot act on. It cost a
+            // line of canvas on every visit, so it is gone; the promise is now said once, when
+            // a save actually happens, and the orientation detail lives behind the info button.
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = stringResource(R.string.edit_title),
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                IconButton(onClick = { aboutOpen = true }, enabled = !model.saving) {
+                    Icon(
+                        imageVector = Icons.Outlined.Info,
+                        contentDescription = stringResource(R.string.edit_about),
+                    )
+                }
                 TextButton(onClick = requestClose, enabled = !model.saving) {
                     Text(text = stringResource(R.string.system_close))
                 }
             }
-            Text(
-                text = stringResource(R.string.edit_caption),
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -646,7 +676,7 @@ fun VideoEditRejectedScreen(onClose: () -> Unit) {
 private suspend fun saveBitmap(
     model: ImageEditorViewModel,
     failedMessage: String,
-    savedMessage: String,
+    savedMessageWithExif: String,
     context: android.content.Context,
     write: (android.graphics.Bitmap) -> Boolean,
 ): Boolean {
@@ -666,7 +696,13 @@ private suspend fun saveBitmap(
         if (!copy.isRecycled) copy.recycle()
         model.saving = false
     }
-    Toast.makeText(context, if (ok) savedMessage else failedMessage, Toast.LENGTH_SHORT).show()
+    // Said here instead of in a permanent caption: the capture-info promise only matters when
+    // a file was actually written.
+    Toast.makeText(
+        context,
+        if (ok) savedMessageWithExif else failedMessage,
+        Toast.LENGTH_SHORT,
+    ).show()
     return ok
 }
 

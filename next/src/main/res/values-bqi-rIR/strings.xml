@@ -598,6 +598,14 @@
     <string name="picker_low_space_args">%1$s خالی، حدود %2$s لازم</string>
     <string name="action_rename_batch_hint">%1$d مورد ای نام جه نام عوض بونن، شماره خودکار اضافه بوی</string>
     <string name="album_more_actions">کارهای ای آلبوم</string>
+    <plurals name="selection_header_media">
+        <item quantity="other">%1$d انتخاب بوی</item>
+    </plurals>
+    <plurals name="selection_header_folders">
+        <item quantity="other">%1$d پوشه انتخاب بوی</item>
+    </plurals>
+    <string name="edit_about">درباره ویرایش</string>
+    <string name="edit_saved_kept_exif">ذخیره بوی، اطلاعات عکاسی حفظ بوی</string>
     <string-array name="ui_mode_night">
         <item>مثل سیستم</item>
         <item>روشن</item>

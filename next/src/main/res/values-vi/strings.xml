@@ -598,6 +598,14 @@
     <string name="picker_low_space_args">Còn %1$s, cần khoảng %2$s</string>
     <string name="action_rename_batch_hint">Đổi tên %1$d mục theo tên này, tự thêm số thứ tự</string>
     <string name="album_more_actions">Thao tác cho một album</string>
+    <plurals name="selection_header_media">
+        <item quantity="other">Đã chọn %1$d mục</item>
+    </plurals>
+    <plurals name="selection_header_folders">
+        <item quantity="other">Đã chọn %1$d thư mục</item>
+    </plurals>
+    <string name="edit_about">Về việc chỉnh sửa</string>
+    <string name="edit_saved_kept_exif">Đã lưu, giữ thông tin chụp</string>
     <string-array name="ui_mode_night">
         <item>Theo hệ thống</item>
         <item>Sáng</item>

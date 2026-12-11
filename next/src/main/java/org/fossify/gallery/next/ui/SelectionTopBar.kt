@@ -2,6 +2,9 @@ package org.fossify.gallery.next.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.heightIn
@@ -27,6 +30,7 @@ import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -36,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -128,8 +133,10 @@ fun SelectionTopBar(
                 },
             )
             // The menu is anchored here, so it opens against the bar's trailing edge.
+            // It carries a tonal disc: with every action behind this one button, it must not
+            // read as just another icon next to favourite and delete.
             Box {
-                ToolIconButton(
+                TonalToolIconButton(
                     icon = Icons.Filled.MoreVert,
                     description = stringResource(R.string.selection_more),
                     onClick = { if (!menuExpanded) onMenuOpen() },
@@ -177,6 +184,8 @@ data class SelectionMenuRow(
 data class SelectionMenuSection(
     val title: String? = null,
     val rows: List<SelectionMenuRow>,
+    /** Destructive sections get their own gap and an error-coloured caption. */
+    val danger: Boolean = false,
 )
 
 /**
@@ -192,25 +201,56 @@ data class SelectionMenuSection(
  * reaches the navigation bar.
  */
 @Composable
-fun SelectionOverflowMenu(sections: List<SelectionMenuSection>) {
+fun SelectionOverflowMenu(
+    sections: List<SelectionMenuSection>,
+    header: (@Composable () -> Unit)? = null,
+) {
     val shown = sections.filter { it.rows.isNotEmpty() }
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.62f).dp
+    // One continuous list, not a stack of cards (D062).
+    //
+    // The previous version drew every section as its own rounded cluster and hung the
+    // caption *between* clusters, so "转移" floated above it with nothing owning it and the
+    // whole popup read like four stacked settings cards. A photo app's action list is one
+    // sheet: header, then sections separated by hairlines, with the destructive group set
+    // apart by a wider gap and an error-coloured caption.
     Column(
         modifier = Modifier
             .heightIn(max = maxHeight)
             .verticalScroll(rememberScrollState())
             .padding(vertical = 4.dp),
     ) {
+        if (header != null) {
+            header()
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 4.dp),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+        }
         shown.forEachIndexed { sectionIndex, section ->
-            if (sectionIndex > 0) ExpressiveMenuGroupGap()
+            if (sectionIndex > 0) {
+                if (section.danger) {
+                    // A wider gap, plus the caption in the error colour: the one place the
+                    // user must not arrive by momentum.
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+            }
             val title = section.title
             if (!title.isNullOrEmpty()) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (section.danger) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     modifier = Modifier
-                        .padding(start = 16.dp, top = 6.dp, bottom = 2.dp)
+                        .padding(start = 16.dp, top = 8.dp, bottom = 0.dp)
                         .semantics { heading() },
                 )
             }
@@ -228,6 +268,49 @@ fun SelectionOverflowMenu(sections: List<SelectionMenuSection>) {
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * The menu's first row: what this menu is acting on.
+ *
+ * The top bar shows a count, but once the popup covers the grid the user has nothing to
+ * anchor on. Repeating "31 张图片 · 128 MB" inside the menu keeps the action list
+ * self-explanatory without another surface.
+ */
+@Composable
+fun SelectionMenuHeader(
+    summary: SelectionSummary,
+    count: Int,
+    scope: SelectionScope = SelectionScope.Media,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+    ) {
+        Text(
+            text = when (scope) {
+                SelectionScope.Media -> pluralStringResource(
+                    R.plurals.selection_header_media,
+                    count,
+                    count,
+                )
+                SelectionScope.Folder -> pluralStringResource(
+                    R.plurals.selection_header_folders,
+                    count,
+                    count,
+                )
+            },
+            style = MaterialTheme.typography.titleSmall,
+        )
+        if (!summary.empty) {
+            Text(
+                text = summaryLine(summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -333,7 +416,7 @@ fun selectionMenuSections(
         }
         add(SelectionMenuSection(titles[2], editRows))
         add(SelectionMenuSection(titles[3], rowsOf(actions.info)))
-        add(SelectionMenuSection(titles[4], dangerRowsOf(actions.danger)))
+        add(SelectionMenuSection(titles[4], dangerRowsOf(actions.danger), danger = true))
     }
 }
 

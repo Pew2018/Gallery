@@ -231,6 +231,13 @@ fun FolderListHome(
                     onDone = { albumMoreOpen = false },
                 )
                 SelectionOverflowMenu(
+                    header = {
+                        SelectionMenuHeader(
+                            summary = SelectionSummary(),
+                            count = selection.size,
+                            scope = SelectionScope.Folder,
+                        )
+                    },
                     sections = buildList {
                         add(SelectionMenuSection(rows = albumRows))
                         addAll(

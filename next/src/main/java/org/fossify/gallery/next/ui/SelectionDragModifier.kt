@@ -1,5 +1,9 @@
 package org.fossify.gallery.next.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.scrollBy
@@ -222,67 +226,79 @@ fun slotUnderPointer(
     return slotOf(hit.index)
 }
 
-/**
- * Bounding rectangle of the cells in [indices], in grid coordinates, for the paint outline.
- * Null when none of them is currently laid out.
- */
-fun paintedRect(
-    gridState: LazyGridState,
-    indices: Set<Int>,
-): Rect? {
-    if (indices.isEmpty()) return null
-    val visible = gridState.layoutInfo.visibleItemsInfo.filter { it.index in indices }
-    if (visible.isEmpty()) return null
-    var left = Int.MAX_VALUE
-    var top = Int.MAX_VALUE
-    var right = Int.MIN_VALUE
-    var bottom = Int.MIN_VALUE
-    for (item in visible) {
-        left = minOf(left, item.offset.x)
-        top = minOf(top, item.offset.y)
-        right = maxOf(right, item.offset.x + item.size.width)
-        bottom = maxOf(bottom, item.offset.y + item.size.height)
-    }
-    return Rect(
-        left = left.toFloat(),
-        top = top.toFloat(),
-        right = right.toFloat(),
-        bottom = bottom.toFloat(),
-    )
-}
 
 /**
- * Outline of the run being painted: a 2dp rounded rectangle over the covered cells.
+ * Highlight of the run being painted, drawn per cell (D063).
  *
- * Without it the user cannot see which run a drag is about to apply — the whole point of
- * painting is that it is a range gesture, not a series of taps. Drawn from the grid's own
- * layout offsets, so it stays correct while the list scrolls under the finger.
+ * This started as one rectangle around every covered cell, which read as a stray frame the
+ * moment the run happened to be a plain block — and it also enclosed cells the drag never
+ * touched (an L-shaped path boxes in its missing corner). Per-cell marks fix both: only the
+ * cells actually painted light up, and each mark sits inside a thumbnail instead of crossing
+ * the grid.
+ *
+ * It fades out when the finger lifts rather than vanishing: an instant removal reads as a
+ * flicker.
  */
 @Composable
-fun SelectionPaintOverlay(rect: Rect?, color: androidx.compose.ui.graphics.Color) {
-    if (rect == null || rect.width <= 0f || rect.height <= 0f) return
-    val density = LocalDensity.current
-    val left = with(density) { rect.left.toDp() }
-    val top = with(density) { rect.top.toDp() }
-    val width = with(density) { rect.width.toDp() }
-    val height = with(density) { rect.height.toDp() }
-    val strokePx = with(density) { 2.dp.toPx() }
-    val cornerPx = with(density) { 12.dp.toPx() }
-    Box(
-        modifier = Modifier
-            .offset(x = left, y = top)
-            .size(width = width, height = height)
-            .drawBehind {
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(strokePx, strokePx),
-                    size = Size(
-                        (size.width - strokePx * 2).coerceAtLeast(0f),
-                        (size.height - strokePx * 2).coerceAtLeast(0f),
-                    ),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(cornerPx),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx),
-                )
-            },
+fun SelectionPaintOverlay(
+    rects: List<Rect>,
+    color: androidx.compose.ui.graphics.Color,
+    visible: Boolean,
+) {
+    val alpha by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(durationMillis = if (visible) 80 else 140),
+        label = "selection-paint-alpha",
     )
+    if (alpha <= 0.01f) return
+    val density = LocalDensity.current
+    for (rect in rects) {
+        if (rect.width <= 0f || rect.height <= 0f) continue
+        val left = with(density) { rect.left.toDp() }
+        val top = with(density) { rect.top.toDp() }
+        val width = with(density) { rect.width.toDp() }
+        val height = with(density) { rect.height.toDp() }
+        val inset = with(density) { 1.5.dp }
+        Box(
+            modifier = Modifier
+                .offset(x = left, y = top)
+                .size(width = width, height = height)
+                .graphicsLayer { this.alpha = alpha }
+                .drawBehind {
+                    // A wash plus a hairline inside the thumbnail: the cell keeps its own
+                    // selected border, so the two marks must not stack into a double frame.
+                    drawRoundRect(
+                        color = color.copy(alpha = 0.10f),
+                        topLeft = Offset.Zero,
+                        size = size,
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx()),
+                    )
+                    drawRoundRect(
+                        color = color.copy(alpha = 0.55f),
+                        topLeft = Offset(inset.toPx(), inset.toPx()),
+                        size = Size(
+                            (size.width - inset.toPx() * 2).coerceAtLeast(0f),
+                            (size.height - inset.toPx() * 2).coerceAtLeast(0f),
+                        ),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()),
+                    )
+                },
+        )
+    }
+}
+
+/** Every painted cell's rectangle, in grid coordinates; only laid-out cells are returned. */
+fun paintedRects(gridState: LazyGridState, indices: Set<Int>): List<Rect> {
+    if (indices.isEmpty()) return emptyList()
+    return gridState.layoutInfo.visibleItemsInfo
+        .filter { it.index in indices }
+        .map { item ->
+            Rect(
+                left = item.offset.x.toFloat(),
+                top = item.offset.y.toFloat(),
+                right = (item.offset.x + item.size.width).toFloat(),
+                bottom = (item.offset.y + item.size.height).toFloat(),
+            )
+        }
 }

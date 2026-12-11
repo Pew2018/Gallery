@@ -598,6 +598,14 @@
     <string name="picker_low_space_args">%1$s খালি, প্রায় %2$s দরকার</string>
     <string name="action_rename_batch_hint">এই নামে %1$dটি আইটেমের নাম বদলাবে, নম্বর যোগ হবে</string>
     <string name="album_more_actions">এই অ্যালবামের কাজ</string>
+    <plurals name="selection_header_media">
+        <item quantity="other">%1$dটি নির্বাচিত</item>
+    </plurals>
+    <plurals name="selection_header_folders">
+        <item quantity="other">%1$dটি ফোল্ডার নির্বাচিত</item>
+    </plurals>
+    <string name="edit_about">সম্পাদনা সম্পর্কে</string>
+    <string name="edit_saved_kept_exif">সংরক্ষিত, তোলার তথ্য রাখা হয়েছে</string>
     <string-array name="ui_mode_night">
         <item>সিস্টেম অনুযায়ী</item>
         <item>হালকা</item>

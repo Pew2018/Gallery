@@ -430,6 +430,7 @@ fun ContentGridScreen(
                 // One popup, every action: the groups are shapes, and the only rows the menu
                 // leaves out are the two the bar already carries.
                 SelectionOverflowMenu(
+                    header = { SelectionMenuHeader(summary = summary, count = selection.size) },
                     sections = selectionMenuSections(
                         actions = actions,
                         labels = selectionActionLabels(
@@ -1081,29 +1082,27 @@ fun ContentGridScreen(
                                 .align(Alignment.TopCenter)
                                 .padding(top = 12.dp),
                         )
-                        // Outline of the run being painted. Drawn above the cells so it reads
-                        // even when the thumbs are light, and removed the moment the finger
-                        // lifts.
+                        // Per-cell marks for the run being painted (D063). They fade out when
+                        // the finger lifts, and only cover cells the drag actually crossed.
                         val painted = dragPainted
-                        if (painted != null) {
-                            val indices = remember(painted, spans, showHeaders) {
-                                val slots = HashSet<Int>(painted.size)
+                        val paintSlots = remember(painted, spans, showHeaders) {
+                            if (painted == null) emptySet() else buildSet {
                                 browse.groups.forEachIndexed { groupIndex, group ->
                                     group.items.forEachIndexed { index, item ->
                                         if (item.id in painted) {
-                                            slots.add(
-                                                lazySlotOf(spans, showHeaders, groupIndex, index),
-                                            )
+                                            add(lazySlotOf(spans, showHeaders, groupIndex, index))
                                         }
                                     }
                                 }
-                                slots
                             }
-                            SelectionPaintOverlay(
-                                rect = paintedRect(gridState, indices),
-                                color = MaterialTheme.colorScheme.primary,
-                            )
                         }
+                        SelectionPaintOverlay(
+                            rects = paintedRects(gridState, paintSlots),
+                            color = MaterialTheme.colorScheme.primary,
+                            // Stays mounted for the fade-out: the moment the finger lifts the
+                            // marks animate to zero instead of disappearing between frames.
+                            visible = painted != null,
+                        )
                     }
                     }
                   }

@@ -619,6 +619,20 @@
     <string name="picker_low_space_args">Свободно %1$s, нужно около %2$s</string>
     <string name="action_rename_batch_hint">Будет переименовано %1$d элементов, номера добавятся сами</string>
     <string name="album_more_actions">Действия для одного альбома</string>
+    <plurals name="selection_header_media">
+        <item quantity="one">Выбран %1$d элемент</item>
+        <item quantity="few">Выбрано %1$d элемента</item>
+        <item quantity="many">Выбрано %1$d элементов</item>
+        <item quantity="other">Выбрано: %1$d</item>
+    </plurals>
+    <plurals name="selection_header_folders">
+        <item quantity="one">Выбрана %1$d папка</item>
+        <item quantity="few">Выбрано %1$d папки</item>
+        <item quantity="many">Выбрано %1$d папок</item>
+        <item quantity="other">Выбрано папок: %1$d</item>
+    </plurals>
+    <string name="edit_about">Об редактировании</string>
+    <string name="edit_saved_kept_exif">Сохранено, информация съёмки сохранена</string>
     <string-array name="ui_mode_night">
         <item>Как в системе</item>
         <item>Светлая</item>

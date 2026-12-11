@@ -45,6 +45,36 @@ PLURAL_FORMS = {
             "many": "%1$d ألبومًا",
         },
     },
+    "selection_header_media": {
+        "en": {"one": "%1$d item selected", "other": "%1$d items selected"},
+        "ru": {
+            "one": "Выбран %1$d элемент",
+            "few": "Выбрано %1$d элемента",
+            "many": "Выбрано %1$d элементов",
+        },
+        "ar": {
+            "zero": "لم يُحدَّد شيء",
+            "one": "محدَّد واحد",
+            "two": "محدَّدان",
+            "few": "%1$d محدَّدة",
+            "many": "%1$d محدَّدًا",
+        },
+    },
+    "selection_header_folders": {
+        "en": {"one": "%1$d folder selected", "other": "%1$d folders selected"},
+        "ru": {
+            "one": "Выбрана %1$d папка",
+            "few": "Выбрано %1$d папки",
+            "many": "Выбрано %1$d папок",
+        },
+        "ar": {
+            "zero": "لم يُحدَّد مجلد",
+            "one": "مجلد واحد محدَّد",
+            "two": "مجلدان محدَّدان",
+            "few": "%1$d مجلدات محدَّدة",
+            "many": "%1$d مجلدًا محدَّدًا",
+        },
+    },
     "album_prop_count": {
         "en": {"one": "%1$d item"},
         "ru": {"one": "%1$d элемент", "few": "%1$d элемента", "many": "%1$d элементов"},

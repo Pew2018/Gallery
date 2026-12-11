@@ -633,6 +633,24 @@
     <string name="picker_low_space_args">%1$s متاح، يلزم نحو %2$s</string>
     <string name="action_rename_batch_hint">ستُعاد تسمية %1$d عناصر بهذا الاسم مع إضافة أرقام</string>
     <string name="album_more_actions">إجراءات هذا الألبوم</string>
+    <plurals name="selection_header_media">
+        <item quantity="zero">لم يُحدَّد شيء</item>
+        <item quantity="one">محدَّد واحد</item>
+        <item quantity="two">محدَّدان</item>
+        <item quantity="few">%1$d محدَّدة</item>
+        <item quantity="many">%1$d محدَّدًا</item>
+        <item quantity="other">%1$d محدَّد</item>
+    </plurals>
+    <plurals name="selection_header_folders">
+        <item quantity="zero">لم يُحدَّد مجلد</item>
+        <item quantity="one">مجلد واحد محدَّد</item>
+        <item quantity="two">مجلدان محدَّدان</item>
+        <item quantity="few">%1$d مجلدات محدَّدة</item>
+        <item quantity="many">%1$d مجلدًا محدَّدًا</item>
+        <item quantity="other">%1$d مجلد محدَّد</item>
+    </plurals>
+    <string name="edit_about">حول التعديل</string>
+    <string name="edit_saved_kept_exif">تم الحفظ مع الاحتفاظ بمعلومات الالتقاط</string>
     <string-array name="ui_mode_night">
         <item>حسب النظام</item>
         <item>فاتح</item>
