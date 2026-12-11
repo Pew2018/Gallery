@@ -54,6 +54,29 @@ class SnapshotCacheTest {
     }
 
     @Test
+    fun writeLeavesThePreviousGoodFileWhenItCannotReplaceIt() {
+        val dir = temporaryFolder.root
+        val cache = FileSnapshotCache(dir)
+        val first = sampleSnapshot(generation = 2L, access = AccessLevel.AllFiles)
+        cache.write(first)
+        assertEquals(2L, cache.read()?.generation)
+
+        // A cache write runs inside the delete transaction: whatever happens here it must
+        // come back without throwing, and it must not leave a half-written file behind.
+        val readonly = temporaryFolder.newFolder("readonly")
+        File(readonly, FileSnapshotCache.FILE_NAME).writeText("kept")
+        readonly.setWritable(false)
+        try {
+            if (readonly.canWrite()) return // root or a filesystem that ignores the bit
+            FileSnapshotCache(readonly).write(sampleSnapshot(generation = 3L, access = AccessLevel.AllFiles))
+            assertEquals("kept", File(readonly, FileSnapshotCache.FILE_NAME).readText())
+        } finally {
+            readonly.setWritable(true)
+        }
+        assertEquals(0, dir.listFiles()!!.count { it.name.endsWith(".tmp") })
+    }
+
+    @Test
     fun cacheUsablePolicy() {
         assertTrue(
             isIndexCacheUsable(

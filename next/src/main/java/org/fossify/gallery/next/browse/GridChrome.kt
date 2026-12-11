@@ -92,6 +92,36 @@ data class ScrubWindow(val top: Float, val length: Float) {
 const val MIN_SCRUB_THUMB_FRACTION = 0.06f
 
 /**
+ * Travel available to the thumb, in px: the track minus the thumb itself.
+ *
+ * Never zero, so a drag mapping cannot divide by it on a track that is all thumb.
+ */
+fun scrubThumbTravel(trackPx: Float, thumbPx: Float): Float =
+    (trackPx - thumbPx).coerceAtLeast(1f)
+
+/**
+ * Thumb position, as a fraction of its travel, for a drag that started [grabOffsetPx] into
+ * the thumb.
+ *
+ * Relative on purpose: mapping the raw pointer position put the content wherever the finger
+ * happened to be, so grabbing the middle of the thumb jumped the whole album (D074).
+ */
+fun scrubFractionForDrag(pointerY: Float, grabOffsetPx: Float, travelPx: Float): Float {
+    if (travelPx <= 0f || travelPx.isNaN()) return 0f
+    val raw = (pointerY - grabOffsetPx) / travelPx
+    return if (raw.isNaN()) 0f else raw.coerceIn(0f, 1f)
+}
+
+/**
+ * True when [pointerY] is on the thumb, or within [bandPx] of it.
+ *
+ * The only place a drag may start: the track does not jump anywhere (there is no
+ * tap-to-position), so a press elsewhere belongs to the grid underneath.
+ */
+fun isInScrubGrabBand(pointerY: Float, thumbTopPx: Float, thumbPx: Float, bandPx: Float): Boolean =
+    pointerY >= thumbTopPx - bandPx && pointerY <= thumbTopPx + thumbPx + bandPx
+
+/**
  * Thumb geometry for the given lazy window. Uses slot counts only, so it never
  * needs per-item pixel heights: visible slots over total slots is the thumb
  * length, and the first visible slot over the remaining travel is its position.

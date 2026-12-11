@@ -1254,3 +1254,51 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 **代价**：菜单整体多一层 `Surface`（一层额外绘制）；排序等其它 `ExpressiveDropdownMenu` 调用点同样获得容器，观感统一。校验只做了编译与单测，真机观感待验。
 
 **回滚**：`ExpressiveDropdownMenu` 恢复为直接 `content = content`；分组背景改回 `surfaceContainerHigh`；组间恢复分割线；`selectionMenuSections` 恢复无条件 danger 分组。
+
+## D073 删除的确认与提交分两拍；关闭飞行不再"先白后亮"
+
+**背景**：D071 之后删除链路本身已经有异常边界，但仍有两类症状：① 在"直接删除"上点下去就闪退，且磁盘一行未改；② 从全屏退出时整屏先闪白，落点格子是一个白方块，照片落上去时还跳一下。
+
+帧级证据（576×1280 / 30fps 录屏）：关闭那一拍的整屏平均亮度是 `249 → 168 → 133`，**只用了 2 帧**；关闭期间网格竖直位移恒为 0（不是列表滚动）；与"落位后干净网格"做差分，可见一个**位置固定、四角圆形的白块**——正是落点格子被置空的位置。
+
+三处根因：
+
+1. **确认层同帧换窗**。`confirmDelete = false` 与 `confirmPermanent = true`（或 `onDelete(...)`）写在同一个按钮回调里，等于在一帧内销毁一个 `Dialog` 窗口再创建另一个/起副作用。异常发生在组合期与窗口层，`dispatch` 的 `try` 根本接不到，于是"闪退 + 一条都没删"。上一轮评审曾以"第一层框就弹不出来"排除窗口竞态，但 D071 之后确认流程变成了两层，用户是在第二层崩的，那条排除理由已失效。
+2. **整屏台面用弹簧淡出**。台面层 `alpha = liveScrim`，与照片飞行共用一条 `t`；`defaultSpatialSpec` 前段极快，淡出集中在头 80ms，于是"屏幕先白一下、照片还在半空"。它是全屏唯一的不透明表面（浅色主题下就是白，`windowBackground` 也是白），所以看起来像一次无来由的白闪。
+3. **隐藏格子的方向反了**。`flightVisible` 本是为打开设计的（D068：飞行出帧后才藏格子），却被复用到关闭，结果落点格子在**整段关闭飞行**里 `thumbAlpha = 0`；格子卡片没有底色，露出网格页的 `surface`，就是那个白方块。
+
+**决定**：
+
+1. 删除的每一步都交给"下一帧"执行：`DeleteCommit`（`None/ChoiceToPermanent/ToRecycle/Permanent`）+ 一个 beat 计数器驱动 `LaunchedEffect`，先让当前表面离开这一帧，再打开下一个表面或发起变更（`ContentGridScreen`、`ViewerScreen` 各一份）。列表/查看器共用同一个枚举。
+2. 关闭时台面**一帧撤掉**，不参与插值：先在不透明台面下把网格就位（D066 的滚动仍不可见），再 `liveScrim = 0` 并开始飞行；随后整段飞行里照片下面都是网格。手势关闭同理（手势已经把它淡掉一半，剩余部分不再补一段淡出）。
+3. `flightVisible` 只在**打开**时为真（`flight != null && !closing`），关闭全程保留落点格子的缩略图；`GalleryLibrary` 侧注释同步写明这是"落点地板"。
+4. `chromeShown` 在关闭时**冻结**为关闭前的状态（`frozenChrome`），不再把 `closing` 当成"显示 chrome"——否则关闭前隐藏了 chrome 的会话会让两条 bar 的内缩在 180ms 里回弹，把照片拖走。
+5. 落点几何单源：`ViewerLandingBridge.isPending(token)` + `revealCell(isWanted)`，查看器放弃等待（超时）后网格立即停止滚动，不再"飞行已经起飞、列表还在挪"。
+6. 删除链路补三处：`deleteToRecycle` 的"已在回收站"分支也过 `isProtectedDeleteTarget`（原来只有 `DeletePermanently` 有）且路径解析不再裸抛；收藏清理改用"`removedIds` ∪ 快照中命中所删前缀的行"（原来只清目录路径，回收站删目录时子文件收藏残留）；`patchSnapshot` 为纯删除加直通路径，少两份全量副本。
+7. `dispatch` 改用 `GalleryRuntime.scope`（进程级 `SupervisorJob`）而不是 `activity.lifecycleScope`：用户已确认的删除不该因为一次返回手势被取消；并加四条 `GalleryChange` 日志（start/done/failed/crashed）作为下次排查的锚点。
+8. `FileSnapshotCache.write` 改成 `fd.sync()` + 同目录 rename，失败只失败这一次，不抛（缓存写不该让删除报错）；`PredictiveBackDismiss` 的组合期 `movables.getValue` 改成软查表，`ContentGridScreen` 的装饰性协程统一走 `safeLaunch`。
+
+**代价**：确认多等一帧（约 16ms，肉眼不可见）；关闭时台面是硬切而非淡出，观感更"直接"（与打开不对称，是刻意的：打开的渐入是 D068 要的，关闭的渐出就是白闪来源）；`liveScrim=0` 之后 chrome 随之中断，不再有淡出。
+
+**回滚**：确认回调改回同帧写两个状态；`requestClose`/`commitDismiss` 恢复 `liveScrim = lerp(startScrim, 0f, t)`；`flightVisible` 恢复 `flight != null`；`chromeShown` 恢复 `chromeVisible || closing`。
+
+## D074 关闭时格子先清空成"空槽"；拖动条改成按下即抓、相对跟手
+
+**背景**（只读排查见 `rewritem3e/REVIEW-2026-12-12-exit-blank-and-scrubber.md`）：
+
+- 退出动画里"图片→空"的闪烁来自 `hiddenItemId` 由 `flightVisible` 驱动：`LaunchedEffect(flight != null)` 的 body 在组合应用之后才跑，所以"隐藏落点格子"永远比"动画启动"**晚一帧**。而格子本身**没有底色**，清空后露出网格页的 `surface`（浅色下就是白），于是那次"晚一帧"直接表现为白块。
+- 右侧拖动条按不住：命中带只有 20dp（距右沿 6–26dp，落在系统返回手势区，全模块没有 `systemGestureExclusion`）；`active = scrubbing || isScrollInProgress` 而 `scrubbing` 只在 `onScrub` 里置位，按下去零反馈；`onScrub(pointerY / trackHeight)` 是**绝对**映射，抓住拇指中段一动内容就跳到手指处；`|dx| > |dy|` 直接 `break` 掉整个手势；列表布局根本没有这根条。
+
+**决定**：
+
+1. `ViewerLandingBridge` 新增 `clearingLandingCell`：`requestClose` / `commitDismiss` 里**与 `closing` 同帧**置 true，`discard()` 与 viewer 的 `onDispose` 归位。它由"用户意图"驱动，不再由"飞行已出帧"驱动，所以不需要等一帧。
+2. `hiddenItemId = currentId.takeIf { flightVisible || clearingLandingCell }`：打开仍只认 `flightVisible`（D068 的空窗期保护不变），关闭从第一帧起就清空。
+3. 清空后必须有一块**真正的空槽**：`MediaGridCell` / `MediaListRow` 的外层容器加 `background(surfaceContainerHighest, 16dp)`，且必须画在 `thumbAlpha` 的 `graphicsLayer` **外面**——画在里面会被 alpha 一起吃掉，等于又回到白洞。
+4. 拖动条：`awaitFirstDown` 后先判"是否落在拇指 ±14dp"（`isInScrubGrabBand`），不落在就**不认领**（不 consume，交给网格）；落在就立刻 `consume` + `grabbed=true`（当帧变宽变色），并按 `grabOffset` 做**相对**映射（`scrubFractionForDrag`），拇指全程贴在手指下。
+5. 命中带 20dp → 34dp（向左扩，可见发丝仍在原处）。**不加** `systemGestureExclusion`：Android 每条边的排除预算是 200dp，全高竖条会被整条忽略，只会带来"看起来加了其实没加"的错觉；真正的解法是"只认拇指附近"+ 更宽的带。OEM ROM 若要更强保障，后续可只对"拇指 ±48dp"的动态矩形做排除。
+6. 明确**不做** tap-to-position（用户要求）：点轨道空白处不跳转，也不抢手势。
+7. 释放语义保持：`finally { grabbed=false; if (dragging) onScrubEnd() }`，拇指位置/日期文案/去重都不动。
+
+**代价**：关闭动画全程落点是一块可辨认的空槽，缩略图在 viewer 移除的同一帧才回来（"空槽→照片"一次跳变，这是"提前清空"的必然）；拖动条只认拇指，按在轨道其它位置没有任何反应（无 tap 跳转的直接结果）。
+
+**回滚**：`clearingLandingCell` 整条链路删掉、`hiddenItemId` 回到只认 `flightVisible`、外层容器的 `background` 删掉；拖动条手势回到"越过 slop 后按绝对位置 scrub"。

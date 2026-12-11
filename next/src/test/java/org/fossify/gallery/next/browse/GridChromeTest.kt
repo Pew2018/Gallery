@@ -1,7 +1,9 @@
 package org.fossify.gallery.next.browse
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GridChromeTest {
@@ -19,6 +21,34 @@ class GridChromeTest {
         assertEquals(3, columnsForPinch(startColumns = 4, zoom = 1.4f))
         assertEquals(2, columnsForPinch(startColumns = 2, zoom = 3f))
         assertEquals(4, columnsForPinch(startColumns = 4, zoom = Float.NaN))
+    }
+
+    @Test
+    fun scrubDragIsRelativeToWhereTheThumbWasGrabbed() {
+        // Track 1000px, a 100px thumb: 900px of travel. Grabbing 50px into the thumb means
+        // the thumb top is at 0px, and dragging to 450px puts it halfway down.
+        val travel = scrubThumbTravel(trackPx = 1000f, thumbPx = 100f)
+        assertClose(900f, travel)
+        assertClose(0.5f, scrubFractionForDrag(pointerY = 500f, grabOffsetPx = 50f, travelPx = travel))
+        // Holding still at the grab point does not move the content.
+        assertClose(0f, scrubFractionForDrag(pointerY = 50f, grabOffsetPx = 50f, travelPx = travel))
+        // Past the ends it clamps instead of overshooting.
+        assertClose(1f, scrubFractionForDrag(pointerY = 5000f, grabOffsetPx = 50f, travelPx = travel))
+        assertClose(0f, scrubFractionForDrag(pointerY = -5000f, grabOffsetPx = 50f, travelPx = travel))
+        // A track that is all thumb still answers instead of dividing by zero.
+        assertClose(1f, scrubThumbTravel(trackPx = 10f, thumbPx = 10f))
+        assertClose(0f, scrubFractionForDrag(pointerY = 10f, grabOffsetPx = 0f, travelPx = 0f))
+    }
+
+    @Test
+    fun scrubOnlyClaimsPressesNearTheThumb() {
+        // Thumb 12..112 with a 14px band: the handle plus a margin is grabbable.
+        assertTrue(isInScrubGrabBand(pointerY = 50f, thumbTopPx = 12f, thumbPx = 100f, bandPx = 14f))
+        assertTrue(isInScrubGrabBand(pointerY = 0f, thumbTopPx = 12f, thumbPx = 100f, bandPx = 14f))
+        assertTrue(isInScrubGrabBand(pointerY = 124f, thumbTopPx = 12f, thumbPx = 100f, bandPx = 14f))
+        // The track above and below the handle belongs to the grid.
+        assertFalse(isInScrubGrabBand(pointerY = 200f, thumbTopPx = 12f, thumbPx = 100f, bandPx = 14f))
+        assertFalse(isInScrubGrabBand(pointerY = -3f, thumbTopPx = 12f, thumbPx = 100f, bandPx = 14f))
     }
 
     @Test

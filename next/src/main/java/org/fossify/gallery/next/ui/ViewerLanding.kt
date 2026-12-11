@@ -47,6 +47,18 @@ class ViewerLandingBridge {
      */
     var flightVisible by mutableStateOf(false)
 
+    /**
+     * True from the frame the viewer starts closing.
+     *
+     * The cell the photo came from is emptied *before* the flight rather than a frame into
+     * it: hiding it on "the flight has a frame" (what [flightVisible] means) always lands
+     * one frame late, so the thumbnail was still there when the animation had already
+     * started and then vanished — the "image, then a hole" flicker (D074). Unlike
+     * [flightVisible] this is driven by the user's intent (`closing`), not by a rendered
+     * frame, so it applies in the same frame as the close.
+     */
+    var clearingLandingCell by mutableStateOf(false)
+
     /** The request waiting for its grid. A state read, so every grid reacts to it. */
     var pending: LandingRequest? by mutableStateOf(null)
         private set
@@ -101,6 +113,7 @@ class ViewerLandingBridge {
      */
     fun discard() {
         pending = null
+        clearingLandingCell = false
         ack?.complete(null)
         ack = null
     }
@@ -111,6 +124,15 @@ class ViewerLandingBridge {
         pending = null
         ack?.complete(rect)
     }
+
+    /**
+     * True while [token] is still the request the viewer is waiting for.
+     *
+     * A close that gives up waiting withdraws the request, and the grid has to notice:
+     * finishing the scroll after the flight has started moves the list under a landing
+     * that is already in the air, which is the jump the user sees at the end of the close.
+     */
+    fun isPending(token: Long): Boolean = pending?.token == token
 }
 
 val LocalViewerLanding = staticCompositionLocalOf<ViewerLandingBridge?> { null }

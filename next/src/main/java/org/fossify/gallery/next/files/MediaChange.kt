@@ -85,6 +85,22 @@ fun patchSnapshot(
     ) {
         return snapshot.copy(generation = generation, complete = true, scannedAt = scannedAt)
     }
+    // Deletes are the common case and the only change that never adds a row, so they skip
+    // the two extra maps below: on a large library the rebuild held three copies of every
+    // item, which is what made a delete the easiest place to hit an OOM.
+    if (effect.upserted.isEmpty() && effect.pathRemap.isEmpty()) {
+        val kept = snapshot.items.filterNot { item ->
+            item.id in effect.removedIds || isUnderAnyPrefix(item.id, effect.removedPrefixes)
+        }
+        return IndexSnapshot(
+            generation = generation,
+            folders = aggregateFolders(kept),
+            items = kept,
+            accessLevel = snapshot.accessLevel,
+            complete = true,
+            scannedAt = scannedAt,
+        )
+    }
     val remapped = snapshot.items.mapNotNull { item ->
         when {
             item.id in effect.removedIds -> null
@@ -218,9 +234,16 @@ class FileMediaChangeExecutor(
         val affected = LinkedHashSet<String>()
         var failures = 0
         for (raw in paths) {
-            val id = normalizeAbsolutePath(raw)
+            val id = runCatching { normalizeAbsolutePath(raw) }.getOrNull()
+            // A path that cannot be an absolute file path must never make the whole change
+            // throw before any disk work: it is one refused target, not a broken operation.
+            if (id == null || isProtectedDeleteTarget(id)) {
+                failures++
+                continue
+            }
             if (isUnderRecycle(id, recycleRootPath)) {
-                // Already in recycle: permanent delete.
+                // Already in recycle: permanent delete. Same root guard as DeletePermanently —
+                // this branch used to recurse into the recycle root and delete the bin itself.
                 val file = File(id)
                 val directory = file.isDirectory
                 if (deleteRecursivelyQuiet(file)) {

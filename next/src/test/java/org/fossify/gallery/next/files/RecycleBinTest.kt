@@ -161,6 +161,51 @@ class RecycleBinTest {
     }
 
     @Test
+    fun recycleDeleteRefusesTheRecycleRootItself() {
+        val primary = temp.newFolder("primary")
+        val primaryPath = normalizeAbsolutePath(primary.absolutePath)
+        val root = recycleRoot(primaryPath)
+        File(root, "DCIM").mkdirs()
+        val kept = File(root, "DCIM/a.jpg").also { it.writeText("a") }
+        val item = mediaItem(normalizeAbsolutePath(kept.absolutePath), "a.jpg")
+        val snapshot = IndexSnapshot(
+            generation = 1L,
+            folders = emptyList(),
+            items = listOf(item),
+            accessLevel = AccessLevel.AllFiles,
+            complete = true,
+            scannedAt = 1L,
+        )
+        val executor = FileMediaChangeExecutor(primaryPath)
+        // "Delete" inside the recycle bin is a permanent delete, and it needs the same
+        // guard as DeletePermanently: emptying the bin itself is EmptyRecycle's job.
+        val (result, effect) = executor.apply(MediaChange.DeleteToRecycle(listOf(root)), snapshot)
+        assertFalse(result.ok)
+        assertNull(effect)
+        assertTrue(File(root).isDirectory)
+        assertTrue(kept.isFile)
+    }
+
+    @Test
+    fun recycleDeleteCountsAnUnusablePathInsteadOfThrowing() {
+        val primary = temp.newFolder("primary")
+        val executor = FileMediaChangeExecutor(normalizeAbsolutePath(primary.absolutePath))
+        val snapshot = IndexSnapshot(
+            generation = 1L,
+            folders = emptyList(),
+            items = emptyList(),
+            accessLevel = AccessLevel.AllFiles,
+            complete = true,
+            scannedAt = 1L,
+        )
+        // normalizeAbsolutePath requires an absolute path; a blank one used to escape the
+        // executor and take the process down before anything was touched.
+        val (result, effect) = executor.apply(MediaChange.DeleteToRecycle(listOf("")), snapshot)
+        assertFalse(result.ok)
+        assertNull(effect)
+    }
+
+    @Test
     fun isUnderRecycleDetectsNestedPaths() {
         val root = recycleRoot("/storage/emulated/0")
         assertTrue(isUnderRecycle("$root/DCIM/a.jpg", root))

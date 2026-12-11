@@ -3,6 +3,7 @@ package org.fossify.gallery.next.ui
 import android.app.Activity
 import android.content.Intent
 import android.os.Build
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -341,7 +342,12 @@ internal fun GalleryLibrary(
         )
     }
     fun dispatch(change: MediaChange) {
-        activity.lifecycleScope.launch {
+        // A change the user confirmed outlives this screen: a back press or a rotation
+        // right after the confirm used to cancel the coroutine mid-write, leaving the disk,
+        // the snapshot and the UI disagreeing with no message at all.
+        runtime.scope.launch {
+            val tag = "GalleryChange"
+            val startedAt = System.currentTimeMillis()
             try {
                 when (change) {
                     is MediaChange.Hide,
@@ -355,12 +361,21 @@ internal fun GalleryLibrary(
                         }
                     }
                     else -> {
+                        // Captured before the patch: a directory delete removes its children
+                        // through removedPrefixes only, and their rows are gone afterwards.
+                        val before = runtime.repository.snapshot.value
+                        Log.i(tag, "start ${change.javaClass.simpleName}")
                         val result = runtime.repository.applyChange(change)
                         if (result.pathRemap.isNotEmpty()) {
                             runtime.favoriteStore.remapPaths(result.pathRemap)
                             runtime.photoConfigStore.remapPaths(result.pathRemap)
                         }
                         if (!result.ok) {
+                            Log.w(
+                                tag,
+                                "failed ${change.javaClass.simpleName} after " +
+                                    "${System.currentTimeMillis() - startedAt}ms: ${result.messageRes}",
+                            )
                             Toast.makeText(
                                 activity,
                                 result.messageRes?.let { activity.getString(it, result.messageCount) }
@@ -369,11 +384,26 @@ internal fun GalleryLibrary(
                             ).show()
                             return@launch
                         }
+                        Log.i(
+                            tag,
+                            "done ${change.javaClass.simpleName} in " +
+                                "${System.currentTimeMillis() - startedAt}ms, " +
+                                "removed=${result.removedIds.size} prefixes=${result.removedPrefixes.size}",
+                        )
                         if (result.removedIds.isNotEmpty() || result.removedPrefixes.isNotEmpty()) {
                             // Removed rows must not stay selected, and their favourite entries
-                            // go in one write instead of one full rewrite per file.
+                            // go in one write instead of one full rewrite per file. A directory
+                            // delete reports the directory only, so the children have to come
+                            // from the snapshot as it was before the change.
                             withContext(Dispatchers.IO) {
-                                runtime.favoriteStore.removeFiles(result.removedIds)
+                                val gone = if (result.removedPrefixes.isEmpty()) {
+                                    result.removedIds
+                                } else {
+                                    before.items.asSequence()
+                                        .filter { isUnderAnyPrefix(it.id, result.removedPrefixes) }
+                                        .mapTo(LinkedHashSet(result.removedIds)) { it.id }
+                                }
+                                runtime.favoriteStore.removeFiles(gone)
                             }
                             val ids = selection.ids.filterNot { id ->
                                 id in result.removedIds ||
@@ -397,10 +427,11 @@ internal fun GalleryLibrary(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Throwable) {
+            } catch (error: Throwable) {
                 // This coroutine has no supervisor: anything that escapes used to kill the
                 // process mid-delete, leaving the disk, the snapshot and the UI disagreeing.
                 // A delete may already have touched the disk, so report and rescan.
+                Log.e(tag, "crashed ${change.javaClass.simpleName}", error)
                 Toast.makeText(
                     activity,
                     activity.getString(R.string.error_file_op_failed),
@@ -981,11 +1012,14 @@ internal fun GalleryLibrary(
                         photoConfigsReady = photoResolveReady,
                         indexReady = indexReady && albumsReady,
                         cellBounds = cellBounds,
-                        // The thumbnail is hidden only while the flight is drawing over it:
-                        // hiding it as soon as the session exists left the cell blank
-                        // until the page had read its size (D068).
-                        hiddenItemId = viewerSession?.currentId
-                            ?.takeIf { viewerLanding.flightVisible },
+                        // Hidden only while an *open* flight is drawing over it, and from the
+                        // frame a close starts: the cell is then an empty slot, cleared
+                        // before the animation rather than a frame into it (D068, D074). The
+                        // slot is a real surface (MediaGridCell paints one under the
+                        // thumbnail), so "empty" never reads as a white hole.
+                        hiddenItemId = viewerSession?.currentId?.takeIf {
+                            viewerLanding.flightVisible || viewerLanding.clearingLandingCell
+                        },
                         selection = selection,
                         scanning = scanning,
                         sdkInt = Build.VERSION.SDK_INT,

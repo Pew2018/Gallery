@@ -768,7 +768,10 @@ fun PredictiveBackDestinationLayers(
                         Modifier
                     },
                     content = { interactive ->
-                        movables.getValue(underlay)(interactive)
+                        // A revealed parent can be dropped from `movables` in the same frame
+                        // the gesture starts (a delete took its folder away). getValue would
+                        // throw from composition, which is a process kill, not a frame.
+                        movables[underlay]?.invoke(interactive)
                     },
                 )
             }
@@ -831,7 +834,7 @@ fun PredictiveBackDestinationLayers(
                         // would pull it out of the parent layer for a frame.
                         val ownedByUnderlay = revealedParent != null && animatedDest == revealedParent
                         if (!hideDeparting && !ownedByUnderlay) {
-                            movables.getValue(animatedDest)(animatedDest == destination)
+                            movables[animatedDest]?.invoke(animatedDest == destination)
                         }
                     }
                 }

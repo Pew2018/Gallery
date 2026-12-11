@@ -113,6 +113,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -126,6 +127,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
@@ -152,10 +154,11 @@ import androidx.compose.ui.unit.dp
 import java.time.ZoneId
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
-import org.fossify.gallery.next.R
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.fossify.gallery.next.R
 import org.fossify.gallery.next.browse.AlbumLayout
 import org.fossify.gallery.next.browse.ContentBrowseResult
 import org.fossify.gallery.next.browse.ContentGroupGranularity
@@ -177,8 +180,11 @@ import org.fossify.gallery.next.browse.flatIndexForSlot
 import org.fossify.gallery.next.browse.centeringShiftPx
 import org.fossify.gallery.next.browse.slotOfFlatIndex
 import org.fossify.gallery.next.browse.isDateGroupMode
+import org.fossify.gallery.next.browse.isInScrubGrabBand
+import org.fossify.gallery.next.browse.scrubFractionForDrag
 import org.fossify.gallery.next.browse.scrubPrefetchLimit
 import org.fossify.gallery.next.browse.scrubTargetIndex
+import org.fossify.gallery.next.browse.scrubThumbTravel
 import org.fossify.gallery.next.browse.scrubWindow
 import org.fossify.gallery.next.browse.timeGroupKey
 import org.fossify.gallery.next.browse.lazySlots
@@ -280,6 +286,12 @@ fun ContentGridScreen(
     // Second step for the permanent branch: the choice dialog hands off here
     // instead of deleting, so the irreversible path costs two taps.
     var confirmPermanent by remember { mutableStateOf(false) }
+    // Every step above commits a frame later. Tearing one dialog window down and opening
+    // the next (or starting the delete) inside a single composition pass is a window swap
+    // in one frame; when it goes wrong it takes the process down before the executor has
+    // touched the disk, which reads as "flash, and nothing was deleted".
+    var deleteStep by remember { mutableStateOf(DeleteCommit.None) }
+    var deleteBeat by remember { mutableIntStateOf(0) }
     var confirmEmpty by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
@@ -308,6 +320,31 @@ fun ContentGridScreen(
     }
     val selecting = selection.selecting
     val selectedList = selection.ids.toList()
+    // Consumes the tap that asked for a delete step, one frame after the dialog that was
+    // on screen has left. See the note on [DeleteCommit].
+    LaunchedEffect(deleteBeat) {
+        if (deleteBeat == 0) return@LaunchedEffect
+        when (deleteStep) {
+            DeleteCommit.None -> Unit
+            DeleteCommit.ChoiceToPermanent -> {
+                // Two beats: the choice dialog leaves this frame, the confirmation arrives
+                // on the next one.
+                confirmDelete = false
+                withFrameNanos { }
+                confirmPermanent = true
+            }
+            DeleteCommit.ToRecycle -> {
+                confirmDelete = false
+                withFrameNanos { }
+                onDelete(selectedList)
+            }
+            DeleteCommit.Permanent -> {
+                confirmPermanent = false
+                withFrameNanos { }
+                onDeletePermanent(selectedList)
+            }
+        }
+    }
     // Counted here, off the snapshot the grid is already sorted from: the composer must not
     // walk the whole index on every recomposition of the top bar.
     val summary = remember(selection.ids, browse.flatItems) {
@@ -408,7 +445,12 @@ fun ContentGridScreen(
      * A thumbnail already in the viewport is moved with a single scroll — no snap-to-top
      * step, so there is no intermediate state for a later read to pick up.
      */
-    suspend fun revealCell(targetId: String, animateSettle: Boolean): ViewerRect? {
+    suspend fun revealCell(
+        targetId: String,
+        animateSettle: Boolean,
+        /** False once the viewer stopped waiting: its flight has already taken off. */
+        isWanted: () -> Boolean = { true },
+    ): ViewerRect? {
         val store = cellBounds ?: return null
         val window = windowBounds ?: return null
         val flatIndex = browse.flatItems.indexOfFirst { it.id == targetId }
@@ -421,6 +463,7 @@ fun ContentGridScreen(
             centeringShiftPx(geometry.top + geometry.height / 2f, targetCentre)
 
         suspend fun settle(shift: Float) {
+            if (!isWanted()) return
             if (animateSettle && abs(shift) <= window.height) {
                 animateByPx(shift)
             } else {
@@ -448,6 +491,7 @@ fun ContentGridScreen(
 
         // Off screen: bring it in first, then correct from the measure result. Both scrolls
         // happen inside one coroutine pass, so nothing is drawn in between.
+        if (!isWanted()) return null
         scrollToIndex(slot)
         val placed = geometryOf(slot) ?: return null
         val previous = store.get(targetId)
@@ -462,7 +506,11 @@ fun ContentGridScreen(
         var rect: ViewerRect? = null
         try {
             rect = if (request.scrollNow) {
-                revealCell(request.targetId, animateSettle = false)
+                revealCell(
+                    request.targetId,
+                    animateSettle = false,
+                    isWanted = { landing.isPending(request.token) },
+                )
             } else {
                 deferredRevealId = request.targetId
                 null
@@ -990,9 +1038,9 @@ fun ContentGridScreen(
                     // moved the label.
                     fun launchScrub(lazyIndex: Int, warm: List<MediaItem>) {
                         scrubJob?.cancel()
-                        scrubJob = scope.launch { gridState.scrollToItem(lazyIndex) }
+                        scrubJob = scope.safeLaunch { gridState.scrollToItem(lazyIndex) }
                         warmJob?.cancel()
-                        warmJob = scope.launch {
+                        warmJob = scope.safeLaunch {
                             for (item in warm) {
                                 prefetchCoverThumbnail(
                                     resolver = context.contentResolver,
@@ -1093,7 +1141,7 @@ fun ContentGridScreen(
                                                 if (abs(from - 1f) < 0.01f) {
                                                     pinchScale = 1f
                                                 } else {
-                                                    scope.launch {
+                                                    scope.safeLaunch {
                                                         animate(
                                                             initialValue = from,
                                                             targetValue = 1f,
@@ -1278,10 +1326,10 @@ fun ContentGridScreen(
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            confirmDelete = false
                             // The host prunes the ids that actually left the index once the
                             // change lands, so a failed delete keeps the selection to retry.
-                            onDelete(selectedList)
+                            deleteStep = DeleteCommit.ToRecycle
+                            deleteBeat += 1
                         },
                     ) {
                         Text(text = stringResource(R.string.action_confirm))
@@ -1305,8 +1353,10 @@ fun ContentGridScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(
                             onClick = {
-                                confirmDelete = false
-                                confirmPermanent = true
+                                // Hands off to the confirmation instead of deleting: the
+                                // irreversible path costs one more surface.
+                                deleteStep = DeleteCommit.ChoiceToPermanent
+                                deleteBeat += 1
                             },
                         ) {
                             Text(
@@ -1316,8 +1366,8 @@ fun ContentGridScreen(
                         }
                         TextButton(
                             onClick = {
-                                confirmDelete = false
-                                onDelete(selectedList)
+                                deleteStep = DeleteCommit.ToRecycle
+                                deleteBeat += 1
                             },
                         ) {
                             Text(text = stringResource(R.string.action_delete_to_recycle))
@@ -1342,8 +1392,8 @@ fun ContentGridScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        confirmPermanent = false
-                        onDeletePermanent(selectedList)
+                        deleteStep = DeleteCommit.Permanent
+                        deleteBeat += 1
                     },
                 ) {
                     Text(
@@ -1589,6 +1639,15 @@ private fun scrubItemDayKey(item: MediaItem, sort: ContentSortMode): String =
         zoneId = ZoneId.systemDefault(),
     )
 
+/**
+ * What an emptied slot shows while its media is in flight.
+ *
+ * A real surface, not "nothing": a cell had no background at all, so blanking its thumbnail
+ * exposed the page underneath — a white square that read as a rendering bug (D074).
+ */
+@Composable
+private fun emptySlotColor(): Color = MaterialTheme.colorScheme.surfaceContainerHighest
+
 /** Visible scrub track width. Deliberately hairline: it is a track, not a bar. */
 private val ScrubTrackWidth = 3.dp
 
@@ -1600,10 +1659,16 @@ private val ScrubThumbActiveWidth = 7.dp
 private val ScrubMinThumbHeight = 28.dp
 
 /**
- * Touch target around the track. Narrower than the old full-height 36.dp edge
- * strip so dragging the rightmost thumbnails still scrolls the grid.
+ * Touch target around the track.
+ *
+ * Wider than it used to be (20dp) because the visible handle is a 3dp hairline: 20dp was
+ * below any reasonable finger size. Widening it does not steal grid drags any more, because
+ * a press only claims the gesture when it lands on the thumb (see [ScrubGrabBand]).
  */
-private val ScrubHitWidth = 20.dp
+private val ScrubHitWidth = 34.dp
+
+/** How far from the thumb a press still counts as grabbing it. */
+private val ScrubGrabBand = 14.dp
 
 /** Inset from the viewport's trailing edge to the track's trailing edge. */
 private val ScrubTrackEndPadding = 6.dp
@@ -1631,8 +1696,15 @@ private fun ContentScrubber(
 ) {
     val currentOnScrub by rememberUpdatedState(onScrub)
     val currentOnScrubEnd by rememberUpdatedState(onScrubEnd)
+    // Read at gesture time, not at composition time: the thumb moves under the finger and
+    // the handler above is keyed on Unit, so captured values would go stale after one drag.
+    val currentThumbTop by rememberUpdatedState(thumbTop)
+    val currentThumbLength by rememberUpdatedState(thumbLength)
+    // Press feedback that exists before any movement: `active` only turns on once a drag has
+    // actually scrolled, so pressing the handle used to change nothing at all (D074).
+    var grabbed by remember { mutableStateOf(false) }
     val strength by animateFloatAsState(
-        targetValue = if (active) 1f else 0f,
+        targetValue = if (active || grabbed) 1f else 0f,
         // One value drives both the colour alphas and the thumb width. Effects is the
         // right call: the visible change is the track and thumb darkening, and the
         // effects spring keeps the 170ms response the old 180ms curve had. D041.
@@ -1644,8 +1716,8 @@ private fun ContentScrubber(
     val thumbColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.34f + 0.34f * strength)
     val thumbWidthPx = with(density) {
         val idle = ScrubThumbWidth.toPx()
-        val grabbed = ScrubThumbActiveWidth.toPx()
-        idle + (grabbed - idle) * strength
+        val held = ScrubThumbActiveWidth.toPx()
+        idle + (held - idle) * strength
     }
     val trackWidthPx = with(density) { ScrubTrackWidth.toPx() }
     val minThumbPx = with(density) { ScrubMinThumbHeight.toPx() }
@@ -1660,31 +1732,54 @@ private fun ContentScrubber(
                 .width(ScrubHitWidth)
                 .fillMaxHeight()
                 .pointerInput(Unit) {
-                    val trackHeight = size.height.toFloat().coerceAtLeast(1f)
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        var dragging = false
+                        val trackPx = size.height.toFloat().coerceAtLeast(1f)
+                        val shortestThumbPx = ScrubMinThumbHeight.toPx().coerceAtMost(trackPx)
+                        val thumbPx = (trackPx * currentThumbLength)
+                            .coerceIn(shortestThumbPx, trackPx)
+                        val thumbTopPx = trackPx * currentThumbTop.coerceIn(0f, 1f)
+                        // A press has to be on the handle. The track does not jump, so a
+                        // press anywhere else must fall through to the grid, unconsumed.
+                        if (!isInScrubGrabBand(
+                                pointerY = down.position.y,
+                                thumbTopPx = thumbTopPx,
+                                thumbPx = thumbPx,
+                                bandPx = ScrubGrabBand.toPx(),
+                            )
+                        ) {
+                            return@awaitEachGesture
+                        }
+                        // Claimed on the down, so the handle reacts before the finger moves
+                        // and the grid under the strip cannot start scrolling instead.
+                        down.consume()
+                        grabbed = true
+                        val grabOffset = down.position.y - thumbTopPx
+                        val travelPx = scrubThumbTravel(trackPx, thumbPx)
                         val touchSlop = viewConfiguration.touchSlop
+                        var dragging = false
                         try {
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val change = event.changes.firstOrNull { it.id == down.id }
                                     ?: break
                                 if (!change.pressed) break
-                                val dx = change.position.x - down.position.x
-                                val dy = change.position.y - down.position.y
                                 if (!dragging) {
+                                    val dx = change.position.x - down.position.x
+                                    val dy = change.position.y - down.position.y
                                     if (abs(dx) < touchSlop && abs(dy) < touchSlop) continue
-                                    // Mostly horizontal: not a scrub, and do not consume.
-                                    if (abs(dx) > abs(dy)) break
+                                    // Mostly horizontal: not a scrub. Hand the rest of the
+                                    // gesture back instead of swallowing it to the end.
+                                    if (abs(dx) > abs(dy)) return@awaitEachGesture
                                     dragging = true
                                 }
                                 change.consume()
                                 currentOnScrub(
-                                    (change.position.y / trackHeight).coerceIn(0f, 1f),
+                                    scrubFractionForDrag(change.position.y, grabOffset, travelPx),
                                 )
                             }
                         } finally {
+                            grabbed = false
                             if (dragging) currentOnScrubEnd()
                         }
                     }
@@ -1777,7 +1872,12 @@ private fun MediaGridCell(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1f),
+                .aspectRatio(1f)
+                // The empty slot. It has to live *outside* the alpha layer below: that layer
+                // is what the viewer blanks while a photo is in flight, and a background
+                // inside it would be blanked with the thumbnail, leaving the page surface —
+                // a white square on a light theme (D074).
+                .background(emptySlotColor(), RoundedCornerShape(THUMB_CORNER_DP.dp)),
         ) {
             Box(
                 modifier = Modifier
@@ -1851,7 +1951,10 @@ private fun MediaListRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                modifier = Modifier.size(64.dp),
+                modifier = Modifier
+                    .size(64.dp)
+                    // See MediaGridCell: the empty slot lives outside the alpha layer.
+                    .background(emptySlotColor(), RoundedCornerShape(THUMB_CORNER_DP.dp)),
             ) {
                 Box(
                     modifier = Modifier
@@ -2224,5 +2327,28 @@ private fun runShortcutAction(
         ContentShortcutAction.Resize -> onResize()
         ContentShortcutAction.FixTakenAt -> onFixTakenAt()
         ContentShortcutAction.Favorite -> onToggleFavorite()
+    }
+}
+
+/**
+ * Which delete step a tap asked for. Only ever consumed one frame later, so the dialog
+ * that was on screen is gone before the next surface opens or the change starts.
+ */
+internal enum class DeleteCommit { None, ChoiceToPermanent, ToRecycle, Permanent }
+
+/**
+ * Launches decoration: a scrub scroll, a thumbnail warm-up, a settle animation.
+ *
+ * None of these are allowed to reach the recomposer's uncaught handler — that cancels the
+ * composition and takes the process down, which is how a delete ended up looking like a
+ * crash in an unrelated screen. Cancellation still propagates.
+ */
+private fun CoroutineScope.safeLaunch(block: suspend CoroutineScope.() -> Unit) = launch {
+    try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Throwable) {
+        // A missed warm-up or a list that moved under the painter is not a failure.
     }
 }

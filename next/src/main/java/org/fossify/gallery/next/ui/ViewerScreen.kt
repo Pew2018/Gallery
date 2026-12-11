@@ -326,6 +326,10 @@ fun ViewerScreen(
     // needs the size of the photo being closed on, and that page may not have reported
     // as "current" yet (D066).
     val pageSizes = remember { mutableStateMapOf<String, IntSize>() }
+    // A delete from the viewer takes the row its page is drawing, a frame or two into the
+    // close flight. The last copy is kept so the flight finishes on the photo the user is
+    // looking at instead of on a "missing file" label (D073).
+    val lastShownItems = remember { mutableStateMapOf<String, MediaItem>() }
     val pagerState = rememberPagerState(
         initialPage = session.index,
         pageCount = { session.ids.size },
@@ -338,12 +342,23 @@ fun ViewerScreen(
     var oneToOneTick by remember { mutableIntStateOf(0) }
     var chromeVisible by remember { mutableStateOf(true) }
     var closing by remember { mutableStateOf(false) }
+    /**
+     * Whether the docked bars were on screen when the close started.
+     *
+     * The close needs their insets *frozen*, not shown: with `closing` alone the target
+     * flipped to "shown", so a viewer closed with the chrome hidden animated both bars
+     * back in over 180ms while the photo was already shrinking, and the media viewport
+     * grew under the flight.
+     */
+    var frozenChrome by remember { mutableStateOf<Boolean?>(null) }
     var backWhileClosing by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     // Second step for the permanent branch: the choice dialog hands off here
     // instead of deleting, so the irreversible path costs two taps.
     var confirmPermanent by remember { mutableStateOf(false) }
+    var deleteStep by remember { mutableStateOf(DeleteCommit.None) }
+    var deleteBeat by remember { mutableIntStateOf(0) }
     var detailsOpen by remember { mutableStateOf(false) }
     var dismiss by remember { mutableStateOf(DismissDrag.Zero) }
     /** The page the viewer opened on: only that one may fall back to `heroCell`. */
@@ -499,9 +514,16 @@ fun ViewerScreen(
 
     fun requestClose() {
         if (closing) return
+        frozenChrome = chromeVisible
+        // Same frame as `closing`: the cell the photo came from empties before the flight
+        // has a frame, so the thumbnail is never "still there" once the animation is
+        // running (D074).
+        handOff?.clearingLandingCell = true
         closing = true
         dismiss = DismissDrag.Zero
         chromeVisible = false
+        // The sheet stays up while the grid re-centres: that scroll must not be seen (D066).
+        val scrollNow = liveScrim >= 0.98f
         scope.launch {
             try {
                 val page = closingPage()
@@ -511,14 +533,20 @@ fun ViewerScreen(
                 // left. A grid that is already in place is not asked at all (D066).
                 val landed = land(
                     id = session.ids.getOrNull(page),
-                    scrollNow = liveScrim >= 0.98f,
+                    scrollNow = scrollNow,
                 )
                 val viewport = currentViewport()
                 val fit = fitHolder[0].takeIf { it.width > 1f } ?: viewport
                 val cell = landingCell(landed)
                 val aspect = aspectOf(session.ids.getOrNull(page), fit)
-                val startScrim = liveScrim
                 val startCorner = clipRadius
+                // The sheet goes in one frame, here — not faded along the flight. Fading it
+                // spent the whole change in the first 80ms (the spring is front-loaded), so
+                // the screen went white → grid while the photo was still at 60% size: the
+                // "unexplained white flash". Dropped, the grid sits behind the shrinking
+                // photo for the whole flight, which is what the user sees a moment later
+                // anyway (D073).
+                liveScrim = 0f
                 animate(
                     initialValue = 0f,
                     targetValue = 1f,
@@ -527,13 +555,40 @@ fun ViewerScreen(
                     animationSpec = motion.defaultSpatialSpec<Float>(),
                 ) { t, _ ->
                     flight = flightFrame(cell, fit, aspect, 1f - t)
-                    liveScrim = lerpUnit(startScrim, 0f, t)
                     clipRadius = lerpUnit(startCorner, THUMB_CORNER_DP, t)
                 }
             } finally {
                 // A cancelled close flight must still dismiss, or `closing` stays
                 // true and both the back handler and the overlay lock up.
                 finishClose()
+            }
+        }
+    }
+    // Consumes a delete tap one frame after the dialog that was on screen has left: closing
+    // that window and opening the next (or starting the change) in one composition pass is a
+    // window swap in a single frame, and when it goes wrong the process dies before the
+    // executor has touched the disk. See [DeleteCommit].
+    LaunchedEffect(deleteBeat) {
+        if (deleteBeat == 0) return@LaunchedEffect
+        val id = session.ids.getOrNull(pagerState.currentPage)
+        when (deleteStep) {
+            DeleteCommit.None -> Unit
+            DeleteCommit.ChoiceToPermanent -> {
+                confirmDelete = false
+                withFrameNanos { }
+                confirmPermanent = true
+            }
+            DeleteCommit.ToRecycle -> {
+                confirmDelete = false
+                withFrameNanos { }
+                if (id != null) onDelete(listOf(id))
+                requestClose()
+            }
+            DeleteCommit.Permanent -> {
+                confirmPermanent = false
+                withFrameNanos { }
+                if (id != null) onDeletePermanent(listOf(id))
+                requestClose()
             }
         }
     }
@@ -581,11 +636,24 @@ fun ViewerScreen(
 
     // The grid keeps its thumbnail visible until this flips: from then on the flight is
     // drawing the same pixels, so the hand-over is invisible (D068).
-    LaunchedEffect(flight != null) {
-        handOff?.flightVisible = flight != null
+    //
+    // Opening only. A close clears the cell through `clearingLandingCell` instead, which
+    // lands in the same frame the close starts: this flag is driven by a rendered frame, so
+    // it is always one frame late and the thumbnail would linger into the animation (D074).
+    LaunchedEffect(flight != null, closing) {
+        handOff?.flightVisible = flight != null && !closing
     }
     DisposableEffect(Unit) {
         onDispose { handOff?.flightVisible = false }
+    }
+    // A fresh session starts with its cell visible. The flag is only ever set by a close,
+    // but the bridge outlives the viewer, so a session that somehow ends without a close
+    // must not leave the next one's cell blank.
+    LaunchedEffect(Unit) {
+        handOff?.clearingLandingCell = false
+    }
+    DisposableEffect(Unit) {
+        onDispose { handOff?.clearingLandingCell = false }
     }
 
     // Restore the window orientation once, when the viewer leaves.
@@ -646,7 +714,10 @@ fun ViewerScreen(
     val statusInset = with(insetDensity) { WindowInsets.statusBars.getTop(this).toDp() }
     val navInset = with(insetDensity) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val hasVideoPage = currentItem?.kind == MediaKind.Video
-    val chromeShown = chromeVisible || closing
+    // Frozen at the state the bars had when the close began. `closing` alone turned the
+    // target back to "shown", so a viewer closed with its chrome hidden animated both
+    // insets in over 180ms while the photo was already shrinking (D073).
+    val chromeShown = if (closing) frozenChrome ?: true else chromeVisible
     val topChromeTarget = if (chromeShown) ViewerTopBarHeight + statusInset else 0.dp
     // Only the action bar is reserved here. The transport band is drawn by the video page
     // at its own bottom edge and reserves itself there, so swiping to a photo does not
@@ -694,6 +765,8 @@ fun ViewerScreen(
 
     fun commitDismiss(rect: ViewerRect, cornerDp: Float, scrimFraction: Float, velocityPxPerSec: Float) {
         if (closing) return
+        frozenChrome = chromeVisible
+        handOff?.clearingLandingCell = true
         closing = true
         dismiss = DismissDrag.Zero
         chromeVisible = false
@@ -712,9 +785,11 @@ fun ViewerScreen(
                 val landed = land(closingId, scrollNow)
                 val cell = landingCell(landed)
                 val aspect = aspectOf(closingId, rect)
-                val startScrim = scrimFraction.coerceIn(0f, 1f)
                 val dismissFastPx = gestureViewport[4]
                 val fastSettle = useFastSettle(velocityPxPerSec, dismissFastPx)
+                // The gesture's remaining veil goes in one frame, for the same reason the
+                // back gesture drops it whole: a fade over the flight is the white flash.
+                liveScrim = 0f
                 animate(
                     initialValue = 0f,
                     targetValue = 1f,
@@ -727,7 +802,6 @@ fun ViewerScreen(
                     },
                 ) { t, _ ->
                     flight = flightFrame(cell, rect, aspect, 1f - t)
-                    liveScrim = lerpUnit(startScrim, 0f, t)
                     clipRadius = lerpUnit(cornerDp, THUMB_CORNER_DP, t)
                 }
             } finally {
@@ -932,7 +1006,11 @@ fun ViewerScreen(
             beyondViewportPageCount = 1,
         ) { page ->
             val id = session.ids[page]
-            val item = itemsById[id]
+            val liveItem = itemsById[id]
+            SideEffect {
+                if (liveItem != null && lastShownItems[id] !== liveItem) lastShownItems[id] = liveItem
+            }
+            val item = liveItem ?: lastShownItems[id]
             val isCurrent = page == pagerState.currentPage
             val pageAlpha = if (isCurrent) photoAlpha else neighborAlpha
             val pageModifier = Modifier
@@ -1343,9 +1421,9 @@ fun ViewerScreen(
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            confirmDelete = false
-                            onDelete(listOf(item.id))
-                            requestClose()
+                            // Already in the bin: this is a permanent delete, one confirm.
+                            deleteStep = DeleteCommit.ToRecycle
+                            deleteBeat += 1
                         },
                     ) {
                         Text(text = stringResource(R.string.action_confirm))
@@ -1369,8 +1447,8 @@ fun ViewerScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(
                             onClick = {
-                                confirmDelete = false
-                                confirmPermanent = true
+                                deleteStep = DeleteCommit.ChoiceToPermanent
+                                deleteBeat += 1
                             },
                         ) {
                             Text(
@@ -1380,11 +1458,8 @@ fun ViewerScreen(
                         }
                         TextButton(
                             onClick = {
-                                confirmDelete = false
-                                if (item != null) {
-                                    onDelete(listOf(item.id))
-                                    requestClose()
-                                }
+                                deleteStep = DeleteCommit.ToRecycle
+                                deleteBeat += 1
                             },
                         ) {
                             Text(text = stringResource(R.string.action_delete_to_recycle))
@@ -1395,7 +1470,6 @@ fun ViewerScreen(
         }
     }
     if (confirmPermanent) {
-        val item = currentItem
         AlertDialog(
             onDismissRequest = { confirmPermanent = false },
             title = { Text(text = stringResource(R.string.action_delete_permanent_title)) },
@@ -1403,11 +1477,8 @@ fun ViewerScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        confirmPermanent = false
-                        if (item != null) {
-                            onDeletePermanent(listOf(item.id))
-                            requestClose()
-                        }
+                        deleteStep = DeleteCommit.Permanent
+                        deleteBeat += 1
                     },
                 ) {
                     Text(

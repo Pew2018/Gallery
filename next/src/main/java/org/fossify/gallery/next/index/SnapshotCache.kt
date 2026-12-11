@@ -1,6 +1,7 @@
 package org.fossify.gallery.next.index
 
 import java.io.File
+import java.io.FileOutputStream
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.fossify.gallery.next.access.AccessLevel
@@ -61,19 +62,36 @@ class FileSnapshotCache(
 
     override fun write(snapshot: IndexSnapshot) {
         if (!snapshot.complete) return
-        directory.mkdirs()
-        val payload = json.encodeToString(CacheEnvelope.serializer(), CacheEnvelope.from(snapshot))
-        // A per-writer temp name, and the payload is never read back: two writers could
-        // share the old fixed name, and the loser's readText() threw FileNotFoundException
-        // straight through the delete path.
-        val tmp = File.createTempFile("$FILE_NAME.", ".tmp", directory)
+        // A cache write is best-effort and must never fail the change that triggered it:
+        // this ran inside the delete transaction, so an IOException here used to be
+        // reported as "delete failed" while the files were already gone.
         try {
-            tmp.writeText(payload)
-            if (!tmp.renameTo(file)) {
-                file.writeText(payload)
+            directory.mkdirs()
+            val payload = json.encodeToString(CacheEnvelope.serializer(), CacheEnvelope.from(snapshot))
+            // A per-writer temp name, and the payload is never read back: two writers could
+            // share the old fixed name, and the loser's readText() threw FileNotFoundException
+            // straight through the delete path.
+            val tmp = File.createTempFile("$FILE_NAME.", ".tmp", directory)
+            try {
+                FileOutputStream(tmp).use { out ->
+                    out.write(payload.toByteArray(Charsets.UTF_8))
+                    out.flush()
+                    // Rename is only atomic once the bytes are on the platter; without the
+                    // sync a power loss could publish an empty file under the real name.
+                    out.fd.sync()
+                }
+                if (!tmp.renameTo(file)) {
+                    // Same directory, so a failed rename is "the target is in the way".
+                    // Drop it and try once more instead of falling back to a write that is
+                    // visible half-finished to the next reader.
+                    file.delete()
+                    tmp.renameTo(file)
+                }
+            } finally {
+                if (tmp.exists()) tmp.delete()
             }
-        } finally {
-            if (tmp.exists()) tmp.delete()
+        } catch (_: Throwable) {
+            // Cache miss on the next start is a rescan; a crash is not.
         }
     }
 
