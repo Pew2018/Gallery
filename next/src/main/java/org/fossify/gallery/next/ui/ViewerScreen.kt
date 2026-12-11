@@ -579,6 +579,15 @@ fun ViewerScreen(
             }
     }
 
+    // The grid keeps its thumbnail visible until this flips: from then on the flight is
+    // drawing the same pixels, so the hand-over is invisible (D068).
+    LaunchedEffect(flight != null) {
+        handOff?.flightVisible = flight != null
+    }
+    DisposableEffect(Unit) {
+        onDispose { handOff?.flightVisible = false }
+    }
+
     // Restore the window orientation once, when the viewer leaves.
     DisposableEffect(prefs.orientation) {
         val previous = activity?.requestedOrientation
@@ -2399,9 +2408,12 @@ private fun VideoPage(
         mediaAspect > 0f -> Modifier.aspectRatio(mediaAspect)
         else -> Modifier.fillMaxSize()
     }
+    // The matte belongs to the settled stage; in flight it would be a growing rectangle
+    // of the window colour drawn on top of the cell (D068).
+    val stageMatte = if (flightFrame == null) Modifier.background(backdrop.color) else Modifier
     if (!playback) {
         Box(
-            modifier = framed.background(backdrop.color),
+            modifier = framed.then(stageMatte),
             contentAlignment = Alignment.Center,
         ) {
             CoverThumbnail(
@@ -2421,7 +2433,7 @@ private fun VideoPage(
     if (prefs.useSystemVideoPlayer) {
         Box(
             modifier = framed
-                .background(backdrop.color)
+                .then(stageMatte)
                 .pointerInput(item.id) {
                     detectTapGestures(onTap = { onToggleChrome() })
                 },
@@ -2586,7 +2598,7 @@ private fun VideoPage(
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "video-first-frame",
     )
-    Box(modifier = framed.background(backdrop.color)) {
+    Box(modifier = framed.then(stageMatte)) {
         Box(
             modifier = Modifier
                 .align(Alignment.Center)

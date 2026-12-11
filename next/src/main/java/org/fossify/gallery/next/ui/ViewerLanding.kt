@@ -38,6 +38,15 @@ class ViewerLandingBridge {
     /** True while a viewer session is on screen. Written by the host each session change. */
     var viewerOpen by mutableStateOf(false)
 
+    /**
+     * True from the frame the viewer is actually drawing a photo in flight.
+     *
+     * The grid hides the thumbnail it handed over only while this is true. Hiding it when
+     * the *session* opens used to leave a hole for the two to four frames the page spends
+     * reading its size, and the hole showed the window background: the white flash (D068).
+     */
+    var flightVisible by mutableStateOf(false)
+
     /** The request waiting for its grid. A state read, so every grid reacts to it. */
     var pending: LandingRequest? by mutableStateOf(null)
         private set

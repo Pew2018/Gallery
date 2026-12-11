@@ -175,6 +175,15 @@ fun CoverThumbnail(
     val hashedPlaceholder = remember(path) { path?.let { placeholderColorFor(it) } }
     val placeholder = placeholderColor ?: hashedPlaceholder ?: MaterialTheme.colorScheme.surfaceVariant
     val bmp = bitmap
+    // In flight this layer must never paint a matte. A missing bitmap used to fall back
+    // to the placeholder colour, which is the window surface in a light theme: a white
+    // square that grew with the animation. Drawing nothing lets the cell underneath show
+    // through instead (D068).
+    val paintPlaceholder = shouldPaintPlaceholder(
+        hasBitmap = bmp != null,
+        drawPlaceholder = drawPlaceholder,
+        inFlight = crop != null,
+    )
     Box(
         modifier = modifier
             .then(
@@ -184,7 +193,7 @@ fun CoverThumbnail(
                     Modifier
                 },
             )
-            .background(if (bmp == null || drawPlaceholder) placeholder else Color.Transparent),
+            .background(if (paintPlaceholder) placeholder else Color.Transparent),
     ) {
         if (bmp != null) {
             if (crop != null) {
@@ -201,6 +210,22 @@ fun CoverThumbnail(
             }
         }
     }
+}
+
+/**
+ * Whether a thumbnail should fill its box with a placeholder colour.
+ *
+ * True for a grid cell that has not decoded yet, false for anything in flight: a flight
+ * is drawn over the cell that is still on screen, so painting a matte there turns a
+ * one-frame delay into a visible flash of the window colour (D068).
+ */
+internal fun shouldPaintPlaceholder(
+    hasBitmap: Boolean,
+    drawPlaceholder: Boolean,
+    inFlight: Boolean,
+): Boolean {
+    if (inFlight) return false
+    return !hasBitmap || drawPlaceholder
 }
 
 /**

@@ -17,6 +17,23 @@ class CoverThumbnailTest {
     }
 
     @Test
+    fun aFlightNeverPaintsAPlaceholder() {
+        // In flight the layer sits on top of the cell that is still on screen, so a matte
+        // here is the white flash over the thumbnail area (D068).
+        assertEquals(false, shouldPaintPlaceholder(hasBitmap = false, drawPlaceholder = false, inFlight = true))
+        assertEquals(false, shouldPaintPlaceholder(hasBitmap = false, drawPlaceholder = true, inFlight = true))
+        assertEquals(false, shouldPaintPlaceholder(hasBitmap = true, drawPlaceholder = true, inFlight = true))
+    }
+
+    @Test
+    fun aSettledThumbnailKeepsItsPlaceholderRules() {
+        // Until the bitmap arrives the cell shows its hashed block, not a hole.
+        assertEquals(true, shouldPaintPlaceholder(hasBitmap = false, drawPlaceholder = false, inFlight = false))
+        assertEquals(true, shouldPaintPlaceholder(hasBitmap = true, drawPlaceholder = true, inFlight = false))
+        assertEquals(false, shouldPaintPlaceholder(hasBitmap = true, drawPlaceholder = false, inFlight = false))
+    }
+
+    @Test
     fun sampleSizeStaysAtOneForSmallOrEmptyInputs() {
         assertEquals(1, sampleSize(100, 100, 2048))
         assertEquals(1, sampleSize(4032, 3024, 2048))

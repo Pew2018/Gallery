@@ -951,7 +951,11 @@ internal fun GalleryLibrary(
                         photoConfigsReady = photoResolveReady,
                         indexReady = indexReady && albumsReady,
                         cellBounds = cellBounds,
-                        hiddenItemId = viewerSession?.currentId,
+                        // The thumbnail is hidden only while the flight is drawing over it:
+                        // hiding it as soon as the session exists left the cell blank
+                        // until the page had read its size (D068).
+                        hiddenItemId = viewerSession?.currentId
+                            ?.takeIf { viewerLanding.flightVisible },
                         selection = selection,
                         scanning = scanning,
                         sdkInt = Build.VERSION.SDK_INT,

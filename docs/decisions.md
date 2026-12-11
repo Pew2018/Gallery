@@ -1171,3 +1171,17 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 **代价**：每次关闭都会把当前图对齐到窗口正中，因此"关闭后的列表位置"与"打开前"不同；打开即关闭时列表也会发生一次**不可见**的位移（位移本身发生在飞行第 0 帧之前，遮罩不透明）。首/末屏与多列水平方向物理上无法居中，接受"尽量"。`heroFit`（viewer 内的只写变量）仍在，与本次无关。
 
 **回滚**：把 `LocalWindowBounds` 换成网格 root 边界、`centeringShiftPx` 换回 D066 的可见度判定，并恢复 `land()` 里的 `visibleFraction` 参数即可；翻页预定位可单独去掉（`LaunchedEffect(session.folderKey, handOff)` 整块），不影响关闭路径。
+
+## D068 打开动画的原位不许出现"无主像素"：格子只在飞行出帧后隐藏
+
+**背景**：D065 修掉"方形裁切跳成照片比例"之后，实测缩略图原位仍有一次短暂白闪（浅色主题；深色主题会是对应的底色）。不是动画太快造成的观感，而是那一段确实什么都没画：`hiddenItemId` 由"会话已存在"驱动，点按同一帧格子就 `alpha = 0`；页面的 `reveal = pagePose != null || transitionSettled` 在飞行首帧之前为 false，整页不绘制；遮罩 `liveScrim` 又是从 0 起。三者叠加 = 缩略图原位露出窗口背景。空窗期等于 `readOrientedImageSize` 的 IO 耗时（通常 2–4 帧），尺寸读失败时走 `settleOpenFlight`、不播飞行，空窗可长达 400ms。另有两处同源白源：飞行层的 `CoverThumbnail` 缺图时按 `placeholderColor`（浅色主题即窗口底色）铺一块会随动画放大的底色；视频页的 `framed` 在飞行中仍画 `backdrop.color` 台面。
+
+**决定**：
+
+1. **隐藏门控下移**：`hiddenItemId` 从"会话存在"改为"飞行已出帧"（`ViewerLandingBridge.flightVisible`，由 `ViewerScreen` 在 `flight != null` 时置真、`onDispose` 复位）。点按到首帧之间格子保持可见；飞行出帧那一帧起才隐藏，而它此时画的与格子几何一致，交接不可见。
+2. **飞行层永不画 matte**：`CoverThumbnail` 在 `crop != null`（飞行态）时不画任何 placeholder，缺图就什么都不画（`shouldPaintPlaceholder`）；视频页的台面底色在 `flightFrame != null` 时不画。缺图时由下面的格子顶上，而不是画一块底色。
+3. **像素归属契约**：打开与关闭的每一帧，每个像素都必须属于格子、飞行或遮罩之一，不允许出现"三者都不画"的中间帧。这条比"首帧与格子逐像素一致"更强，同时覆盖 IO 慢、解码失败、不播飞行三种情况。
+
+**代价**：打开时仍可能有 1–3 帧"点下去还没动"的静止（IO 读尺寸），但可见的是缩略图本身，读作未响应而不是白闪；打开瞬间有一帧格子与飞行同时存在（几何一致、差异 <1px），这是不断档的代价。`settleOpenFlight` 之后格子会恢复可见，但此时遮罩已不透明，不可见。
+
+**回滚**：`hiddenItemId` 改回 `viewerSession?.currentId`；`shouldPaintPlaceholder` 去掉 `inFlight` 分支；视频页恢复无条件台面底色。
