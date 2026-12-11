@@ -288,6 +288,10 @@
     <string name="edit_resize_width">عرض</string>
     <string name="edit_resize_height">ارتفاع</string>
     <string name="edit_resize_apply">اعمال اندازه</string>
+    <string name="edit_crop_reset">بازنشانی کادر</string>
+    <string name="edit_resize_open">تغییر اندازه</string>
+    <string name="edit_resize_title">اندازهٔ خروجی</string>
+    <string name="edit_resize_lock">حفظ نسبت</string>
     <string name="edit_resize_invalid">عرض و ارتفاع باید ۱ تا ۸۱۹۲ باشند</string>
     <string name="edit_brush_color">رنگ</string>
     <string name="edit_brush_mosaic">موزاییک</string>

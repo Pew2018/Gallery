@@ -288,6 +288,10 @@
     <string name="edit_resize_width">العرض</string>
     <string name="edit_resize_height">الارتفاع</string>
     <string name="edit_resize_apply">تطبيق الحجم</string>
+    <string name="edit_crop_reset">إعادة ضبط الإطار</string>
+    <string name="edit_resize_open">تغيير الحجم</string>
+    <string name="edit_resize_title">حجم الإخراج</string>
+    <string name="edit_resize_lock">الحفاظ على النسبة</string>
     <string name="edit_resize_invalid">يجب أن يكون العرض والارتفاع 1–8192</string>
     <string name="edit_brush_color">اللون</string>
     <string name="edit_brush_mosaic">فسيفساء</string>

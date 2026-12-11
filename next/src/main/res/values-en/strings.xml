@@ -288,6 +288,10 @@
     <string name="edit_resize_width">Width</string>
     <string name="edit_resize_height">Height</string>
     <string name="edit_resize_apply">Apply size</string>
+    <string name="edit_crop_reset">Reset frame</string>
+    <string name="edit_resize_open">Resize</string>
+    <string name="edit_resize_title">Output size</string>
+    <string name="edit_resize_lock">Keep proportions</string>
     <string name="edit_resize_invalid">Width and height must be 1–8192</string>
     <string name="edit_brush_color">Color</string>
     <string name="edit_brush_mosaic">Mosaic</string>

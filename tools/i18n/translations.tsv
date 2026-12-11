@@ -287,6 +287,10 @@ edit_aspect_16_9	图片编辑器	16:9	16:9	16:9	16:9	16:9	۱۶:۹	16:9	16:9	16:9
 edit_resize_width	图片编辑器	宽	Width	寬	Rộng	Ширина	عرض	العرض	Genişlik	প্রস্থ	عرض
 edit_resize_height	图片编辑器	高	Height	高	Cao	Высота	ارتفاع	الارتفاع	Hündürlük	উচ্চতা	ارتفاع
 edit_resize_apply	图片编辑器	应用尺寸	Apply size	應用尺寸	Áp dụng kích thước	Применить размер	اعمال اندازه	تطبيق الحجم	Ölçünü tətbiq et	আকার প্রয়োগ	اندازه اعمال کو
+edit_crop_reset	图片编辑器	重置裁切框	Reset frame	重設裁切框	Đặt lại khung	Сбросить рамку	بازنشانی کادر	إعادة ضبط الإطار	Çərçivəni sıfırla	ফ্রেম রিসেট করুন	کادر ره از نو بزن
+edit_resize_open	图片编辑器	调整尺寸	Resize	調整尺寸	Đổi kích thước	Изменить размер	تغییر اندازه	تغيير الحجم	Ölçünü dəyiş	আকার বদলান	اندازه عوض کو
+edit_resize_title	图片编辑器	输出尺寸	Output size	輸出尺寸	Kích thước xuất	Размер вывода	اندازهٔ خروجی	حجم الإخراج	Çıxış ölçüsü	আউটপুট আকার	اندازه خروجی
+edit_resize_lock	图片编辑器	锁定比例	Keep proportions	鎖定比例	Giữ tỉ lệ	Сохранять пропорции	حفظ نسبت	الحفاظ على النسبة	Nisbəti saxla	অনুপাত ধরে রাখুন	نسبت ره نگه دار
 edit_resize_invalid	图片编辑器	宽和高需要大于 0 且不超过 8192	Width and height must be 1–8192	寬和高需要大於 0 且不超過 8192	Chiều rộng và cao phải từ 1–8192	Ширина и высота — от 1 до 8192	عرض و ارتفاع باید ۱ تا ۸۱۹۲ باشند	يجب أن يكون العرض والارتفاع 1–8192	En və hündürlük 1–8192 olmalıdır	প্রস্থ ও উচ্চতা ১–৮১৯২ হতে হবে	عرض و ارتفاع باید ۱ تا ۸۱۹۲ بون
 edit_brush_color	图片编辑器	颜色	Color	顏色	Màu	Цвет	رنگ	اللون	Rəng	রং	رنگ
 edit_brush_mosaic	图片编辑器	马赛克	Mosaic	馬賽克	Mosaic	Мозаика	موزاییک	فسيفساء	Mozaika	মোজাইক	موزاییک

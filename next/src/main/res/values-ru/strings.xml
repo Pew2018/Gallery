@@ -288,6 +288,10 @@
     <string name="edit_resize_width">Ширина</string>
     <string name="edit_resize_height">Высота</string>
     <string name="edit_resize_apply">Применить размер</string>
+    <string name="edit_crop_reset">Сбросить рамку</string>
+    <string name="edit_resize_open">Изменить размер</string>
+    <string name="edit_resize_title">Размер вывода</string>
+    <string name="edit_resize_lock">Сохранять пропорции</string>
     <string name="edit_resize_invalid">Ширина и высота — от 1 до 8192</string>
     <string name="edit_brush_color">Цвет</string>
     <string name="edit_brush_mosaic">Мозаика</string>

@@ -288,6 +288,10 @@
     <string name="edit_resize_width">Genişlik</string>
     <string name="edit_resize_height">Hündürlük</string>
     <string name="edit_resize_apply">Ölçünü tətbiq et</string>
+    <string name="edit_crop_reset">Çərçivəni sıfırla</string>
+    <string name="edit_resize_open">Ölçünü dəyiş</string>
+    <string name="edit_resize_title">Çıxış ölçüsü</string>
+    <string name="edit_resize_lock">Nisbəti saxla</string>
     <string name="edit_resize_invalid">En və hündürlük 1–8192 olmalıdır</string>
     <string name="edit_brush_color">Rəng</string>
     <string name="edit_brush_mosaic">Mozaika</string>

@@ -288,6 +288,10 @@
     <string name="edit_resize_width">عرض</string>
     <string name="edit_resize_height">ارتفاع</string>
     <string name="edit_resize_apply">اندازه اعمال کو</string>
+    <string name="edit_crop_reset">کادر ره از نو بزن</string>
+    <string name="edit_resize_open">اندازه عوض کو</string>
+    <string name="edit_resize_title">اندازه خروجی</string>
+    <string name="edit_resize_lock">نسبت ره نگه دار</string>
     <string name="edit_resize_invalid">عرض و ارتفاع باید ۱ تا ۸۱۹۲ بون</string>
     <string name="edit_brush_color">رنگ</string>
     <string name="edit_brush_mosaic">موزاییک</string>

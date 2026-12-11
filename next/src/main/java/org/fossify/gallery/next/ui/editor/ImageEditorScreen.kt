@@ -14,10 +14,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,13 +30,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Check
@@ -40,18 +43,22 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
@@ -87,7 +94,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -426,41 +433,62 @@ fun ImageEditorScreen(
                     .fillMaxWidth()
                     .height(EditorPanelHeight),
             ) {
-                when (model.tool) {
-                    EditorTool.Crop -> CropControls(
-                        crop = model.crop,
-                        aspect = model.cropAspect,
-                        imageWidth = model.base?.width ?: 0,
-                        imageHeight = model.base?.height ?: 0,
-                        widthText = widthText,
-                        heightText = heightText,
-                        onAspect = { model.chooseCropAspect(it) },
-                        onWidth = { widthText = it },
-                        onHeight = { heightText = it },
-                        onApplyCrop = { model.applyCrop() },
-                        onRotate = { model.rotateClockwise() },
-                        onFlipH = { model.flip(horizontal = true) },
-                        onFlipV = { model.flip(horizontal = false) },
-                        onResize = {
-                            val width = widthText.trim().toIntOrNull()
-                            val height = heightText.trim().toIntOrNull()
-                            if (width == null || height == null || !model.applyResize(width, height)) {
-                                Toast.makeText(context, invalidSizeMessage, Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        enabled = !model.saving && model.base != null,
-                    )
-                    EditorTool.Draw -> DrawControls(
-                        mode = model.brushMode,
-                        width = model.brushWidth,
-                        color = model.brushColor,
-                        onMode = { model.brushMode = it },
-                        onWidth = { model.brushWidth = it },
-                        onColor = {
-                            model.brushColor = it
-                            model.brushMode = BrushMode.Color
-                        },
-                    )
+                // The two panels share the grid, so the swap can fade instead of cutting.
+                // Height is fixed above, so neither the canvas nor the photo moves.
+                val panelFade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+                val panelScale = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+                AnimatedContent(
+                    targetState = model.tool,
+                    transitionSpec = {
+                        (fadeIn(panelFade) + scaleIn(initialScale = 0.97f, animationSpec = panelScale)) togetherWith
+                            fadeOut(panelFade)
+                    },
+                    label = "editor-tool-panel",
+                ) { tool ->
+                    when (tool) {
+                        EditorTool.Crop -> CropControls(
+                            crop = model.crop,
+                            aspect = model.cropAspect,
+                            imageWidth = model.base?.width ?: 0,
+                            imageHeight = model.base?.height ?: 0,
+                            widthText = widthText,
+                            heightText = heightText,
+                            onAspect = { model.chooseCropAspect(it) },
+                            onWidth = { widthText = it },
+                            onHeight = { heightText = it },
+                            onApplyCrop = { model.applyCrop() },
+                            onRotate = { model.rotateClockwise() },
+                            onFlipH = { model.flip(horizontal = true) },
+                            onFlipV = { model.flip(horizontal = false) },
+                            onReset = {
+                                model.crop = NormalizedCrop.Full
+                                model.cropAspect = CropAspect.Free
+                            },
+                            // Returns whether the size was accepted: the sheet stays open on a
+                            // bad number so the user can correct it instead of reopening.
+                            onResize = {
+                                val width = widthText.trim().toIntOrNull()
+                                val height = heightText.trim().toIntOrNull()
+                                val ok = width != null && height != null && model.applyResize(width, height)
+                                if (!ok) {
+                                    Toast.makeText(context, invalidSizeMessage, Toast.LENGTH_SHORT).show()
+                                }
+                                ok
+                            },
+                            enabled = !model.saving && model.base != null,
+                        )
+                        EditorTool.Draw -> DrawControls(
+                            mode = model.brushMode,
+                            width = model.brushWidth,
+                            color = model.brushColor,
+                            onMode = { model.brushMode = it },
+                            onWidth = { model.brushWidth = it },
+                            onColor = {
+                                model.brushColor = it
+                                model.brushMode = BrushMode.Color
+                            },
+                        )
+                    }
                 }
             }
             val canSave = model.base != null && !model.saving
@@ -717,7 +745,8 @@ private fun CropControls(
     onRotate: () -> Unit,
     onFlipH: () -> Unit,
     onFlipV: () -> Unit,
-    onResize: () -> Unit,
+    onReset: () -> Unit,
+    onResize: () -> Boolean,
     enabled: Boolean,
 ) {
     // A ratio is a mode now, so it is a selection group rather than four one-shot
@@ -738,8 +767,11 @@ private fun CropControls(
     } else {
         null
     }
-    val widthLabel = stringResource(R.string.edit_resize_width)
-    val heightLabel = stringResource(R.string.edit_resize_height)
+    var resizeOpen by remember { mutableStateOf(false) }
+    // D055: the panel is four rows on the grid every tool shares (48/48/48/40), so
+    // switching tools still never resizes the canvas. The two inline size fields moved
+    // into a sheet: they were 40dp boxes with centred text, they pushed the row count to
+    // five, and the action row that followed had to scroll horizontally to fit.
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().height(EditorControlRow),
@@ -769,53 +801,24 @@ private fun CropControls(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = widthLabel,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            SizeField(
-                value = widthText,
-                onValueChange = onWidth,
-                enabled = enabled,
-                modifier = Modifier.weight(1f).padding(start = 8.dp, end = 12.dp),
-            )
-            Text(
-                text = heightLabel,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            SizeField(
-                value = heightText,
-                onValueChange = onHeight,
-                enabled = enabled,
-                modifier = Modifier.weight(1f).padding(start = 8.dp),
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().height(EditorControlRow),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = pixels?.let { "${it.width} × ${it.height}" } ?: "—",
+                text = pixels?.let { "${it.width} × ${it.height} px" } ?: "—",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(modifier = Modifier.weight(1f))
-            TextButton(onClick = onResize, enabled = enabled) {
-                Text(text = stringResource(R.string.edit_resize_apply))
+            TextButton(onClick = { resizeOpen = true }, enabled = enabled) {
+                Text(text = stringResource(R.string.edit_resize_open))
             }
         }
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(EditorActionRow)
-                .horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().height(EditorControlRow),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            TextButton(onClick = onApplyCrop, enabled = enabled) {
-                Text(text = stringResource(R.string.edit_crop_apply))
+            TextButton(onClick = onReset, enabled = enabled) {
+                Text(text = stringResource(R.string.edit_crop_reset))
             }
+            Spacer(modifier = Modifier.weight(1f))
             TextButton(onClick = onRotate, enabled = enabled) {
                 Text(text = stringResource(R.string.edit_rotate))
             }
@@ -826,37 +829,136 @@ private fun CropControls(
                 Text(text = stringResource(R.string.edit_flip_v))
             }
         }
+        // One primary action, filled and full width. "Apply crop" used to be the first of
+        // four equal text buttons, so the destructive-looking row hid the only step that
+        // finishes the job.
+        FilledTonalButton(
+            onClick = onApplyCrop,
+            enabled = enabled,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(EditorActionRow),
+        ) {
+            Text(text = stringResource(R.string.edit_crop_apply))
+        }
+    }
+    if (resizeOpen) {
+        ResizeSheet(
+            widthText = widthText,
+            heightText = heightText,
+            imageWidth = imageWidth,
+            imageHeight = imageHeight,
+            onWidth = onWidth,
+            onHeight = onHeight,
+            onDismiss = { resizeOpen = false },
+            onApply = { if (onResize()) resizeOpen = false },
+        )
     }
 }
 
-/** 40dp rounded field, so the size inputs share the panel's control height. */
+/**
+ * Output size editor. It owns no size state of its own: the screen keeps the two strings and
+ * resets them from the bitmap, so cancelling leaves the fields exactly as they were.
+ *
+ * The lock mirrors the other field with the source bitmap's aspect ratio, which is what
+ * "keep proportions" means before the resize happens — the crop already ran, so the current
+ * bitmap's ratio is the one the user is about to stretch.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SizeField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
+private fun ResizeSheet(
+    widthText: String,
+    heightText: String,
+    imageWidth: Int,
+    imageHeight: Int,
+    onWidth: (String) -> Unit,
+    onHeight: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onApply: () -> Unit,
 ) {
-    Surface(
-        modifier = modifier.height(40.dp),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    var locked by remember { mutableStateOf(true) }
+    val aspect = if (imageWidth > 0 && imageHeight > 0) {
+        imageWidth.toFloat() / imageHeight.toFloat()
+    } else {
+        1f
+    }
+    fun linkFromWidth(text: String) {
+        onWidth(text)
+        if (!locked) return
+        val width = text.trim().toIntOrNull() ?: return
+        onHeight((width / aspect).roundToInt().coerceAtLeast(1).toString())
+    }
+    fun linkFromHeight(text: String) {
+        onHeight(text)
+        if (!locked) return
+        val height = text.trim().toIntOrNull() ?: return
+        onWidth((height * aspect).roundToInt().coerceAtLeast(1).toString())
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                enabled = enabled,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                ),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.edit_resize_title),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp),
-            )
+                    .padding(top = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                OutlinedTextField(
+                    value = widthText,
+                    onValueChange = ::linkFromWidth,
+                    label = { Text(text = stringResource(R.string.edit_resize_width)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedTextField(
+                    value = heightText,
+                    onValueChange = ::linkFromHeight,
+                    label = { Text(text = stringResource(R.string.edit_resize_height)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.edit_resize_lock),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                Switch(checked = locked, onCheckedChange = { locked = it })
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(text = stringResource(R.string.album_cancel))
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(onClick = onApply) {
+                    Text(text = stringResource(R.string.edit_resize_apply))
+                }
+            }
         }
     }
 }
@@ -1073,6 +1175,11 @@ private fun CropOverlay(
     // A short lift tells the user the rect is now editable instead of a still image.
     val handles = remember { Animatable(0f) }
     LaunchedEffect(Unit) { handles.animateTo(1f, tween(120)) }
+    // The thirds grid fades in while a handle is held and leaves again on release.
+    val thirds = remember { Animatable(0f) }
+    LaunchedEffect(handle) {
+        thirds.animateTo(if (handle != null) 0.3f else 0f, tween(120))
+    }
 
     fun edgesOf(value: NormalizedCrop): FloatArray = floatArrayOf(
         fitted.offsetX + value.left * fitted.displayedWidth,
@@ -1138,25 +1245,50 @@ private fun CropOverlay(
         drawRect(dim, Offset(0f, top), Size(left.coerceAtLeast(0f), height))
         drawRect(dim, Offset(right, top), Size((size.width - right).coerceAtLeast(0f), height))
 
+        // D055: one hairline frame instead of a heavy border plus four edge tabs. The whole
+        // edge is draggable (CropHandle covers all eight), so the tabs only added clutter;
+        // the edge that is actually being dragged gets a bar instead.
         drawRect(
-            Color.White,
+            Color.White.copy(alpha = 0.92f),
             topLeft = Offset(left, top),
             size = Size(width, height),
-            style = Stroke(width = 1.5.dp.toPx()),
+            style = Stroke(width = 1.dp.toPx()),
         )
-        val grid = Color.White.copy(alpha = 0.35f)
-        val gridWidth = 1.dp.toPx()
-        for (step in 1..2) {
-            val x = left + width * step / 3f
-            val y = top + height * step / 3f
-            drawLine(grid, Offset(x, top), Offset(x, bottom), gridWidth)
-            drawLine(grid, Offset(left, y), Offset(right, y), gridWidth)
+        // Rule-of-thirds only while a handle is held: the grid is an aiming aid, not part
+        // of the resting frame.
+        val gridAlpha = thirds.value
+        if (gridAlpha > 0.01f) {
+            val grid = Color.White.copy(alpha = gridAlpha)
+            val gridWidth = 1.dp.toPx()
+            for (step in 1..2) {
+                val x = left + width * step / 3f
+                val y = top + height * step / 3f
+                drawLine(grid, Offset(x, top), Offset(x, bottom), gridWidth)
+                drawLine(grid, Offset(left, y), Offset(right, y), gridWidth)
+            }
+        }
+        val grabbed = handle
+        if (grabbed != null && grabbed != CropHandle.Move) {
+            val bar = 3.dp.toPx()
+            val inset = 10.dp.toPx()
+            val edgeColor = Color.White.copy(alpha = 0.95f)
+            when (grabbed) {
+                CropHandle.Top ->
+                    drawLine(edgeColor, Offset(left + inset, top), Offset(right - inset, top), bar, StrokeCap.Round)
+                CropHandle.Bottom ->
+                    drawLine(edgeColor, Offset(left + inset, bottom), Offset(right - inset, bottom), bar, StrokeCap.Round)
+                CropHandle.Left ->
+                    drawLine(edgeColor, Offset(left, top + inset), Offset(left, bottom - inset), bar, StrokeCap.Round)
+                CropHandle.Right ->
+                    drawLine(edgeColor, Offset(right, top + inset), Offset(right, bottom - inset), bar, StrokeCap.Round)
+                else -> Unit
+            }
         }
 
         val alpha = handles.value
         if (alpha <= 0.01f) return@Canvas
-        val arm = 18.dp.toPx()
-        val stroke = 3.dp.toPx()
+        val arm = 14.dp.toPx()
+        val stroke = 2.5.dp.toPx()
         fun corner(x: Float, y: Float, dx: Float, dy: Float) {
             drawLine(Color.White.copy(alpha = alpha), Offset(x, y), Offset(x + dx * arm, y), stroke, StrokeCap.Round)
             drawLine(Color.White.copy(alpha = alpha), Offset(x, y), Offset(x, y + dy * arm), stroke, StrokeCap.Round)
@@ -1165,13 +1297,6 @@ private fun CropOverlay(
         corner(right, top, -1f, 1f)
         corner(left, bottom, 1f, -1f)
         corner(right, bottom, -1f, -1f)
-        val bar = 22.dp.toPx()
-        val thin = 3.dp.toPx()
-        val edgeColor = Color.White.copy(alpha = alpha * 0.85f)
-        drawLine(edgeColor, Offset(left + width / 2f - bar / 2f, top), Offset(left + width / 2f + bar / 2f, top), thin, StrokeCap.Round)
-        drawLine(edgeColor, Offset(left + width / 2f - bar / 2f, bottom), Offset(left + width / 2f + bar / 2f, bottom), thin, StrokeCap.Round)
-        drawLine(edgeColor, Offset(left, top + height / 2f - bar / 2f), Offset(left, top + height / 2f + bar / 2f), thin, StrokeCap.Round)
-        drawLine(edgeColor, Offset(right, top + height / 2f - bar / 2f), Offset(right, top + height / 2f + bar / 2f), thin, StrokeCap.Round)
     }
 }
 

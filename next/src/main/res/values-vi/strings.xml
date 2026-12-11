@@ -288,6 +288,10 @@
     <string name="edit_resize_width">Rộng</string>
     <string name="edit_resize_height">Cao</string>
     <string name="edit_resize_apply">Áp dụng kích thước</string>
+    <string name="edit_crop_reset">Đặt lại khung</string>
+    <string name="edit_resize_open">Đổi kích thước</string>
+    <string name="edit_resize_title">Kích thước xuất</string>
+    <string name="edit_resize_lock">Giữ tỉ lệ</string>
     <string name="edit_resize_invalid">Chiều rộng và cao phải từ 1–8192</string>
     <string name="edit_brush_color">Màu</string>
     <string name="edit_brush_mosaic">Mosaic</string>

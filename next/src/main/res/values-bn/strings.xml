@@ -288,6 +288,10 @@
     <string name="edit_resize_width">প্রস্থ</string>
     <string name="edit_resize_height">উচ্চতা</string>
     <string name="edit_resize_apply">আকার প্রয়োগ</string>
+    <string name="edit_crop_reset">ফ্রেম রিসেট করুন</string>
+    <string name="edit_resize_open">আকার বদলান</string>
+    <string name="edit_resize_title">আউটপুট আকার</string>
+    <string name="edit_resize_lock">অনুপাত ধরে রাখুন</string>
     <string name="edit_resize_invalid">প্রস্থ ও উচ্চতা ১–৮১৯২ হতে হবে</string>
     <string name="edit_brush_color">রং</string>
     <string name="edit_brush_mosaic">মোজাইক</string>

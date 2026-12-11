@@ -933,3 +933,23 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 **代价**：色板去掉紫色（改为进入取色器自选）；最近色重启进程后清空；色轮是自绘 Canvas，没有系统组件的无障碍语义（HEX 输入是同功能替代路径）。
 
 **回滚**：`DrawControls` 恢复 7 个固定色与内联描边逻辑，删除 `BrushColorSheet.kt`、`BrushColors.kt`、`BrushColorsTest.kt` 与 7 条文案。
+
+## D055 裁切面板四行栅格、尺寸进 sheet、裁切框收敛
+
+**背景**：裁切面板把 5 组控件塞进 184dp：比例组、两个 40dp 尺寸输入框、"2040 × 725 / 应用尺寸"、以及一行 4 个 `TextButton` 还带 `horizontalScroll`。"应用裁剪" 与"旋转/翻转"同级同形，主次不分；横向滚动在窄屏和横屏下会溢出；裁切框同时画 1.5dp 白框、3dp 角标、四边中点短棒和常显三分网格，信息过载。
+
+**决定**：
+
+1. 面板回到与涂抹共用的 48/48/48/40 栅格（总高仍是 184dp，切工具不改画布尺寸）：
+   - 48：比例 `ButtonGroup`（自由/1:1/4:3/16:9）不变；
+   - 48：裁切输出摘要 `宽 × 高 px` + `TextButton("调整尺寸")`；
+   - 48：`TextButton("重置裁切框")` + 右侧旋转/水平翻转/垂直翻转，去掉 `horizontalScroll`；
+   - 40：`FilledTonalButton("应用裁剪")` 满宽，成为唯一的主操作。
+2. 尺寸输入移入 `ModalBottomSheet`：两个 `OutlinedTextField`（数字键盘）、"锁定比例" `Switch`（按当前位图比例镜像另一侧）、取消/应用。两个字符串仍由屏幕持有并随 `model.base` 重置，所以取消不会留下脏值；校验失败时 toast 并**保持 sheet 打开**（`onResize: () -> Boolean`）。
+3. 新增"重置裁切框"：`crop = Full` + `aspect = Free`。
+4. 裁切框：外框降到 1dp、白 92%；角标臂长 18→14dp、粗细 3→2.5dp；删掉四边中点短棒（整条边本来就能拖，`CropHandle` 覆盖八个方向），改为拖动时在被拖的那条边上画 3dp 高亮；三分网格只在按住手柄时以 0.3 alpha 淡入（120ms），松手淡出。
+5. 工具切换用 `AnimatedContent`（`defaultEffectsSpec` 淡入 + `defaultSpatialSpec` 0.97 起）代替硬切；高度固定，画布不动。
+
+**代价**：改尺寸多了一次点击；静止状态看不到三分线（对齐参考变弱，但拖动时立刻出现）；摘要（裁切输出尺寸）与 sheet（整图尺寸）是两个概念，放在同一行需要靠"调整尺寸"的措辞区分。
+
+**回滚**：恢复 5 行面板与 `SizeField`/`horizontalScroll`，`onResize` 改回 `() -> Unit`；`CropOverlay` 画回四边中点短棒与常显网格（alpha 0.35）；去掉 `AnimatedContent`、`ResizeSheet` 与"重置"按钮及 4 条文案。

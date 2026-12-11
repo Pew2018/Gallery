@@ -288,6 +288,10 @@
     <string name="edit_resize_width">寬</string>
     <string name="edit_resize_height">高</string>
     <string name="edit_resize_apply">應用尺寸</string>
+    <string name="edit_crop_reset">重設裁切框</string>
+    <string name="edit_resize_open">調整尺寸</string>
+    <string name="edit_resize_title">輸出尺寸</string>
+    <string name="edit_resize_lock">鎖定比例</string>
     <string name="edit_resize_invalid">寬和高需要大於 0 且不超過 8192</string>
     <string name="edit_brush_color">顏色</string>
     <string name="edit_brush_mosaic">馬賽克</string>
