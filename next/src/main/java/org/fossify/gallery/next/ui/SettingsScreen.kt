@@ -88,10 +88,9 @@ import org.fossify.gallery.next.ui.settings.SettingsSwitchItem
 import org.fossify.gallery.next.ui.settings.ThemeColorsPage
 import org.fossify.gallery.next.userdata.AppLanguage
 import org.fossify.gallery.next.userdata.DateFormatStyle
-import org.fossify.gallery.next.userdata.VideoBackgroundMode
+import org.fossify.gallery.next.userdata.MediaBackgroundMode
 import org.fossify.gallery.next.userdata.ViewerOrientationMode
 import org.fossify.gallery.next.userdata.ViewerPrefs
-import org.fossify.gallery.next.userdata.videoBackgroundModeOf
 
 enum class SettingsPage {
     Home,
@@ -127,6 +126,7 @@ internal fun settingsActivityStack(page: SettingsPage): List<SettingsPage> = whe
 fun SettingsScreen(
     language: AppLanguage,
     dateFormat: DateFormatStyle,
+    mediaBackground: MediaBackgroundMode,
     viewerPrefs: ViewerPrefs,
     preview: TransferPreview?,
     message: String?,
@@ -141,6 +141,7 @@ fun SettingsScreen(
     onCancelRestore: () -> Unit,
     onLanguage: (AppLanguage) -> Unit,
     onDateFormat: (DateFormatStyle) -> Unit,
+    onMediaBackground: (MediaBackgroundMode) -> Unit,
     onViewerPrefs: (ViewerPrefs) -> Unit,
     onDiagnosticsEnabled: (Boolean) -> Unit,
     onClearThumbs: () -> Unit,
@@ -186,8 +187,10 @@ fun SettingsScreen(
                 SettingsPage.Appearance -> AppearanceSettingsPage(
                     language = language,
                     dateFormat = dateFormat,
+                    mediaBackground = mediaBackground,
                     onLanguage = onLanguage,
                     onDateFormat = onDateFormat,
+                    onMediaBackground = onMediaBackground,
                     onOpenColors = { onOpenPage(SettingsPage.ThemeColors) },
                     modifier = contentModifier,
                 )
@@ -488,26 +491,6 @@ private fun ViewSettingsPage(
         item(key = "view-video") {
             AppSettingsCard {
                 PreferenceGroupHeader(title = stringResource(R.string.settings_section_video))
-                SettingsListItem(
-                    title = stringResource(R.string.settings_viewer_video_background),
-                    entries = listOf(
-                        stringResource(R.string.settings_viewer_video_background_theme),
-                        stringResource(R.string.settings_viewer_video_background_dark),
-                        stringResource(R.string.settings_viewer_video_background_black),
-                    ),
-                    values = listOf(
-                        VideoBackgroundMode.FollowTheme.name,
-                        VideoBackgroundMode.Dark.name,
-                        VideoBackgroundMode.Black.name,
-                    ),
-                    selectedValue = viewerPrefs.videoBackground.name,
-                    onSelected = { value ->
-                        onViewerPrefs(
-                            viewerPrefs.copy(videoBackground = videoBackgroundModeOf(value)),
-                        )
-                    },
-                    showNavigationChevron = true,
-                )
                 SettingsSwitchItem(
                     title = stringResource(R.string.settings_viewer_system_video),
                     checked = viewerPrefs.useSystemVideoPlayer,

@@ -513,14 +513,15 @@
     <plurals name="security_unlock_locked">
         <item quantity="other">تلاش‌ها زیاد شد. %1$d ثانیه بعد دوباره تلاش کنید.</item>
     </plurals>
-    <string name="settings_viewer_video_background">پس‌زمینهٔ پخش ویدیو</string>
-    <string name="settings_viewer_video_background_theme">مثل پوسته</string>
-    <string name="settings_viewer_video_background_dark">تیره</string>
-    <string name="settings_viewer_video_background_black">مشکی</string>
+    <string name="settings_media_background">پس‌زمینهٔ مرور رسانه</string>
+    <string name="settings_media_background_theme">مثل پوسته</string>
+    <string name="settings_media_background_dark">تیره</string>
+    <string name="settings_media_background_black">مشکی</string>
     <string name="viewer_video_mute">بی‌صدا</string>
     <string name="viewer_video_unmute">باصدا</string>
     <string name="viewer_video_loop">پخش تکرارشونده</string>
     <string name="viewer_video_loop_off">بدون تکرار</string>
+    <string name="settings_media_background_hint">پس‌زمینهٔ تیره فقط در نمایش تمام‌صفحهٔ عکس و ویدیو اعمال می‌شود؛ آلبوم‌ها و فهرست‌ها مطابق پوسته می‌مانند.</string>
     <string-array name="ui_mode_night">
         <item>مثل سیستم</item>
         <item>روشن</item>

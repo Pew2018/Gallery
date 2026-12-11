@@ -3,6 +3,7 @@ package org.fossify.gallery.next.ui
 import android.app.Activity
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
@@ -24,17 +25,19 @@ import org.fossify.gallery.next.ui.settings.ThemeColorUtils
 import org.fossify.gallery.next.ui.settings.ThemeManager
 import org.fossify.gallery.next.ui.settings.resolveDarkTheme
 
+/**
+ * The app palette for this theme mode. Exposed on its own because the media viewer
+ * needs the dark variant of the *same* palette when the user picks a dark browsing
+ * matte on a light theme (D049).
+ */
 @Composable
-fun NextTheme(
-    darkTheme: Boolean = resolveDarkTheme(),
-    content: @Composable () -> Unit,
-) {
+fun rememberAppColorScheme(darkTheme: Boolean = resolveDarkTheme()): ColorScheme {
     val colorSource by ThemeManager.colorSource.collectAsState()
     val customAccentHex by ThemeManager.customAccentHex.collectAsState()
     val paletteStyleId by ThemeManager.paletteStyleId.collectAsState()
     val context = LocalContext.current
     val customAccentArgb = ThemeColorUtils.parseAccentHex(customAccentHex)
-    val colorScheme = if (
+    return if (
         colorSource == ThemeManager.COLOR_SOURCE_MONET &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     ) {
@@ -49,6 +52,14 @@ fun NextTheme(
             )
         }
     }
+}
+
+@Composable
+fun NextTheme(
+    darkTheme: Boolean = resolveDarkTheme(),
+    content: @Composable () -> Unit,
+) {
+    val colorScheme = rememberAppColorScheme(darkTheme)
     val view = LocalView.current
     if (!view.isInEditMode) {
         // The window background comes from a resource that follows the *system*

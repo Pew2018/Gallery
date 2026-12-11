@@ -534,14 +534,15 @@
         <item quantity="many">Слишком много попыток. Повторите через %1$d секунд.</item>
         <item quantity="other">Слишком много попыток. Повторите через %1$d с.</item>
     </plurals>
-    <string name="settings_viewer_video_background">Фон видео</string>
-    <string name="settings_viewer_video_background_theme">Как в теме</string>
-    <string name="settings_viewer_video_background_dark">Тёмный</string>
-    <string name="settings_viewer_video_background_black">Чёрный</string>
+    <string name="settings_media_background">Фон просмотра медиа</string>
+    <string name="settings_media_background_theme">Как в теме</string>
+    <string name="settings_media_background_dark">Тёмный</string>
+    <string name="settings_media_background_black">Чёрный</string>
     <string name="viewer_video_mute">Выключить звук</string>
     <string name="viewer_video_unmute">Включить звук</string>
     <string name="viewer_video_loop">Повторять</string>
     <string name="viewer_video_loop_off">Не повторять</string>
+    <string name="settings_media_background_hint">Тёмный фон применяется при полноэкранном просмотре фото и видео; альбомы и списки следуют теме.</string>
     <string-array name="ui_mode_night">
         <item>Как в системе</item>
         <item>Светлая</item>

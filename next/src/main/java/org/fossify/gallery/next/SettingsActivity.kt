@@ -69,6 +69,7 @@ import org.fossify.gallery.next.userdata.FavoriteFolderAdded
 import org.fossify.gallery.next.userdata.peekAppSettings
 import org.fossify.gallery.next.userdata.resolvedDateFormat
 import org.fossify.gallery.next.userdata.resolvedLanguage
+import org.fossify.gallery.next.userdata.resolvedMediaBackground
 import org.fossify.gallery.next.userdata.AlbumHomePrefs
 import org.fossify.gallery.next.userdata.ViewerPrefs
 
@@ -186,6 +187,7 @@ class SettingsActivity : FragmentActivity() {
                         SettingsScreen(
                             language = appSettings.resolvedLanguage(),
                             dateFormat = appSettings.resolvedDateFormat(),
+                            mediaBackground = appSettings.resolvedMediaBackground(),
                             viewerPrefs = viewerPrefs,
                             preview = importPreview,
                             message = settingsMessage,
@@ -217,6 +219,9 @@ class SettingsActivity : FragmentActivity() {
                                 }
                             },
                             onDateFormat = { style -> runtime.appSettingsStore.setDateFormat(style) },
+                            onMediaBackground = { mode ->
+                                runtime.appSettingsStore.setMediaBackground(mode)
+                            },
                             onViewerPrefs = { next ->
                                 lifecycleScope.launch { runtime.viewerPreferences.update { next } }
                             },

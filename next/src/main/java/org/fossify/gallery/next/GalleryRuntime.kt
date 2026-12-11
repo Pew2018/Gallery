@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.fossify.gallery.next.access.readAccessSnapshot
 import org.fossify.gallery.next.backup.loadPriorityFromStored
@@ -38,6 +39,7 @@ import org.fossify.gallery.next.userdata.FileFavoriteStore
 import org.fossify.gallery.next.userdata.FileFolderUserStore
 import org.fossify.gallery.next.userdata.FilePhotoConfigStore
 import org.fossify.gallery.next.userdata.ViewerPreferences
+import org.fossify.gallery.next.userdata.adoptLegacyMediaBackground
 
 private val Context.albumHomeDataStore: DataStore<Preferences> by preferencesDataStore(
     name = AlbumHomePreferences.DATASTORE_NAME,
@@ -75,6 +77,21 @@ class GalleryRuntime private constructor(val app: Application) {
     val viewerPreferences = ViewerPreferences(viewerDataStore)
     val repository: DefaultMediaRepository
 
+    /**
+     * The matte used to live in the viewer DataStore (`video_background`). Adopt it
+     * once, and only while the app setting is still unset: a user who later picks
+     * "follow theme" keeps that choice on the next start.
+     */
+    private fun seedMediaBackgroundFromViewer() {
+        if (appSettingsStore.state.value.mediaBackground.isNotBlank()) return
+        scope.launch {
+            val legacy = viewerPreferences.prefs.first().videoBackground
+            val current = appSettingsStore.state.value
+            val next = adoptLegacyMediaBackground(current, legacy)
+            if (next != current) appSettingsStore.replace(next)
+        }
+    }
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private val debouncedRefresh = Runnable { repository.refresh() }
     private val mediaObserver = object : ContentObserver(mainHandler) {
@@ -91,6 +108,7 @@ class GalleryRuntime private constructor(val app: Application) {
     init {
         ThemeManager.bind(appSettingsStore)
         ThemeManager.refresh()
+        seedMediaBackgroundFromViewer()
         val query = AndroidMediaStoreQuery(app.contentResolver)
         val cacheDir = File(app.filesDir, "index").also { it.mkdirs() }
         val changeExecutor = FileMediaChangeExecutor(

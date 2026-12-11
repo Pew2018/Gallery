@@ -513,14 +513,15 @@
     <plurals name="security_unlock_locked">
         <item quantity="other">অনেকবার চেষ্টা হয়েছে। %1$d সেকেন্ড পরে আবার চেষ্টা করুন।</item>
     </plurals>
-    <string name="settings_viewer_video_background">ভিডিও চালানোর পটভূমি</string>
-    <string name="settings_viewer_video_background_theme">থিম অনুযায়ী</string>
-    <string name="settings_viewer_video_background_dark">গাঢ়</string>
-    <string name="settings_viewer_video_background_black">নিকষ কালো</string>
+    <string name="settings_media_background">মিডিয়া ব্রাউজিংয়ের পটভূমি</string>
+    <string name="settings_media_background_theme">থিম অনুযায়ী</string>
+    <string name="settings_media_background_dark">গাঢ়</string>
+    <string name="settings_media_background_black">নিকষ কালো</string>
     <string name="viewer_video_mute">নিঃশব্দ</string>
     <string name="viewer_video_unmute">শব্দ চালু</string>
     <string name="viewer_video_loop">পুনরাবৃত্তি</string>
     <string name="viewer_video_loop_off">পুনরাবৃত্তি বন্ধ</string>
+    <string name="settings_media_background_hint">গাঢ় পটভূমি শুধু পূর্ণ পর্দায় ছবি ও ভিডিও দেখার সময় প্রযোজ্য; অ্যালবাম ও তালিকা থিম অনুসরণ করে।</string>
     <string-array name="ui_mode_night">
         <item>সিস্টেম অনুযায়ী</item>
         <item>হালকা</item>

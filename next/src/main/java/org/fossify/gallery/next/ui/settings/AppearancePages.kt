@@ -55,13 +55,17 @@ import org.fossify.gallery.next.userdata.DATE_FORMAT_MDY
 import org.fossify.gallery.next.userdata.DATE_FORMAT_SYSTEM
 import org.fossify.gallery.next.userdata.DATE_FORMAT_YMD
 import org.fossify.gallery.next.userdata.DateFormatStyle
+import org.fossify.gallery.next.userdata.MediaBackgroundMode
+import org.fossify.gallery.next.userdata.mediaBackgroundModeOf
 
 @Composable
 fun AppearanceSettingsPage(
     language: AppLanguage,
     dateFormat: DateFormatStyle,
+    mediaBackground: MediaBackgroundMode,
     onLanguage: (AppLanguage) -> Unit,
     onDateFormat: (DateFormatStyle) -> Unit,
+    onMediaBackground: (MediaBackgroundMode) -> Unit,
     onOpenColors: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -84,6 +88,12 @@ fun AppearanceSettingsPage(
         stringResource(R.string.settings_date_mdy),
     )
     val dateValues = listOf(DATE_FORMAT_SYSTEM, DATE_FORMAT_YMD, DATE_FORMAT_DMY, DATE_FORMAT_MDY)
+    val mediaBackgroundEntries = listOf(
+        stringResource(R.string.settings_media_background_theme),
+        stringResource(R.string.settings_media_background_dark),
+        stringResource(R.string.settings_media_background_black),
+    )
+    val mediaBackgroundValues = MediaBackgroundMode.entries.map { it.name }
 
     val scrollState = rememberLazyListState()
     LazyColumn(modifier = modifier, state = scrollState) {
@@ -142,6 +152,23 @@ fun AppearanceSettingsPage(
                     showNavigationChevron = true,
                     onSelected = { onDateFormat(dateFormatStyle(it)) },
                 )
+                SettingsListItem(
+                    title = stringResource(R.string.settings_media_background),
+                    entries = mediaBackgroundEntries,
+                    values = mediaBackgroundValues,
+                    selectedValue = mediaBackground.name,
+                    showNavigationChevron = true,
+                    onSelected = { onMediaBackground(mediaBackgroundModeOf(it)) },
+                )
+                // The matte only covers the full-screen viewer; the grid keeps the
+                // theme surface so text and empty states stay legible.
+                Text(
+                    text = stringResource(R.string.settings_media_background_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                Spacer(Modifier.height(8.dp))
             }
         }
         item(key = "appearance-navigationbarsspacer") {

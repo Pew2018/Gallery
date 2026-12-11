@@ -548,14 +548,15 @@
         <item quantity="many">محاولات كثيرة. أعد المحاولة بعد %1$d ثانية.</item>
         <item quantity="other">محاولات كثيرة. أعد المحاولة بعد %1$d ثانية.</item>
     </plurals>
-    <string name="settings_viewer_video_background">خلفية تشغيل الفيديو</string>
-    <string name="settings_viewer_video_background_theme">حسب السمة</string>
-    <string name="settings_viewer_video_background_dark">داكن</string>
-    <string name="settings_viewer_video_background_black">أسود</string>
+    <string name="settings_media_background">خلفية تصفح الوسائط</string>
+    <string name="settings_media_background_theme">حسب السمة</string>
+    <string name="settings_media_background_dark">داكن</string>
+    <string name="settings_media_background_black">أسود</string>
     <string name="viewer_video_mute">كتم الصوت</string>
     <string name="viewer_video_unmute">إلغاء كتم الصوت</string>
     <string name="viewer_video_loop">تكرار التشغيل</string>
     <string name="viewer_video_loop_off">إيقاف التكرار</string>
+    <string name="settings_media_background_hint">تُطبَّق الخلفية الداكنة على عرض الصور والفيديو بملء الشاشة فقط؛ تبقى الألبومات والقوائم حسب السمة.</string>
     <string-array name="ui_mode_night">
         <item>حسب النظام</item>
         <item>فاتح</item>

@@ -82,6 +82,11 @@ data class AppSettingsFile(
     val themePaletteStyle: String = ThemeColorUtils.DEFAULT_STYLE,
     val customAccentHex: String = THEME_ACCENT_DEFAULT,
     val diagnosticsEnabled: Boolean = true,
+    /**
+     * [MEDIA_BACKGROUND_UNSET] until the user (or the legacy viewer key) chooses a
+     * matte; the viewer resolves it to follow-theme meanwhile.
+     */
+    val mediaBackground: String = MEDIA_BACKGROUND_UNSET,
 )
 
 fun AppSettingsFile.resolvedLanguage(): AppLanguage = when (language) {
@@ -89,6 +94,14 @@ fun AppSettingsFile.resolvedLanguage(): AppLanguage = when (language) {
     LANGUAGE_LEGACY_ZH -> AppLanguage.ZhHans
     else -> AppLanguage.fromCode(language)
 }
+
+/** Follow-theme until the user or the legacy video key picks a matte. */
+fun AppSettingsFile.resolvedMediaBackground(): MediaBackgroundMode =
+    if (mediaBackground.isBlank()) {
+        MediaBackgroundMode.FollowTheme
+    } else {
+        mediaBackgroundModeOf(mediaBackground)
+    }
 
 fun AppSettingsFile.resolvedDateFormat(): DateFormatStyle = when (dateFormat) {
     DATE_FORMAT_YMD -> DateFormatStyle.Ymd
@@ -111,6 +124,11 @@ fun AppSettingsFile.normalized(): AppSettingsFile = copy(
         ?: ThemeColorUtils.DEFAULT_STYLE,
     customAccentHex = ThemeColorUtils.normalizeAccentHex(customAccentHex) ?: THEME_ACCENT_DEFAULT,
     diagnosticsEnabled = diagnosticsEnabled,
+    mediaBackground = if (mediaBackground.isBlank()) {
+        MEDIA_BACKGROUND_UNSET
+    } else {
+        mediaBackgroundStored(mediaBackgroundModeOf(mediaBackground))
+    },
 )
 
 class FileAppSettingsStore(
@@ -155,6 +173,10 @@ class FileAppSettingsStore(
 
     fun setDiagnosticsEnabled(enabled: Boolean) {
         update { it.copy(diagnosticsEnabled = enabled) }
+    }
+
+    fun setMediaBackground(mode: MediaBackgroundMode) {
+        update { it.copy(mediaBackground = mediaBackgroundStored(mode)) }
     }
 
     fun replace(settings: AppSettingsFile) {

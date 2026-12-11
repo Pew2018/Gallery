@@ -520,14 +520,15 @@
         <item quantity="one">Too many attempts. Try again in 1 second.</item>
         <item quantity="other">Too many attempts. Try again in %1$d seconds.</item>
     </plurals>
-    <string name="settings_viewer_video_background">Video background</string>
-    <string name="settings_viewer_video_background_theme">Match theme</string>
-    <string name="settings_viewer_video_background_dark">Dark</string>
-    <string name="settings_viewer_video_background_black">Black</string>
+    <string name="settings_media_background">Media browsing background</string>
+    <string name="settings_media_background_theme">Match theme</string>
+    <string name="settings_media_background_dark">Dark</string>
+    <string name="settings_media_background_black">Black</string>
     <string name="viewer_video_mute">Mute</string>
     <string name="viewer_video_unmute">Unmute</string>
     <string name="viewer_video_loop">Loop</string>
     <string name="viewer_video_loop_off">Loop off</string>
+    <string name="settings_media_background_hint">Dark backgrounds apply to full-screen photos and videos; albums and lists keep the theme.</string>
     <string-array name="ui_mode_night">
         <item>Follow system</item>
         <item>Light</item>

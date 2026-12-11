@@ -81,6 +81,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -112,9 +113,11 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -154,7 +157,7 @@ import org.fossify.gallery.next.files.isUnderRecycle
 import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.ui.settings.LocalDarkTheme
-import org.fossify.gallery.next.userdata.VideoBackgroundMode
+import org.fossify.gallery.next.userdata.MediaBackgroundMode
 import org.fossify.gallery.next.userdata.ViewerOrientationMode
 import org.fossify.gallery.next.userdata.ViewerPrefs
 import org.fossify.gallery.next.viewer.DecodeKind
@@ -234,6 +237,7 @@ fun ViewerScreen(
     session: ViewerSession,
     itemsById: Map<String, MediaItem>,
     prefs: ViewerPrefs,
+    mediaBackground: MediaBackgroundMode = MediaBackgroundMode.FollowTheme,
     onViewerPrefs: (ViewerPrefs) -> Unit = {},
     onEdit: (MediaItem) -> Unit,
     onClose: () -> Unit,
@@ -253,6 +257,39 @@ fun ViewerScreen(
     // lambdas are launched coroutines, not composition, so they cannot read the
     // theme themselves. D041.
     val motion = MaterialTheme.motionScheme
+    val mediaBackdrop = rememberMediaBackdrop(mediaBackground)
+    // Chrome follows the matte: a dark stage needs dark bars with light content, even
+    // when the app theme itself is light.
+    val chromeScheme = mediaBackdrop.chromeScheme ?: MaterialTheme.colorScheme
+    val chromeSurface = chromeScheme.surface.copy(alpha = 0.92f)
+    val chromeContent = chromeScheme.onSurface
+    // A dark matte swallows a light scrim, so the ramps get stronger with it.
+    val scrimTopAlpha = if (mediaBackdrop.isDark) 0.42f else 0.22f
+    val scrimBottomAlpha = if (mediaBackdrop.isDark) 0.5f else 0.25f
+    val view = LocalView.current
+    val themeIsDark = LocalDarkTheme.current
+    if (!view.isInEditMode) {
+        // The status/nav icons must follow the matte, not only the theme: a black
+        // stage under a light theme would otherwise hide them.
+        SideEffect {
+            val host = view.context as? android.app.Activity ?: return@SideEffect
+            WindowCompat.getInsetsController(host.window, view).apply {
+                isAppearanceLightStatusBars = !mediaBackdrop.isDark
+                isAppearanceLightNavigationBars = !mediaBackdrop.isDark
+            }
+        }
+        DisposableEffect(Unit) {
+            onDispose {
+                val host = view.context as? android.app.Activity
+                if (host != null) {
+                    WindowCompat.getInsetsController(host.window, view).apply {
+                        isAppearanceLightStatusBars = !themeIsDark
+                        isAppearanceLightNavigationBars = !themeIsDark
+                    }
+                }
+            }
+        }
+    }
     val rotations by viewModel.rotations.collectAsStateWithLifecycle()
     val pagerState = rememberPagerState(
         initialPage = session.index,
@@ -651,7 +688,7 @@ fun ViewerScreen(
                     val dismissFade = (1f - dismissP).coerceIn(0f, 1f)
                     alpha = (liveScrim * dismissFade).coerceIn(0f, 1f)
                 }
-                .background(MaterialTheme.colorScheme.surface),
+                .background(mediaBackdrop.color),
         )
         LaunchedEffect(pagerState.currentPage, session.ids) {
             val around = listOf(-1, 0, 1).mapNotNull { delta ->
@@ -696,6 +733,7 @@ fun ViewerScreen(
                 VideoPage(
                     item = item,
                     prefs = prefs,
+                    backdrop = mediaBackdrop,
                     onViewerPrefs = onViewerPrefs,
                     viewModel = viewModel,
                     isCurrent = isCurrent,
@@ -791,7 +829,7 @@ fun ViewerScreen(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                MaterialTheme.colorScheme.scrim.copy(alpha = 0.22f),
+                                MaterialTheme.colorScheme.scrim.copy(alpha = scrimTopAlpha),
                                 Color.Transparent,
                             ),
                         ),
@@ -805,7 +843,7 @@ fun ViewerScreen(
                     .statusBarsPadding()
                     .padding(horizontal = 8.dp, vertical = 8.dp)
                     .background(
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                        chromeSurface,
                         RoundedCornerShape(28.dp),
                     )
                     .padding(horizontal = 4.dp, vertical = 4.dp),
@@ -840,7 +878,7 @@ fun ViewerScreen(
                     ) { stamp ->
                         Text(
                             text = if (stamp != null) formatEpochMillis(stamp) else "",
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = chromeContent,
                             style = MaterialTheme.typography.titleMedium,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
@@ -855,11 +893,7 @@ fun ViewerScreen(
                             if (favorited) R.string.action_unfavorite else R.string.action_favorite,
                         ),
                         enabled = chromeInteractive,
-                        tint = if (favorited) {
-                            MaterialTheme.colorScheme.tertiary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
+                        tint = if (favorited) chromeScheme.tertiary else chromeContent,
                         onClick = {
                             val item = currentItem ?: return@ViewerIconButton
                             onToggleFavorite(listOf(item.id))
@@ -870,6 +904,7 @@ fun ViewerScreen(
                             imageVector = Icons.Filled.MoreVert,
                             contentDescription = stringResource(R.string.action_more),
                             enabled = chromeInteractive,
+                            tint = chromeContent,
                             onClick = { menuOpen = true },
                         )
                         ExpressiveDropdownMenu(
@@ -934,7 +969,7 @@ fun ViewerScreen(
                         Brush.verticalGradient(
                             listOf(
                                 Color.Transparent,
-                                MaterialTheme.colorScheme.scrim.copy(alpha = 0.25f),
+                                MaterialTheme.colorScheme.scrim.copy(alpha = scrimBottomAlpha),
                             ),
                         ),
                     ),
@@ -947,7 +982,7 @@ fun ViewerScreen(
                     .navigationBarsPadding()
                     .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
                     .background(
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                        chromeSurface,
                         RoundedCornerShape(28.dp),
                     )
                     .pointerInput(Unit) {
@@ -971,6 +1006,7 @@ fun ViewerScreen(
                         painter = painterResource(R.drawable.photos_share_symbols_20dp),
                         label = stringResource(R.string.action_share),
                         enabled = chromeInteractive,
+                        contentColor = chromeContent,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                         onClick = {
                             val item = currentItem ?: return@ViewerAction
@@ -983,6 +1019,7 @@ fun ViewerScreen(
                         // The editor only handles stills: videos used to land on the
                         // "cannot edit video" screen, so the action is dimmed instead.
                         enabled = chromeInteractive && currentItem?.kind != MediaKind.Video,
+                        contentColor = chromeContent,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                         onClick = { if (currentItem != null) onEdit(currentItem) },
                     )
@@ -990,6 +1027,7 @@ fun ViewerScreen(
                         painter = rememberVectorPainter(Icons.Filled.Info),
                         label = stringResource(R.string.viewer_details),
                         enabled = chromeInteractive,
+                        contentColor = chromeContent,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                         onClick = { openDetailsSheet() },
                     )
@@ -997,6 +1035,7 @@ fun ViewerScreen(
                         painter = rememberVectorPainter(Icons.Filled.Delete),
                         label = stringResource(R.string.action_delete),
                         enabled = chromeInteractive,
+                        contentColor = chromeContent,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                         onClick = { if (currentItem != null) confirmDelete = true },
                     )
@@ -2029,31 +2068,11 @@ private fun releaseAnimatedDrawable(drawable: android.graphics.drawable.Drawable
     drawable?.callback = null
 }
 
-/**
- * Mat behind the video: the same colour is used for the letterbox, the cover's
- * placeholder and the first-frame hold, so opening a video never swaps the
- * background from one tone to another.
- */
-@Composable
-private fun videoBackdropColor(mode: VideoBackgroundMode): Color {
-    val scheme = MaterialTheme.colorScheme
-    val darkTheme = LocalDarkTheme.current
-    return when (mode) {
-        // Whatever the pages already paint; the viewer shipped this look first.
-        VideoBackgroundMode.FollowTheme -> scheme.surface
-        // Dark stage that still belongs to the palette: the darkest container in
-        // dark mode, and the inverse (dark) surface in light mode, where M3 has
-        // no dark container token.
-        VideoBackgroundMode.Dark ->
-            if (darkTheme) scheme.surfaceContainerLowest else scheme.inverseSurface
-        VideoBackgroundMode.Black -> Color.Black
-    }
-}
-
 @Composable
 private fun VideoPage(
     item: MediaItem,
     prefs: ViewerPrefs,
+    backdrop: MediaBackdrop,
     onViewerPrefs: (ViewerPrefs) -> Unit,
     viewModel: ViewerViewModel,
     isCurrent: Boolean,
@@ -2084,7 +2103,6 @@ private fun VideoPage(
     }
     Box(modifier = modifier) {
     if (!reveal) return@Box
-    val backdrop = videoBackdropColor(prefs.videoBackground)
     val frame = flightRect
     val framed = if (frame != null && frame.width > 1f && frame.height > 1f) {
         val rect = frame
@@ -2120,7 +2138,7 @@ private fun VideoPage(
     }
     if (!playback) {
         Box(
-            modifier = framed.background(backdrop),
+            modifier = framed.background(backdrop.color),
             contentAlignment = Alignment.Center,
         ) {
             CoverThumbnail(
@@ -2130,7 +2148,7 @@ private fun VideoPage(
                 contentScale = ContentScale.Fit,
                 cornerRadius = 0.dp,
                 drawPlaceholder = false,
-                placeholderColor = backdrop,
+                placeholderColor = backdrop.color,
                 modifier = Modifier.then(mediaRect),
             )
         }
@@ -2139,7 +2157,7 @@ private fun VideoPage(
     if (prefs.useSystemVideoPlayer) {
         Box(
             modifier = framed
-                .background(backdrop)
+                .background(backdrop.color)
                 .pointerInput(item.id) {
                     detectTapGestures(onTap = { onToggleChrome() })
                 },
@@ -2152,7 +2170,7 @@ private fun VideoPage(
                 contentScale = ContentScale.Fit,
                 cornerRadius = 0.dp,
                 drawPlaceholder = false,
-                placeholderColor = backdrop,
+                placeholderColor = backdrop.color,
                 modifier = Modifier.then(mediaRect),
             )
             if (chromeVisible) {
@@ -2303,7 +2321,7 @@ private fun VideoPage(
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "video-first-frame",
     )
-    Box(modifier = framed.background(backdrop)) {
+    Box(modifier = framed.background(backdrop.color)) {
         Box(
             modifier = Modifier
                 .align(Alignment.Center)
@@ -2317,7 +2335,7 @@ private fun VideoPage(
                     contentScale = ContentScale.Fit,
                     cornerRadius = 0.dp,
                     drawPlaceholder = true,
-                    placeholderColor = backdrop,
+                    placeholderColor = backdrop.color,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -2382,51 +2400,53 @@ private fun VideoPage(
             exit = fadeOut(animationSpec = tween(90)),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            VideoPlaybackBar(
-                positionMs = positionMs,
-                durationMs = durationMs,
-                selectedSpeed = selectedSpeed,
-                playing = playing,
-                ended = ended,
-                muted = muted,
-                looping = looping,
-                onSeek = { seekVideo(it) },
-                onSpeed = { speed ->
-                    selectedSpeed = speed
-                    if (!holdState.holding) {
-                        holdState = endHold2x(beginHold2x(speed))
-                    }
-                },
-                onTogglePlay = {
-                    when (
-                        nextPlayAction(
-                            ended = player.playbackState == Player.STATE_ENDED,
-                            isPlaying = player.isPlaying,
-                        )
-                    ) {
-                        VideoPlayAction.Restart -> {
-                            seekVideo(0L)
-                            player.play()
+            MaterialTheme(colorScheme = backdrop.chromeScheme ?: MaterialTheme.colorScheme) {
+                VideoPlaybackBar(
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    selectedSpeed = selectedSpeed,
+                    playing = playing,
+                    ended = ended,
+                    muted = muted,
+                    looping = looping,
+                    onSeek = { seekVideo(it) },
+                    onSpeed = { speed ->
+                        selectedSpeed = speed
+                        if (!holdState.holding) {
+                            holdState = endHold2x(beginHold2x(speed))
                         }
-                        VideoPlayAction.Pause -> player.pause()
-                        VideoPlayAction.Play -> player.play()
-                    }
-                },
-                onToggleMuted = {
-                    val next = !muted
-                    muted = next
-                    onViewerPrefs(prefs.copy(videoMuted = next))
-                },
-                onToggleLoop = {
-                    val next = !looping
-                    looping = next
-                    onViewerPrefs(prefs.copy(videoLoop = next))
-                },
-                modifier = Modifier
-                    .navigationBarsPadding()
-                    .padding(horizontal = 8.dp)
-                    .padding(bottom = 80.dp),
-            )
+                    },
+                    onTogglePlay = {
+                        when (
+                            nextPlayAction(
+                                ended = player.playbackState == Player.STATE_ENDED,
+                                isPlaying = player.isPlaying,
+                            )
+                        ) {
+                            VideoPlayAction.Restart -> {
+                                seekVideo(0L)
+                                player.play()
+                            }
+                            VideoPlayAction.Pause -> player.pause()
+                            VideoPlayAction.Play -> player.play()
+                        }
+                    },
+                    onToggleMuted = {
+                        val next = !muted
+                        muted = next
+                        onViewerPrefs(prefs.copy(videoMuted = next))
+                    },
+                    onToggleLoop = {
+                        val next = !looping
+                        looping = next
+                        onViewerPrefs(prefs.copy(videoLoop = next))
+                    },
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .padding(horizontal = 8.dp)
+                        .padding(bottom = 80.dp),
+                )
+            }
         }
     }
     }
@@ -2448,14 +2468,11 @@ private fun ViewerAction(
     painter: Painter,
     label: String,
     enabled: Boolean = true,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val tint = if (enabled) {
-        MaterialTheme.colorScheme.onSurface
-    } else {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-    }
+    val tint = if (enabled) contentColor else contentColor.copy(alpha = 0.38f)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     Column(
@@ -2472,7 +2489,7 @@ private fun ViewerAction(
             )
             .background(
                 if (pressed && enabled) {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                    contentColor.copy(alpha = 0.08f)
                 } else {
                     Color.Transparent
                 },

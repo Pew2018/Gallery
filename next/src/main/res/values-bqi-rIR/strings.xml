@@ -513,14 +513,15 @@
     <plurals name="security_unlock_locked">
         <item quantity="other">تلاش‌ها زیاد بوی. %1$d ثانیه بعد دوباره تلاش کوین.</item>
     </plurals>
-    <string name="settings_viewer_video_background">پرمایهٔ پخش ویدیو</string>
-    <string name="settings_viewer_video_background_theme">مثل پوسته</string>
-    <string name="settings_viewer_video_background_dark">تیره</string>
-    <string name="settings_viewer_video_background_black">سیو</string>
+    <string name="settings_media_background">پرمایهٔ مرور رسانه</string>
+    <string name="settings_media_background_theme">مثل پوسته</string>
+    <string name="settings_media_background_dark">تیره</string>
+    <string name="settings_media_background_black">سیو</string>
     <string name="viewer_video_mute">بی‌صدا کو</string>
     <string name="viewer_video_unmute">باصدا کو</string>
     <string name="viewer_video_loop">تکرار پخش</string>
     <string name="viewer_video_loop_off">تکرار نیه</string>
+    <string name="settings_media_background_hint">پرمایهٔ تیره فقط وختی عکس و ویدیو تمام‌صفحه چیده بونه کار می‌گیره؛ آلبوم‌ها و فهرست‌ها همرنگ پوسته می‌مونن</string>
     <string-array name="ui_mode_night">
         <item>مثل سیستم</item>
         <item>روشن</item>

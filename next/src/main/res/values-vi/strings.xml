@@ -513,14 +513,15 @@
     <plurals name="security_unlock_locked">
         <item quantity="other">Thử quá nhiều lần. Thử lại sau %1$d giây.</item>
     </plurals>
-    <string name="settings_viewer_video_background">Nền phát video</string>
-    <string name="settings_viewer_video_background_theme">Theo chủ đề</string>
-    <string name="settings_viewer_video_background_dark">Nền tối</string>
-    <string name="settings_viewer_video_background_black">Đen tuyền</string>
+    <string name="settings_media_background">Nền duyệt media</string>
+    <string name="settings_media_background_theme">Theo chủ đề</string>
+    <string name="settings_media_background_dark">Nền tối</string>
+    <string name="settings_media_background_black">Đen tuyền</string>
     <string name="viewer_video_mute">Tắt tiếng</string>
     <string name="viewer_video_unmute">Bật tiếng</string>
     <string name="viewer_video_loop">Phát lặp lại</string>
     <string name="viewer_video_loop_off">Tắt lặp lại</string>
+    <string name="settings_media_background_hint">Nền tối chỉ áp dụng khi xem ảnh và video toàn màn hình; album và danh sách vẫn theo chủ đề.</string>
     <string-array name="ui_mode_night">
         <item>Theo hệ thống</item>
         <item>Sáng</item>

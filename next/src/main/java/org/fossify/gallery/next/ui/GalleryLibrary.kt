@@ -82,6 +82,7 @@ import org.fossify.gallery.next.userdata.ContentViewPrefs
 import org.fossify.gallery.next.userdata.ContentViewPreferences
 import org.fossify.gallery.next.userdata.PhotoConfig
 import org.fossify.gallery.next.userdata.ViewerPrefs
+import org.fossify.gallery.next.userdata.resolvedMediaBackground
 import org.fossify.gallery.next.userdata.resolvedDateFormat
 import org.fossify.gallery.next.viewer.ViewerViewModel
 
@@ -625,6 +626,7 @@ internal fun GalleryLibrary(
                             session = session,
                             itemsById = itemsById,
                             prefs = viewerPrefs,
+                            mediaBackground = appSettings.resolvedMediaBackground(),
                             onViewerPrefs = { next ->
                                 viewerPrefsScope.launch { runtime.viewerPreferences.update { next } }
                             },
@@ -1169,6 +1171,7 @@ internal fun GalleryLibrary(
                             session = session,
                             itemsById = itemsById,
                             prefs = viewerPrefs,
+                            mediaBackground = appSettings.resolvedMediaBackground(),
                             onViewerPrefs = { next ->
                                 viewerPrefsScope.launch { runtime.viewerPreferences.update { next } }
                             },

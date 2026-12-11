@@ -513,14 +513,15 @@
     <plurals name="security_unlock_locked">
         <item quantity="other">Çox cəhd edildi. %1$d saniyə sonra yenidən cəhd edin.</item>
     </plurals>
-    <string name="settings_viewer_video_background">Video oxutma fonu</string>
-    <string name="settings_viewer_video_background_theme">Tema kimi</string>
-    <string name="settings_viewer_video_background_dark">Tünd</string>
-    <string name="settings_viewer_video_background_black">Qara</string>
+    <string name="settings_media_background">Media baxış fonu</string>
+    <string name="settings_media_background_theme">Tema kimi</string>
+    <string name="settings_media_background_dark">Tünd</string>
+    <string name="settings_media_background_black">Qara</string>
     <string name="viewer_video_mute">Səsi söndür</string>
     <string name="viewer_video_unmute">Səsi aç</string>
     <string name="viewer_video_loop">Təkrar oxut</string>
     <string name="viewer_video_loop_off">Təkrarı söndür</string>
+    <string name="settings_media_background_hint">Tünd fon yalnız tam ekran foto və video baxışına tətbiq olunur; albomlar və siyahılar temaya uyğun qalır.</string>
     <string-array name="ui_mode_night">
         <item>Sistem kimi</item>
         <item>İşıq</item>

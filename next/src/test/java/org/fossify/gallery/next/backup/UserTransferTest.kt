@@ -10,10 +10,10 @@ import org.fossify.gallery.next.browse.AlbumSortMode
 import org.fossify.gallery.next.browse.DEFAULT_NAV_SLOTS
 import org.fossify.gallery.next.browse.HomeNavSlot
 import org.fossify.gallery.next.userdata.AppSettingsFile
+import org.fossify.gallery.next.userdata.MediaBackgroundMode
 import org.fossify.gallery.next.userdata.FavoriteFolderAdded
 import org.fossify.gallery.next.userdata.FileFavoriteStore
 import org.fossify.gallery.next.userdata.UI_MODE_DARK
-import org.fossify.gallery.next.userdata.VideoBackgroundMode
 import org.fossify.gallery.next.userdata.ViewerPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -86,14 +86,18 @@ class UserTransferTest {
         val snapshot = TransferSnapshot(
             favoriteMedia = listOf("/sdcard/a.jpg", "/sdcard/b.jpg"),
             favoriteFolders = listOf(FavoriteFolderEntry("/sdcard/DCIM", 100L)),
-            appearance = AppSettingsFile(uiModeNight = UI_MODE_DARK, language = "zh-rCN"),
+            appearance = AppSettingsFile(
+                uiModeNight = UI_MODE_DARK,
+                language = "zh-rCN",
+                mediaBackground = MediaBackgroundMode.Dark.name,
+            ),
             navSlots = listOf(HomeNavSlot.Albums, HomeNavSlot.Favorites),
             albumSort = AlbumSortMode.DateModified,
             albumSortDescending = true,
             contentSort = listOf(
                 ContentSortLocation("__all__", "DateTaken", true),
             ),
-            viewer = ViewerPrefs(allowZoom = false, videoMuted = true, videoBackground = VideoBackgroundMode.Dark),
+            viewer = ViewerPrefs(allowZoom = false, videoMuted = true),
             diagnosticsEnabled = false,
         )
         val zip = buildTransferZip(snapshot)
@@ -103,15 +107,15 @@ class UserTransferTest {
         assertEquals(1, decodeFavoriteFolders(entries.getValue(ENTRY_FAVORITE_FOLDERS)).size)
         assertEquals(UI_MODE_DARK, decodeAppearanceTransfer(entries.getValue(ENTRY_SETTINGS_APPEARANCE)).uiModeNight)
         assertEquals(
+            MediaBackgroundMode.Dark.name,
+            decodeAppearanceTransfer(entries.getValue(ENTRY_SETTINGS_APPEARANCE)).mediaBackground,
+        )
+        assertEquals(
             listOf(HomeNavSlot.Albums, HomeNavSlot.Favorites),
             browseNavSlots(decodeBrowseTransfer(entries.getValue(ENTRY_SETTINGS_BROWSE))),
         )
         assertEquals(1, decodeContentSortTransfer(entries.getValue(ENTRY_SETTINGS_CONTENT_SORT)).locations.size)
         assertFalse(decodeViewerTransfer(entries.getValue(ENTRY_SETTINGS_VIEWER)).allowZoom)
-        assertEquals(
-            VideoBackgroundMode.Dark,
-            decodeViewerTransfer(entries.getValue(ENTRY_SETTINGS_VIEWER)).videoBackground,
-        )
         assertFalse(decodeDiagnosticsTransfer(entries.getValue(ENTRY_SETTINGS_DIAGNOSTICS)))
     }
 

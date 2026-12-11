@@ -39,26 +39,26 @@ class ViewerPreferencesTest {
     }
 
     @Test
-    fun videoBackgroundDefaultsToFollowTheme() {
+    fun legacyVideoBackgroundDefaultsToFollowTheme() {
         assertEquals(
-            VideoBackgroundMode.FollowTheme,
+            MediaBackgroundMode.FollowTheme,
             mutablePreferencesOf().toViewerPrefs().videoBackground,
         )
     }
 
     @Test
-    fun videoBackgroundReadsStoredMode() {
+    fun legacyVideoBackgroundReadsStoredMode() {
         val prefs = mutablePreferencesOf(
-            ViewerPreferences.KEY_VIDEO_BACKGROUND to VideoBackgroundMode.Black.name,
+            ViewerPreferences.KEY_VIDEO_BACKGROUND to MediaBackgroundMode.Black.name,
         )
-        assertEquals(VideoBackgroundMode.Black, prefs.toViewerPrefs().videoBackground)
+        assertEquals(MediaBackgroundMode.Black, prefs.toViewerPrefs().videoBackground)
     }
 
     @Test
-    fun videoBackgroundFallsBackOnUnknownName() {
+    fun legacyVideoBackgroundFallsBackOnUnknownName() {
         val prefs = mutablePreferencesOf(
             ViewerPreferences.KEY_VIDEO_BACKGROUND to "neon",
         )
-        assertEquals(VideoBackgroundMode.FollowTheme, prefs.toViewerPrefs().videoBackground)
+        assertEquals(MediaBackgroundMode.FollowTheme, prefs.toViewerPrefs().videoBackground)
     }
 }

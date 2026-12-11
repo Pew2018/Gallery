@@ -23,7 +23,10 @@ import org.fossify.gallery.next.userdata.THEME_SOURCE_MONET
 import org.fossify.gallery.next.userdata.UI_MODE_DARK
 import org.fossify.gallery.next.userdata.UI_MODE_FOLLOW_SYSTEM
 import org.fossify.gallery.next.userdata.UI_MODE_LIGHT
-import org.fossify.gallery.next.userdata.VideoBackgroundMode
+import org.fossify.gallery.next.userdata.MediaBackgroundMode
+import org.fossify.gallery.next.userdata.mediaBackgroundModeOf
+import org.fossify.gallery.next.userdata.mediaBackgroundStored
+import org.fossify.gallery.next.userdata.resolvedMediaBackground
 import org.fossify.gallery.next.userdata.ViewerOrientationMode
 import org.fossify.gallery.next.userdata.ViewerPrefs
 import org.fossify.gallery.next.userdata.normalized
@@ -41,6 +44,7 @@ data class AppearanceTransfer(
     val customAccentHex: String = THEME_ACCENT_DEFAULT,
     val language: String = LANGUAGE_AUTO,
     val dateFormat: String = DATE_FORMAT_SYSTEM,
+    val mediaBackground: String = MediaBackgroundMode.FollowTheme.name,
 )
 
 @Serializable
@@ -83,7 +87,6 @@ data class ViewerTransfer(
     val videoAutostart: Boolean = true,
     val videoLoop: Boolean = false,
     val videoMuted: Boolean = false,
-    val videoBackground: String = VideoBackgroundMode.FollowTheme.name,
 )
 
 @Serializable
@@ -102,6 +105,7 @@ fun encodeAppearanceTransfer(settings: AppSettingsFile): ByteArray {
         customAccentHex = n.customAccentHex,
         language = n.language,
         dateFormat = n.dateFormat,
+        mediaBackground = n.resolvedMediaBackground().name,
     )
     return encode(payload, AppearanceTransfer.serializer())
 }
@@ -133,7 +137,9 @@ fun decodeAppearanceTransfer(bytes: ByteArray): AppearanceTransfer {
         throw BackupCorruptException("appearance language")
     }
     if (decoded.dateFormat !in DATE_FORMATS) throw BackupCorruptException("appearance dateFormat")
-    return decoded.copy(language = language)
+    val mediaBackground = runCatching { MediaBackgroundMode.valueOf(decoded.mediaBackground) }
+        .getOrElse { throw BackupCorruptException("appearance media background") }
+    return decoded.copy(language = language, mediaBackground = mediaBackground.name)
 }
 
 fun appearanceToAppSettings(transfer: AppearanceTransfer, base: AppSettingsFile): AppSettingsFile =
@@ -145,6 +151,7 @@ fun appearanceToAppSettings(transfer: AppearanceTransfer, base: AppSettingsFile)
         customAccentHex = transfer.customAccentHex,
         language = transfer.language,
         dateFormat = transfer.dateFormat,
+        mediaBackground = mediaBackgroundStored(mediaBackgroundModeOf(transfer.mediaBackground)),
         diagnosticsEnabled = base.diagnosticsEnabled,
         loadPriority = base.loadPriority,
     ).normalized()
@@ -228,7 +235,6 @@ fun encodeViewerTransfer(prefs: ViewerPrefs): ByteArray {
         videoAutostart = prefs.videoAutostart,
         videoLoop = prefs.videoLoop,
         videoMuted = prefs.videoMuted,
-        videoBackground = prefs.videoBackground.name,
     )
     return encode(payload, ViewerTransfer.serializer())
 }
@@ -243,8 +249,6 @@ fun decodeViewerTransfer(bytes: ByteArray): ViewerPrefs {
     }
     val orientation = runCatching { ViewerOrientationMode.valueOf(decoded.orientation) }
         .getOrElse { throw BackupCorruptException("viewer orientation") }
-    val videoBackground = runCatching { VideoBackgroundMode.valueOf(decoded.videoBackground) }
-        .getOrElse { throw BackupCorruptException("viewer video background") }
     return ViewerPrefs(
         allowZoom = decoded.allowZoom,
         allowDoubleTap = decoded.allowDoubleTap,
@@ -259,7 +263,6 @@ fun decodeViewerTransfer(bytes: ByteArray): ViewerPrefs {
         videoAutostart = decoded.videoAutostart,
         videoLoop = decoded.videoLoop,
         videoMuted = decoded.videoMuted,
-        videoBackground = videoBackground,
     )
 }
 

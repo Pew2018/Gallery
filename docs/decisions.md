@@ -826,3 +826,22 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 **代价**：播放条比旧 scrim 带高（约 156dp），小屏横屏时会遮住更多画面；`Slider` 常驻后无 duration 时是一根禁用轨道；滤镜是功能删减，`settings-viewer.json` 之外的旧编辑历史不含滤镜；编辑器面板在极矮窗口里不再滚动，而是压缩画布。
 
 **回滚**：恢复 `EditorFilter` 与三处滤镜代码/文案/测试，面板改回 `heightIn(max = 220.dp).verticalScroll`，播放条退回 `Column + scrim` 并删掉静音/循环/时间码。
+
+## D049 「视频播放背景」扩展为「媒体浏览背景」
+
+**背景**：D047 的台面只作用于视频。图片查看器和视频共用同一个 `ViewerScreen` 与同一块页面底色，翻页从照片滑到视频时底色会在 `surface` 与用户选的台面之间切换；设置项叫“视频播放背景”也解释不了“图片为什么不变”。同时它存在 `viewer` DataStore 里，和“外观偏好”的归属不一致。
+
+**决定**：
+
+1. 枚举改为 `MediaBackgroundMode`（`FollowTheme` / `Dark` / `Black`），解析、`backdropIsDark` 与一次性迁移函数移到 `userdata/MediaBackground.kt`；`ui/MediaBackdrop.kt` 负责把模式映射成 `(color, isDark, chromeScheme)`。
+2. 适用范围限定为**全屏媒体浏览**：图片与视频共用台面；页面根 `Box` 改画 `mediaBackdrop.color`，`VideoPage` 的 letterbox/封面占位沿用同一颜色。
+3. 台面为深色而主题为浅色时，chrome 用**同配色的深色方案**（`rememberAppColorScheme(true)`，从 `NextTheme` 抽出）：顶栏、底栏、播放条都包在这套 scheme 里，图标/文字/滑块自动反相；scrim 渐变在深色台面下从 0.22/0.25 提到 0.42/0.5。
+4. 状态栏与导航栏图标由查看器按 `backdrop.isDark` 覆盖，退出时恢复为主题值——否则浅色主题 + 黑台面会出现黑底黑图标。
+5. 存储迁到 `AppSettingsFile.mediaBackground`（`""` 表示未选择）。首次启动由 `GalleryRuntime` 把旧的 `viewer/video_background` 采纳一次；用户之后显式选“跟随主题”不会再次迁移。`ViewerPrefs.videoBackground` 降级为只读迁移源。
+6. 设置项改名为「媒体浏览背景」，从“查看 → 视频”移到“外观与主题 → 显示”，并加一行说明：深色背景只用于全屏查看，相册与列表仍跟随主题。
+7. 备份：`settings-appearance.json` 增 `mediaBackground`（校验枚举），`settings-viewer.json` 去掉该字段（旧文件靠 `ignoreUnknownKeys` 继续可读）。
+8. 相册网格/搜索/首页本轮**不接入**：它们不是“换底色”而是“整页深色主题”，需要嵌套 scheme、占位色、空态与转场三层一起改，属于独立的第二阶段；先保持主题色，避免文字与 `surface` 同色的对比度事故。
+
+**代价**：设置项名字比实际作用范围宽（用说明文案兜住）；浅色主题 + 纯黑查看器时，`inverseSurface` 生成的深色 chrome 与纯黑台面有一档明度差；`video_background` 旧键仍在磁盘上留值。
+
+**回滚**：删除 `mediaBackground` 字段与设置项，`ViewerScreen` 改回只给视频上色并删掉 `rememberMediaBackdrop`/系统栏覆盖，恢复 `settings-viewer.json` 的 `videoBackground`。

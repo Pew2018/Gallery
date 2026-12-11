@@ -513,12 +513,13 @@
     <plurals name="security_unlock_locked">
         <item quantity="other">尝试次数过多，请 %1$d 秒后再试</item>
     </plurals>
-    <string name="settings_viewer_video_background">视频播放背景</string>
-    <string name="settings_viewer_video_background_theme">跟随主题</string>
-    <string name="settings_viewer_video_background_dark">深色</string>
-    <string name="settings_viewer_video_background_black">纯黑</string>
+    <string name="settings_media_background">媒体浏览背景</string>
+    <string name="settings_media_background_theme">跟随主题</string>
+    <string name="settings_media_background_dark">深色</string>
+    <string name="settings_media_background_black">纯黑</string>
     <string name="viewer_video_mute">静音</string>
     <string name="viewer_video_unmute">取消静音</string>
     <string name="viewer_video_loop">循环播放</string>
     <string name="viewer_video_loop_off">关闭循环</string>
+    <string name="settings_media_background_hint">深色背景用于全屏查看照片和视频；相册与列表仍跟随主题</string>
 </resources>
