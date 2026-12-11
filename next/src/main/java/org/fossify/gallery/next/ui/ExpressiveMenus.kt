@@ -1,6 +1,11 @@
 package org.fossify.gallery.next.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -45,6 +50,38 @@ fun ExpressiveMenuGroup(
         shapes = MenuDefaults.groupShape(index, count),
         content = content,
     )
+}
+
+/**
+ * One section of a menu: its own cluster, one surface step above the popup (D064).
+ *
+ * Material 3 Expressive draws each group as a rounded cluster on the menu container, and that
+ * step is the only thing telling one group from the next once the captions are gone. The group
+ * carries the surface instead of the individual items so the trailing/leading item shapes keep
+ * their rounded cluster outline.
+ */
+@Composable
+fun ExpressiveMenuSection(
+    index: Int,
+    count: Int,
+    grouped: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (!grouped) {
+        Column(content = content)
+        return
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MenuDefaults.groupShape(index, count).shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
+        DropdownMenuGroup(
+            shapes = MenuDefaults.groupShape(index, count),
+            content = content,
+        )
+    }
 }
 
 @Composable

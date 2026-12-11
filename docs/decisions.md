@@ -1094,3 +1094,20 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 **代价**：高亮是自绘 Canvas，没有语义节点（刷选本身是视觉辅助，已在选择摘要里用数字表达结果）；逐格绘制在其后每帧最多可见项数量（约 40）个图元，可忽略。
 
 **回滚**：恢复说明行与 `headlineSmall`；`SelectionPaintOverlay` 换回单矩形版本（保留 `paintedRects` 亦可直接取外接矩形）。
+
+## D064 选择菜单：单一 popup、分组表面 + 分割线、无文字标题
+
+**背景**：D062 把分组标题画进簇内、去掉簇间卡片感，但保留了标题行与 `⋮` 的 tonal 圆底。实际使用后确认两点不符预期：触发器被改成圆底按钮（用户没要求改触发控件），标题行仍不是 M3 Expressive 的菜单 item 类型（不参与 `itemShape`、键盘跳过、把菜单撑过一屏）。
+
+**决定**（方案 A）：
+
+1. 触发器恢复普通 `IconButton`（`ToolIconButton`），删除 `TonalToolIconButton`。
+2. 菜单仍是**一个** `DropdownMenuPopup`（默认 `surfaceContainer`），所有动作在同一容器内，不拆二级、不换表面。
+3. 分组用 `ExpressiveMenuSection`：每组自带 `MenuDefaults.groupShape` 圆角与 `surfaceContainerHigh` 表面，比容器高一级；**不画文字标题**。
+4. 组与组之间用 1dp `outlineVariant` 分割线（水平内缩 12dp）分区；「危险操作」前额外 8dp 间距，行文字仍用 `error` 色。
+5. 顶部选择摘要行保留（它不是分组标题，是上下文），与首组之间同样用分割线。
+6. 只有一组时（例如回收站只有恢复/删除）不套分组表面，避免单簇双层描边。
+
+**代价**：没有文字标题后，「转移 / 编辑 / 信息」的语义只能靠动作名与图标读出；分割线替代了 M3 原生的组间距，属于对 Expressive 形状语言的本地化偏离。
+
+**回滚**：`ExpressiveMenuSection` 改回 `ExpressiveMenuGroup`，删除分割线与表面色，恢复 `SelectionMenuSection.title` 的渲染。

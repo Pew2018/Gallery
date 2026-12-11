@@ -42,9 +42,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -100,37 +98,6 @@ fun ToolIconButton(
         PhotosTooltip(text = tooltip) { button() }
     } else {
         button()
-    }
-}
-
-/**
- * [ToolIconButton] on a tonal disc.
- *
- * Used where an icon is the only entry point to a whole set of actions (the selection
- * overflow): a bare glyph next to two other glyphs reads as a peer, and the user does not
- * learn that everything lives behind it.
- */
-@Composable
-fun TonalToolIconButton(
-    icon: ImageVector,
-    description: String,
-    onClick: () -> Unit,
-    tint: Color? = null,
-) {
-    FilledTonalIconButton(
-        onClick = onClick,
-        modifier = Modifier.size(40.dp),
-        shape = CircleShape,
-        colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        ),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = description,
-            tint = tint ?: LocalContentColor.current,
-        )
     }
 }
 

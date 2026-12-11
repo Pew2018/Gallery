@@ -42,8 +42,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.browse.ContentShortcutAction
@@ -133,10 +131,10 @@ fun SelectionTopBar(
                 },
             )
             // The menu is anchored here, so it opens against the bar's trailing edge.
-            // It carries a tonal disc: with every action behind this one button, it must not
-            // read as just another icon next to favourite and delete.
+            // A plain glyph, on purpose: the tonal disc this used to carry was an unrequested
+            // restyle of the trigger that made it louder than the actions it sits next to.
             Box {
-                TonalToolIconButton(
+                ToolIconButton(
                     icon = Icons.Filled.MoreVert,
                     description = stringResource(R.string.selection_more),
                     onClick = { if (!menuExpanded) onMenuOpen() },
@@ -176,10 +174,9 @@ data class SelectionMenuRow(
 /**
  * One cluster of the overflow menu.
  *
- * [title] is carried for accessibility only: Material 3 Expressive menu groups are drawn as
- * rounded clusters, and a caption row inside them would break the shape language. The blank
- * title on the common groups is why the media menu stays short enough to open without
- * scrolling.
+ * [title] is accessibility-only: it is announced as a heading on the first row of the group
+ * instead of being drawn, because a caption row is not a menu item in Material 3 Expressive
+ * and broke the group silhouette (D064).
  */
 data class SelectionMenuSection(
     val title: String? = null,
@@ -207,13 +204,13 @@ fun SelectionOverflowMenu(
 ) {
     val shown = sections.filter { it.rows.isNotEmpty() }
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.62f).dp
-    // One continuous list, not a stack of cards (D062).
+    // One popup, sections told apart by their own surface and a hairline (D064).
     //
-    // The previous version drew every section as its own rounded cluster and hung the
-    // caption *between* clusters, so "转移" floated above it with nothing owning it and the
-    // whole popup read like four stacked settings cards. A photo app's action list is one
-    // sheet: header, then sections separated by hairlines, with the destructive group set
-    // apart by a wider gap and an error-coloured caption.
+    // No captions: Material 3 Expressive groups are a shape language, and a group title is not
+    // a menu item there — it does not take the group's item shape, the keyboard skips it, and
+    // it pushed the menu past one screen. Each section now sits on surfaceContainerHigh against
+    // the popup's surfaceContainer, divided by a hairline, with the destructive one set apart
+    // by a wider gap. That is the whole vocabulary: surface step + divider + gap.
     Column(
         modifier = Modifier
             .heightIn(max = maxHeight)
@@ -227,34 +224,24 @@ fun SelectionOverflowMenu(
                 color = MaterialTheme.colorScheme.outlineVariant,
             )
         }
+        val grouped = shown.size > 1
         shown.forEachIndexed { sectionIndex, section ->
             if (sectionIndex > 0) {
                 if (section.danger) {
-                    // A wider gap, plus the caption in the error colour: the one place the
-                    // user must not arrive by momentum.
-                    Spacer(modifier = Modifier.height(12.dp))
+                    // Wider air before the destructive group: the one place the user must not
+                    // arrive by momentum.
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
                 HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 12.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                     color = MaterialTheme.colorScheme.outlineVariant,
                 )
             }
-            val title = section.title
-            if (!title.isNullOrEmpty()) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (section.danger) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier
-                        .padding(start = 16.dp, top = 8.dp, bottom = 0.dp)
-                        .semantics { heading() },
-                )
-            }
-            ExpressiveMenuGroup(index = 0, count = 1) {
+            ExpressiveMenuSection(
+                index = sectionIndex,
+                count = shown.size,
+                grouped = grouped,
+            ) {
                 val rows = section.rows
                 rows.forEachIndexed { index, row ->
                     ExpressiveActionItem(
