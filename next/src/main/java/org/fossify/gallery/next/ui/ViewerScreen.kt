@@ -155,6 +155,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -194,7 +195,7 @@ import org.fossify.gallery.next.viewer.clampPanOffset
 import org.fossify.gallery.next.viewer.classifyViewerGesture
 import org.fossify.gallery.next.viewer.classifyViewerRelease
 import org.fossify.gallery.next.viewer.classifyZoomRelease
-import org.fossify.gallery.next.browse.isComfortablyVisible
+import org.fossify.gallery.next.browse.centeringShiftPx
 import org.fossify.gallery.next.viewer.computeOneToOneScale
 import org.fossify.gallery.next.viewer.decelerate
 import org.fossify.gallery.next.viewer.decodeKindFor
@@ -267,13 +268,13 @@ fun ViewerScreen(
     /** Live cell bounds in root space for the close flight after the grid scrolls. */
     resolveCell: (String) -> ViewerRect? = { null },
     /**
-     * How much of that cell is inside the grid's viewport right now, 0..1.
+     * Side, in px, of a thumbnail on the grid this viewer opened over.
      *
-     * Read once on close to decide whether the grid has to move at all: a thumbnail that
-     * already shows more than three quarters of itself must stay exactly where it is
-     * (D066). Without it every close would pay the hand-off round trip.
+     * Only used when the close has no cell to land on: the flight then falls back to a
+     * square in the middle of the screen, and using the real cell size keeps it from
+     * changing size when the cell appears (D067).
      */
-    visibleFraction: (String) -> Float = { 0f },
+    fallbackCellSide: () -> Float = { 0f },
 ) {
     val context = LocalContext.current
     val activity = context as? android.app.Activity
@@ -349,6 +350,8 @@ fun ViewerScreen(
     val openedPage = remember { session.index }
     // Null when the viewer is not over a grid (external VIEW, or a host that has none).
     val handOff = LocalViewerLanding.current
+    // The window in root space: what "the middle of the screen" means for the close (D067).
+    val windowBounds = LocalWindowBounds.current
     val openWithHero = session.heroCell != null
     var transitionSettled by remember { mutableStateOf(!openWithHero) }
     var fitReady by remember { mutableStateOf(false) }
@@ -421,7 +424,11 @@ fun ViewerScreen(
         val page = pagerState.currentPage
         val id = session.ids.getOrNull(page)
         val root = resolved ?: id?.let(resolveCell) ?: session.heroCell.takeIf { page == openedPage }
-        return heroStartRect(toViewerSpace(root), currentViewport())
+        return heroStartRect(
+            cell = toViewerSpace(root),
+            viewport = currentViewport(),
+            fallbackSidePx = fallbackCellSide(),
+        )
     }
 
     /**
@@ -452,7 +459,13 @@ fun ViewerScreen(
     suspend fun land(id: String?, scrollNow: Boolean): ViewerRect? {
         val landing = handOff ?: return null
         if (id == null) return null
-        if (isComfortablyVisible(visibleFraction(id))) return null
+        // Already on the window centre: leave the grid untouched. Only the vertical axis
+        // is testable, because a multi-column grid cannot centre a thumbnail across.
+        val cell = resolveCell(id)
+        val centreY = windowBounds?.centerY
+        if (cell != null && centreY != null && centeringShiftPx(cell.centerY, centreY) == 0f) {
+            return cell
+        }
         return withTimeoutOrNull(LANDING_WAIT_MS) {
             landing.request(session.folderKey, id, scrollNow)
         }
@@ -545,6 +558,25 @@ fun ViewerScreen(
     LaunchedEffect(pagerState.currentPage) {
         viewModel.setIndex(pagerState.currentPage)
         pageZoomed = false
+    }
+
+    /**
+     * Keeps the grid under the photo that is on screen.
+     *
+     * Every time the pager settles, the thumbnail of the page now showing is moved to the
+     * window centre behind an opaque scrim. By the time the user closes, it is already
+     * there, so the close needs no hand-off and no wait. The page the viewer opened on is
+     * dropped: opening a photo must not move the list (D067).
+     */
+    LaunchedEffect(session.folderKey, handOff) {
+        val landing = handOff ?: return@LaunchedEffect
+        snapshotFlow { pagerState.settledPage }
+            .drop(1)
+            .collect { page ->
+                if (closing || !transitionSettled) return@collect
+                val id = session.ids.getOrNull(page) ?: return@collect
+                landing.publish(session.folderKey, id)
+            }
     }
 
     // Restore the window orientation once, when the viewer leaves.
@@ -787,7 +819,11 @@ fun ViewerScreen(
                 settleOpenFlight()
                 return@LaunchedEffect
             }
-            val cell = heroStartRect(toViewerSpace(hero), viewport)
+            val cell = heroStartRect(
+                cell = toViewerSpace(hero),
+                viewport = viewport,
+                fallbackSidePx = fallbackCellSide(),
+            )
             val aspect = photoAspect(orientedSize, fit)
             try {
                 animate(
@@ -2688,13 +2724,15 @@ private fun VideoPage(
 private const val OPEN_FLIGHT_WAIT_MS = 400L
 
 /**
- * Longest the close flight waits for the grid to bring the target cell into view.
+ * Ceiling on the close hand-off: about four frames at 60 Hz.
  *
- * Two frames: one for the scroll to be laid out, one for the cell to report its new
- * bounds. The wait happens while the scrim is still opaque, so it is invisible; past
- * it the flight starts on whatever rect is known rather than stalling the close (D066).
+ * The grid answers in one measure pass (its scroll forces a remeasure, so the bounds it
+ * returns are the ones the next frame draws), so the real wait is a frame or two. The
+ * ceiling only decides how long a close may be held up by a grid that cannot answer; past
+ * it the flight starts on whatever rect is known and the grid does not chase the close
+ * afterwards (D067).
  */
-private const val LANDING_WAIT_MS = 48L
+private const val LANDING_WAIT_MS = 64L
 
 /**
  * Docked chrome (D051): the content band of each bar, exclusive of the system insets.

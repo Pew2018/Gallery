@@ -24,6 +24,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -91,6 +93,7 @@ import org.fossify.gallery.next.userdata.PhotoConfig
 import org.fossify.gallery.next.userdata.ViewerPrefs
 import org.fossify.gallery.next.userdata.resolvedMediaBackground
 import org.fossify.gallery.next.userdata.resolvedDateFormat
+import org.fossify.gallery.next.viewer.ViewerRect
 import org.fossify.gallery.next.viewer.ViewerViewModel
 
 internal enum class SystemSurface {
@@ -678,8 +681,11 @@ internal fun GalleryLibrary(
     val cellBounds = remember { CellBoundsStore() }
     // Close hand-off between the viewer overlay and whichever grid it opened over (D066).
     val viewerLanding = remember { ViewerLandingBridge() }
+    // Root-space window rect: "the middle of the screen" for the close flight (D067).
+    var windowBounds by remember { mutableStateOf<ViewerRect?>(null) }
     LaunchedEffect(viewerSession != null) {
         viewerLanding.viewerOpen = viewerSession != null
+        if (viewerSession == null) viewerLanding.discard()
     }
     val externalMedia = externalPath?.let { path ->
         if (surface == SystemSurface.ViewFile) mediaItemForExternalPath(path, externalMime, index.items) else null
@@ -704,9 +710,18 @@ internal fun GalleryLibrary(
         LocalDateFormatStyle provides appSettings.resolvedDateFormat(),
         LocalRestoreLibraryPlaces provides restorePlaces,
         LocalViewerLanding provides viewerLanding,
+        LocalWindowBounds provides windowBounds,
     ) {
         NextTheme {
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onGloballyPositioned { coordinates ->
+                        val rect = coordinates.boundsInRoot()
+                        val next = ViewerRect(rect.left, rect.top, rect.right, rect.bottom)
+                        if (next != windowBounds) windowBounds = next
+                    },
+            ) {
                 LaunchedEffect(viewRequest) {
                     val path = externalPath
                     if (viewRequest > 0 && surface == SystemSurface.ViewFile && path != null) {
@@ -1385,9 +1400,7 @@ internal fun GalleryLibrary(
                             onToggleFavorite = { paths -> toggleFavoriteFiles(runtime, paths) },
                             favoriteIds = favoriteState.files,
                             resolveCell = { id -> cellBounds.get(id) },
-                            visibleFraction = { id ->
-                                cellBounds.visibleFraction(session.folderKey, id)
-                            },
+                            fallbackCellSide = { cellBounds.representativeCellSide() },
                         )
                     }
                     // Runs after the viewer leaves the composition, so the pop cannot

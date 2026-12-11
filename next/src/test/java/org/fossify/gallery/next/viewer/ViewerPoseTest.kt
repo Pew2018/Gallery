@@ -260,9 +260,18 @@ class ViewerPoseTest {
         assertTrue(clampedTop.left >= viewport.left && clampedTop.right <= viewport.right)
         assertTrue(clampedTop.top >= viewport.top && clampedTop.bottom <= viewport.bottom)
 
-        // Missing cell → centered thumbnail-sized square.
+        // Missing cell → centered square one third of the short side by default.
         val fromNull = heroStartRect(null, viewport)
         assertEquals(viewport.centerX, fromNull.centerX, 0.05f)
         assertEquals(viewport.centerY, fromNull.centerY, 0.05f)
+        assertEquals(minOf(viewport.width, viewport.height) / 3f, fromNull.width, 0.05f)
+
+        // With a measured cell size the fallback square is the size of the cells behind
+        // it, so the flight does not resize when the real cell appears (D067).
+        val sized = heroStartRect(null, viewport, fallbackSidePx = 180f)
+        assertEquals(180f, sized.width, 0.05f)
+        assertEquals(180f, sized.height, 0.05f)
+        assertEquals(viewport.centerX, sized.centerX, 0.05f)
+        assertEquals(viewport.centerY, sized.centerY, 0.05f)
     }
 }

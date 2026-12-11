@@ -90,15 +90,23 @@ class GridChromeTest {
     }
 
     @Test
-    fun closeRecentersUnlessMoreThanThreeQuartersAreVisible() {
-        assertEquals(false, isComfortablyVisible(0f))
-        assertEquals(false, isComfortablyVisible(0.5f))
-        assertEquals(false, isComfortablyVisible(0.74f))
-        // "More than three quarters" excludes exactly three quarters.
-        assertEquals(false, isComfortablyVisible(0.75f))
-        assertEquals(true, isComfortablyVisible(0.7501f))
-        assertEquals(true, isComfortablyVisible(1f))
-        assertEquals(true, isComfortablyVisible(0.9f, threshold = 0.85f))
+    fun centeringShiftIsZeroInsideTheDeadband() {
+        // A thumbnail already on the window centre must not jog the list.
+        assertEquals(0f, centeringShiftPx(itemCenterY = 1000f, targetCenterY = 1000f))
+        assertEquals(0f, centeringShiftPx(itemCenterY = 1000.9f, targetCenterY = 1000f))
+        assertEquals(0f, centeringShiftPx(itemCenterY = 999.1f, targetCenterY = 1000f))
+        // Exactly one pixel is still inside: the deadband is inclusive.
+        assertEquals(0f, centeringShiftPx(itemCenterY = 1001f, targetCenterY = 1000f))
+    }
+
+    @Test
+    fun centeringShiftCarriesDirectionOutsideTheDeadband() {
+        // Below the centre: positive, which scrolls the item up.
+        assertEquals(40f, centeringShiftPx(itemCenterY = 1040f, targetCenterY = 1000f))
+        // Above the centre: negative, which scrolls the item down.
+        assertEquals(-40f, centeringShiftPx(itemCenterY = 960f, targetCenterY = 1000f))
+        assertEquals(1.5f, centeringShiftPx(itemCenterY = 1001.5f, targetCenterY = 1000f))
+        assertEquals(0f, centeringShiftPx(itemCenterY = 1040f, targetCenterY = 1000f, deadbandPx = 64f))
     }
 
     @Test

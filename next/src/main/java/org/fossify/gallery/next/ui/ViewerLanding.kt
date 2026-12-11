@@ -8,12 +8,11 @@ import kotlinx.coroutines.CompletableDeferred
 import org.fossify.gallery.next.viewer.ViewerRect
 
 /**
- * One close hand-off from the viewer overlay to the grid underneath it.
+ * One hand-off from the viewer overlay to the grid underneath it.
  *
  * The viewer knows which photo it is closing on; the grid knows where that photo's cell
- * is and how to bring it into view. Neither can answer alone, and both live in the same
- * window, so the answer travels through this bridge instead of a saved scroll position
- * (D066).
+ * is and how to move it. Neither can answer alone, and both live in the same window, so
+ * the answer travels through this bridge instead of a saved scroll position (D066/D067).
  */
 data class LandingRequest(
     val token: Long,
@@ -47,12 +46,13 @@ class ViewerLandingBridge {
     private var ack: CompletableDeferred<ViewerRect?>? = null
 
     /**
-     * Publishes a request and waits for the grid's answer: the rect the flight should
-     * land on, in root space. Null means "no grid, or it could not place the cell".
+     * Asks the grid to put [targetId] on the window centre and waits for the rect it ends
+     * up at, in root space. Null means "no grid, or it could not place the cell".
      *
-     * The caller bounds the wait ([org.fossify.gallery.next.ui.ViewerScreen] uses two
-     * frames); cancellation clears [pending] so a late grid cannot scroll for a close
-     * that already happened.
+     * The grid does this in one measure pass, so the answer normally lands on the next
+     * frame; the caller still bounds the wait, because a close must never depend on a
+     * grid that is not there. A newer request (or cancellation) orphans this one instead
+     * of leaving a waiter behind.
      */
     suspend fun request(
         folderKey: String,
@@ -61,6 +61,8 @@ class ViewerLandingBridge {
     ): ViewerRect? {
         val token = ++nextToken
         val deferred = CompletableDeferred<ViewerRect?>()
+        // A pre-position that was still running gets a null answer rather than hanging.
+        ack?.complete(null)
         ack = deferred
         pending = LandingRequest(token, folderKey, targetId, scrollNow)
         return try {
@@ -69,6 +71,29 @@ class ViewerLandingBridge {
             if (pending?.token == token) pending = null
             if (ack === deferred) ack = null
         }
+    }
+
+    /**
+     * Fire-and-forget variant, used when the viewer settles on a new page.
+     *
+     * The grid is behind an opaque scrim, so the move costs nothing that can be seen; no
+     * answer is needed and nobody waits. If a close arrives while this is still running,
+     * [request] supersedes it.
+     */
+    fun publish(folderKey: String, targetId: String) {
+        pending = LandingRequest(++nextToken, folderKey, targetId, scrollNow = true)
+    }
+
+    /**
+     * Drops whatever is pending, with a null answer.
+     *
+     * Called when a session ends: a pre-position that no grid ever consumed must not
+     * survive into the next viewer and move a list the user is not looking at.
+     */
+    fun discard() {
+        pending = null
+        ack?.complete(null)
+        ack = null
     }
 
     /** Grid side. Ignored when the token is stale, so a timeout cannot be answered twice. */
@@ -80,3 +105,13 @@ class ViewerLandingBridge {
 }
 
 val LocalViewerLanding = staticCompositionLocalOf<ViewerLandingBridge?> { null }
+
+/**
+ * The window's own rect in root space.
+ *
+ * The grid's root bounds are not the window: a title bar above and a floating navigation
+ * bar below make the content area shorter, and centring a thumbnail in *that* rect is
+ * what put the landed photo visibly off centre. The offset between the two is exactly
+ * what this rect removes (D067).
+ */
+val LocalWindowBounds = staticCompositionLocalOf<ViewerRect?> { null }

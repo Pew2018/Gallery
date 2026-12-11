@@ -1,5 +1,6 @@
 package org.fossify.gallery.next.browse
 
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 fun isDateGroupMode(mode: ContentGroupGranularity): Boolean =
@@ -39,20 +40,29 @@ fun dateKeyForFirstVisible(slots: List<LazyGroupSlot>, firstVisibleIndex: Int): 
     return null
 }
 
-/** A cell counts as already in place only when more than three quarters of it shows. */
-const val COMFORTABLE_VISIBLE_FRACTION = 0.75f
+/**
+ * How far a thumbnail is from the window centre before the grid has to move it.
+ *
+ * One pixel: below that the scroll would be invisible anyway, and asking for it would
+ * cost a hand-off on every close (D067).
+ */
+const val CENTER_DEADBAND_PX = 1f
 
 /**
- * Whether a thumbnail is visible enough that the grid must not move on viewer close.
+ * Scroll distance, in px, that puts [itemCenterY] on [targetCenterY].
  *
- * Strictly greater than [threshold]: "more than three quarters" is not "three quarters",
- * and the difference is one assertion in `GridChromeTest`. Scoring it any looser would
- * leave a cell half under the navigation bar without a recentre.
+ * Positive scrolls the item upward, which is what [androidx.compose.foundation.gestures.scrollBy]
+ * expects. Zero inside [deadbandPx]: the caller then leaves the grid completely alone, so
+ * a photo that is already in place never jogs the list.
  */
-fun isComfortablyVisible(
-    visibleFraction: Float,
-    threshold: Float = COMFORTABLE_VISIBLE_FRACTION,
-): Boolean = visibleFraction > threshold
+fun centeringShiftPx(
+    itemCenterY: Float,
+    targetCenterY: Float,
+    deadbandPx: Float = CENTER_DEADBAND_PX,
+): Float {
+    val shift = itemCenterY - targetCenterY
+    return if (abs(shift) <= deadbandPx) 0f else shift
+}
 
 /**
  * First lazy slot for a scrub position, in the *scrollable* range: 0 lands at

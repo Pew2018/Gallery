@@ -149,11 +149,17 @@ fun lerpRect(start: ViewerRect, end: ViewerRect, t: Float): ViewerRect {
  * mostly off-screen, the photo starts from a thumbnail-sized square centered on
  * screen instead of flying in from an edge or corner, then grows to its fit rect.
  */
-fun heroStartRect(cell: ViewerRect?, viewport: ViewerRect, minVisibleFraction: Float = 0.5f): ViewerRect {
+fun heroStartRect(
+    cell: ViewerRect?,
+    viewport: ViewerRect,
+    minVisibleFraction: Float = 0.5f,
+    /** Side of a real thumbnail, so the fallback square matches the cells behind it. */
+    fallbackSidePx: Float = 0f,
+): ViewerRect {
     val vw = viewport.width
     val vh = viewport.height
     if (vw <= 0f || vh <= 0f) return cell ?: ViewerRect.Zero
-    if (cell == null) return centeredThumbRect(viewport)
+    if (cell == null) return centeredThumbRect(viewport, fallbackSidePx)
     val visible = ViewerRect(
         left = max(cell.left, viewport.left),
         top = max(cell.top, viewport.top),
@@ -162,11 +168,16 @@ fun heroStartRect(cell: ViewerRect?, viewport: ViewerRect, minVisibleFraction: F
     )
     val cellArea = (cell.width * cell.height).coerceAtLeast(1f)
     val visibleArea = max(0f, visible.width) * max(0f, visible.height)
-    return if (visibleArea / cellArea >= minVisibleFraction) cell else centeredThumbRect(viewport)
+    return if (visibleArea / cellArea >= minVisibleFraction) {
+        cell
+    } else {
+        centeredThumbRect(viewport, fallbackSidePx)
+    }
 }
 
-private fun centeredThumbRect(viewport: ViewerRect): ViewerRect {
-    val side = min(viewport.width, viewport.height) / 3f
+private fun centeredThumbRect(viewport: ViewerRect, fallbackSidePx: Float): ViewerRect {
+    val third = min(viewport.width, viewport.height) / 3f
+    val side = if (fallbackSidePx > 1f) fallbackSidePx else third
     val cx = viewport.centerX
     val cy = viewport.centerY
     return ViewerRect(cx - side / 2f, cy - side / 2f, cx + side / 2f, cy + side / 2f)
