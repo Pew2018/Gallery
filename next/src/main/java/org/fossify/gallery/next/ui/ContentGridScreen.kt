@@ -154,6 +154,14 @@ import org.fossify.gallery.next.browse.ContentGroupGranularity
 import org.fossify.gallery.next.browse.contentSortAllowsGrouping
 import org.fossify.gallery.next.browse.effectiveGroupGranularity
 import org.fossify.gallery.next.browse.ContentShortcutAction
+import org.fossify.gallery.next.browse.batchRenameNames
+import org.fossify.gallery.next.browse.paintRun
+import org.fossify.gallery.next.browse.runBetween
+import org.fossify.gallery.next.browse.SelectionActionContext
+import org.fossify.gallery.next.browse.SelectionScope
+import org.fossify.gallery.next.browse.SelectionState
+import org.fossify.gallery.next.browse.SelectionSummary
+import org.fossify.gallery.next.browse.selectionActionsFor
 import org.fossify.gallery.next.browse.GroupSpan
 import org.fossify.gallery.next.browse.columnsForPinch
 import org.fossify.gallery.next.browse.dateKeyForFirstVisible
@@ -185,7 +193,7 @@ fun ContentGridScreen(
     title: String,
     browse: ContentBrowseResult,
     prefs: ContentViewPrefs,
-    selectedIds: Set<String>,
+    selection: SelectionState,
     scanning: Boolean,
     isRecycleBin: Boolean = false,
     onNavigateUp: (() -> Unit)? = null,
@@ -193,6 +201,8 @@ fun ContentGridScreen(
     onToggleSelect: (String) -> Unit,
     onEnterSelect: (String) -> Unit,
     onClearSelection: () -> Unit,
+    /** One paint step: ids to add and ids to remove. Fired per frame while dragging. */
+    onApplyPaint: (added: Set<String>, removed: Set<String>) -> Unit = { _, _ -> },
     onSetSort: (ContentSortMode, Boolean) -> Unit,
     onReshuffleRandom: () -> Unit,
     onSetGroup: (ContentGroupGranularity) -> Unit,
@@ -215,8 +225,8 @@ fun ContentGridScreen(
     onDeletePermanent: (List<String>) -> Unit = {},
     onRestore: (List<String>) -> Unit = {},
     onEmptyRecycle: () -> Unit = {},
-    onCopyTo: (List<String>, String) -> Unit = { _, _ -> },
-    onMoveTo: (List<String>, String) -> Unit = { _, _ -> },
+    onCopyTo: (List<String>) -> Unit = {},
+    onMoveTo: (List<String>) -> Unit = {},
     onRename: (String, String) -> Unit = { _, _ -> },
     onRotate: (List<String>) -> Unit = {},
     onResize: (List<String>, Int) -> Unit = { _, _ -> },
@@ -256,8 +266,6 @@ fun ContentGridScreen(
     var confirmEmpty by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
-    var destAction by remember { mutableStateOf<String?>(null) } // copy | move
-    var destPath by remember { mutableStateOf("") }
     var resizeOpen by remember { mutableStateOf(false) }
     var resizeText by remember { mutableStateOf("1920") }
     var shortcutsOpen by remember { mutableStateOf(false) }
@@ -282,8 +290,29 @@ fun ContentGridScreen(
     val spans = remember(browse.groups) {
         browse.groups.map { GroupSpan(it.key, it.items.size) }
     }
-    val selecting = selectedIds.isNotEmpty()
-    val selectedList = selectedIds.toList()
+    val selecting = selection.selecting
+    val selectedList = selection.ids.toList()
+    // Counted here, off the snapshot the grid is already sorted from: the composer must not
+    // walk the whole index on every recomposition of the top bar.
+    val summary = remember(selection.ids, browse.flatItems) {
+        var images = 0
+        var videos = 0
+        var bytes = 0L
+        if (selection.ids.isNotEmpty()) {
+            for (item in browse.flatItems) {
+                if (item.id !in selection.ids) continue
+                if (item.kind == MediaKind.Video) videos++ else images++
+                bytes += item.sizeBytes.coerceAtLeast(0L)
+            }
+        }
+        SelectionSummary(images = images, videos = videos, totalBytes = bytes)
+    }
+    val allFavorite = selection.ids.isNotEmpty() && selection.ids.all { it in favoriteIds }
+    // Drag-to-select (D057). The gesture start is captured so a cancelled paint can roll the
+    // selection back instead of leaving a random run selected.
+    var dragGestureStart by remember { mutableStateOf<Set<String>?>(null) }
+    var dragAnchor by remember { mutableStateOf<String?>(null) }
+    var dragPainted by remember { mutableStateOf<Set<String>>(emptySet()) }
     val keyboard = LocalSoftwareKeyboardController.current
     var searchOpen by remember(folderKey) { mutableStateOf(localSearch && nameQuery.isNotEmpty()) }
     var focusSearch by remember(folderKey) { mutableStateOf(false) }
@@ -324,16 +353,18 @@ fun ContentGridScreen(
             onOpenWith = onOpenWith,
             onSetAs = onSetAs,
             onCopyClipboard = onCopyClipboard,
+            // The grid no longer asks for a path: the host opens the folder picker, so the
+            // sheet closes here instead of waiting for a dialog that no longer exists.
             onCopy = {
-                destAction = "copy"
-                destPath = ""
+                onCopyTo(selectedList)
+                onClearSelection()
             },
             onMove = {
-                destAction = "move"
-                destPath = ""
+                onMoveTo(selectedList)
+                onClearSelection()
             },
             onRename = {
-                val first = selectedList.singleOrNull()
+                val first = selectedList.firstOrNull()
                 if (first != null) {
                     renameTarget = first
                     renameText = first.substringAfterLast('/')
@@ -359,80 +390,45 @@ fun ContentGridScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
     ) {
-            if (selecting) {
-            TopAppBar(
-                windowInsets = GridBarInsets,
-                navigationIcon = {
-                    ToolIconButton(
-                        icon = Icons.Filled.Close,
-                        description = stringResource(R.string.content_clear_selection, selectedIds.size),
-                        onClick = onClearSelection,
-                    )
-                },
-                title = {
-                    Text(
-                        text = stringResource(R.string.content_selected_count, selectedIds.size),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                actions = {
-                    toolbarShortcuts.forEach { action ->
-                        val allFavorite = action == ContentShortcutAction.Favorite &&
-                            selectedList.isNotEmpty() &&
-                            selectedList.all { it in favoriteIds }
-                        ToolIconButton(
-                            icon = shortcutActionIcon(action, selectedList, favoriteIds),
-                            description = shortcutActionLabel(action, selectedList, favoriteIds),
-                            onClick = { invokeSelectedAction(action) },
-                            tint = if (allFavorite) MaterialTheme.colorScheme.tertiary else null,
-                        )
-                    }
-                    if (!isRecycleBin) {
-                        Box {
-                            ToolIconButton(
-                                icon = Icons.Filled.MoreVert,
-                                description = stringResource(R.string.action_more),
-                                onClick = { moreOpen = true },
-                                tooltip = stringResource(R.string.action_more),
-                            )
-                            ExpressiveDropdownMenu(
-                                expanded = moreOpen,
-                                onDismissRequest = { moreOpen = false },
-                            ) {
-                                val actions = ContentShortcutAction.entries
-                                    .filter { it != ContentShortcutAction.Restore }
-                                val itemCount = actions.size + 1
-                                ExpressiveMenuGroup(index = 0, count = 1) {
-                                    actions.forEachIndexed { index, action ->
-                                        ExpressiveActionItem(
-                                            onClick = {
-                                                moreOpen = false
-                                                invokeSelectedAction(action)
-                                            },
-                                            text = shortcutActionLabel(action, selectedList, favoriteIds),
-                                            icon = shortcutActionIcon(action, selectedList, favoriteIds),
-                                            index = index,
-                                            count = itemCount,
-                                        )
-                                    }
-                                    ExpressiveActionItem(
-                                        onClick = {
-                                            moreOpen = false
-                                            onHide(selectedList)
-                                            onClearSelection()
-                                        },
-                                        text = stringResource(R.string.action_hide),
-                                        icon = Icons.Filled.VisibilityOff,
-                                        index = actions.size,
-                                        count = itemCount,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                },
+            if (selection.selecting) {
+            val actions = remember(selection.size, summary, isRecycleBin) {
+                selectionActionsFor(
+                    SelectionActionContext(
+                        images = summary.images,
+                        videos = summary.videos,
+                        folders = summary.folders,
+                        isRecycleBin = isRecycleBin,
+                    ),
+                )
+            }
+            SelectionTopBar(
+                scope = selection.scope,
+                count = selection.size,
+                summary = summary,
+                allFavorite = allFavorite,
+                onExit = onClearSelection,
+                onToggleFavorite = { onToggleFavorite(selection.ids.toList()) },
+                onMore = { moreOpen = true },
+                onDelete = { confirmDelete = true },
+                deleteEnabled = true,
             )
+            if (moreOpen) {
+                val labels = selectionActionLabels(allFavorite = allFavorite)
+                val titles = selectionGroupTitles()
+                SelectionActionSheet(
+                    groups = selectionMenuGroups(actions = actions, labels = labels, titles = titles),
+                    note = if (actions.hiddenByVideo > 0) {
+                        stringResource(R.string.selection_hidden_by_kind, actions.hiddenByVideo)
+                    } else {
+                        null
+                    },
+                    onDismiss = { moreOpen = false },
+                    onAction = { action ->
+                        moreOpen = false
+                        invokeSelectedAction(action)
+                    },
+                )
+            }
             }
             if (showFileSearch) {
             FileSearchTopBar(
@@ -760,11 +756,11 @@ fun ContentGridScreen(
                                         showCount = prefs.showCount,
                                         selecting = selecting,
                                         groupSelected = group.items.isNotEmpty() &&
-                                            group.items.all { it.id in selectedIds },
+                                            group.items.all { it.id in selection.ids },
                                         onToggleGroup = {
                                             toggleGroupSelection(
                                                 ids = group.items.map { it.id },
-                                                selectedIds = selectedIds,
+                                                selectedIds = selection.ids,
                                                 selecting = selecting,
                                                 onToggleSelect = onToggleSelect,
                                                 onEnterSelect = onEnterSelect,
@@ -776,7 +772,7 @@ fun ContentGridScreen(
                             items(group.items, key = { it.id }) { item ->
                                 MediaListRow(
                                     item = item,
-                                    selected = item.id in selectedIds,
+                                    selected = item.id in selection.ids,
                                     showFileName = prefs.showFileName,
                                     selecting = selecting,
                                     thumbAlpha = if (item.id == hiddenItemId) 0f else 1f,
@@ -835,6 +831,57 @@ fun ContentGridScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .then(
+                                Modifier.selectionDrag(
+                                    enabled = selecting && !scrubbing,
+                                    gridState = gridState,
+                                    scope = scope,
+                                    onBegin = { position ->
+                                        val slot = slotUnderPointer(gridState, position) {
+                                            flatIndexForSlot(spans, showHeaders, it)
+                                        }
+                                        val id = slot?.let { browse.flatItems.getOrNull(it)?.id }
+                                        if (id != null) {
+                                            dragGestureStart = selection.ids
+                                            dragAnchor = id
+                                            dragPainted = emptySet()
+                                        }
+                                    },
+                                    onMove = { position ->
+                                        val anchorId = dragAnchor ?: return@selectionDrag
+                                        val slot = slotUnderPointer(gridState, position) {
+                                            flatIndexForSlot(spans, showHeaders, it)
+                                        } ?: return@selectionDrag
+                                        val targetId = browse.flatItems.getOrNull(slot)?.id
+                                            ?: return@selectionDrag
+                                        val order = browse.flatItems.map { it.id }
+                                        val startIds = dragGestureStart ?: return@selectionDrag
+                                        // The pressed item decides the mode for the whole run:
+                                        // starting on a selected cell removes, otherwise adds.
+                                        val add = anchorId !in startIds
+                                        val next = paintRun(
+                                            gestureStartIds = startIds,
+                                            ordered = order,
+                                            anchorId = anchorId,
+                                            targetId = targetId,
+                                            select = add,
+                                        )
+                                        dragPainted = runBetween(order, targetId, targetId).toSet()
+                                        if (next != selection.ids) {
+                                            // Identical ids keep identity; otherwise report only
+                                            // the difference so the host can merge cheaply.
+                                            val added = next - selection.ids
+                                            val removed = selection.ids - next
+                                            onApplyPaint(added, removed)
+                                        }
+                                    },
+                                    onEnd = {
+                                        dragGestureStart = null
+                                        dragAnchor = null
+                                        dragPainted = emptySet()
+                                    },
+                                ),
+                            )
                             .pointerInput(columns, isLandscape) {
                                 awaitEachGesture {
                                     awaitFirstDown(requireUnconsumed = false)
@@ -922,11 +969,11 @@ fun ContentGridScreen(
                                             showCount = prefs.showCount,
                                             selecting = selecting,
                                             groupSelected = group.items.isNotEmpty() &&
-                                                group.items.all { it.id in selectedIds },
+                                                group.items.all { it.id in selection.ids },
                                             onToggleGroup = {
                                                 toggleGroupSelection(
                                                     ids = group.items.map { it.id },
-                                                    selectedIds = selectedIds,
+                                                    selectedIds = selection.ids,
                                                     selecting = selecting,
                                                     onToggleSelect = onToggleSelect,
                                                     onEnterSelect = onEnterSelect,
@@ -938,7 +985,7 @@ fun ContentGridScreen(
                                 items(group.items, key = { it.id }) { item ->
                                     MediaGridCell(
                                         item = item,
-                                        selected = item.id in selectedIds,
+                                        selected = item.id in selection.ids,
                                         showFileName = prefs.showFileName,
                                         selecting = selecting,
                                         thumbAlpha = if (item.id == hiddenItemId) 0f else 1f,
@@ -1040,8 +1087,8 @@ fun ContentGridScreen(
                     Text(
                         text = stringResource(
                             R.plurals.action_delete_permanent_message,
-                            selectedIds.size,
-                            selectedIds.size,
+                            selection.size,
+                            selection.size,
                         ),
                     )
                 },
@@ -1105,7 +1152,7 @@ fun ContentGridScreen(
                 Text(
                     text = stringResource(
                         R.plurals.action_delete_permanent_warning,
-                        selectedIds.size,
+                        selection.size,
                     ),
                 )
             },
@@ -1249,7 +1296,10 @@ fun ContentGridScreen(
                 TextButton(
                     onClick = {
                         renameTarget = null
-                        onRename(target, renameText)
+                        // One dialog for the whole selection: the typed name becomes the base
+                        // and each file keeps its own extension, numbered when there are many.
+                        val names = batchRenameNames(selectedList, renameText)
+                        names.forEach { (path, name) -> if (name.isNotEmpty()) onRename(path, name) }
                         onClearSelection()
                     },
                 ) {
@@ -1258,45 +1308,6 @@ fun ContentGridScreen(
             },
             dismissButton = {
                 TextButton(onClick = { renameTarget = null }) {
-                    Text(text = stringResource(R.string.album_cancel))
-                }
-            },
-        )
-    }
-    destAction?.let { action ->
-        AlertDialog(
-            onDismissRequest = { destAction = null },
-            title = {
-                Text(
-                    text = stringResource(
-                        if (action == "copy") R.string.action_copy else R.string.action_move,
-                    ),
-                )
-            },
-            text = {
-                OutlinedTextField(
-                    value = destPath,
-                    onValueChange = { destPath = it },
-                    label = { Text(text = stringResource(R.string.action_dest_folder_label)) },
-                    singleLine = true,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val path = destPath.trim()
-                        destAction = null
-                        if (path.isNotEmpty()) {
-                            if (action == "copy") onCopyTo(selectedList, path) else onMoveTo(selectedList, path)
-                            onClearSelection()
-                        }
-                    },
-                ) {
-                    Text(text = stringResource(R.string.action_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { destAction = null }) {
                     Text(text = stringResource(R.string.album_cancel))
                 }
             },

@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.browse.ContentBrowseResult
 import org.fossify.gallery.next.browse.ResolvedFavorites
+import org.fossify.gallery.next.browse.SelectionState
 import org.fossify.gallery.next.index.Folder
 import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.userdata.ContentViewPrefs
@@ -35,7 +36,8 @@ fun FavoritesHome(
     resolved: ResolvedFavorites,
     browse: ContentBrowseResult,
     prefs: ContentViewPrefs,
-    selectedIds: Set<String>,
+    selection: SelectionState,
+    onApplyPaint: (added: Set<String>, removed: Set<String>) -> Unit = { _, _ -> },
     scanning: Boolean,
     onRefresh: () -> Unit,
     onToggleSelect: (String) -> Unit,
@@ -103,12 +105,13 @@ fun FavoritesHome(
                         title = stringResource(R.string.nav_favorites),
                         browse = browse,
                         prefs = prefs,
-                        selectedIds = selectedIds,
+                        selection = selection,
                         scanning = scanning,
                         onRefresh = onRefresh,
                         onToggleSelect = onToggleSelect,
                         onEnterSelect = onEnterSelect,
                         onClearSelection = onClearSelection,
+                        onApplyPaint = onApplyPaint,
                         onSetSort = contentActions.onSetSort,
                         onReshuffleRandom = contentActions.onReshuffleRandom,
                         onSetGroup = contentActions.onSetGroup,
@@ -230,8 +233,9 @@ data class ContentGridActions(
     val onShortcut: (String) -> Unit = {},
     val onRestore: (List<String>) -> Unit = {},
     val onEmptyRecycle: () -> Unit = {},
-    val onCopyTo: (List<String>, String) -> Unit = { _, _ -> },
-    val onMoveTo: (List<String>, String) -> Unit = { _, _ -> },
+    /** Opens the picker; the destination comes back through the host, not from this screen. */
+    val onCopyTo: (List<String>) -> Unit = {},
+    val onMoveTo: (List<String>) -> Unit = {},
     val onRename: (String, String) -> Unit = { _, _ -> },
     val onRotate: (List<String>) -> Unit = {},
     val onResize: (List<String>, Int) -> Unit = { _, _ -> },

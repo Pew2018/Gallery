@@ -1,0 +1,175 @@
+package org.fossify.gallery.next.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import org.fossify.gallery.next.R
+import org.fossify.gallery.next.files.ConflictPolicy
+
+/**
+ * One decision for every conflicting name in this operation (D058).
+ *
+ * The requirement is "ask every time", and it is read as every *operation*: a batch of forty
+ * files with twelve collisions must not become twelve dialogs. The "apply to all" switch is on
+ * by default; turning it off walks the conflicts one at a time through the same sheet.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ConflictSheet(
+    count: Int,
+    onDismiss: () -> Unit,
+    onDecide: (ConflictPolicy, Boolean) -> Unit,
+) {
+    var policy by remember { mutableStateOf(ConflictPolicy.Rename) }
+    var applyAll by remember { mutableStateOf(true) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 16.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.conflict_title, count),
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 2,
+            )
+            Text(
+                text = stringResource(R.string.conflict_replace_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            PolicyRow(
+                selected = policy == ConflictPolicy.Rename,
+                title = stringResource(R.string.conflict_rename),
+                hint = stringResource(R.string.conflict_rename_hint),
+                onSelect = { policy = ConflictPolicy.Rename },
+            )
+            PolicyRow(
+                selected = policy == ConflictPolicy.Skip,
+                title = stringResource(R.string.conflict_skip),
+                hint = stringResource(R.string.conflict_skip_hint),
+                onSelect = { policy = ConflictPolicy.Skip },
+            )
+            PolicyRow(
+                selected = policy == ConflictPolicy.Replace,
+                title = stringResource(R.string.conflict_replace),
+                // "Replace" is the only destructive choice, so it says so in red instead of
+                // relying on the word alone.
+                hint = stringResource(R.string.conflict_replace_hint),
+                destructive = true,
+                onSelect = { policy = ConflictPolicy.Replace },
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(checked = applyAll, onCheckedChange = { applyAll = it })
+                Text(
+                    text = stringResource(R.string.conflict_apply_all, count),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Spacer(modifier = Modifier.weight(1f))
+                TextButton(onClick = onDismiss) {
+                    Text(text = stringResource(R.string.album_cancel))
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(onClick = { onDecide(policy, applyAll) }) {
+                    Text(text = stringResource(R.string.conflict_continue))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PolicyRow(
+    selected: Boolean,
+    title: String,
+    hint: String,
+    destructive: Boolean = false,
+    onSelect: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        RadioButton(selected = selected, onClick = onSelect)
+        Column(modifier = Modifier.padding(top = 12.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (destructive && selected) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+            )
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (destructive) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
+    }
+}
+
+/**
+ * Turns a list of incoming names into the ones that will collide. Only the direct children are
+ * read, which is exactly what the executor will touch.
+ */
+fun collisionNames(incoming: List<String>, destination: java.io.File): List<String> =
+    incoming.mapNotNull { path ->
+        val name = path.substringAfterLast('/')
+        if (java.io.File(destination, name).exists()) name else null
+    }

@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -51,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +65,14 @@ import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.ShellInfo
 import org.fossify.gallery.next.browse.AlbumLayout
+import org.fossify.gallery.next.browse.ContentShortcutAction
+import org.fossify.gallery.next.browse.SelectionActionContext
+import org.fossify.gallery.next.browse.SelectionScope
+import org.fossify.gallery.next.browse.SelectionState
+import org.fossify.gallery.next.browse.SelectionSummary
+import org.fossify.gallery.next.browse.folderSelectionActions
+import org.fossify.gallery.next.browse.paintRun
+import org.fossify.gallery.next.browse.noSelection
 import org.fossify.gallery.next.browse.AlbumSortMode
 import org.fossify.gallery.next.browse.PresentedAlbum
 import org.fossify.gallery.next.browse.SortDirectionDecision
@@ -106,11 +116,24 @@ fun FolderListHome(
     onOpenSettings: () -> Unit = {},
     /** True while a new album order is applied over the current list. */
     arranging: Boolean = false,
+    /** Album selection. Long-press now starts it; the per-album menu moved to the sheet. */
+    selection: SelectionState = noSelection(SelectionScope.Folder),
+    onToggleSelect: (String) -> Unit = {},
+    onEnterSelect: (String) -> Unit = {},
+    onClearSelection: () -> Unit = {},
+    onSelectionAction: (ContentShortcutAction, List<String>) -> Unit = { _, _ -> },
+    onApplyPaint: (added: Set<String>, removed: Set<String>) -> Unit = { _, _ -> },
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val columns = if (isLandscape) prefs.columnsLandscape else prefs.columnsPortrait
     var menuAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
+    var albumMoreOpen by remember { mutableStateOf(false) }
+    // Drag-to-select over album covers, same gesture as the media grid (D057).
+    var dragStartIds by remember { mutableStateOf<Set<String>?>(null) }
+    var dragAnchorPath by remember { mutableStateOf<String?>(null) }
+    val albumOrder = remember(albums) { albums.map { it.path } }
+    var albumDeleteSelected by remember { mutableStateOf<List<String>?>(null) }
     var pendingDeleteAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
     var folderDestAction by remember { mutableStateOf<String?>(null) } // copy | move
     var folderDestAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
@@ -119,6 +142,7 @@ fun FolderListHome(
     var sortMenuOpen by remember { mutableStateOf(false) }
     var viewMenuOpen by remember { mutableStateOf(false) }
     val navInset = floatingNavBottomInset()
+    val scope = rememberCoroutineScope()
     // Ephemeral: cold start / process death must open at top; warm resume keeps scroll.
     val listState = rememberEphemeralLazyListState(placeKey = "albums#list")
     val gridState = rememberEphemeralLazyGridState(placeKey = "albums#grid")
@@ -128,7 +152,47 @@ fun FolderListHome(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
     ) {
-            TopAppBar(
+            if (selection.selecting) {
+            val selectedFolders = albums.filter { it.path in selection.ids }
+            val folderActions = remember(selectedFolders.size) {
+                folderSelectionActions(
+                    SelectionActionContext(
+                        images = 0,
+                        videos = 0,
+                        folders = selectedFolders.size,
+                        isRecycleBin = false,
+                        albumPage = true,
+                    ),
+                )
+            }
+            SelectionTopBar(
+                scope = SelectionScope.Folder,
+                count = selection.size,
+                summary = SelectionSummary(folders = selectedFolders.size, totalBytes = selectedFolders.sumOf { it.sizeBytes }),
+                allFavorite = selectedFolders.isNotEmpty() && selectedFolders.all { isFolderFavorite(it.path) },
+                onExit = onClearSelection,
+                onToggleFavorite = {
+                    onSelectionAction(ContentShortcutAction.Favorite, selection.ids.toList())
+                },
+                onMore = { albumMoreOpen = true },
+                onDelete = { albumDeleteSelected = selection.ids.toList() },
+                deleteEnabled = true,
+            )
+            if (albumMoreOpen) {
+                val labels = selectionActionLabels(allFavorite = false)
+                val titles = selectionGroupTitles()
+                SelectionActionSheet(
+                    groups = selectionMenuGroups(actions = folderActions, labels = labels, titles = titles),
+                    note = null,
+                    onDismiss = { albumMoreOpen = false },
+                    onAction = { action ->
+                        albumMoreOpen = false
+                        onSelectionAction(action, selection.ids.toList())
+                    },
+                )
+            }
+            }
+            if (!selection.selecting) TopAppBar(
                 windowInsets = AlbumBarInsets,
                 title = {
                     Text(
@@ -280,12 +344,51 @@ fun FolderListHome(
                                     items(albums, key = { it.path }) { album ->
                                         AlbumListRow(
                                             album = album,
-                                            onClick = { onOpenFolder(album) },
-                                            onLongClick = { menuAlbum = album },
+                                            selected = album.path in selection.ids,
+                                            selecting = selection.selecting,
+                                            onClick = {
+                                                if (selection.selecting) onToggleSelect(album.path) else onOpenFolder(album)
+                                            },
+                                            onLongClick = { onEnterSelect(album.path) },
                                         )
                                     }
                                 }
                             } else {
+                              Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .selectionDrag(
+                                        enabled = selection.selecting,
+                                        gridState = gridState,
+                                        scope = scope,
+                                        onBegin = { position ->
+                                            val path = albumUnderPointer(gridState, position, albums)
+                                            if (path != null) {
+                                                dragStartIds = selection.ids
+                                                dragAnchorPath = path
+                                            }
+                                        },
+                                        onMove = { position ->
+                                            val anchor = dragAnchorPath ?: return@selectionDrag
+                                            val start = dragStartIds ?: return@selectionDrag
+                                            val target = albumUnderPointer(gridState, position, albums)
+                                                ?: return@selectionDrag
+                                            val add = anchor !in start
+                                            val next = paintRun(
+                                                gestureStartIds = start,
+                                                ordered = albumOrder,
+                                                anchorId = anchor,
+                                                targetId = target,
+                                                select = add,
+                                            )
+                                            onApplyPaint(next - selection.ids, selection.ids - next)
+                                        },
+                                        onEnd = {
+                                            dragStartIds = null
+                                            dragAnchorPath = null
+                                        },
+                                    ),
+                              ) {
                                 LazyVerticalGrid(
                                     columns = GridCells.Fixed(columns),
                                     state = gridState,
@@ -302,11 +405,16 @@ fun FolderListHome(
                                     items(albums, key = { it.path }) { album ->
                                         AlbumGridCell(
                                             album = album,
-                                            onClick = { onOpenFolder(album) },
-                                            onLongClick = { menuAlbum = album },
+                                            selected = album.path in selection.ids,
+                                            selecting = selection.selecting,
+                                            onClick = {
+                                                if (selection.selecting) onToggleSelect(album.path) else onOpenFolder(album)
+                                            },
+                                            onLongClick = { onEnterSelect(album.path) },
                                         )
                                     }
                                 }
+                              }
                             }
                         }
                     }
@@ -565,6 +673,8 @@ fun FolderListHome(
 @Composable
 internal fun AlbumListRow(
     album: PresentedAlbum,
+    selected: Boolean,
+    selecting: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -575,11 +685,26 @@ internal fun AlbumListRow(
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (selecting) {
+            Checkbox(checked = selected, onCheckedChange = null)
+            Spacer(modifier = Modifier.width(8.dp))
+        }
         AlbumCover(
             album = album,
             modifier = Modifier
                 .width(56.dp)
-                .height(56.dp),
+                .height(56.dp)
+                .then(
+                    if (selected) {
+                        Modifier.border(
+                            2.dp,
+                            MaterialTheme.colorScheme.primary,
+                            RoundedCornerShape(THUMB_CORNER_DP.dp),
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
         )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -602,6 +727,8 @@ internal fun AlbumListRow(
 @Composable
 private fun AlbumGridCell(
     album: PresentedAlbum,
+    selected: Boolean,
+    selecting: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -610,12 +737,33 @@ private fun AlbumGridCell(
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
-        AlbumCover(
-            album = album,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f),
-        )
+        Box {
+            AlbumCover(
+                album = album,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .then(
+                        if (selected) {
+                            Modifier.border(
+                                2.dp,
+                                MaterialTheme.colorScheme.primary,
+                                RoundedCornerShape(THUMB_CORNER_DP.dp),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
+            )
+            if (selecting) {
+                Checkbox(
+                    checked = selected,
+                    // The row owns the tap: the box is a state indicator, not a second target.
+                    onCheckedChange = null,
+                    modifier = Modifier.align(Alignment.TopEnd),
+                )
+            }
+        }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = album.name + if (album.pinned) " ★" else "",
@@ -714,3 +862,18 @@ private fun sortLabel(mode: AlbumSortMode): String = stringResource(
 )
 
 private val AlbumBarInsets = WindowInsets(0, 0, 0, 0)
+
+/** Album path under a pointer, using the grid's published layout (no extra measuring). */
+private fun albumUnderPointer(
+    gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
+    position: androidx.compose.ui.geometry.Offset,
+    albums: List<PresentedAlbum>,
+): String? {
+    val hit = gridState.layoutInfo.visibleItemsInfo.firstOrNull { item ->
+        position.x >= item.offset.x &&
+            position.x < item.offset.x + item.size.width &&
+            position.y >= item.offset.y &&
+            position.y < item.offset.y + item.size.height
+    } ?: return null
+    return albums.getOrNull(hit.index)?.path
+}

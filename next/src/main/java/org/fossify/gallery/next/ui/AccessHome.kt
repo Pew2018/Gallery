@@ -23,6 +23,7 @@ import org.fossify.gallery.next.ShellInfo
 import org.fossify.gallery.next.access.AccessLevel
 import org.fossify.gallery.next.access.AccessSnapshot
 import org.fossify.gallery.next.browse.AlbumLayout
+import org.fossify.gallery.next.browse.ContentShortcutAction
 import org.fossify.gallery.next.browse.AlbumSortMode
 import org.fossify.gallery.next.browse.HomeNavSlot
 import org.fossify.gallery.next.browse.ContentBrowseResult
@@ -31,6 +32,7 @@ import org.fossify.gallery.next.browse.ContentSortMode
 import org.fossify.gallery.next.browse.PresentedAlbum
 import org.fossify.gallery.next.browse.ResolvedFavorites
 import org.fossify.gallery.next.browse.ResolvedPhotoConfig
+import org.fossify.gallery.next.browse.SelectionState
 import org.fossify.gallery.next.index.Folder
 import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
@@ -49,7 +51,7 @@ fun AccessHome(
     albumPrefs: AlbumHomePrefs,
     contentPrefs: ContentViewPrefs,
     contentBrowse: ContentBrowseResult,
-    selectedIds: Set<String>,
+    selection: SelectionState,
     scanning: Boolean,
     sdkInt: Int,
     showDenial: Boolean,
@@ -74,6 +76,8 @@ fun AccessHome(
     onToggleSelect: (String) -> Unit,
     onEnterSelect: (String) -> Unit,
     onClearSelection: () -> Unit,
+    onFolderSelectionAction: (ContentShortcutAction, List<String>) -> Unit = { _, _ -> },
+    onApplyPaint: (added: Set<String>, removed: Set<String>) -> Unit = { _, _ -> },
     onSetContentSort: (ContentSortMode, Boolean) -> Unit,
     onReshuffleContentRandom: () -> Unit,
     onSetContentGroup: (ContentGroupGranularity) -> Unit,
@@ -105,8 +109,8 @@ fun AccessHome(
     onDeletePermanent: (List<String>) -> Unit = {},
     onRestore: (List<String>) -> Unit = {},
     onEmptyRecycle: () -> Unit = {},
-    onCopyTo: (List<String>, String) -> Unit = { _, _ -> },
-    onMoveTo: (List<String>, String) -> Unit = { _, _ -> },
+    onCopyTo: (List<String>) -> Unit = {},
+    onMoveTo: (List<String>) -> Unit = {},
     onRename: (String, String) -> Unit = { _, _ -> },
     onRotate: (List<String>) -> Unit = {},
     onResize: (List<String>, Int) -> Unit = { _, _ -> },
@@ -220,13 +224,19 @@ fun AccessHome(
                             onToggleFavoriteFolder = onToggleFavoriteFolder,
                             onOpenSettings = onOpenSettings,
                             arranging = albumsArranging,
+                            selection = selection,
+                            onToggleSelect = onToggleSelect,
+                            onEnterSelect = onEnterSelect,
+                            onClearSelection = onClearSelection,
+                            onSelectionAction = onFolderSelectionAction,
+                            onApplyPaint = onApplyPaint,
                         )
                         GalleryDestination.Favorites -> FavoritesHome(
                             pageActive = pageActive,
                             resolved = resolvedFavorites,
                             browse = contentBrowse,
                             prefs = contentPrefs,
-                            selectedIds = selectedIds,
+                            selection = selection,
                             scanning = scanning,
                             onRefresh = onRefresh,
                             onToggleSelect = onToggleSelect,
@@ -326,7 +336,7 @@ fun AccessHome(
                                 title = title,
                                 browse = contentBrowse,
                                 prefs = contentPrefs,
-                                selectedIds = selectedIds,
+                                selection = selection,
                                 scanning = scanning,
                                 isRecycleBin = isRecycle,
                                 onNavigateUp = onNavigateUp.takeIf { showUp },
@@ -334,6 +344,7 @@ fun AccessHome(
                                 onToggleSelect = onToggleSelect,
                                 onEnterSelect = onEnterSelect,
                                 onClearSelection = onClearSelection,
+                                onApplyPaint = onApplyPaint,
                                 onSetSort = onSetContentSort,
                                 onReshuffleRandom = onReshuffleContentRandom,
                                 onSetGroup = onSetContentGroup,

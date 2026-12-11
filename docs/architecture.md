@@ -28,7 +28,7 @@ next/
 | `system` | 外部意图分类、路径解析、文件夹小部件 | 阶段 10 |
 | `backup` | 按类别导入导出（txt/json/zip）、诊断 zip、加载优先级 | 阶段 11 / D035 |
 | `editor` | 图片编辑的 EXIF 回写、位图变换、滤镜与画笔 | 阶段 12 |
-| `ui` | Compose 界面、主题。编辑页在 `ui/editor` | 阶段 0 起 |
+| `ui` | Compose 界面、主题。编辑页在 `ui/editor`，选择顶栏与动作面板在 `SelectionTopBar.kt`，选择器在 `FolderPickerActivity` / `PickerState.kt`，拖选手势在 `SelectionDragModifier.kt` | 阶段 0 起 |
 
 ## 分层
 

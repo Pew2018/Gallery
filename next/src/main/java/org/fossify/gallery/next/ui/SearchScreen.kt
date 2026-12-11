@@ -124,6 +124,8 @@ fun SearchScreen(
                     items(shown, key = { it.path }) { album ->
                         AlbumListRow(
                             album = album,
+                            selected = false,
+                            selecting = false,
                             onClick = { onOpenFolder(album) },
                             onLongClick = {},
                         )

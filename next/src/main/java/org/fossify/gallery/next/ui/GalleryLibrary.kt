@@ -45,9 +45,15 @@ import org.fossify.gallery.next.access.canReadOrdinaryMedia
 import org.fossify.gallery.next.access.openAllFilesSettings
 import org.fossify.gallery.next.access.openApplicationSettings
 import org.fossify.gallery.next.browse.AlbumSortMode
+import java.io.File
 import org.fossify.gallery.next.browse.ContentBrowseResult
+import org.fossify.gallery.next.browse.ContentShortcutAction
+import org.fossify.gallery.next.files.ConflictPolicy
 import org.fossify.gallery.next.browse.HomeNavSlot
 import org.fossify.gallery.next.browse.browseContent
+import org.fossify.gallery.next.browse.SelectionScope
+import org.fossify.gallery.next.browse.noSelection
+import org.fossify.gallery.next.browse.toggle
 import org.fossify.gallery.next.browse.presentAlbums
 import org.fossify.gallery.next.browse.resolveFavorites
 import org.fossify.gallery.next.browse.resolvePhotoConfig
@@ -171,7 +177,16 @@ internal fun GalleryLibrary(
             },
         )
     }
-    var selectedIds by remember { mutableStateOf(emptySet<String>()) }
+    // One selection at a time, and it belongs to the page the user is on. D056: a folder
+    // selection and a media selection are the same model, so the host only swaps the scope
+    // when the page changes (and drops the ids with it).
+    var selection by rememberSaveable(stateSaver = SelectionStateSaver) {
+        mutableStateOf(noSelection(SelectionScope.Media))
+    }
+    val selectedIds: Set<String> = selection.ids
+    fun setSelectedIds(ids: Set<String>) {
+        selection = selection.copy(ids = ids, anchor = selection.anchor?.takeIf { it in ids })
+    }
     // Saveable: the search window now survives opening a folder, so a rotation or a
     // process restart must not wipe the query the user is coming back to.
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -189,13 +204,15 @@ internal fun GalleryLibrary(
     fun resetToDestination(next: GalleryDestination, history: List<GalleryDestination> = emptyList()) {
         destinationHistory = history
         destination = next
-        selectedIds = emptySet()
+        selection = noSelection(selectionScopeFor(next))
         syncHostTab()
     }
     fun navigateTo(next: GalleryDestination, clearSelection: Boolean = true) {
         destinationHistory = historyAfterNavigate(destination, next, destinationHistory)
         destination = next
-        if (clearSelection) selectedIds = emptySet()
+        if (clearSelection && selection.scope != selectionScopeFor(next)) {
+            selection = noSelection(selectionScopeFor(next))
+        }
         syncHostTab()
     }
     fun navigateUpFromDestination(navSlots: List<HomeNavSlot>): Boolean {
@@ -204,7 +221,7 @@ internal fun GalleryLibrary(
         val resolved = resolveNavigateUp(destination, destinationHistory, navSlots, hostTab) ?: return false
         destination = resolved.first
         destinationHistory = resolved.second
-        selectedIds = emptySet()
+        selection = noSelection(selectionScopeFor(resolved.first))
         syncHostTab()
         return true
     }
@@ -252,6 +269,7 @@ internal fun GalleryLibrary(
     fun launchPhotoConfig(intent: Intent) {
         photoConfigLauncher.launch(intent)
     }
+
     fun openSearch() {
         activity.launchHierarchical(SearchActivity.intent(activity))
     }
@@ -346,6 +364,91 @@ internal fun GalleryLibrary(
                 }
             }
         }
+    }
+    // ---- Folder picker (D057) ---
+    // Copy/Move ask for a destination with a real browser instead of a text field. The
+    // request is parked while the picker is open; the answer comes back through the launcher.
+    var pendingPicker by remember { mutableStateOf<TransferPending?>(null) }
+    var pendingConflict by remember { mutableStateOf<TransferPending?>(null) }
+    // Album transfers need a different change (folder vs files), so they ride along separately.
+    var pendingAlbumTransfer by remember { mutableStateOf<AlbumTransfer?>(null) }
+
+    /**
+     * Runs a copy/move, asking for a conflict policy first when the destination already holds
+     * any of the incoming names. "Ask every time" means every operation, not every file: the
+     * sheet offers one decision plus "apply to all".
+     */
+    fun startTransfer(paths: List<String>, destination: String, move: Boolean) {
+        val collisions = collisionNames(paths, File(destination))
+        if (collisions.isEmpty()) {
+            dispatch(if (move) MediaChange.Move(paths, destination) else MediaChange.Copy(paths, destination))
+            return
+        }
+        pendingConflict = TransferPending(paths, move).copy(destination = destination, conflicts = collisions.size)
+    }
+
+    val pickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val pending = pendingPicker ?: return@rememberLauncherForActivityResult
+        pendingPicker = null
+        val picked = pickerResultFrom(result.resultCode, result.data) ?: return@rememberLauncherForActivityResult
+        val target = picked.folders.firstOrNull() ?: return@rememberLauncherForActivityResult
+        val album = pendingAlbumTransfer
+        pendingAlbumTransfer = null
+        if (album != null) {
+            dispatch(
+                if (album.move) {
+                    MediaChange.MoveFolder(album.path, target)
+                } else {
+                    MediaChange.CopyFolder(album.path, target)
+                },
+            )
+            return@rememberLauncherForActivityResult
+        }
+        startTransfer(pending.paths, target, pending.move)
+    }
+
+    /** Opens the picker at [startPath]; the answer runs the copy/move with conflicts handled. */
+    fun openPicker(paths: List<String>, move: Boolean, startPath: String) {
+        if (paths.isEmpty()) return
+        pendingPicker = TransferPending(paths, move)
+        pickerLauncher.launch(
+            PickerRequest(
+                mode = PickerMode.Destination,
+                startPath = startPath,
+                sources = paths,
+                move = move,
+                recycleRoot = runtime.recycleRootPath,
+            ).toIntent(activity),
+        )
+    }
+
+    fun requestCopyTo(paths: List<String>) {
+        if (paths.isEmpty()) return
+        pendingPicker = TransferPending(paths, move = false)
+        pickerLauncher.launch(
+            PickerRequest(
+                mode = PickerMode.Destination,
+                startPath = paths.first().substringBeforeLast('/'),
+                sources = paths,
+                move = false,
+                recycleRoot = runtime.recycleRootPath,
+            ).toIntent(activity),
+        )
+    }
+    fun requestMoveTo(paths: List<String>) {
+        if (paths.isEmpty()) return
+        pendingPicker = TransferPending(paths, move = true)
+        pickerLauncher.launch(
+            PickerRequest(
+                mode = PickerMode.Destination,
+                startPath = paths.first().substringBeforeLast('/'),
+                sources = paths,
+                move = true,
+                recycleRoot = runtime.recycleRootPath,
+            ).toIntent(activity),
+        )
     }
     fun requestChange(change: MediaChange) {
         val now = System.currentTimeMillis()
@@ -810,7 +913,7 @@ internal fun GalleryLibrary(
                         indexReady = indexReady && albumsReady,
                         cellBounds = cellBounds,
                         hiddenItemId = viewerSession?.currentId,
-                        selectedIds = selectedIds,
+                        selection = selection,
                         scanning = scanning,
                         sdkInt = Build.VERSION.SDK_INT,
                         showDenial = showDenial,
@@ -874,13 +977,34 @@ internal fun GalleryLibrary(
                             }
                         },
                         onToggleSelect = { id ->
-                            selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+                            selection = selection.toggle(id)
                         },
                         onEnterSelect = { id ->
                             if (selecting) return@AccessHome
-                            selectedIds = selectedIds + id
+                            selection = selection.withArrowhead(id)
                         },
-                        onClearSelection = { selectedIds = emptySet() },
+                        onClearSelection = { selection = noSelection(selection.scope) },
+                        onApplyPaint = { added, removed ->
+                            if (added.isEmpty() && removed.isEmpty()) return@AccessHome
+                            setSelectedIds((selectedIds + added) - removed)
+                        },
+                        onFolderSelectionAction = { action, paths ->
+                            when (action) {
+                                ContentShortcutAction.Copy -> requestCopyTo(paths)
+                                ContentShortcutAction.Move -> requestMoveTo(paths)
+                                ContentShortcutAction.Favorite -> {
+                                    val allFavorite = paths.isNotEmpty() &&
+                                        paths.all { runtime.favoriteStore.isFolderFavorite(it) }
+                                    paths.forEach { path ->
+                                        runtime.favoriteStore.setFolder(path, favorite = !allFavorite)
+                                    }
+                                    setSelectedIds(selectedIds - paths.toSet())
+                                }
+                                ContentShortcutAction.Delete ->
+                                    requestChange(MediaChange.DeleteFoldersToRecycle(paths))
+                                else -> Unit
+                            }
+                        },
                         onSetContentSort = { sortMode, descending ->
                             val key = layerKey ?: return@AccessHome
                             activity.lifecycleScope.launch {
@@ -973,8 +1097,16 @@ internal fun GalleryLibrary(
                         onDeleteEmptyFolder = { album ->
                             requestChange(MediaChange.DeleteEmptyFolders(listOf(album.path)))
                         },
-                        onCopyAlbum = { album, dest -> requestChange(MediaChange.CopyFolder(album.path, dest)) },
-                        onMoveAlbum = { album, dest -> requestChange(MediaChange.MoveFolder(album.path, dest)) },
+                        // Album transfers use the same picker: a typed path could not be
+                        // validated and silently created a folder on a typo.
+                        onCopyAlbum = { album, dest ->
+                            pendingAlbumTransfer = AlbumTransfer(album.path, move = false)
+                            openPicker(listOf(album.path), move = false, startPath = dest)
+                        },
+                        onMoveAlbum = { album, dest ->
+                            pendingAlbumTransfer = AlbumTransfer(album.path, move = true)
+                            openPicker(listOf(album.path), move = true, startPath = dest)
+                        },
                         folderProperties = { album ->
                             org.fossify.gallery.next.browse.folderPropertiesView(
                                 album = album,
@@ -994,8 +1126,8 @@ internal fun GalleryLibrary(
                         },
                         onRestore = { paths -> dispatch(MediaChange.RestoreFromRecycle(paths)) },
                         onEmptyRecycle = { dispatch(MediaChange.EmptyRecycle) },
-                        onCopyTo = { paths, dest -> dispatch(MediaChange.Copy(paths, dest)) },
-                        onMoveTo = { paths, dest -> dispatch(MediaChange.Move(paths, dest)) },
+                        onCopyTo = { paths -> requestCopyTo(paths) },
+                        onMoveTo = { paths -> requestMoveTo(paths) },
                         onRename = { path, name -> dispatch(MediaChange.Rename(path, name)) },
                         onRotate = { paths -> dispatch(MediaChange.Rotate(paths, 90)) },
                         onResize = { paths, size -> dispatch(MediaChange.Resize(paths, size, size)) },
@@ -1014,7 +1146,7 @@ internal fun GalleryLibrary(
                             paths.forEach { path ->
                                 runtime.favoriteStore.setFile(path, favorite = !allFavorite)
                             }
-                            if (allFavorite) selectedIds = selectedIds - paths.toSet()
+                            if (allFavorite) setSelectedIds(selectedIds - paths.toSet())
                         },
                         isFolderFavorite = { path -> runtime.favoriteStore.isFolderFavorite(path) },
                         favoriteFileIds = favoriteState.files,
@@ -1084,7 +1216,7 @@ internal fun GalleryLibrary(
                         onSearchQueryChange = { next ->
                             if (next != searchQuery) {
                                 searchQuery = next
-                                selectedIds = emptySet()
+                                selection = noSelection(selection.scope)
                             }
                         },
                         onOpenSearch = { openSearch() },
@@ -1106,7 +1238,7 @@ internal fun GalleryLibrary(
                             } else {
                                 localNameQueries + (key to next)
                             }
-                            selectedIds = emptySet()
+                            selection = noSelection(selection.scope)
                         },
                         onOpenSettings = { activity.launchSettings(SettingsPage.Home) },
                         selectionHint = when (surface) {
@@ -1168,7 +1300,26 @@ internal fun GalleryLibrary(
                         }
                     }
                     PredictiveBackCommit(enabled = selectedIds.isNotEmpty() && session == null) {
-                        selectedIds = emptySet()
+                        selection = noSelection(selection.scope)
+                    }
+                    pendingConflict?.let { transfer ->
+                        ConflictSheet(
+                            count = transfer.conflicts,
+                            onDismiss = { pendingConflict = null },
+                            onDecide = { policy, _ ->
+                                pendingConflict = null
+                                dispatch(
+                                    if (transfer.move) {
+                                        MediaChange.Move(transfer.paths, transfer.destination, policy)
+                                    } else {
+                                        MediaChange.Copy(transfer.paths, transfer.destination, policy)
+                                    },
+                                )
+                                // The grid closes its own selection after a transfer; this path
+                                // only fires for the album list and the "more" sheet.
+                                selection = noSelection(selection.scope)
+                            },
+                        )
                     }
                     if (session != null) {
                         ViewerScreen(

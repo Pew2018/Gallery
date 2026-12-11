@@ -953,3 +953,55 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 **代价**：改尺寸多了一次点击；静止状态看不到三分线（对齐参考变弱，但拖动时立刻出现）；摘要（裁切输出尺寸）与 sheet（整图尺寸）是两个概念，放在同一行需要靠"调整尺寸"的措辞区分。
 
 **回滚**：恢复 5 行面板与 `SizeField`/`horizontalScroll`，`onResize` 改回 `() -> Unit`；`CropOverlay` 画回四边中点短棒与常显网格（alpha 0.35）；去掉 `AnimatedContent`、`ResizeSheet` 与"重置"按钮及 4 条文案。
+
+## D056 选择顶栏：固定五项，复制/移动/分享移入分组面板
+
+**背景**：选择态顶栏直接复用浏览工具条的快捷动作，默认值是 分享/删除/复制到/移动到/收藏，于是顶栏出现 5 个无文字图标，删除紧挨复制；溢出菜单把 17 个动作平铺在一个下拉里，没有分组。
+
+**决定**：
+
+1. 顶栏固定为「退出 / 已选 N 项（+类型与体积摘要）/ 收藏 / 更多 / 删除」，与 `ContentShortcuts` 解耦；浏览顶栏仍然读用户配置的快捷方式。
+2. 复制到、移动到、分享进入「更多」面板的「转移」分组；面板按 选择 / 转移 / 编辑 / 信息 / 危险 分组，不可用项**不显示**并在底部说明「含视频，已隐藏 N 个仅图片可用的操作」。
+3. 动作可用性抽成纯函数 `selectionActionsFor(SelectionActionContext)`：视频在选中集合里时旋转/改尺寸/修正拍摄时间消失；重命名、设为、打印、快捷方式只在单选时出现；回收站只给恢复与删除。
+4. 相册页复用同一顶栏与面板，动作集为 复制到/移动到/收藏/隐藏/删除。
+5. 顶栏切换同步引入 `SelectionState(scope, ids, anchor)`（`browse/SelectionModel.kt`），选择从「一组路径」升级为「带作用域与锚点的模型」，为 D057 的连续选择铺路。
+
+**代价**：复制到、移动到、分享各自多一次点击；摘要行在 1.3 倍字号下最多显示一行（截断而不换行）。
+
+**回滚**：`SelectionTopBar` 换回原来的 `TopAppBar` + `toolbarShortcuts.forEach`，面板换回 `ExpressiveDropdownMenu`。
+
+## D057 选择器改全屏 Activity，文件夹与文件均可多选
+
+**背景**：复制到/移动到只有一个空文本框，label 是「目标文件夹路径」，用户必须从零手打绝对路径；后端 `ensureParentDirectories` 直接 `mkdirs`，打错一个字母就在磁盘上静默建出一串新目录，文件落进去后在应用里再也看不到。相册的复制/移动是另一套同样的输入框。仓库里没有任何 SAF 实现（`grep ACTION_OPEN_DOCUMENT_TREE` 为空），所以「完整文件浏览」只能靠 `File.listFiles`（需 AllFiles）或索引快照。
+
+**决定**：
+
+1. 新增 `FolderPickerActivity`（全屏窗口，不是 `ModalBottomSheet`）：sheet 的拖拽手柄会和列表滚动抢手势，而且返回栈要单独协调；独立 Activity 与现有搜索/文件夹/编辑窗口一致，「返回 = 上一层目录」自然成立。
+2. 选择器内部拆成三个互不引用的状态：`cursor`（浏览位置）、`chosenFolders`、`chosenFiles`。混成一个路径变量会让「浏览 A 但已勾 B 和 C」无法表达。
+3. 行交互分权：点整行 = 勾选，点行尾 `›` = 进入目录。
+4. 允许同层多个文件夹，**禁止父子混选**（`relatedFolders`）：含父含子的目标集合没有正确复制语义，同一批文件会被写两遍。
+5. 底部动作条常驻「新建文件夹」；新建即进入并自动勾选。`createFolder` 是全项目唯一创建目录的地方，并做名称校验（非法字符、`..`、同名）。
+6. 路径条保留「输入路径」作为高级逃生口，但必须走 `validateDestination`：不存在只报错，绝不创建。
+7. 后端硬化：`copyItems` / `moveItems` / `copyFolder` / `moveFolder` 在目标不存在时返回 `error_dest_missing`，不再 `mkdirs`；目标是自身后代时返回 `error_dest_descendant`。`ensureParentDirectories` 只服务回收站内部的移动。
+8. 相册的复制/移动改用同一个选择器；网格与相册列表里原来的目标路径对话框被删除。
+9. 连续选择：长按（系统长按超时）后拖动即刷选，靠上下边缘 56dp 时自动滚动（2–14dp/帧）。落在未选中的项上是追加，落在已选中的项上是取消；区间每一步都从手势开始时的集合重算，因此往回拖会缩小而不是累加。松手后锚点移到最后一个经过项，再次长按拖动继续追加。手势期间位移全部 `consume()`，否则列表会滚动把区间带跑。
+
+**代价**：拖选手势与捏合缩放、右缘刷条共用同一层 pointer，边缘滚动和快速反向拖需要在真机上再调；选择器在只有普通媒体权限时不列磁盘文件，只提示去授予所有文件访问。
+
+**回滚**：删除 `FolderPickerActivity`、`PickerState.kt`、`PickerContract.kt`、`SelectionDragModifier.kt`，四个入口改回 `MediaChange.Copy(paths, dest)` 并恢复对话框；后端四个函数的 `isDirectory` 判断与 `isDescendantPath` 判断可单独保留（它们是纯修复）。
+
+## D058 同名冲突：每次操作询问一次，覆盖不进回收站
+
+**背景**：冲突策略原先是 `uniqueDestination` 静默改名，用户不知道目标目录里多出一批 `(1)` 文件。要求「每次检测到冲突都弹窗让用户明确选择重命名/跳过/覆盖」。
+
+**决定**：
+
+1. 「每次」按**每次操作**实现，不是每个文件：一次预检列出冲突数量，弹一次 `ConflictSheet`（重命名 / 跳过 / 覆盖 + 「应用于本次全部 N 项」默认勾选）。批量移动 40 张、冲突 12 个只问一次；用户取消「应用于全部」才逐项询问。
+2. `ConflictPolicy` 三态进 `MediaChange.Copy/Move` 的可选字段；为空时执行器一律按 `Rename` 处理，保证老路径行为不变。
+3. **覆盖直接替换目标文件，不进回收站**（用户明确不需要「一律移入回收站」）。界面必须在选择「覆盖」时用错误色写明不可撤销，这是不可逆操作唯一可接受的呈现方式。
+4. `Skip` 不计为失败：结果里 `skippedCount` 单独记，提示「N 项已跳过」；失败项与跳过项分开统计。
+5. 相册整目录的复制/移动仍走 `Rename` 冲突策略（不做覆盖），因为目录级覆盖的语义无法向用户解释清楚。
+
+**代价**：覆盖不可撤销，误操作只能靠再次复制回来；预检只读目标目录的直接子项，嵌套目录里的同名文件不在本次询问范围内。
+
+**回滚**：`MediaChange.Copy/Move` 去掉 `conflicts` 字段，`ConflictSheet` 与 `collisionNames` 删除，`MediaChangeResult.skippedCount/renamedCount` 保留无害。

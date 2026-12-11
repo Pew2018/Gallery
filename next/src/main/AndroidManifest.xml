@@ -199,6 +199,13 @@
             android:theme="@style/Theme.GalleryNext" />
 
         <activity
+            android:name=".FolderPickerActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density|fontScale|layoutDirection|colorMode|fontWeightAdjustment"
+            android:enableOnBackInvokedCallback="true"
+            android:exported="false"
+            android:theme="@style/Theme.GalleryNext" />
+
+        <activity
             android:name=".SearchActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density|fontScale|layoutDirection|colorMode|fontWeightAdjustment"
             android:enableOnBackInvokedCallback="true"

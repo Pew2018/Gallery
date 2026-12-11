@@ -236,3 +236,19 @@ data class IndexSnapshot(
 `jpg` `jpeg` `png` `webp` `gif` `heic` `heif` `avif` `jxl` `svg` `bmp` `dng` `nef` `cr2` `arw` `orf` `rw2` `raf` `pef` `srw` `mp4` `mkv` `webm` `mov` `3gp`
 
 不在表里的文件即使有 `AllFiles` 也不进快照。
+
+## 选择与选择器（D056–D058）
+
+- **选择状态**只属于当前页面：`SelectionState(scope, ids, anchor)`，`ids` 是规范化绝对路径的 `Set`。`scope` 只有 `Media` 与 `Folder` 两种；从相册页切到媒体页（或反过来）会清空选择，不做跨容器选择集。`anchor` 是一次连续刷选的起点，松手后移到最后一个经过项。
+- **选择顶栏**固定为「退出 / 计数与摘要 / 收藏 / 更多 / 删除」，不读用户配置的浏览快捷方式。复制到、移动到、分享在「更多」面板的「转移」分组里。
+- **文件夹选择器**（`FolderPickerActivity`）是独立窗口，返回 `PickerResult(folders, files)`。它内部有两个互不相关的状态：`cursor`（浏览位置）与 `chosenFolders`/`chosenFiles`（勾选集合），所以「浏览 A、已勾 B 与 C」成立。
+  - 目的模式只接受文件夹，且拒绝同时勾选父子层（`relatedFolders`）。
+  - 源模式可同时勾选文件夹与文件。
+  - 「新建文件夹」是唯一允许创建目录的入口（`createFolder`）；输入路径与复制/移动的目标都只做校验，不存在就报错。
+- **目标校验**（`validateDestination`）在确认前执行，返回 `Missing / NotDirectory / NotWritable / SameParent / Descendant / InRecycle / CrossVolume / LowSpace` 之一。`DestinationProblem.CrossVolume` 只拦移动，不拦复制。
+- **同名冲突**每次复制/移动都询问一次，策略是 `ConflictPolicy.Rename | Skip | Replace`，可「应用于本次全部」。
+  - `Rename` 保留两边，新项命名沿用 `uniqueDestination` 的 ` (1)` 规则。
+  - `Skip` 不计为失败，`MediaChangeResult.skippedCount` 记数。
+  - `Replace` **直接覆盖目标文件，不进回收站，不可撤销**；界面必须在选择时用错误色说明这一点；执行器在没有策略时一律退回 `Rename`。
+- **捕获进快照**：`MediaChange.Copy` / `Move` 新增可选 `conflicts` 字段，缺省为空等价于历史行为（自动重命名）。`MediaChangeResult` 新增 `skippedCount`、`renamedCount`。
+- **绝不自建目标目录**：`copyItems` / `moveItems` / `copyFolder` / `moveFolder` 在目标不存在时返回 `error_dest_missing`，不再 `mkdirs`；`moveFolder` / `copyFolder` 在目标是自身后代时返回 `error_dest_descendant`。
