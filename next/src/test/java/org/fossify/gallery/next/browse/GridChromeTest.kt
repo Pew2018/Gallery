@@ -90,60 +90,46 @@ class GridChromeTest {
     }
 
     @Test
-    fun revealItemOnScreenDetectsPartialAndFullVisibility() {
-        assertEquals(true, revealItemOnScreen(800, 200, 1000))
-        assertEquals(true, revealItemOnScreen(400, 200, 1000))
-        assertEquals(true, revealItemOnScreen(900, 200, 1000))
-        assertEquals(false, revealItemOnScreen(1100, 200, 1000))
-        assertEquals(false, revealItemOnScreen(-400, 200, 1000))
-        assertEquals(false, revealItemOnScreen(0, 0, 1000))
+    fun closeRecentersUnlessMoreThanThreeQuartersAreVisible() {
+        assertEquals(false, isComfortablyVisible(0f))
+        assertEquals(false, isComfortablyVisible(0.5f))
+        assertEquals(false, isComfortablyVisible(0.74f))
+        // "More than three quarters" excludes exactly three quarters.
+        assertEquals(false, isComfortablyVisible(0.75f))
+        assertEquals(true, isComfortablyVisible(0.7501f))
+        assertEquals(true, isComfortablyVisible(1f))
+        assertEquals(true, isComfortablyVisible(0.9f, threshold = 0.85f))
     }
 
     @Test
-    fun revealCentersOffScreenTargetsAndClampsEdges() {
-        // Callers skip revealCenterDelta when revealItemOnScreen is true.
-        // Off-center but on-screen math still returns a delta for the helper.
-        assertEquals(
-            400,
-            revealCenterDelta(
-                itemStartPx = 800,
-                itemSizePx = 200,
-                viewportSizePx = 1000,
-                maxScrollBackwardPx = 5000,
-                maxScrollForwardPx = 5000,
-            ),
+    fun slotOfFlatIndexInvertsFlatIndexForSlot() {
+        val groups = listOf(
+            GroupSpan(key = "2026-01", count = 3),
+            GroupSpan(key = "2026-02", count = 2),
         )
-        assertEquals(
-            0,
-            revealCenterDelta(
-                itemStartPx = 0,
-                itemSizePx = 200,
-                viewportSizePx = 1000,
-                maxScrollBackwardPx = 0,
-                maxScrollForwardPx = 5000,
-            ),
-        )
-        assertEquals(
-            20,
-            revealCenterDelta(
-                itemStartPx = 1100,
-                itemSizePx = 200,
-                viewportSizePx = 1000,
-                maxScrollBackwardPx = 5000,
-                maxScrollForwardPx = 20,
-            ),
-        )
-        assertEquals(
-            0,
-            revealCenterDelta(
-                itemStartPx = 400,
-                itemSizePx = 200,
-                viewportSizePx = 1000,
-                maxScrollBackwardPx = 5000,
-                maxScrollForwardPx = 5000,
-            ),
-        )
-        assertEquals(0, revealCenterDelta(0, 0, 1000, 10, 10))
+        // Slots: 0 header, 1..3 items, 4 header, 5..6 items.
+        assertEquals(1, slotOfFlatIndex(groups, showHeaders = true, flatIndex = 0))
+        assertEquals(3, slotOfFlatIndex(groups, showHeaders = true, flatIndex = 2))
+        assertEquals(5, slotOfFlatIndex(groups, showHeaders = true, flatIndex = 3))
+        assertEquals(6, slotOfFlatIndex(groups, showHeaders = true, flatIndex = 4))
+        assertNull(slotOfFlatIndex(groups, showHeaders = true, flatIndex = 5))
+        assertNull(slotOfFlatIndex(groups, showHeaders = true, flatIndex = -1))
+
+        // Without headers the flat index is the slot index.
+        for (flat in 0..4) {
+            assertEquals(flat, slotOfFlatIndex(groups, showHeaders = false, flatIndex = flat))
+        }
+
+        // Round trip against the other direction, headers included.
+        for (flat in 0..4) {
+            val slot = slotOfFlatIndex(groups, showHeaders = true, flatIndex = flat)!!
+            assertEquals(flat, flatIndexForSlot(groups, showHeaders = true, slot = slot))
+        }
+
+        // An unkeyed group spends no slot on a header.
+        val blank = listOf(GroupSpan(key = "", count = 2))
+        assertEquals(1, slotOfFlatIndex(blank, showHeaders = true, flatIndex = 1))
+        assertNull(slotOfFlatIndex(blank, showHeaders = true, flatIndex = 2))
     }
 
     @Test

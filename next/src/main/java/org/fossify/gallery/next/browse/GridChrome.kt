@@ -39,44 +39,20 @@ fun dateKeyForFirstVisible(slots: List<LazyGroupSlot>, firstVisibleIndex: Int): 
     return null
 }
 
-/**
- * Whether [itemStartPx]..+[itemSizePx] already sits inside the viewport.
- * Partial visibility counts as on-screen: the close flight can land on the
- * composed cell, so the grid must not scroll it toward the center again.
- */
-fun revealItemOnScreen(
-    itemStartPx: Int,
-    itemSizePx: Int,
-    viewportSizePx: Int,
-): Boolean {
-    if (itemSizePx <= 0 || viewportSizePx <= 0) return false
-    return itemStartPx < viewportSizePx && itemStartPx + itemSizePx > 0
-}
+/** A cell counts as already in place only when more than three quarters of it shows. */
+const val COMFORTABLE_VISIBLE_FRACTION = 0.75f
 
 /**
- * Scroll delta, in px, that moves an item toward the viewport center.
- * Positive scrolls the item upward. The delta is clamped to the remaining
- * scroll range, so a target near the start or end is only brought on screen
- * and is not pulled into the center past the content edge.
- * [itemStartPx] is relative to the viewport start.
+ * Whether a thumbnail is visible enough that the grid must not move on viewer close.
  *
- * Callers must skip this when [revealItemOnScreen] is already true so an
- * on-screen thumbnail is not recentered after the viewer closes.
+ * Strictly greater than [threshold]: "more than three quarters" is not "three quarters",
+ * and the difference is one assertion in `GridChromeTest`. Scoring it any looser would
+ * leave a cell half under the navigation bar without a recentre.
  */
-fun revealCenterDelta(
-    itemStartPx: Int,
-    itemSizePx: Int,
-    viewportSizePx: Int,
-    maxScrollBackwardPx: Int,
-    maxScrollForwardPx: Int,
-): Int {
-    if (itemSizePx <= 0 || viewportSizePx <= 0) return 0
-    val desired = (itemStartPx + itemSizePx / 2) - viewportSizePx / 2
-    return desired.coerceIn(
-        -maxScrollBackwardPx.coerceAtLeast(0),
-        maxScrollForwardPx.coerceAtLeast(0),
-    )
-}
+fun isComfortablyVisible(
+    visibleFraction: Float,
+    threshold: Float = COMFORTABLE_VISIBLE_FRACTION,
+): Boolean = visibleFraction > threshold
 
 /**
  * First lazy slot for a scrub position, in the *scrollable* range: 0 lands at
@@ -175,4 +151,25 @@ fun lazySlotOf(
     val current = groups.getOrNull(groupIndex)
     if (current != null && showHeaders && current.key.isNotEmpty()) slot += 1
     return slot + itemIndex.coerceAtLeast(0)
+}
+
+/**
+ * Lazy slot for an item in flat media order, or null when the index is past the end.
+ *
+ * The other half of [flatIndexForSlot]: a group header occupies a slot but carries no
+ * media, so scrolling to a flat index without this conversion lands one row off for
+ * every header above the target. This is what the close reveal scrolls to (D066).
+ */
+fun slotOfFlatIndex(groups: List<GroupSpan>, showHeaders: Boolean, flatIndex: Int): Int? {
+    if (flatIndex < 0) return null
+    var slot = 0
+    var flat = 0
+    for (group in groups) {
+        val header = if (showHeaders && group.key.isNotEmpty()) 1 else 0
+        val count = group.count.coerceAtLeast(0)
+        if (flatIndex < flat + count) return slot + header + (flatIndex - flat)
+        slot += header + count
+        flat += count
+    }
+    return null
 }

@@ -1,6 +1,5 @@
 package org.fossify.gallery.next.viewer
 
-import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -117,8 +116,16 @@ data class CropWindow(
     val right: Float,
     val bottom: Float,
 ) {
+    val width: Float get() = right - left
+    val height: Float get() = bottom - top
+
     val coversFullPhoto: Boolean
         get() = left <= 0.001f && top <= 0.001f && right >= 0.999f && bottom >= 0.999f
+
+    companion object {
+        /** The whole photo: what a settled page draws. */
+        val Full = CropWindow(0f, 0f, 1f, 1f)
+    }
 }
 
 fun lerpUnit(start: Float, end: Float, t: Float): Float {
@@ -201,38 +208,42 @@ fun centeredFitRect(
 }
 
 /**
- * Largest [photoAspect] rectangle contained in [bounds], centered.
- * The whole photo stays visible; a square cell letterboxes the leftover.
- */fun containRect(bounds: ViewerRect, photoAspect: Float): ViewerRect {
-    if (bounds.width <= 0f || bounds.height <= 0f || photoAspect <= 0f) return ViewerRect.Zero
-    val fitted = aspectFitRect(bounds.width, bounds.height, photoAspect)
-    return ViewerRect(
-        left = bounds.left + fitted.left,
-        top = bounds.top + fitted.top,
-        right = bounds.left + fitted.right,
-        bottom = bounds.top + fitted.bottom,
-    )
-}
+ * One frame of the thumbnail → full screen flight, and of its reverse.
+ *
+ * [rect] is where the photo box is drawn; [crop] is the part of the source that fills
+ * it. Keeping the two apart is what lets the flight start on the cell itself: a square
+ * cell draws a square center crop, and the window opens as the box grows. Interpolating
+ * the rect alone forced the start rect to be normalised to the photo's aspect, so the
+ * first frame snapped from the cell's crop to a letterboxed thumbnail (D065).
+ */
+data class FlightFrame(
+    val rect: ViewerRect,
+    val crop: CropWindow,
+)
 
 /**
- * Flying photo rect. Aspect stays [photoAspect] for the whole flight.
- * Center and size lerp from the photo contained in the cell to [fit].
- * At t = 1 the rect is [fit] when [fit] already has [photoAspect].
+ * Flight pose at [t]: 0 is the cell, 1 is the full-screen fit rect.
+ *
+ * All four edges lerp, so t = 0 is exactly [cell] and t = 1 is exactly [fit]. The crop
+ * is the centered window whose pixel aspect matches the rect, so the photo is never
+ * stretched; it only opens. At t = 0 that window is the cell's own `ContentScale.Crop`
+ * window, i.e. the first frame is the thumbnail the user tapped.
  */
-fun flightRect(
+fun flightFrame(
     cell: ViewerRect,
     fit: ViewerRect,
     photoAspect: Float,
     t: Float,
-): ViewerRect {
-    val aspect = photoAspect.coerceAtLeast(0.0001f)
-    val start = containRect(cell, aspect)
-    val end = if (fit.height > 0f && abs(fit.aspect - aspect) < 0.02f) fit else containRect(fit, aspect)
-    val width = lerpUnit(start.width, end.width, t).coerceAtLeast(0f)
-    val height = width / aspect
-    val cx = lerpUnit(start.centerX, end.centerX, t)
-    val cy = lerpUnit(start.centerY, end.centerY, t)
-    return ViewerRect(cx - width / 2f, cy - height / 2f, cx + width / 2f, cy + height / 2f)
+): FlightFrame {
+    val p = t.coerceIn(0f, 1f)
+    val rect = ViewerRect(
+        left = lerpUnit(cell.left, fit.left, p),
+        top = lerpUnit(cell.top, fit.top, p),
+        right = lerpUnit(cell.right, fit.right, p),
+        bottom = lerpUnit(cell.bottom, fit.bottom, p),
+    )
+    val aspect = if (rect.width > 0.01f && rect.height > 0.01f) rect.aspect else photoAspect
+    return FlightFrame(rect = rect, crop = centerCropWindow(photoAspect, aspect))
 }
 
 /**

@@ -1111,3 +1111,45 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 **代价**：没有文字标题后，「转移 / 编辑 / 信息」的语义只能靠动作名与图标读出；分割线替代了 M3 原生的组间距，属于对 Expressive 形状语言的本地化偏离。
 
 **回滚**：`ExpressiveMenuSection` 改回 `ExpressiveMenuGroup`，删除分割线与表面色，恢复 `SelectionMenuSection.title` 的渲染。
+
+## D065 飞行的第一帧就是格子：矩形插值，裁切窗同步展开
+
+**背景**：D016 第 1 条让飞行全程保持照片宽高比，起点取「格子内的 contain 矩形」。代价条目里已经承认了后果：飞行开始时照片比正方形格子更小。实际观感是点开缩略图后，方框里的图先由「方形中心裁切」变成「照片原始比例 + 留白」，再放大 —— 第一步就跳了一次，横竖图尤其明显（方图恰好没有这个差别，所以一直没被发现）。
+
+根因是三处叠加：`flightRect` 把起点归一到 `containRect(cell, 照片比例)`；绘制方式在飞行开始时由 `ContentScale.Crop` 切成 `Fit`；底层缩略图与顶层解码图都按 `Fit` 画，整个飞行过程都没有"裁切"这件事。
+
+**决定**：
+
+1. 飞行单元从「一个矩形」变成 `FlightFrame(rect, crop)`：`rect` 是画面被画到哪儿，`crop` 是用源图的哪一块填满它。四边同时插值，因此 t=0 恰为格子、t=1 恰为 fit 矩形。
+2. `crop` 取「以当前 rect 比例为画面比例的居中窗口」（复用 `centerCropWindow`）。t=0 时它与格子的 `ContentScale.Crop` 是同一个像素集合；t=1 时它 `coversFullPhoto`。中间任一帧满足「窗口像素比例 × 照片比例 = 矩形比例」，即零形变；窗口宽度/高度单调不减，只展开不回卷。
+3. 圆角不放进 `FlightFrame`：按钮/返回路径从格子圆角起，下滑路径从手势当前圆角起，两者起点不同，继续由各自的 `clipRadius` 插值。
+4. 飞行与落定共用一条栅格化：`CoverThumbnail` 增加 `crop` 参数（非空时优先于 `contentScale`），`ContainImage` 接受 `crop`（静止时为 null 即原来的 fit 行为）。`drawImageCropped` 是唯一入口，所以「格子、封面、解码图」三者的像素可以逐帧对齐。
+5. 视频页同改：飞行中封面 `crop` 生效、`mediaRect` 改为填满帧（不再先把视频比例的盒子塞进帧里）；播放器本来就只在落定后启用。
+6. 动图（GIF/APNG/WebP/SVG）飞行期间不挂 `AndroidView`：平台 `ImageView` 只能 fit/fill，给不了源窗口，这 300ms 由封面承担，落地后再换成动图。
+
+**代价**：`flightRect` 与 `containRect` 下线，`ViewerPoseTest` 里钉住旧契约的三条断言重写；`contentScale = if (flying) Fit else Crop` 这行代码消失，换成 `crop` 参数，读代码时要靠 `FlightFrame` 的文档理解飞行语义。中间帧会看到裁切窗慢慢"揭开"（全景横图中段只显示约一半宽度），这是连续过渡的必然，不是缺陷。
+
+**回滚**：恢复 `containRect` + 按比例裁切的 `flightRect`，飞行绘制改回 `ContentScale.Fit`，`CoverThumbnail.crop` 与 `drawImageCropped` 变回私有。
+
+---
+
+## D066 关闭时按当前页定位缩略图；已在屏幕内超过四分之三则不动
+
+**背景**：A 进全屏、翻到 B 再关闭，列表仍停在 A。原因不是"没恢复位置"，而是三件事叠在一起：`onClose` 只清 `ViewerSession`（同一个 Activity 里网格一直在组合中，`gridState` 原样保留，没有任何路径会通知它）；关闭飞行的落点 `landingCell()` 在 B 不在组合里时退回 `session.heroCell` —— 那是 **A** 的矩形，于是飞行本身就飞错了地方；`CellBoundsStore` 从不删除回收格子的旧矩形，残留矩形可能恰好落在视口内，让判定与落点都拿到过期数据。
+
+**决定**：
+
+1. **判定口径**：目标缩略图矩形与网格视口矩形的相交面积 ÷ 缩略图面积。两个矩形都已在 `CellBoundsStore` 里（root 空间），不新增量测。视口 = `LazyGrid`/`LazyColumn` 的 root 边界，底部再扣掉浮动底栏 —— 否则一个 80% "可见"但被底栏压住一半的格子会被判成无需定位。
+2. **阈值严格**「超过四分之三」：`visibleFraction > 0.75` 不定位，`== 0.75` 定位（`isComfortablyVisible`，`CloseReveal` 测试里钉住 0.74 / 0.75 / 0.7501 三个点）。
+3. **不在打开时做快照**：查看器期间网格不可滚动，「关闭时读到的可见度」与「进入全屏前那一刻」是同一个量的两次读取；若这期间布局确实变了（旋转、排序、删除重排），实时读才是对的。快照会引入一类过期 bug，而收益为零。
+4. **通道**：`ViewerLandingBridge`（经 `LocalViewerLanding` 注入，不穿透 `AccessHome`/`FavoritesHome`）。请求带 `token`，网格消费后 `complete`，超时方清除 `pending`，因此一次关闭最多被回答一次。没有网格的宿主（外部 `VIEW`）取到 null，行为与改动前一致。
+5. **时机**：关闭先锁页（fling 中用 `targetPage`，并 `scrollToPage` + `setIndex` 落定），再判可见度；需要移动时**先**滚动（`scrollToItem` 瞬时 + 等布局 + `scrollBy` 居中）再开始飞行。此刻遮罩 `liveScrim = 1`、整窗不透明，网格的跳变看不见；等飞行开始后再滚，就会看见列表跳一下。
+6. **下滑提交分开处理**：`commitDismiss` 的 `startScrim` 常为 0.5，网格已可见。规则是 `startScrim >= 0.98` 才预定位，否则请求标 `scrollNow = false`，网格记下目标，等 `viewerOpen` 变回 false 后再用 `fastEffectsSpec` 的 `animateScrollBy` 收尾。
+7. **快速路径**：可见度由 viewer 侧直接读 `CellBoundsStore`（新增 `visibleFraction(pageKey, id)`）。已超过四分之三就完全不走通道，关闭不增加任何帧；只有需要移动时才付 1–2 帧，且隐藏在遮罩后。
+8. **落点优先级**：网格应答的矩形 > `resolveCell(当前页)` > （当前页 == 打开时那一页 ? `session.heroCell` : 中央方块）。最后一条是必须的，否则翻页后解析失败会飞回 A。
+9. **回收清理**：`items{}` 里 `DisposableEffect(item.id) { onDispose { cellBounds.remove(id) } }`。数据前提被修正后，判定与落点才可信。
+10. **按页记录尺寸**：`pageSizes` 记录每个已上屏页面的旋转后尺寸，关闭时用目标页的尺寸算 `crop`，避免"翻页后立刻关闭"用上一张的比例。
+
+**代价**：关闭路径多了一次挂起（超时 48ms、两帧），会推迟飞行起步；下滑关闭多一次飞行后的短滚动（≈180ms）；`revealItemOnScreen` / `revealCenterDelta` 下线（它们编码的是"部分可见即不滚"的旧规则），换成 `isComfortablyVisible` 与 `slotOfFlatIndex`。预测性返回未接入查看器（仍是普通 `BackHandler`），若将来接入，定位必须放在提交处而不是手势中。
+
+**回滚**：`LocalViewerLanding` 置空即回到改动前（`landingCell` 丢掉 `resolved` 分支、恢复 `heroCell` 兜底即可）；网格侧的视口发布与 dispose 清理可独立保留。

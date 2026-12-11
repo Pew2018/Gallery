@@ -9,6 +9,7 @@ import android.provider.MediaStore
 import android.util.LruCache
 import android.util.Size
 import androidx.exifinterface.media.ExifInterface
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -24,19 +25,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import android.net.Uri
 import java.io.File
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.fossify.gallery.next.editor.applyOrientation
 import org.fossify.gallery.next.editor.orientationDegrees
+import org.fossify.gallery.next.viewer.CropWindow
 import org.fossify.gallery.next.viewer.pixelsAfterExifQuarterTurns
 import org.fossify.gallery.next.viewer.THUMB_CORNER_DP
 
@@ -130,6 +137,12 @@ fun CoverThumbnail(
     mediaStoreId: Long? = null,
     video: Boolean = false,
     contentScale: ContentScale = ContentScale.Crop,
+    /**
+     * Source window, in 0..1 of the decoded bitmap, stretched to fill the box. Takes
+     * precedence over [contentScale]: a flying thumbnail draws exactly the crop the grid
+     * was showing, and the window is the only thing that changes as the box grows (D065).
+     */
+    crop: CropWindow? = null,
     cornerRadius: Dp = THUMB_CORNER_DP.dp,
     drawPlaceholder: Boolean = true,
     /**
@@ -174,14 +187,46 @@ fun CoverThumbnail(
             .background(if (bmp == null || drawPlaceholder) placeholder else Color.Transparent),
     ) {
         if (bmp != null) {
-            Image(
-                bitmap = bmp.asImageBitmap(),
-                contentDescription = null,
-                contentScale = contentScale,
-                modifier = Modifier.fillMaxSize(),
-            )
+            if (crop != null) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawImageCropped(bmp.asImageBitmap(), crop)
+                }
+            } else {
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = contentScale,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
+}
+
+/**
+ * Draws [crop] of [image] stretched over the whole drawing area.
+ *
+ * This is the one rasteriser for "show this window of this photo": the viewer's flight
+ * and the page under it both go through it, so their pixels agree frame for frame. For a
+ * window that matches the box aspect it is identical to `ContentScale.Crop`.
+ */
+internal fun DrawScope.drawImageCropped(image: ImageBitmap, crop: CropWindow) {
+    if (image.width <= 0 || image.height <= 0) return
+    if (size.width <= 1f || size.height <= 1f) return
+    val srcW = (image.width * crop.width).roundToInt().coerceIn(1, image.width)
+    val srcH = (image.height * crop.height).roundToInt().coerceIn(1, image.height)
+    val srcX = (image.width * crop.left).roundToInt().coerceIn(0, image.width - srcW)
+    val srcY = (image.height * crop.top).roundToInt().coerceIn(0, image.height - srcH)
+    drawImage(
+        image = image,
+        srcOffset = IntOffset(srcX, srcY),
+        srcSize = IntSize(srcW, srcH),
+        dstOffset = IntOffset.Zero,
+        dstSize = IntSize(
+            size.width.roundToInt().coerceAtLeast(1),
+            size.height.roundToInt().coerceAtLeast(1),
+        ),
+    )
 }
 
 internal fun decodeViewerBitmap(path: String, maxPx: Int): Bitmap? {

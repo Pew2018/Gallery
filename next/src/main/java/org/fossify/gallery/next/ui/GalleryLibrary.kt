@@ -676,6 +676,11 @@ internal fun GalleryLibrary(
     // page, so the two surfaces never disagree.
     val viewerPrefsScope = rememberCoroutineScope()
     val cellBounds = remember { CellBoundsStore() }
+    // Close hand-off between the viewer overlay and whichever grid it opened over (D066).
+    val viewerLanding = remember { ViewerLandingBridge() }
+    LaunchedEffect(viewerSession != null) {
+        viewerLanding.viewerOpen = viewerSession != null
+    }
     val externalMedia = externalPath?.let { path ->
         if (surface == SystemSurface.ViewFile) mediaItemForExternalPath(path, externalMime, index.items) else null
     }
@@ -698,6 +703,7 @@ internal fun GalleryLibrary(
     CompositionLocalProvider(
         LocalDateFormatStyle provides appSettings.resolvedDateFormat(),
         LocalRestoreLibraryPlaces provides restorePlaces,
+        LocalViewerLanding provides viewerLanding,
     ) {
         NextTheme {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -1379,6 +1385,9 @@ internal fun GalleryLibrary(
                             onToggleFavorite = { paths -> toggleFavoriteFiles(runtime, paths) },
                             favoriteIds = favoriteState.files,
                             resolveCell = { id -> cellBounds.get(id) },
+                            visibleFraction = { id ->
+                                cellBounds.visibleFraction(session.folderKey, id)
+                            },
                         )
                     }
                     // Runs after the viewer leaves the composition, so the pop cannot

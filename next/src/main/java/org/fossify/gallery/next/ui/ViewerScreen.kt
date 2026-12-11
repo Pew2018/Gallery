@@ -93,6 +93,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -193,6 +194,7 @@ import org.fossify.gallery.next.viewer.clampPanOffset
 import org.fossify.gallery.next.viewer.classifyViewerGesture
 import org.fossify.gallery.next.viewer.classifyViewerRelease
 import org.fossify.gallery.next.viewer.classifyZoomRelease
+import org.fossify.gallery.next.browse.isComfortablyVisible
 import org.fossify.gallery.next.viewer.computeOneToOneScale
 import org.fossify.gallery.next.viewer.decelerate
 import org.fossify.gallery.next.viewer.decodeKindFor
@@ -203,7 +205,9 @@ import org.fossify.gallery.next.viewer.dismissPose
 import org.fossify.gallery.next.viewer.dismissProgress
 import org.fossify.gallery.next.viewer.dismissProgressVelocity
 import org.fossify.gallery.next.viewer.doubleTapSlopPx
-import org.fossify.gallery.next.viewer.flightRect as flyingPhotoRect
+import org.fossify.gallery.next.viewer.flightFrame
+import org.fossify.gallery.next.viewer.FlightFrame
+import org.fossify.gallery.next.viewer.CropWindow
 import org.fossify.gallery.next.viewer.heroStartRect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -262,6 +266,14 @@ fun ViewerScreen(
     favoriteIds: Set<String> = emptySet(),
     /** Live cell bounds in root space for the close flight after the grid scrolls. */
     resolveCell: (String) -> ViewerRect? = { null },
+    /**
+     * How much of that cell is inside the grid's viewport right now, 0..1.
+     *
+     * Read once on close to decide whether the grid has to move at all: a thumbnail that
+     * already shows more than three quarters of itself must stay exactly where it is
+     * (D066). Without it every close would pay the hand-off round trip.
+     */
+    visibleFraction: (String) -> Float = { 0f },
 ) {
     val context = LocalContext.current
     val activity = context as? android.app.Activity
@@ -309,6 +321,10 @@ fun ViewerScreen(
         }
     }
     val rotations by viewModel.rotations.collectAsStateWithLifecycle()
+    // Oriented size per page, not just for the current one: closing right after a swipe
+    // needs the size of the photo being closed on, and that page may not have reported
+    // as "current" yet (D066).
+    val pageSizes = remember { mutableStateMapOf<String, IntSize>() }
     val pagerState = rememberPagerState(
         initialPage = session.index,
         pageCount = { session.ids.size },
@@ -329,13 +345,20 @@ fun ViewerScreen(
     var confirmPermanent by remember { mutableStateOf(false) }
     var detailsOpen by remember { mutableStateOf(false) }
     var dismiss by remember { mutableStateOf(DismissDrag.Zero) }
+    /** The page the viewer opened on: only that one may fall back to `heroCell`. */
+    val openedPage = remember { session.index }
+    // Null when the viewer is not over a grid (external VIEW, or a host that has none).
+    val handOff = LocalViewerLanding.current
     val openWithHero = session.heroCell != null
     var transitionSettled by remember { mutableStateOf(!openWithHero) }
     var fitReady by remember { mutableStateOf(false) }
     var liveScrim by remember { mutableFloatStateOf(if (openWithHero) 0f else 1f) }
     var clipRadius by remember { mutableFloatStateOf(if (openWithHero) THUMB_CORNER_DP else 0f) }
     var closeElevation by remember { mutableFloatStateOf(0f) }
-    var flightRect by remember { mutableStateOf<ViewerRect?>(null) }
+    // The flight is a rect plus the source window that fills it (D065). The corner radius
+    // stays a separate animation: the gesture path starts it from the finger's radius,
+    // while the button path starts it from the cell's.
+    var flight by remember { mutableStateOf<FlightFrame?>(null) }
     var orientedSize by remember { mutableStateOf(IntSize.Zero) }
     var photoAlpha by remember { mutableFloatStateOf(1f) }
     var heroFit by remember { mutableStateOf<ViewerRect?>(null) }
@@ -358,6 +381,14 @@ fun ViewerScreen(
         if (size.width > 0 && size.height > 0) return size.width.toFloat() / size.height.toFloat()
         return fallback.aspect.takeIf { it > 0.01f } ?: 1f
     }
+    /** Aspect of the photo on [pageId], falling back to whatever the viewer last saw. */
+    fun aspectOf(pageId: String?, fallback: ViewerRect): Float {
+        val size = pageId?.let { pageSizes[it] }
+        if (size != null && size.width > 0 && size.height > 0) {
+            return size.width.toFloat() / size.height.toFloat()
+        }
+        return photoAspect(orientedSize, fallback)
+    }
     fun toViewerSpace(root: ViewerRect?): ViewerRect? {
         if (root == null) return null
         return ViewerRect(
@@ -377,10 +408,54 @@ fun ViewerScreen(
             ViewerRect.Zero
         }
     }
-    fun landingCell(): ViewerRect {
-        val id = session.ids.getOrNull(pagerState.currentPage)
-        val root = id?.let(resolveCell) ?: session.heroCell
+    /**
+     * Where the close flight should land, in viewer space.
+     *
+     * [resolved] is what the grid answered after it scrolled (root space); it wins over
+     * the live cell lookup because the grid has just placed the cell and knows the final
+     * rect. [session.heroCell] is only a fallback for the photo the viewer opened on: it
+     * is the *first* page's rect, so using it after paging would fly the close onto the
+     * wrong cell (D066).
+     */
+    fun landingCell(resolved: ViewerRect?): ViewerRect {
+        val page = pagerState.currentPage
+        val id = session.ids.getOrNull(page)
+        val root = resolved ?: id?.let(resolveCell) ?: session.heroCell.takeIf { page == openedPage }
         return heroStartRect(toViewerSpace(root), currentViewport())
+    }
+
+    /**
+     * The page this close commits to.
+     *
+     * During a fling `currentPage` and `session.index` both lag: they name the page
+     * leaving the screen, not the one the viewer is settling on. `targetPage` is where
+     * the fling is heading, which is what the user reads as "the photo I am on".
+     */
+    suspend fun closingPage(): Int {
+        val page = if (pagerState.isScrollInProgress) pagerState.targetPage else pagerState.currentPage
+        if (page != pagerState.currentPage) pagerState.scrollToPage(page)
+        // Keep the session in step before the flight reads it, instead of waiting for
+        // the pager's LaunchedEffect one frame later.
+        viewModel.setIndex(page)
+        return page
+    }
+
+    /**
+     * Ask the grid to bring [id] into view before the flight starts.
+     *
+     * Returns the final cell rect when the grid scrolled, null when it could not (or was
+     * not asked). A cell that is already comfortably visible is not asked at all: the
+     * answer would be "do not move", and the round trip would cost the close a frame.
+     * The wait is bounded: a close must never be held hostage by a grid that is not
+     * there.
+     */
+    suspend fun land(id: String?, scrollNow: Boolean): ViewerRect? {
+        val landing = handOff ?: return null
+        if (id == null) return null
+        if (isComfortablyVisible(visibleFraction(id))) return null
+        return withTimeoutOrNull(LANDING_WAIT_MS) {
+            landing.request(session.folderKey, id, scrollNow)
+        }
     }
     LaunchedEffect(pagerState, session.ids, transitionSettled) {
         snapshotFlow {
@@ -403,7 +478,7 @@ fun ViewerScreen(
      * overlay stays at alpha 0 and silently eats every tap.
      */
     fun settleOpenFlight() {
-        flightRect = null
+        flight = null
         liveScrim = 1f
         clipRadius = 0f
         transitionSettled = true
@@ -416,10 +491,19 @@ fun ViewerScreen(
         chromeVisible = false
         scope.launch {
             try {
+                val page = closingPage()
+                // Re-centre the grid before the flight. The scrim is opaque for the whole
+                // flight, so a grid that has to move can move right now and the flight
+                // lands on the cell the user will be looking at instead of on the one they
+                // left. A grid that is already in place is not asked at all (D066).
+                val landed = land(
+                    id = session.ids.getOrNull(page),
+                    scrollNow = liveScrim >= 0.98f,
+                )
                 val viewport = currentViewport()
                 val fit = fitHolder[0].takeIf { it.width > 1f } ?: viewport
-                val cell = landingCell()
-                val aspect = photoAspect(orientedSize, fit)
+                val cell = landingCell(landed)
+                val aspect = aspectOf(session.ids.getOrNull(page), fit)
                 val startScrim = liveScrim
                 val startCorner = clipRadius
                 animate(
@@ -429,7 +513,7 @@ fun ViewerScreen(
                     // The curve that was here is the same shape the token encodes.
                     animationSpec = motion.defaultSpatialSpec<Float>(),
                 ) { t, _ ->
-                    flightRect = flyingPhotoRect(cell, fit, aspect, 1f - t)
+                    flight = flightFrame(cell, fit, aspect, 1f - t)
                     liveScrim = lerpUnit(startScrim, 0f, t)
                     clipRadius = lerpUnit(startCorner, THUMB_CORNER_DP, t)
                 }
@@ -572,10 +656,21 @@ fun ViewerScreen(
         closing = true
         dismiss = DismissDrag.Zero
         chromeVisible = false
+        // A committed swipe already shows the grid behind the shrinking photo, so
+        // scrolling now would be visible. The grid is asked to reveal the cell once this
+        // overlay is gone instead (D066).
+        val scrollNow = scrimFraction >= 0.98f
         scope.launch {
             try {
-                val cell = landingCell()
-                val aspect = photoAspect(orientedSize, rect)
+                val page = if (pagerState.isScrollInProgress) {
+                    pagerState.currentPage.also { pagerState.scrollToPage(it) }
+                } else {
+                    pagerState.currentPage
+                }
+                val closingId = session.ids.getOrNull(page)
+                val landed = land(closingId, scrollNow)
+                val cell = landingCell(landed)
+                val aspect = aspectOf(closingId, rect)
                 val startScrim = scrimFraction.coerceIn(0f, 1f)
                 val dismissFastPx = gestureViewport[4]
                 val fastSettle = useFastSettle(velocityPxPerSec, dismissFastPx)
@@ -590,7 +685,7 @@ fun ViewerScreen(
                         motion.slowSpatialSpec<Float>()
                     },
                 ) { t, _ ->
-                    flightRect = flyingPhotoRect(cell, rect, aspect, 1f - t)
+                    flight = flightFrame(cell, rect, aspect, 1f - t)
                     liveScrim = lerpUnit(startScrim, 0f, t)
                     clipRadius = lerpUnit(cornerDp, THUMB_CORNER_DP, t)
                 }
@@ -703,7 +798,7 @@ fun ViewerScreen(
                     animationSpec = motion.defaultSpatialSpec<Float>(),
                 ) { t, _ ->
                     if (!closing) {
-                        flightRect = flyingPhotoRect(cell, fit, aspect, t)
+                        flight = flightFrame(cell, fit, aspect, t)
                         liveScrim = t
                         clipRadius = lerpUnit(THUMB_CORNER_DP, 0f, t)
                     }
@@ -723,7 +818,7 @@ fun ViewerScreen(
                 fitHolder[0] = target
                 return@LaunchedEffect
             }
-            if (flightRect != null || closing) {
+            if (flight != null || closing) {
                 fitHolder[0] = target
                 return@LaunchedEffect
             }
@@ -744,7 +839,11 @@ fun ViewerScreen(
         } else {
             null
         }
-        val posed = liveSwipePose?.onScreenRect() ?: flightRect
+        val posed = liveSwipePose?.onScreenRect() ?: flight?.rect
+        // The crop belongs to the flight only: a settled page and a live gesture both
+        // draw the whole photo.
+        val posedCrop = if (liveSwipePose != null) CropWindow.Full else flight?.crop
+        val posedFrame = posed?.let { rect -> FlightFrame(rect, posedCrop ?: CropWindow.Full) }
         val poseCorner = liveSwipePose?.cornerRadiusDp ?: clipRadius
         val neighborAlpha = neighborPageAlpha(
             closing = closing,
@@ -800,7 +899,7 @@ fun ViewerScreen(
                         Modifier
                     },
                 )
-            val pagePose = if (isCurrent) posed else null
+            val pagePose = if (isCurrent) posedFrame else null
             val revealMedia = pagePose != null || transitionSettled
             if (item == null) {
                 MissingPage(
@@ -822,11 +921,12 @@ fun ViewerScreen(
                     // Frozen while the viewer closes: growing the video at the start of
                     // its close flight reads as a jump.
                     transportInset = if (chromeShown) VideoTransportHeight else 0.dp,
-                    flightRect = pagePose,
+                    flightFrame = pagePose,
                     clipRadiusDp = if (isCurrent) poseCorner else 0f,
                     shadowElevationDp = if (isCurrent) closeElevation else 0f,
                     reveal = revealMedia,
                     onOrientedSize = { size ->
+                        pageSizes[id] = size
                         if (isCurrent) orientedSize = size
                     },
                     onFitReady = {
@@ -845,13 +945,14 @@ fun ViewerScreen(
                     dismiss = if (isCurrent) dismiss else DismissDrag.Zero,
                     dismissRangePx = dismissRangePx,
                     contentTopPx = mediaTopPx,
-                    flightRect = pagePose,
+                    flightFrame = pagePose,
                     clipRadiusDp = if (isCurrent) poseCorner else 0f,
                     shadowElevationDp = if (isCurrent) closeElevation else 0f,
                     reveal = revealMedia,
                     crossfadeDecoded = transitionSettled && posed == null &&
                         !pagerState.isScrollInProgress,
                     onOrientedSize = { size ->
+                        pageSizes[id] = size
                         if (isCurrent) orientedSize = size
                     },
                     onFitReady = {
@@ -1321,7 +1422,7 @@ private fun ImagePage(
     dismissRangePx: Float,
     /** Top of the page box inside the viewer: the docked top bar sits above it. */
     contentTopPx: Float,
-    flightRect: ViewerRect?,
+    flightFrame: FlightFrame?,
     clipRadiusDp: Float,
     shadowElevationDp: Float,
     reveal: Boolean,
@@ -1368,7 +1469,7 @@ private fun ImagePage(
     }
     val photoRect = when {
         // The flight is computed in viewer space; this page starts below the docked bar.
-        flightRect != null -> flightRect.offsetBy(0f, -contentTopPx)
+        flightFrame != null -> flightFrame.rect.offsetBy(0f, -contentTopPx)
         reveal -> fitted
         else -> ViewerRect.Zero
     }
@@ -1434,12 +1535,21 @@ private fun ImagePage(
         if (size != null) {
             val next = IntSize(size.first, size.second)
             imageSize = next
-            if (isCurrent) onOrientedSize(next)
+            // Reported for neighbours too: the host keeps a size per page, and a close
+            // that happens right after a swipe needs the size of the photo it lands on,
+            // not of the one that was current when the size was read (D066).
+            onOrientedSize(next)
         }
     }
 
     LaunchedEffect(isCurrent, imageSize) {
-        if (isCurrent && imageSize.width > 0 && imageSize.height > 0) onFitReady()
+        if (isCurrent && imageSize.width > 0 && imageSize.height > 0) {
+            // A neighbour read its size while it was not current; the host's single
+            // "current size" has to catch up the moment this page takes over, or the
+            // viewer-level fit rect (close flight, dismiss) keeps the previous aspect.
+            onOrientedSize(imageSize)
+            onFitReady()
+        }
     }
 
     LaunchedEffect(item.id, isCurrent) {
@@ -1897,7 +2007,7 @@ private fun ImagePage(
             },
     ) {
         if (photoRect.width > 1f && photoRect.height > 1f) {
-            val flying = flightRect != null
+            val flying = flightFrame != null
             Box(
                 modifier = Modifier
                     .offset { IntOffset(photoRect.left.roundToInt(), photoRect.top.roundToInt()) }
@@ -1926,7 +2036,10 @@ private fun ImagePage(
                     path = item.id,
                     mediaStoreId = item.mediaStoreId,
                     video = false,
-                    contentScale = if (flying) ContentScale.Fit else ContentScale.Crop,
+                    // In flight the cover is drawn through the same source window as the
+                    // decoded page, so the first frame is the cell's crop, not a letterbox.
+                    contentScale = ContentScale.Crop,
+                    crop = flightFrame?.crop,
                     cornerRadius = 0.dp,
                     drawPlaceholder = false,
                     // A hashed light placeholder would glare on a dark matte.
@@ -1946,6 +2059,7 @@ private fun ImagePage(
                         isCurrent = isCurrent,
                         crossfade = crossfadeDecoded,
                         hiRes = hiRes,
+                        crop = if (flying) flightFrame?.crop else null,
                         modifier = Modifier.fillMaxSize(),
                         onFailed = { failed = true },
                     )
@@ -1961,6 +2075,8 @@ private fun DecodedMedia(
     isCurrent: Boolean,
     crossfade: Boolean,
     hiRes: Boolean,
+    /** Source window while the page is flying; null when it is settled. */
+    crop: CropWindow?,
     modifier: Modifier = Modifier,
     onFailed: () -> Unit,
 ) {
@@ -1981,6 +2097,7 @@ private fun DecodedMedia(
                 target = target,
                 cache = !hiRes,
                 crossfade = crossfade,
+                crop = crop,
                 modifier = modifier,
                 onFailed = onFailed,
             )
@@ -1995,25 +2112,30 @@ private fun DecodedMedia(
             DisposableEffect(drawable) {
                 onDispose { releaseAnimatedDrawable(drawable) }
             }
-            AndroidView(
-                factory = { ctx ->
-                    ImageView(ctx).apply {
-                        adjustViewBounds = true
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                    }
-                },
-                update = { view ->
-                    if (drawable != null && view.drawable !== drawable) {
-                        view.setImageDrawable(drawable)
-                    }
-                    if (!isCurrent) {
-                        (drawable as? GifDrawable)?.stop()
-                    } else if (drawable is GifDrawable && !drawable.isRunning) {
-                        drawable.start()
-                    }
-                },
-                modifier = modifier.fillMaxSize(),
-            )
+            // A platform ImageView can only fit or fill, not take a source window, so
+            // during a flight the (cropped) cover carries the motion and the animated
+            // page snaps in on landing.
+            if (crop == null) {
+                AndroidView(
+                    factory = { ctx ->
+                        ImageView(ctx).apply {
+                            adjustViewBounds = true
+                            scaleType = ImageView.ScaleType.FIT_CENTER
+                        }
+                    },
+                    update = { view ->
+                        if (drawable != null && view.drawable !== drawable) {
+                            view.setImageDrawable(drawable)
+                        }
+                        if (!isCurrent) {
+                            (drawable as? GifDrawable)?.stop()
+                        } else if (drawable is GifDrawable && !drawable.isRunning) {
+                            drawable.start()
+                        }
+                    },
+                    modifier = modifier.fillMaxSize(),
+                )
+            }
         }
         DecodeKind.JpegXl -> {
             ViewerBitmapMedia(
@@ -2021,6 +2143,7 @@ private fun DecodedMedia(
                 target = target,
                 cache = !hiRes,
                 crossfade = crossfade,
+                crop = crop,
                 modifier = modifier,
                 onFailed = onFailed,
             )
@@ -2041,6 +2164,7 @@ private fun ViewerBitmapMedia(
     target: Int,
     cache: Boolean,
     crossfade: Boolean,
+    crop: CropWindow?,
     modifier: Modifier,
     onFailed: () -> Unit,
 ) {
@@ -2057,6 +2181,7 @@ private fun ViewerBitmapMedia(
         bitmap = bitmap,
         contentDescription = item.displayName,
         crossfade = crossfade,
+        crop = crop,
         modifier = modifier,
     )
 }
@@ -2066,6 +2191,7 @@ private fun RevealedCropBitmap(
     bitmap: android.graphics.Bitmap?,
     contentDescription: String,
     crossfade: Boolean,
+    crop: CropWindow?,
     modifier: Modifier,
 ) {
     val image = remember(bitmap) { bitmap?.asImageBitmap() }
@@ -2084,6 +2210,7 @@ private fun RevealedCropBitmap(
             bitmap = current,
             contentDescription = contentDescription,
             alpha = reveal.value,
+            crop = crop,
             modifier = modifier,
         )
     }
@@ -2094,6 +2221,8 @@ private fun ContainImage(
     bitmap: ImageBitmap,
     contentDescription: String,
     alpha: Float,
+    /** Source window, or null to fit the whole photo inside the box. */
+    crop: CropWindow?,
     modifier: Modifier,
 ) {
     Canvas(
@@ -2102,6 +2231,12 @@ private fun ContainImage(
             .semantics { this.contentDescription = contentDescription },
     ) {
         if (size.width <= 1f || size.height <= 1f || bitmap.width <= 0 || bitmap.height <= 0) return@Canvas
+        if (crop != null) {
+            // A crop always fills the box, so the letterbox is what moves during a
+            // flight instead of the photo being squeezed (D065).
+            drawImageCropped(bitmap, crop)
+            return@Canvas
+        }
         val imageAspect = bitmap.width.toFloat() / bitmap.height.toFloat()
         val viewAspect = size.width / size.height
         val dstW: Float
@@ -2163,7 +2298,7 @@ private fun VideoPage(
     contentTopPx: Float,
     /** Height kept free at the bottom for the transport band. */
     transportInset: Dp,
-    flightRect: ViewerRect?,
+    flightFrame: FlightFrame?,
     clipRadiusDp: Float,
     shadowElevationDp: Float,
     reveal: Boolean,
@@ -2187,7 +2322,7 @@ private fun VideoPage(
     }
     Box(modifier = modifier) {
     if (!reveal) return@Box
-    val frame = flightRect
+    val frame = flightFrame?.rect
     val framed = if (frame != null && frame.width > 1f && frame.height > 1f) {
         // Viewer space → this page's space, which starts below the docked top bar.
         val rect = frame.offsetBy(0f, -contentTopPx)
@@ -2220,10 +2355,13 @@ private fun VideoPage(
     } else {
         0f
     }
-    val mediaRect = if (mediaAspect > 0f) {
-        Modifier.aspectRatio(mediaAspect)
-    } else {
-        Modifier.fillMaxSize()
+    // In flight the cover fills the frame and the source window carries the shape;
+    // fitting a video-aspect box inside the frame would letterbox it inside the
+    // thumbnail, which is the jump this change removes (D065).
+    val mediaRect = when {
+        flightFrame != null -> Modifier.fillMaxSize()
+        mediaAspect > 0f -> Modifier.aspectRatio(mediaAspect)
+        else -> Modifier.fillMaxSize()
     }
     if (!playback) {
         Box(
@@ -2235,6 +2373,7 @@ private fun VideoPage(
                 mediaStoreId = item.mediaStoreId,
                 video = true,
                 contentScale = ContentScale.Fit,
+                crop = flightFrame?.crop,
                 cornerRadius = 0.dp,
                 drawPlaceholder = false,
                 placeholderColor = backdrop.color,
@@ -2257,6 +2396,7 @@ private fun VideoPage(
                 mediaStoreId = item.mediaStoreId,
                 video = true,
                 contentScale = ContentScale.Fit,
+                crop = flightFrame?.crop,
                 cornerRadius = 0.dp,
                 drawPlaceholder = false,
                 placeholderColor = backdrop.color,
@@ -2546,6 +2686,15 @@ private fun VideoPage(
  * before giving up and showing the viewer without the cell animation.
  */
 private const val OPEN_FLIGHT_WAIT_MS = 400L
+
+/**
+ * Longest the close flight waits for the grid to bring the target cell into view.
+ *
+ * Two frames: one for the scroll to be laid out, one for the cell to report its new
+ * bounds. The wait happens while the scrim is still opaque, so it is invisible; past
+ * it the flight starts on whatever rect is known rather than stalling the close (D066).
+ */
+private const val LANDING_WAIT_MS = 48L
 
 /**
  * Docked chrome (D051): the content band of each bar, exclusive of the system insets.

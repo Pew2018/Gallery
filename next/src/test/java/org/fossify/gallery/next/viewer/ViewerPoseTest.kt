@@ -10,40 +10,55 @@ import org.junit.Test
 class ViewerPoseTest {
 
     @Test
-    fun flightKeepsPhotoAspectAndCoversTheFullPhoto() {
+    fun flightStartsOnTheCellAndOpensTheCropInsteadOfReshaping() {
         val cell = ViewerRect(10f, 20f, 110f, 120f)
         val photoAspect = 2f
         val fit = aspectFitRect(400f, 800f, photoAspect)
-        val start = flightRect(cell, fit, photoAspect, 0f)
-        val end = flightRect(cell, fit, photoAspect, 1f)
-        assertRect(containRect(cell, photoAspect), start)
-        assertRect(fit, end)
-        val contained = containRect(cell, photoAspect)
-        assertEquals(photoAspect, start.aspect, 0.02f)
-        assertTrue(start.width < cell.width || start.height < cell.height)
-        for (t in listOf(0f, 0.25f, 0.5f, 0.75f, 1f)) {
-            val rect = flightRect(cell, fit, photoAspect, t)
-            assertEquals(photoAspect, rect.aspect, 0.02f)
-            assertTrue(centerCropWindow(photoAspect, rect.aspect).coversFullPhoto)
-        }
-        val mid = flightRect(cell, fit, photoAspect, 0.5f)
-        assertEquals(lerpUnit(contained.centerX, fit.centerX, 0.5f), mid.centerX, 0.05f)
-        assertEquals(lerpUnit(contained.centerY, fit.centerY, 0.5f), mid.centerY, 0.05f)
-        assertEquals(lerpUnit(contained.width, fit.width, 0.5f), mid.width, 0.05f)
 
-        val portrait = 0.5f
-        val portraitCell = ViewerRect(0f, 0f, 100f, 100f)
-        val portraitFit = aspectFitRect(400f, 800f, portrait)
-        for (t in listOf(0f, 0.5f, 1f)) {
-            val rect = flightRect(portraitCell, portraitFit, portrait, t)
-            assertEquals(portrait, rect.aspect, 0.02f)
-            assertTrue(centerCropWindow(portrait, rect.aspect).coversFullPhoto)
+        // I1 + I2: the first frame is the cell, drawn through the cell's own crop window.
+        val start = flightFrame(cell, fit, photoAspect, 0f)
+        assertRect(cell, start.rect)
+        assertCrop(centerCropWindow(photoAspect, cell.aspect), start.crop)
+
+        // I3: the last frame is still the whole photo on the full-screen fit rect.
+        val end = flightFrame(cell, fit, photoAspect, 1f)
+        assertRect(fit, end.rect)
+        assertTrue(end.crop.coversFullPhoto)
+
+        // I4 + I5: no stretch anywhere, the window only opens, and it stays inside 0..1.
+        var lastWidth = 0f
+        var lastHeight = 0f
+        for (step in 0..20) {
+            val frame = flightFrame(cell, fit, photoAspect, step / 20f)
+            assertEquals(
+                frame.rect.aspect,
+                photoAspect * frame.crop.width / frame.crop.height,
+                0.02f,
+            )
+            assertTrue(frame.crop.width >= lastWidth - 1e-4f)
+            assertTrue(frame.crop.height >= lastHeight - 1e-4f)
+            lastWidth = frame.crop.width
+            lastHeight = frame.crop.height
+            assertTrue(frame.crop.left >= -1e-4f && frame.crop.right <= 1f + 1e-4f)
+            assertTrue(frame.crop.top >= -1e-4f && frame.crop.bottom <= 1f + 1e-4f)
         }
-        val wide = 4f
-        val wideFit = aspectFitRect(400f, 800f, wide)
-        val wideMid = flightRect(portraitCell, wideFit, wide, 0.5f)
-        assertEquals(wide, wideMid.aspect, 0.02f)
-        assertTrue(centerCropWindow(wide, wideMid.aspect).coversFullPhoto)
+    }
+
+    @Test
+    fun flightCropMatchesTheGridForEveryPhotoShape() {
+        val cell = ViewerRect(0f, 0f, 100f, 100f)
+        for (photoAspect in listOf(0.4f, 0.75f, 1f, 1.3333f, 2f, 4f)) {
+            val fit = aspectFitRect(400f, 800f, photoAspect)
+            val start = flightFrame(cell, fit, photoAspect, 0f)
+            val gridWindow = centerCropWindow(photoAspect, cell.aspect)
+            assertCrop(gridWindow, start.crop)
+            // A 1:1 photo needs no window at all: it is what the grid already shows.
+            if (photoAspect == 1f) assertTrue(start.crop.coversFullPhoto)
+            // Portrait windows open vertically, landscape ones horizontally.
+            val end = flightFrame(cell, fit, photoAspect, 1f)
+            assertTrue(end.crop.height >= start.crop.height - 1e-4f)
+            assertTrue(end.crop.width >= start.crop.width - 1e-4f)
+        }
     }
 
     @Test
@@ -52,9 +67,11 @@ class ViewerPoseTest {
         val fit = aspectFitRect(1000f, 2000f, 2f)
         val pose = dismissPose(fit, translationX = 0f, translationY = 400f, rangePx = 60f).onScreenRect()
         assertEquals(2f, pose.aspect, 0.01f)
-        assertRect(pose, flightRect(cell, pose, 2f, 1f))
-        assertRect(containRect(cell, 2f), flightRect(cell, pose, 2f, 0f))
-        assertTrue(centerCropWindow(2f, flightRect(cell, pose, 2f, 0.3f).aspect).coversFullPhoto)
+        // The last frame is the finger's rect, untouched: the flight continues from it.
+        assertRect(pose, flightFrame(cell, pose, 2f, 1f).rect)
+        // The first frame is the cell itself, not a letterbox inside it.
+        assertRect(cell, flightFrame(cell, pose, 2f, 0f).rect)
+        assertFalse(flightFrame(cell, pose, 2f, 0.3f).crop.coversFullPhoto)
     }
 
     @Test
@@ -146,9 +163,9 @@ class ViewerPoseTest {
 
         // Close flight starts on the commit rect and moves toward the cell, not back to fit.
         val cell = ViewerRect(80f, 160f, 280f, 360f)
-        val first = flightRect(cell, committed, 2f, 1f)
+        val first = flightFrame(cell, committed, 2f, 1f).rect
         assertRect(committed, first)
-        val next = flightRect(cell, committed, 2f, 0.85f)
+        val next = flightFrame(cell, committed, 2f, 0.85f).rect
         val firstDist = hypot(first.centerX - cell.centerX, first.centerY - cell.centerY)
         val nextDist = hypot(next.centerX - cell.centerX, next.centerY - cell.centerY)
         assertTrue(nextDist < firstDist)
@@ -217,6 +234,13 @@ class ViewerPoseTest {
         assertEquals(expected.top, actual.top, 0.05f)
         assertEquals(expected.right, actual.right, 0.05f)
         assertEquals(expected.bottom, actual.bottom, 0.05f)
+    }
+
+    private fun assertCrop(expected: CropWindow, actual: CropWindow) {
+        assertEquals(expected.left, actual.left, 0.001f)
+        assertEquals(expected.top, actual.top, 0.001f)
+        assertEquals(expected.right, actual.right, 0.001f)
+        assertEquals(expected.bottom, actual.bottom, 0.001f)
     }
 
     @Test

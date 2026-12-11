@@ -17,6 +17,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -106,6 +108,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -116,6 +119,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -131,6 +135,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -143,6 +148,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.ZoneId
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import org.fossify.gallery.next.R
 import kotlinx.coroutines.Job
@@ -166,6 +172,8 @@ import org.fossify.gallery.next.browse.GroupSpan
 import org.fossify.gallery.next.browse.columnsForPinch
 import org.fossify.gallery.next.browse.dateKeyForFirstVisible
 import org.fossify.gallery.next.browse.flatIndexForSlot
+import org.fossify.gallery.next.browse.isComfortablyVisible
+import org.fossify.gallery.next.browse.slotOfFlatIndex
 import org.fossify.gallery.next.browse.lazySlotOf
 import org.fossify.gallery.next.browse.isDateGroupMode
 import org.fossify.gallery.next.browse.scrubPrefetchLimit
@@ -173,6 +181,7 @@ import org.fossify.gallery.next.browse.scrubTargetIndex
 import org.fossify.gallery.next.browse.scrubWindow
 import org.fossify.gallery.next.browse.timeGroupKey
 import org.fossify.gallery.next.browse.lazySlots
+import org.fossify.gallery.next.viewer.ViewerRect
 import org.fossify.gallery.next.viewer.THUMB_CORNER_DP
 import org.fossify.gallery.next.browse.ContentSortMode
 import org.fossify.gallery.next.browse.SortDirectionDecision
@@ -337,6 +346,91 @@ fun ContentGridScreen(
     }
     LaunchedEffect(pageActive) {
         if (!pageActive) keyboard?.hide()
+    }
+    // Scroll settle used when a committed swipe close brings the cell back after the
+    // viewer is gone. Read here: the suspended reveal cannot reach the theme. D041.
+    val revealSettle = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val landing = LocalViewerLanding.current
+    val landingRequest = landing?.pending
+    // Set when a swipe close deferred its scroll: the grid is visible behind the shrinking
+    // photo, so it waits until the viewer is gone (D066).
+    var deferredRevealId by remember(folderKey) { mutableStateOf<String?>(null) }
+
+    /**
+     * Brings [targetId]'s cell to the middle of the viewport and answers with its final
+     * rect, in root space. Null when the item is no longer in this list.
+     *
+     * The scroll is instant: when the viewer asks before its flight the scrim hides it,
+     * and when it asks afterwards the grid was not on screen a moment ago either way.
+     * Only the small centering step at the end animates.
+     */
+    suspend fun revealCell(targetId: String, animated: Boolean): ViewerRect? {
+        val store = cellBounds ?: return null
+        // The 3/4 rule: a cell that is already comfortably on screen must not move, or
+        // closing two photos from the same row would jog the grid every time.
+        if (isComfortablyVisible(store.visibleFraction(folderKey, targetId))) {
+            return store.get(targetId)
+        }
+        val flatIndex = browse.flatItems.indexOfFirst { it.id == targetId }
+        if (flatIndex < 0) return null
+        val slot = slotOfFlatIndex(spans, showHeaders, flatIndex) ?: return null
+        val listLayout = prefs.layout == AlbumLayout.List
+        val scrollTo: suspend (Int) -> Unit = { index ->
+            if (listLayout) listState.scrollToItem(index) else gridState.scrollToItem(index)
+        }
+        val scrollBy: suspend (Float) -> Unit = { delta ->
+            if (listLayout) listState.scrollBy(delta) else gridState.scrollBy(delta)
+        }
+        val animateBy: suspend (Float) -> Unit = { delta ->
+            if (listLayout) {
+                listState.animateScrollBy(delta, revealSettle)
+            } else {
+                gridState.animateScrollBy(delta, revealSettle)
+            }
+        }
+        scrollTo(slot)
+        // Placement needs a frame; the bounds arrive through onGloballyPositioned.
+        repeat(3) {
+            if (store.get(targetId) == null) withFrameNanos { }
+        }
+        val viewport = store.viewportOf(folderKey)
+        val cell = store.get(targetId)
+        if (viewport != null && cell != null) {
+            val delta = cell.centerY - viewport.centerY
+            if (abs(delta) > 1f) {
+                if (animated) animateBy(delta) else scrollBy(delta)
+                withFrameNanos { }
+            }
+        }
+        return store.get(targetId)
+    }
+
+    LaunchedEffect(landingRequest?.token, folderKey) {
+        val request = landingRequest ?: return@LaunchedEffect
+        if (request.folderKey != folderKey) return@LaunchedEffect
+        var rect: ViewerRect? = null
+        try {
+            rect = if (request.scrollNow) {
+                revealCell(request.targetId, animated = false)
+            } else {
+                deferredRevealId = request.targetId
+                null
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // A list that changed under the request (index out of range, list swapped
+            // mid-flight) must answer "no landing cell" instead of taking the app down.
+            rect = null
+        } finally {
+            landing.complete(request.token, rect)
+        }
+    }
+    LaunchedEffect(landing?.viewerOpen, deferredRevealId) {
+        val id = deferredRevealId ?: return@LaunchedEffect
+        if (landing?.viewerOpen == true) return@LaunchedEffect
+        deferredRevealId = null
+        revealCell(id, animated = true)
     }
     fun closeFileSearch() {
         searchOpen = false
@@ -700,6 +794,22 @@ fun ContentGridScreen(
             }
             LibraryScanBar(active = layoutReady && (scanning || arranging))
             val navInset = floatingNavBottomInset()
+            // The close path measures cell visibility against this rect, so it has to be
+            // the readable area: the floating bar at the bottom is not.
+            val contentDensity = LocalDensity.current
+            val publishViewport: (LayoutCoordinates) -> Unit =
+                remember(cellBounds, folderKey, navInset, contentDensity) {
+                    { coordinates ->
+                        cellBounds?.setViewport(
+                            pageKey = folderKey,
+                            coordinates = coordinates,
+                            bottomInsetPx = with(contentDensity) { navInset.toPx() },
+                        )
+                    }
+                }
+            DisposableEffect(cellBounds, folderKey) {
+                onDispose { cellBounds?.clearViewport(folderKey) }
+            }
             // Stable identity on purpose: PullToRefreshElement compares its params
             // (including this lambda) and re-runs animateToHidden() whenever they
             // differ. A lambda that is rebuilt on every scroll recomposition would
@@ -760,6 +870,9 @@ fun ContentGridScreen(
                     if (layout == AlbumLayout.List) {
                     LazyColumn(
                         state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .onGloballyPositioned(publishViewport),
                         // 同一个 §13 photos_theme_padding = 16dp；底部再让出浮动底栏
                         contentPadding = PaddingValues(
                             start = 16.dp,
@@ -786,6 +899,12 @@ fun ContentGridScreen(
                                 }
                             }
                             items(group.items, key = { it.id }) { item ->
+                                DisposableEffect(item.id) {
+                                    // A recycled row must not leave its last rect behind:
+                                    // a stale rect inside the viewport would fool both the
+                                    // visibility test and the close landing point.
+                                    onDispose { cellBounds?.remove(item.id) }
+                                }
                                 MediaListRow(
                                     item = item,
                                     selected = item.id in selection.ids,
@@ -954,6 +1073,7 @@ fun ContentGridScreen(
                             userScrollEnabled = !scrubbing,
                             modifier = Modifier
                                 .fillMaxSize()
+                                .onGloballyPositioned(publishViewport)
                                 .then(
                                     if (pinchScale == 1f) {
                                         Modifier
@@ -995,6 +1115,10 @@ fun ContentGridScreen(
                                     }
                                 }
                                 items(group.items, key = { it.id }) { item ->
+                                    DisposableEffect(item.id) {
+                                        // See MediaListRow: recycled cells drop their rect.
+                                        onDispose { cellBounds?.remove(item.id) }
+                                    }
                                     MediaGridCell(
                                         item = item,
                                         selected = item.id in selection.ids,
