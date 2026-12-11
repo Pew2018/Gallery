@@ -35,7 +35,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroup
@@ -66,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
@@ -97,6 +100,7 @@ import org.fossify.gallery.next.R
 import org.fossify.gallery.next.editor.BrushMode
 import org.fossify.gallery.next.editor.BrushPoint
 import org.fossify.gallery.next.editor.brushCoverageBitmap
+import org.fossify.gallery.next.editor.brushContentOn
 import org.fossify.gallery.next.editor.brushDraftUsesColor
 import org.fossify.gallery.next.editor.cropAspectRatio
 import org.fossify.gallery.next.editor.cropHandleAt
@@ -106,6 +110,7 @@ import org.fossify.gallery.next.editor.CropAspect
 import org.fossify.gallery.next.editor.CropHandle
 import org.fossify.gallery.next.editor.NormalizedCrop
 import org.fossify.gallery.next.editor.fitImage
+import org.fossify.gallery.next.editor.hsvToArgb
 import org.fossify.gallery.next.editor.imageToView
 import org.fossify.gallery.next.editor.overwriteFormatSupported
 import org.fossify.gallery.next.editor.pickerJpegName
@@ -268,9 +273,13 @@ fun ImageEditorScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    // Same stage token as the video matte: a dark neutral instead of
-                    // pure black, so the editor does not read as a hole in the page.
-                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                    // D053: one stage colour for both tools. This used to be
+                    // surfaceContainerLowest (white under a light theme), while the crop
+                    // tool dims everything outside the frame with 55% black — the same
+                    // window showed a white letterbox while brushing and a mid-grey one
+                    // while cropping. A fixed dark stage makes the scrim read as "the part
+                    // of the picture you are discarding" only, and both tools share it.
+                    .background(EditorStageColor)
                     .onSizeChanged { viewSize = it },
             ) {
                 val shown = model.preview ?: model.base
@@ -281,8 +290,9 @@ fun ImageEditorScreen(
                     model.loadFailed || shown == null -> {
                         Text(
                             text = stringResource(R.string.edit_load_failed),
-                            // The stage is a theme surface now, not a black hole.
-                            color = MaterialTheme.colorScheme.onSurface,
+                            // The stage is dark in both themes (D053), so the message takes
+                            // a light role rather than the page's onSurface.
+                            color = EditorStageContent,
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .padding(16.dp),
@@ -630,6 +640,20 @@ private suspend fun saveBitmap(
     return ok
 }
 
+/**
+ * The editor stage: a fixed dark neutral, not a theme surface (D053).
+ *
+ * The crop tool dims everything outside the frame with 55% black. On a light stage that
+ * turned the letterbox mid-grey while the brush tool kept it white, so switching tools
+ * changed the background of the same picture. On a dark stage the dim is only visible on
+ * the picture itself — which is the part it is meant to darken — and both tools agree in
+ * light and dark themes.
+ */
+private val EditorStageColor = Color(0xFF16181C)
+
+/** Text that sits directly on [EditorStageColor]. */
+private val EditorStageContent = Color(0xE6FFFFFF)
+
 private val EditorControlRow = 48.dp
 private val EditorActionRow = 40.dp
 
@@ -851,6 +875,8 @@ private fun DrawControls(
         BrushMode.Mosaic to stringResource(R.string.edit_brush_mosaic),
         BrushMode.Blur to stringResource(R.string.edit_brush_blur),
     )
+    // Six curated swatches plus the custom entry. Seven 40dp targets fit one row at 360dp
+    // without scrolling, so the custom colour stays discoverable (D054).
     val colors = listOf(
         0xFFFFFFFF.toInt(),
         0xFF000000.toInt(),
@@ -858,9 +884,9 @@ private fun DrawControls(
         0xFFFDD835.toInt(),
         0xFF43A047.toInt(),
         0xFF1E88E5.toInt(),
-        0xFF8E24AA.toInt(),
     )
     val colorActive = mode == BrushMode.Color
+    var pickerOpen by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().height(EditorControlRow),
@@ -907,53 +933,124 @@ private fun DrawControls(
         Row(
             modifier = Modifier.fillMaxWidth().height(EditorControlRow),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             colors.forEach { swatch ->
-                val selected = colorActive && swatch == color
-                val swatchColor = Color(swatch)
-                val swatchLuminance =
-                    swatchColor.red * 0.299f + swatchColor.green * 0.587f + swatchColor.blue * 0.114f
-                val restingRing = if (swatchLuminance > 0.6f) {
-                    Color.Black.copy(alpha = 0.55f)
-                } else {
-                    Color.White.copy(alpha = 0.9f)
-                }
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .then(
-                            if (colorActive) {
-                                Modifier.clickable { onColor(swatch) }
-                            } else {
-                                Modifier
-                            },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .background(
-                                if (colorActive) swatchColor else swatchColor.copy(alpha = 0.38f),
-                                CircleShape,
-                            )
-                            .border(
-                                width = if (selected) 3.dp else 1.dp,
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    restingRing
-                                },
-                                shape = CircleShape,
-                            ),
-                    )
-                }
+                BrushSwatch(
+                    argb = swatch,
+                    selected = colorActive && swatch == color,
+                    enabled = colorActive,
+                    onClick = { onColor(swatch) },
+                )
             }
+            CustomColorSwatch(
+                argb = color,
+                enabled = colorActive,
+                onClick = { pickerOpen = true },
+            )
+        }
+        if (pickerOpen) {
+            BrushColorSheet(
+                initialArgb = color,
+                onDismiss = { pickerOpen = false },
+                onPick = onColor,
+            )
         }
         // The fourth 40dp slot is intentionally empty for draw: the panel height is
         // shared with crop so switching tools never resizes the canvas.
+    }
+}
+
+/**
+ * One brush colour. Selected is a 2dp primary ring with a check mark in the colour that
+ * stays readable on the swatch, so the state does not rest on hue alone (D054).
+ */
+@Composable
+private fun BrushSwatch(
+    argb: Int,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val swatchColor = Color(argb)
+    val luminance = swatchColor.red * 0.299f + swatchColor.green * 0.587f + swatchColor.blue * 0.114f
+    val restingRing = if (luminance > 0.6f) {
+        Color.Black.copy(alpha = 0.55f)
+    } else {
+        Color.White.copy(alpha = 0.9f)
+    }
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .background(
+                    if (enabled) swatchColor else swatchColor.copy(alpha = 0.38f),
+                    CircleShape,
+                )
+                .border(
+                    width = if (selected) 2.dp else 1.dp,
+                    color = if (selected) MaterialTheme.colorScheme.primary else restingRing,
+                    shape = CircleShape,
+                ),
+        )
+        if (selected) {
+            Icon(
+                imageVector = Icons.Filled.Check,
+                contentDescription = null,
+                tint = Color(brushContentOn(argb)),
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+/**
+ * The custom-colour entry: the current colour inside a hue ring, which reads as "pick any
+ * colour" without a label. Disabled with the rest of the row outside brush-color mode.
+ */
+@Composable
+private fun CustomColorSwatch(
+    argb: Int,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val ring = remember {
+        Brush.sweepGradient(
+            List(13) { index -> Color(hsvToArgb(index * 30f, 1f, 1f)) },
+        )
+    }
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .background(
+                    if (enabled) Color(argb) else Color(argb).copy(alpha = 0.38f),
+                    CircleShape,
+                )
+                .border(
+                    width = 3.dp,
+                    brush = if (enabled) ring else SolidColor(Color(argb).copy(alpha = 0.38f)),
+                    shape = CircleShape,
+                ),
+        )
+        Icon(
+            imageVector = Icons.Filled.Palette,
+            contentDescription = stringResource(R.string.edit_brush_custom),
+            tint = Color(brushContentOn(argb)),
+            modifier = Modifier.size(16.dp),
+        )
     }
 }
 

@@ -293,6 +293,13 @@
     <string name="edit_brush_mosaic">Мозаика</string>
     <string name="edit_brush_blur">Размытие</string>
     <string name="edit_brush_width">Толщина кисти</string>
+    <string name="edit_brush_custom">Свой цвет</string>
+    <string name="edit_color_title">Свой цвет кисти</string>
+    <string name="edit_color_brightness">Яркость</string>
+    <string name="edit_color_hex">HEX</string>
+    <string name="edit_color_invalid">Введите hex-цвет из 3 или 6 цифр, например #1E88E5</string>
+    <string name="edit_color_recent">Недавние</string>
+    <string name="edit_color_apply">Использовать этот цвет</string>
     <string name="edit_undo">Отменить</string>
     <string name="edit_overwrite">Заменить оригинал</string>
     <string name="edit_overwrite_confirm">Заменить исходный файл результатом? Информация съёмки, прочитанная при открытии, будет записана.</string>

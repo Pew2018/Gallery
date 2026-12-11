@@ -867,3 +867,69 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 - 慢速态只在相册首页启用：搜索页、收藏、照片配置仍是纯 spinner（它们的 `ready` 不是首扫，暂不加超时）。
 
 **回滚**：`NextActivity` 恢复 `runBlocking` 与不可空 `startupDestination`；`DefaultMediaRepository` 恢复 cancel-then-relaunch 与 `myGen == currentGeneration` 复位；`GalleryRuntime` 每次 refresh 都 hydrate；删掉 `LibraryLoadGate` 的两个新参数、`LibraryLoadSlow`、`DebugStrictMode.kt`；`ViewerScreen` 改回 `BackHandler(enabled = !closing)` 并删 `onBackWhileClosing`/`popAfterViewerBack`，`PredictiveBackDismissBox` 删掉吞返回；`openFolder` 加回 `if (mode is LibraryMode.Search) activity.finish()`，`searchQuery` 改回 `remember`。
+
+## D051 媒体浏览栏体改 docked：满宽、无圆角、栏体吃 letterbox
+
+**背景**：D048 §6 把查看器的顶/底栏做成了 8dp 内缩、28dp 圆角的半透明浮动胶囊，视频播放条再叠一条胶囊并抬高 80dp。实机截图里这会读成"两条浮在画面上的板"，既不属于图片也不属于页面；同时栏体压在内容上，必须靠上下 scrim 渐变把文字和图片分开。用户要求改成非悬浮样式，并明确：栏体要吃 letterbox，不遮任何像素，因此不再需要 scrim；视频条并入同一条带，删掉 80dp 抬升。
+
+**决定**：
+
+1. 采用 M3 Expressive 的 **docked** 形态（官方定位是 BottomAppBar 的替代）：满宽、无圆角、无阴影，内容带 64dp，系统 inset 在内容带**之外**但在表面**之内**（`statusBarsPadding()`/`navigationBarsPadding()` 放在 `background` 之后、`height` 之前），内侧用 1dp `outlineVariant` 发丝线代替阴影。颜色用 `surfaceContainer` + `onSurface`，深色台面时仍走 `chromeScheme`（D049）。
+2. 媒体视口 = 窗口减去两条栏。`HorizontalPager` 用 `padding(top = topInset, bottom = bottomInset)` 收进两条栏之间，`fitNow`／开合飞行／`landingCell`／dismiss 范围全部改用这个视口（`gestureViewport` 扩到 6 个槽，第 6 个存顶部偏移）。页面拿到的 `contentTopPx` 只用于把 viewer 空间的 `flightRect` 平移进页面空间（新增纯函数 `ViewerRect.offsetBy`）。
+3. 关闭飞行期间 inset 冻结（`chromeShown = chromeVisible || closing`），否则关闭动画会在移动的视口里重新测量，照片会被拖着走。视频页额外把 `transportInset` 冻结，避免关闭瞬间视频变大。
+4. `VideoPlaybackBar` 去掉 `Surface(28dp)`、`tonalElevation` 与 80dp 抬升，改成 `surfaceContainer` 的三行带（时钟/静音/循环 40dp、Slider 36dp、倍速 + 播放 48dp，共 124dp），贴在视频页底部；视频页把这块高度让出来（`padding(bottom = transportInset)`），于是"媒体 / 播放带 / 动作带"三段齐平，视觉上是一条 docked 底栏。看图时视频页滑走，播放带随之离开，不会在照片页留空。
+5. 删掉上下两条 scrim 渐变：栏体不再压画面，渐变没有存在意义。
+
+**代价**：
+- 媒体可用高度少了约 64dp×2 + 状态/导航 inset；竖屏 20:9 上看 16:9 视频仍有充足画面，但极端小屏（含大字号）会更紧。
+- 隐藏 chrome 时 inset 动画会重排 pager：照片走 180ms 补间；视频改成 snap，避免 SurfaceView 每帧改尺寸。视频"变大"会读成一次跳跃而不是平滑放大。
+- 视频播放带现在属于视频页，翻页时会跟着滑走；旧实现是常驻 viewer 的浮层。
+- `fitNow` 按"动作带"计算，视频页内部再让出播放带，因此视频的开合飞行终点比真实视频矩形略大（约 124dp 的拟合差），只在飞行途中可见。
+
+**回滚**：把顶/底栏改回 `Row` + `background(chromeSurface, RoundedCornerShape(28.dp))` + 8dp 内缩，恢复两条 scrim 渐变与 `VideoPlaybackBar` 的 `Surface` 胶囊及 80dp 抬升；删除 `topInset`/`bottomInset`/`mediaTopPx`/`contentTopPx`/`transportInset` 与 `ViewerRect.offsetBy`，`gestureViewport` 回 5 槽。
+
+## D052 屏幕方向选项：补全内容色 + 选中态加对勾 + 调色板对比度测试
+
+**背景**：截图取样显示选中项是 `#F0EFD2 on #FFDEAB`，对比度 **1.15:1**（AA 正文要求 4.5:1）。原因是四个 `ToggleButton` 只覆盖了 `containerColor`/`checkedContainerColor`，`contentColor`/`checkedContentColor` 走库默认，落到与容器同明度的角色上。调色板本身没问题：`mint_jelly` 的 `onSecondaryContainer=#664E23` 落在 `#FFDEAB` 上有 **6.08:1**。
+
+**决定**：
+
+1. 四个按钮共用一份 `ToggleButtonDefaults.colors(...)`，四个颜色全部显式给出：`surfaceContainerHighest` + `onSurface` / `secondaryContainer` + `onSecondaryContainer`。
+2. 选中项同时画 16dp 对勾（`labelLarge` 前 6dp 间距），选中状态不再只靠颜色区分；文案 `maxLines=1` + 省略号，避免加图标后换行。
+3. 「固定方向」展开的三行单选显式给文字色：选中 `onSecondaryContainer`、未选中 `onSurface`。
+4. 新增 `ThemeContrastTest`：对 20 个预设 × 6 种调色板 × 明暗共 240 套 scheme，断言 `onSurface/surface`、`onSurface/surfaceContainerHighest`、`onSurfaceVariant/surfaceContainerHighest`、`onSecondaryContainer/secondaryContainer` 均 ≥4.5:1，并附 WCAG 相对亮度实现与对称性断言。
+
+**代价**：对勾让选中项宽度增加约 22dp，极窄屏（<320dp）文案可能省略；240 套 scheme 的生成会让该测试比其它纯函数测试慢几百毫秒。
+
+**回滚**：删掉 `optionColors` 里的两个 content 参数与 `OptionLabel` 的对勾，删 `ThemeContrastTest`。
+
+## D053 图片编辑器舞台固定深色
+
+**背景**：舞台是 `surfaceContainerLowest`（浅色主题即纯白），裁切遮罩按整块画布扣掉裁切框画 55% 黑：取样显示涂抹模式 letterbox 为 `#FFFFFF`、裁切模式同一区域为 `#737373`，同一张图在两个工具间切换就换了一次底色。用户选择"舞台保持深色背景"。
+
+**决定**：
+
+1. 舞台改为固定深中性色 `EditorStageColor = #16181C`（不跟随主题）：55% 黑遮罩落在它上面几乎是同色，于是"压暗"只作用于图片本身，两个工具、明暗主题下背景完全一致。
+2. 舞台上的文字（载入失败提示）改用 `EditorStageContent`（90% 白），不再用 `onSurface`。
+3. 遮罩仍按整块画布绘制（不再需要裁到图片矩形）：在深色舞台上它只对图片可见，改动面最小。
+
+**代价**：浅色页面里出现一块深色舞台，与周围 `surface` 有明显明度差；这是刻意的"暗房"语言，也顺带让白色画框、网格、角标更清楚。舞台不再随主题变化，属于绕过主题的固定色，需在新增绘制时沿用同一常量。
+
+**回滚**：`.background(EditorStageColor)` 改回 `MaterialTheme.colorScheme.surfaceContainerLowest`，错误文案颜色改回 `onSurface`，删除两个常量。
+
+## D054 画笔自定义颜色：HSV 色轮 + HEX 输入
+
+**背景**：画笔只有 7 个固定色，没有自定义入口，`brushColor` 只活在 ViewModel 里；用户要求美化并支持调色盘与手动 HEX。
+
+**决定**：
+
+1. 纯函数先行（`editor/BrushColors.kt`）：`hsvToArgb`、`argbToHsv`、`parseBrushHex`（接受 `#RGB`/`#RRGGBB`/无 `#`）、`formatBrushHex`、`brushContentOn`；配 `BrushColorsTest`（主色/极值/往返/非法输入/最近色去重与容量）。
+2. HSV 作为选择器自己的状态，而不是每帧从 ARGB 反推：黑与白会把色相塌回 0，拇指会在手指底下跳。
+3. 色板行改 6 个精选色 + 1 个自定义入口（7×40dp + 6dp 间距 = 316dp，360dp 屏单行放得下，不需要滚动，入口不会被藏起来）。选中态 = 2dp `primary` 环 + 按底色亮度取黑/白的 16dp 对勾。
+4. 自定义入口打开 `ModalBottomSheet`：200dp HSV 色轮（色相=角度、饱和度=半径、亮度作压暗层）、亮度 `Slider`、HEX 输入框（过滤非法字符、非法时 `error` 文案）、最近使用 5 色、"取消/使用该颜色"。
+5. 最近色存进程内（`BrushPaletteMemory`）：跨进程持久化要给 settings 契约和备份加字段，属于产品决定，本轮不做。
+6. 文案 7 条只加到 `tools/i18n/translations.tsv` 再跑 `build.py`（518 key × 10 语言）。
+
+**代价**：色板去掉紫色（改为进入取色器自选）；最近色重启进程后清空；色轮是自绘 Canvas，没有系统组件的无障碍语义（HEX 输入是同功能替代路径）。
+
+**回滚**：`DrawControls` 恢复 7 个固定色与内联描边逻辑，删除 `BrushColorSheet.kt`、`BrushColors.kt`、`BrushColorsTest.kt` 与 7 条文案。

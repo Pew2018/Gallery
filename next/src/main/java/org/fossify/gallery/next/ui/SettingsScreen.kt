@@ -14,12 +14,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
@@ -61,6 +63,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -534,6 +537,37 @@ private fun OrientationPicker(
         ViewerOrientationMode.AspectRatio to stringResource(R.string.settings_viewer_orient_aspect),
     )
     val fixedLabel = stringResource(R.string.settings_viewer_orient_fixed)
+    // D052: all four colours are explicit. The old call only set the containers, so the
+    // checked label fell back to a default content role that rendered at 1.15:1 on the
+    // checked container — visible in the report as white-on-peach. The selected state also
+    // carries a check mark, so it no longer depends on colour alone.
+    val optionColors = ToggleButtonDefaults.colors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+        checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    )
+    @Composable
+    fun OptionLabel(label: String, checked: Boolean) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (checked) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -558,12 +592,9 @@ private fun OrientationPicker(
                     } else {
                         ButtonGroupDefaults.connectedTrailingButtonShapes()
                     },
-                    colors = ToggleButtonDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    ),
+                    colors = optionColors,
                 ) {
-                    Text(text = label, style = MaterialTheme.typography.labelLarge)
+                    OptionLabel(label = label, checked = checked)
                 }
             }
         }
@@ -579,12 +610,9 @@ private fun OrientationPicker(
                     .weight(1f)
                     .semantics { role = Role.RadioButton },
                 shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-                colors = ToggleButtonDefaults.colors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                ),
+                colors = optionColors,
             ) {
-                Text(text = aspect.second, style = MaterialTheme.typography.labelLarge)
+                OptionLabel(label = aspect.second, checked = mode == aspect.first)
             }
             ToggleButton(
                 checked = fixedSelected,
@@ -599,12 +627,9 @@ private fun OrientationPicker(
                     .weight(1f)
                     .semantics { role = Role.RadioButton },
                 shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                colors = ToggleButtonDefaults.colors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                ),
+                colors = optionColors,
             ) {
-                Text(text = fixedLabel, style = MaterialTheme.typography.labelLarge)
+                OptionLabel(label = fixedLabel, checked = fixedSelected)
             }
         }
         if (fixedSelected) {
@@ -647,6 +672,11 @@ private fun SettingsRadioRow(label: String, selected: Boolean, onClick: () -> Un
         Text(
             text = label,
             style = MaterialTheme.typography.bodyLarge,
+            color = if (selected) {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
             modifier = Modifier
                 .weight(1f)
                 .padding(start = 8.dp),

@@ -293,6 +293,13 @@
     <string name="edit_brush_mosaic">فسيفساء</string>
     <string name="edit_brush_blur">تمويه</string>
     <string name="edit_brush_width">حجم الفرشاة</string>
+    <string name="edit_brush_custom">لون مخصص</string>
+    <string name="edit_color_title">لون الفرشاة المخصص</string>
+    <string name="edit_color_brightness">السطوع</string>
+    <string name="edit_color_hex">HEX</string>
+    <string name="edit_color_invalid">أدخل لونًا سداسيًا من 3 أو 6 خانات، مثل #1E88E5</string>
+    <string name="edit_color_recent">الأخيرة</string>
+    <string name="edit_color_apply">استخدام هذا اللون</string>
     <string name="edit_undo">تراجع</string>
     <string name="edit_overwrite">استبدال الأصل</string>
     <string name="edit_overwrite_confirm">أتريد استبدال الملف الأصلي بالتحرير؟ ستُكتب معلومات الالتقاط المقروءة عند الفتح.</string>

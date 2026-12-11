@@ -293,6 +293,13 @@
     <string name="edit_brush_mosaic">মোজাইক</string>
     <string name="edit_brush_blur">ব্লার</string>
     <string name="edit_brush_width">ব্রাশের আকার</string>
+    <string name="edit_brush_custom">কাস্টম রং</string>
+    <string name="edit_color_title">কাস্টম ব্রাশ রং</string>
+    <string name="edit_color_brightness">উজ্জ্বলতা</string>
+    <string name="edit_color_hex">HEX</string>
+    <string name="edit_color_invalid">৩ বা ৬ সংখ্যার হেক্স রং দিন, যেমন #1E88E5</string>
+    <string name="edit_color_recent">সাম্প্রতিক</string>
+    <string name="edit_color_apply">এই রং ব্যবহার করুন</string>
     <string name="edit_undo">ফিরিয়ে নিন</string>
     <string name="edit_overwrite">আসলটি প্রতিস্থাপন</string>
     <string name="edit_overwrite_confirm">আসল ফাইলটি সম্পাদিত ছবি দিয়ে বদলাবেন? খোলার সময় পড়া তোলার তথ্য লেখা হবে।</string>

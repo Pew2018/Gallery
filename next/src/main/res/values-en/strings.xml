@@ -293,6 +293,13 @@
     <string name="edit_brush_mosaic">Mosaic</string>
     <string name="edit_brush_blur">Blur</string>
     <string name="edit_brush_width">Brush size</string>
+    <string name="edit_brush_custom">Custom color</string>
+    <string name="edit_color_title">Custom brush color</string>
+    <string name="edit_color_brightness">Brightness</string>
+    <string name="edit_color_hex">HEX</string>
+    <string name="edit_color_invalid">Enter a 3- or 6-digit hex color, e.g. #1E88E5</string>
+    <string name="edit_color_recent">Recent</string>
+    <string name="edit_color_apply">Use this color</string>
     <string name="edit_undo">Undo</string>
     <string name="edit_overwrite">Replace original</string>
     <string name="edit_overwrite_confirm">Replace the original file with your edits? The capture info read when it opened is written back.</string>

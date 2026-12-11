@@ -293,6 +293,13 @@
     <string name="edit_brush_mosaic">موزاییک</string>
     <string name="edit_brush_blur">محو</string>
     <string name="edit_brush_width">اندازه قلم</string>
+    <string name="edit_brush_custom">رنگ دلخواه</string>
+    <string name="edit_color_title">رنگ دلخواه قلم</string>
+    <string name="edit_color_brightness">روشنی</string>
+    <string name="edit_color_hex">HEX</string>
+    <string name="edit_color_invalid">یک رنگ hex سه یا شش رقمی بنویسن، مثلاً #1E88E5</string>
+    <string name="edit_color_recent">اخیر</string>
+    <string name="edit_color_apply">ای رنگ ره استفاده بکن</string>
     <string name="edit_undo">وارگرد</string>
     <string name="edit_overwrite">اصل ره عوض کو</string>
     <string name="edit_overwrite_confirm">فایل اصل با نتیجه ویرایش عوض بوه؟ اطلاعات عکاسی که وقتِ وا کردن خوانده بوی نوشته بونه.</string>

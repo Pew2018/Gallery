@@ -74,6 +74,21 @@ data class ViewerRect(
 }
 
 /**
+ * Same size, moved by [dx] and [dy].
+ *
+ * The viewer's docked bars live outside the media viewport, and a page starts below the
+ * top one. A flight rect is computed in viewer space, so a page has to shift it into its
+ * own space before drawing it; the fit rect is shifted the other way when it leaves the
+ * page. Both directions are the same function.
+ */
+fun ViewerRect.offsetBy(dx: Float, dy: Float): ViewerRect =
+    if (dx == 0f && dy == 0f) {
+        this
+    } else {
+        ViewerRect(left + dx, top + dy, right + dx, bottom + dy)
+    }
+
+/**
  * One photo pose. Gestures only change these fields.
  * [photoRect] is the aspect-fit rectangle, not the full screen.
  */
@@ -188,8 +203,7 @@ fun centeredFitRect(
 /**
  * Largest [photoAspect] rectangle contained in [bounds], centered.
  * The whole photo stays visible; a square cell letterboxes the leftover.
- */
-fun containRect(bounds: ViewerRect, photoAspect: Float): ViewerRect {
+ */fun containRect(bounds: ViewerRect, photoAspect: Float): ViewerRect {
     if (bounds.width <= 0f || bounds.height <= 0f || photoAspect <= 0f) return ViewerRect.Zero
     val fitted = aspectFitRect(bounds.width, bounds.height, photoAspect)
     return ViewerRect(

@@ -293,6 +293,13 @@
     <string name="edit_brush_mosaic">Mozaika</string>
     <string name="edit_brush_blur">Bulanıqlaşdırma</string>
     <string name="edit_brush_width">Fırça ölçüsü</string>
+    <string name="edit_brush_custom">Fərdi rəng</string>
+    <string name="edit_color_title">Fərdi fırça rəngi</string>
+    <string name="edit_color_brightness">İşıqlıq</string>
+    <string name="edit_color_hex">HEX</string>
+    <string name="edit_color_invalid">3 və ya 6 rəqəmli hex rəng daxil edin, məs. #1E88E5</string>
+    <string name="edit_color_recent">Son istifadə</string>
+    <string name="edit_color_apply">Bu rəngi istifadə et</string>
     <string name="edit_undo">Geri al</string>
     <string name="edit_overwrite">Orijinali əvəz et</string>
     <string name="edit_overwrite_confirm">Orijinal fayl redaktə ilə əvəz edilsin? Açılışda oxunan çəkiliş məlumatı yazılacaq.</string>

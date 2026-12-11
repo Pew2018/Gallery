@@ -20,7 +20,9 @@ import androidx.compose.animation.core.TargetBasedAnimation
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -48,10 +50,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -97,8 +102,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -124,6 +129,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
@@ -213,6 +219,7 @@ import org.fossify.gallery.next.viewer.loadMediaDetails
 import org.fossify.gallery.next.viewer.offsetAfterZoomAbout
 import org.fossify.gallery.next.viewer.offsetCenteringFocal
 import org.fossify.gallery.next.viewer.onScreenRect
+import org.fossify.gallery.next.viewer.offsetBy
 import org.fossify.gallery.next.viewer.pointerSpan
 import org.fossify.gallery.next.viewer.FastSettleBezier
 import org.fossify.gallery.next.viewer.SlowSettleBezier
@@ -267,11 +274,13 @@ fun ViewerScreen(
     // Chrome follows the matte: a dark stage needs dark bars with light content, even
     // when the app theme itself is light.
     val chromeScheme = mediaBackdrop.chromeScheme ?: MaterialTheme.colorScheme
-    val chromeSurface = chromeScheme.surface.copy(alpha = 0.92f)
+    // Docked chrome (D051): the bar is an opaque band, not a translucent pill, and the
+    // media is fitted between the bars. Nothing is ever drawn over the picture, so the
+    // scrim ramps the floating version needed are gone.
+    val chromeSurface = chromeScheme.surfaceContainer
     val chromeContent = chromeScheme.onSurface
-    // A dark matte swallows a light scrim, so the ramps get stronger with it.
-    val scrimTopAlpha = if (mediaBackdrop.isDark) 0.42f else 0.22f
-    val scrimBottomAlpha = if (mediaBackdrop.isDark) 0.5f else 0.25f
+    /** Docked bars separate from the media with a hairline, not with a shadow (D051). */
+    val chromeDivider = chromeScheme.outlineVariant.copy(alpha = 0.6f)
     val view = LocalView.current
     val themeIsDark = LocalDarkTheme.current
     if (!view.isInEditMode) {
@@ -328,12 +337,19 @@ fun ViewerScreen(
     var photoAlpha by remember { mutableFloatStateOf(1f) }
     var heroFit by remember { mutableStateOf<ViewerRect?>(null) }
     var viewerOrigin by remember { mutableStateOf(Offset.Zero) }
-    val gestureViewport = remember { FloatArray(5) }
+    // [0] width, [1] height, [2] 8dp, [3] dismiss range, [4] dismiss velocity,
+    // [5] top of the media viewport (the docked top bar above it).
+    val gestureViewport = remember { FloatArray(6) }
     val fitHolder = remember { arrayOf(ViewerRect.Zero) }
     fun viewportFallback(): ViewerRect {
         val width = gestureViewport[0]
         val height = gestureViewport[1]
-        return if (width > 1f && height > 1f) ViewerRect(0f, 0f, width, height) else ViewerRect.Zero
+        val top = gestureViewport[5]
+        return if (width > 1f && height > 1f) {
+            ViewerRect(0f, top, width, top + height)
+        } else {
+            ViewerRect.Zero
+        }
     }
     fun photoAspect(size: IntSize, fallback: ViewerRect): Float {
         if (size.width > 0 && size.height > 0) return size.width.toFloat() / size.height.toFloat()
@@ -351,8 +367,9 @@ fun ViewerScreen(
     fun currentViewport(): ViewerRect {
         val width = gestureViewport[0]
         val height = gestureViewport[1]
+        val top = gestureViewport[5]
         return if (width > 1f && height > 1f) {
-            ViewerRect(0f, 0f, width, height)
+            ViewerRect(0f, top, width, top + height)
         } else {
             ViewerRect.Zero
         }
@@ -493,6 +510,33 @@ fun ViewerScreen(
     val whenMs = currentItem?.takenAt?.takeIf { it > 0L } ?: currentItem?.modifiedAt
     val favorited = currentItem != null && currentItem.id in favoriteIds
 
+    // Docked chrome geometry (D051). The bars own the letterbox: the pager is inset by
+    // their height and the media is fitted in what is left, so a bar never covers a pixel
+    // and no scrim is needed. Insets hold while the viewer closes — the close flight is
+    // measured against this viewport, and shrinking it mid-flight would drag the photo.
+    val insetDensity = LocalDensity.current
+    val statusInset = with(insetDensity) { WindowInsets.statusBars.getTop(this).toDp() }
+    val navInset = with(insetDensity) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    val hasVideoPage = currentItem?.kind == MediaKind.Video
+    val chromeShown = chromeVisible || closing
+    val topChromeTarget = if (chromeShown) ViewerTopBarHeight + statusInset else 0.dp
+    // Only the action bar is reserved here. The transport band is drawn by the video page
+    // at its own bottom edge and reserves itself there, so swiping to a photo does not
+    // leave a video-sized hole in the chrome.
+    val bottomChromeTarget = if (chromeShown) ViewerBottomBarHeight + navInset else 0.dp
+    // A video resizes its surface, so it snaps; stills take the short effects ramp.
+    val chromeInsetSpec = if (hasVideoPage) snap<Dp>() else tween(ChromeInsetMs)
+    val topInset by animateDpAsState(
+        targetValue = topChromeTarget,
+        animationSpec = chromeInsetSpec,
+        label = "viewer-top-inset",
+    )
+    val bottomInset by animateDpAsState(
+        targetValue = bottomChromeTarget,
+        animationSpec = chromeInsetSpec,
+        label = "viewer-bottom-inset",
+    )
+
     LaunchedEffect(detailsOpen, currentItem?.id) {
         val item = currentItem ?: return@LaunchedEffect
         if (!detailsOpen) return@LaunchedEffect
@@ -593,17 +637,24 @@ fun ViewerScreen(
         val eightDpPx = with(density) { 8.dp.toPx() }
         val dismissRangePx = with(density) { DISMISS_RANGE_DP.dp.toPx() }
         val dismissFastPx = with(density) { DISMISS_FAST_VELOCITY_DP.dp.toPx() }
+        // The media viewport: the window minus the docked bars. Every rect that leaves this
+        // screen (fit, flight, landing cell) is expressed in it, so the bars are simply not
+        // part of the picture's world.
+        val mediaTopPx = with(density) { topInset.toPx() }
+        val mediaBottomPx = with(density) { bottomInset.toPx() }
+        val mediaHeight = (viewportH - mediaTopPx - mediaBottomPx).coerceAtLeast(1f)
         gestureViewport[0] = viewportW
-        gestureViewport[1] = viewportH
+        gestureViewport[1] = mediaHeight
         gestureViewport[2] = eightDpPx
         gestureViewport[3] = dismissRangePx
         gestureViewport[4] = dismissFastPx
+        gestureViewport[5] = mediaTopPx
         val fitNow = centeredFitRect(
             viewportWidth = viewportW,
-            viewportHeight = viewportH,
+            viewportHeight = mediaHeight,
             imageWidthPx = orientedSize.width,
             imageHeightPx = orientedSize.height,
-        )
+        ).offsetBy(0f, mediaTopPx)
         // Cell → fit open flight. Keyed on Unit, i.e. once per viewer entry, on
         // purpose: the previous version also keyed on fitReady/orientedSize, so
         // the page reporting its decoded size a frame into the flight restarted
@@ -624,13 +675,13 @@ fun ViewerScreen(
             }
             // Back pressed while waiting: the close flight owns the scrim now.
             if (closing) return@LaunchedEffect
-            val viewport = ViewerRect(0f, 0f, viewportW, viewportH)
+            val viewport = ViewerRect(0f, mediaTopPx, viewportW, mediaTopPx + mediaHeight)
             val fit = centeredFitRect(
                 viewportWidth = viewportW,
-                viewportHeight = viewportH,
+                viewportHeight = mediaHeight,
                 imageWidthPx = orientedSize.width,
                 imageHeightPx = orientedSize.height,
-            ).takeIf { it.width > 1f && it.height > 1f } ?: viewport
+            ).offsetBy(0f, mediaTopPx).takeIf { it.width > 1f && it.height > 1f } ?: viewport
             fitHolder[0] = fit
             if (ready == null || hero == null || viewport.width <= 1f) {
                 // Undecodable file or unknown cell: show at once, never animate
@@ -724,7 +775,10 @@ fun ViewerScreen(
         }
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize(),
+            // The bars take their height out of the pager, not out of the picture.
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = topInset, bottom = bottomInset),
             userScrollEnabled = !pageZoomed && !closing &&
                 transitionSettled && !dismiss.active,
             key = { session.ids[it] },
@@ -761,6 +815,10 @@ fun ViewerScreen(
                     playback = isCurrent && transitionSettled && !closing && pagePose == null,
                     chromeVisible = chromeInteractive,
                     onToggleChrome = ::toggleChrome,
+                    contentTopPx = mediaTopPx,
+                    // Frozen while the viewer closes: growing the video at the start of
+                    // its close flight reads as a jump.
+                    transportInset = if (chromeShown) VideoTransportHeight else 0.dp,
                     flightRect = pagePose,
                     clipRadiusDp = if (isCurrent) poseCorner else 0f,
                     shadowElevationDp = if (isCurrent) closeElevation else 0f,
@@ -783,6 +841,7 @@ fun ViewerScreen(
                     oneToOneTick = oneToOneTick,
                     dismiss = if (isCurrent) dismiss else DismissDrag.Zero,
                     dismissRangePx = dismissRangePx,
+                    contentTopPx = mediaTopPx,
                     flightRect = pagePose,
                     clipRadiusDp = if (isCurrent) poseCorner else 0f,
                     shadowElevationDp = if (isCurrent) closeElevation else 0f,
@@ -800,7 +859,7 @@ fun ViewerScreen(
                     },
                     onToggleChrome = ::toggleChrome,
                     onFitDrag = { dx, dy ->
-                        if (isCurrent) applyDismissDrag(dx, dy, viewportH)
+                        if (isCurrent) applyDismissDrag(dx, dy, mediaHeight)
                     },
                     onCommitDismiss = ::commitDismiss,
                     onFitDragEnd = ::settleVerticalDrag,
@@ -840,35 +899,28 @@ fun ViewerScreen(
                 val dismissFade = (1f - dismissP).coerceIn(0f, 1f)
                 alpha = (chromeAlpha * liveScrim * dismissFade).coerceIn(0f, 1f)
             }
-            // A short scrim ramp under each bar separates chrome from the media the way
-            // a M3E floating toolbar does, without a full-width slab.
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(96.dp)
-                    .then(chromeFade())
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.scrim.copy(alpha = scrimTopAlpha),
-                                Color.Transparent,
-                            ),
-                        ),
-                    ),
-            )
+            // D051: a docked band, not a floating pill. Full width, a 64dp content band,
+            // the status inset outside the band but inside the surface, and a hairline on
+            // the inner edge instead of a shadow. The pager is inset by the same height,
+            // so the bar sits over the matte and never over the picture.
             Row(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .then(chromeFade())
+                    .background(chromeSurface)
                     .statusBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 8.dp)
-                    .background(
-                        chromeSurface,
-                        RoundedCornerShape(28.dp),
-                    )
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                    .height(ViewerTopBarHeight)
+                    .drawBehind {
+                        val stroke = 1.dp.toPx()
+                        drawLine(
+                            color = chromeDivider,
+                            start = Offset(0f, size.height - stroke / 2f),
+                            end = Offset(size.width, size.height - stroke / 2f),
+                            strokeWidth = stroke,
+                        )
+                    }
+                    .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ViewerIconButton(
@@ -985,28 +1037,19 @@ fun ViewerScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(160.dp)
                     .then(chromeFade())
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.Transparent,
-                                MaterialTheme.colorScheme.scrim.copy(alpha = scrimBottomAlpha),
-                            ),
-                        ),
-                    ),
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .then(chromeFade())
+                    .background(chromeSurface)
                     .navigationBarsPadding()
-                    .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
-                    .background(
-                        chromeSurface,
-                        RoundedCornerShape(28.dp),
-                    )
+                    .height(ViewerBottomBarHeight)
+                    .drawBehind {
+                        val stroke = 1.dp.toPx()
+                        drawLine(
+                            color = chromeDivider,
+                            start = Offset(0f, stroke / 2f),
+                            end = Offset(size.width, stroke / 2f),
+                            strokeWidth = stroke,
+                        )
+                    }
                     .pointerInput(Unit) {
                         // The bar owns every tap in its strip. Empty space next to
                         // the four segments used to fall through to the photo and
@@ -1022,7 +1065,7 @@ fun ViewerScreen(
                     modifier = Modifier
                         .widthIn(max = 480.dp)
                         .fillMaxWidth()
-                        .height(56.dp),
+                        .fillMaxHeight(),
                 ) {
                     ViewerAction(
                         painter = painterResource(R.drawable.photos_share_symbols_20dp),
@@ -1273,6 +1316,8 @@ private fun ImagePage(
     oneToOneTick: Int,
     dismiss: DismissDrag,
     dismissRangePx: Float,
+    /** Top of the page box inside the viewer: the docked top bar sits above it. */
+    contentTopPx: Float,
     flightRect: ViewerRect?,
     clipRadiusDp: Float,
     shadowElevationDp: Float,
@@ -1319,7 +1364,8 @@ private fun ImagePage(
         ViewerRect.Zero
     }
     val photoRect = when {
-        flightRect != null -> flightRect
+        // The flight is computed in viewer space; this page starts below the docked bar.
+        flightRect != null -> flightRect.offsetBy(0f, -contentTopPx)
         reveal -> fitted
         else -> ViewerRect.Zero
     }
@@ -1810,7 +1856,9 @@ private fun ImagePage(
                                 }
                                 ViewerReleaseAction.DismissToCell -> {
                                     onCommitDismiss(
-                                        gesturePose.rect,
+                                        // This page starts below the docked top bar; the
+                                        // host measures flights in viewer space.
+                                        gesturePose.rect.offsetBy(0f, contentTopPx),
                                         clipRadiusDp,
                                         (1f - progress).coerceIn(0f, 1f),
                                         speed,
@@ -2108,6 +2156,10 @@ private fun VideoPage(
     playback: Boolean,
     chromeVisible: Boolean,
     onToggleChrome: () -> Unit,
+    /** Top of the page box inside the viewer: the docked top bar sits above it. */
+    contentTopPx: Float,
+    /** Height kept free at the bottom for the transport band. */
+    transportInset: Dp,
     flightRect: ViewerRect?,
     clipRadiusDp: Float,
     shadowElevationDp: Float,
@@ -2134,7 +2186,8 @@ private fun VideoPage(
     if (!reveal) return@Box
     val frame = flightRect
     val framed = if (frame != null && frame.width > 1f && frame.height > 1f) {
-        val rect = frame
+        // Viewer space → this page's space, which starts below the docked top bar.
+        val rect = frame.offsetBy(0f, -contentTopPx)
         Modifier
             .offset { IntOffset(rect.left.roundToInt(), rect.top.roundToInt()) }
             .size(
@@ -2151,7 +2204,11 @@ private fun VideoPage(
                 }
             }
     } else {
-        Modifier.fillMaxSize()
+        // The transport band sits at this page's bottom edge, so the stage stops above it:
+        // the two docked bands end up flush and the video is never covered (D051).
+        Modifier
+            .fillMaxSize()
+            .padding(bottom = transportInset)
     }
     // The clip rect comes from the reported size, so the cover, its placeholder and
     // the player all share one shape; before the size is known the stage is used.
@@ -2420,9 +2477,9 @@ private fun VideoPage(
                     }
                 },
         )
-        // Chrome floats on the matte, above the clip. The 80dp clearance is the
-        // bottom action bar (56 + 8 + 8 insets) plus an 8dp gap; the strip adds its
-        // own navigation bar padding, so side nav bars and landscape still clear it.
+        // D051: the transport is the first band of the docked bottom chrome, not a pill
+        // floating over the video. The page reserves [transportInset] for it, so it sits
+        // flush above the action bar and covers nothing.
         AnimatedVisibility(
             visible = chromeVisible,
             enter = fadeIn(animationSpec = tween(120)),
@@ -2470,10 +2527,9 @@ private fun VideoPage(
                         looping = next
                         onViewerPrefs(prefs.copy(videoLoop = next))
                     },
-                    modifier = Modifier
-                        .navigationBarsPadding()
-                        .padding(horizontal = 8.dp)
-                        .padding(bottom = 80.dp),
+                    // Flush with the action bar: the pager already reserves this band's
+                    // height, so this is the bottom edge of the media viewport.
+                    modifier = Modifier,
                 )
             }
         }
@@ -2487,6 +2543,16 @@ private fun VideoPage(
  * before giving up and showing the viewer without the cell animation.
  */
 private const val OPEN_FLIGHT_WAIT_MS = 400L
+
+/**
+ * Docked chrome (D051): the content band of each bar, exclusive of the system insets.
+ * The media viewport is the window minus these two bands, so the bars never overlap it.
+ */
+private val ViewerTopBarHeight = 64.dp
+private val ViewerBottomBarHeight = 64.dp
+
+/** Media-inset animation. Video snaps instead: its surface would resize every frame. */
+private const val ChromeInsetMs = 180
 
 private val ZoomDecelerateEasing = Easing { fraction -> decelerate(fraction) }
 

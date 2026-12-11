@@ -293,6 +293,13 @@
     <string name="edit_brush_mosaic">馬賽克</string>
     <string name="edit_brush_blur">模糊</string>
     <string name="edit_brush_width">筆寬</string>
+    <string name="edit_brush_custom">自訂顏色</string>
+    <string name="edit_color_title">自訂畫筆顏色</string>
+    <string name="edit_color_brightness">亮度</string>
+    <string name="edit_color_hex">HEX</string>
+    <string name="edit_color_invalid">請輸入 3 位或 6 位十六進位顏色，例如 #1E88E5</string>
+    <string name="edit_color_recent">最近使用</string>
+    <string name="edit_color_apply">使用此顏色</string>
     <string name="edit_undo">撤銷</string>
     <string name="edit_overwrite">覆蓋原圖</string>
     <string name="edit_overwrite_confirm">用編輯結果替換原檔案？開啟時讀到的拍攝資訊會寫回去。</string>

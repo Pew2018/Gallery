@@ -292,6 +292,13 @@ edit_brush_color	图片编辑器	颜色	Color	顏色	Màu	Цвет	رنگ	الل
 edit_brush_mosaic	图片编辑器	马赛克	Mosaic	馬賽克	Mosaic	Мозаика	موزاییک	فسيفساء	Mozaika	মোজাইক	موزاییک
 edit_brush_blur	图片编辑器	模糊	Blur	模糊	Làm mờ	Размытие	محو کردن	تمويه	Bulanıqlaşdırma	ব্লার	محو
 edit_brush_width	图片编辑器	笔宽	Brush size	筆寬	Độ lớn cọ	Толщина кисти	اندازهٔ قلم‌مو	حجم الفرشاة	Fırça ölçüsü	ব্রাশের আকার	اندازه قلم
+edit_brush_custom	图片编辑器	自定义颜色	Custom color	自訂顏色	Màu tùy chỉnh	Свой цвет	رنگ سفارشی	لون مخصص	Fərdi rəng	কাস্টম রং	رنگ دلخواه
+edit_color_title	图片编辑器	自定义画笔颜色	Custom brush color	自訂畫筆顏色	Màu cọ tùy chỉnh	Свой цвет кисти	رنگ سفارشی قلم‌مو	لون الفرشاة المخصص	Fərdi fırça rəngi	কাস্টম ব্রাশ রং	رنگ دلخواه قلم
+edit_color_brightness	图片编辑器	亮度	Brightness	亮度	Độ sáng	Яркость	روشنایی	السطوع	İşıqlıq	উজ্জ্বলতা	روشنی
+edit_color_hex	图片编辑器	HEX	HEX	HEX	HEX	HEX	HEX	HEX	HEX	HEX	HEX
+edit_color_invalid	图片编辑器	请输入 3 位或 6 位十六进制颜色，例如 #1E88E5	Enter a 3- or 6-digit hex color, e.g. #1E88E5	請輸入 3 位或 6 位十六進位顏色，例如 #1E88E5	Nhập màu hex 3 hoặc 6 chữ số, ví dụ #1E88E5	Введите hex-цвет из 3 или 6 цифр, например #1E88E5	یک رنگ hex سه یا شش رقمی وارد کنید، مثلاً #1E88E5	أدخل لونًا سداسيًا من 3 أو 6 خانات، مثل #1E88E5	3 və ya 6 rəqəmli hex rəng daxil edin, məs. #1E88E5	৩ বা ৬ সংখ্যার হেক্স রং দিন, যেমন #1E88E5	یک رنگ hex سه یا شش رقمی بنویسن، مثلاً #1E88E5
+edit_color_recent	图片编辑器	最近使用	Recent	最近使用	Gần đây	Недавние	اخیر	الأخيرة	Son istifadə	সাম্প্রতিক	اخیر
+edit_color_apply	图片编辑器	使用该颜色	Use this color	使用此顏色	Dùng màu này	Использовать этот цвет	استفاده از این رنگ	استخدام هذا اللون	Bu rəngi istifadə et	এই রং ব্যবহার করুন	ای رنگ ره استفاده بکن
 edit_undo	图片编辑器	撤销	Undo	撤銷	Hoàn tác	Отменить	واگرد	تراجع	Geri al	ফিরিয়ে নিন	وارگرد
 edit_overwrite	图片编辑器	覆盖原图	Replace original	覆蓋原圖	Thay ảnh gốc	Заменить оригинал	جایگزینی اصل	استبدال الأصل	Orijinali əvəz et	আসলটি প্রতিস্থাপন	اصل ره عوض کو
 edit_overwrite_confirm	图片编辑器	用编辑结果替换原文件？打开时读到的拍摄信息会写回去。	Replace the original file with your edits? The capture info read when it opened is written back.	用編輯結果替換原檔案？開啟時讀到的拍攝資訊會寫回去。	Thay tệp gốc bằng bản chỉnh sửa? Thông tin chụp lúc mở sẽ được ghi lại.	Заменить исходный файл результатом? Информация съёмки, прочитанная при открытии, будет записана.	فایل اصلی با نتیجهٔ ویرایش جایگزین شود؟ اطلاعات عکاسی خوانده‌شده نوشته می‌شود.	أتريد استبدال الملف الأصلي بالتحرير؟ ستُكتب معلومات الالتقاط المقروءة عند الفتح.	Orijinal fayl redaktə ilə əvəz edilsin? Açılışda oxunan çəkiliş məlumatı yazılacaq.	আসল ফাইলটি সম্পাদিত ছবি দিয়ে বদলাবেন? খোলার সময় পড়া তোলার তথ্য লেখা হবে।	فایل اصل با نتیجه ویرایش عوض بوه؟ اطلاعات عکاسی که وقتِ وا کردن خوانده بوی نوشته بونه.

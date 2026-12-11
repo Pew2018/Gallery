@@ -293,6 +293,13 @@
     <string name="edit_brush_mosaic">Mosaic</string>
     <string name="edit_brush_blur">Làm mờ</string>
     <string name="edit_brush_width">Độ lớn cọ</string>
+    <string name="edit_brush_custom">Màu tùy chỉnh</string>
+    <string name="edit_color_title">Màu cọ tùy chỉnh</string>
+    <string name="edit_color_brightness">Độ sáng</string>
+    <string name="edit_color_hex">HEX</string>
+    <string name="edit_color_invalid">Nhập màu hex 3 hoặc 6 chữ số, ví dụ #1E88E5</string>
+    <string name="edit_color_recent">Gần đây</string>
+    <string name="edit_color_apply">Dùng màu này</string>
     <string name="edit_undo">Hoàn tác</string>
     <string name="edit_overwrite">Thay ảnh gốc</string>
     <string name="edit_overwrite_confirm">Thay tệp gốc bằng bản chỉnh sửa? Thông tin chụp lúc mở sẽ được ghi lại.</string>
