@@ -728,7 +728,10 @@ fun ViewerScreen(
             val pagePose = if (isCurrent) posed else null
             val revealMedia = pagePose != null || transitionSettled
             if (item == null) {
-                MissingPage(modifier = pageModifier)
+                MissingPage(
+                    modifier = pageModifier,
+                    contentColor = chromeContent,
+                )
             } else if (item.kind == MediaKind.Video) {
                 VideoPage(
                     item = item,
@@ -757,6 +760,7 @@ fun ViewerScreen(
                     item = item,
                     rotation = rotations[id] ?: 0,
                     prefs = prefs,
+                    backdrop = mediaBackdrop,
                     isCurrent = isCurrent,
                     oneToOneTick = oneToOneTick,
                     dismiss = if (isCurrent) dismiss else DismissDrag.Zero,
@@ -1229,11 +1233,14 @@ private fun DetailLine(label: String, value: String) {
 }
 
 @Composable
-private fun MissingPage(modifier: Modifier = Modifier) {
+private fun MissingPage(
+    modifier: Modifier = Modifier,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Text(
             text = stringResource(R.string.viewer_missing),
-            color = MaterialTheme.colorScheme.onSurface,
+            color = contentColor,
         )
     }
 }
@@ -1243,6 +1250,7 @@ private fun ImagePage(
     item: MediaItem,
     rotation: Int,
     prefs: ViewerPrefs,
+    backdrop: MediaBackdrop,
     isCurrent: Boolean,
     oneToOneTick: Int,
     dismiss: DismissDrag,
@@ -1852,12 +1860,15 @@ private fun ImagePage(
                     contentScale = if (flying) ContentScale.Fit else ContentScale.Crop,
                     cornerRadius = 0.dp,
                     drawPlaceholder = false,
+                    // A hashed light placeholder would glare on a dark matte.
+                    placeholderColor = backdrop.color,
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (failed) {
                     Text(
                         text = stringResource(R.string.viewer_decode_failed),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = backdrop.chromeScheme?.onSurface
+                            ?: MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.align(Alignment.Center),
                     )
                 } else {
