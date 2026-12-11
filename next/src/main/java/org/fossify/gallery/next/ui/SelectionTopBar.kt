@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.heightIn
@@ -32,11 +33,16 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -203,39 +209,62 @@ fun SelectionOverflowMenu(
     header: (@Composable () -> Unit)? = null,
 ) {
     val shown = sections.filter { it.rows.isNotEmpty() }
-    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.62f).dp
-    // One popup, sections told apart by their own surface and a hairline (D064).
-    //
-    // No captions: Material 3 Expressive groups are a shape language, and a group title is not
-    // a menu item there — it does not take the group's item shape, the keyboard skips it, and
-    // it pushed the menu past one screen. Each section now sits on surfaceContainerHigh against
-    // the popup's surfaceContainer, divided by a hairline, with the destructive one set apart
-    // by a wider gap. That is the whole vocabulary: surface step + divider + gap.
+    // The menu hangs off the selection bar, so the height it may use is the screen minus the
+    // status bar and that 64dp bar. The old 62% cut the last group in half on a 393x852
+    // phone and left no sign that the list scrolled.
+    val maxHeight = (LocalConfiguration.current.screenHeightDp - 88).dp.coerceAtLeast(240.dp)
+    val scrollState = rememberScrollState()
+    val containerColor = MenuDefaults.containerColor
+    // One popup, clusters told apart by their own surface inside it (D064). The container is
+    // what makes that read as one menu: the 2dp gaps between clusters used to be holes in the
+    // surface, with a hairline floating in them and the page showing through (D072).
     Column(
         modifier = Modifier
+            .widthIn(min = 240.dp)
             .heightIn(max = maxHeight)
-            .verticalScroll(rememberScrollState())
-            .padding(vertical = 4.dp),
+            .drawWithContent {
+                drawContent()
+                val fade = 12.dp.toPx()
+                if (scrollState.value > 0) {
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(containerColor, Color.Transparent),
+                            endY = fade,
+                        ),
+                        size = Size(size.width, fade),
+                    )
+                }
+                if (scrollState.value < scrollState.maxValue) {
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, containerColor),
+                            startY = size.height - fade,
+                            endY = size.height,
+                        ),
+                        topLeft = Offset(0f, size.height - fade),
+                        size = Size(size.width, fade),
+                    )
+                }
+            }
+            .verticalScroll(scrollState)
+            .padding(vertical = 8.dp),
     ) {
         if (header != null) {
             header()
             HorizontalDivider(
-                modifier = Modifier.padding(vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                 color = MaterialTheme.colorScheme.outlineVariant,
             )
         }
         val grouped = shown.size > 1
         shown.forEachIndexed { sectionIndex, section ->
             if (sectionIndex > 0) {
+                Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
                 if (section.danger) {
-                    // Wider air before the destructive group: the one place the user must not
+                    // Extra air before the destructive group: the one place the user must not
                     // arrive by momentum.
                     Spacer(modifier = Modifier.height(8.dp))
                 }
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
             }
             ExpressiveMenuSection(
                 index = sectionIndex,
@@ -403,7 +432,12 @@ fun selectionMenuSections(
         }
         add(SelectionMenuSection(titles[2], editRows))
         add(SelectionMenuSection(titles[3], rowsOf(actions.info)))
-        add(SelectionMenuSection(titles[4], dangerRowsOf(actions.danger), danger = true))
+        // The bar already owns delete, and repeating it at the very bottom of the menu put the
+        // most destructive row exactly where a thumb coasting to a stop lands. The recycle bin
+        // keeps it: there the label has to say "permanent", which the icon cannot.
+        if (isRecycleBin) {
+            add(SelectionMenuSection(titles[4], dangerRowsOf(actions.danger), danger = true))
+        }
     }
 }
 

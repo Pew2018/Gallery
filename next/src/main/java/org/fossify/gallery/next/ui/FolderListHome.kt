@@ -981,15 +981,19 @@ internal fun singleAlbumRows(
                 },
             ),
         )
-        add(
-            SelectionMenuRow(
-                label = stringResource(R.string.album_delete_empty),
-                icon = Icons.Filled.DeleteSweep,
-                onClick = {
-                    onDone()
-                    actions.onDeleteEmpty(album)
-                },
-            ),
-        )
+        // Only an empty album can lose this row. Offering it on a non-empty album was a
+        // button that could only fail with a toast.
+        if (album.count == 0) {
+            add(
+                SelectionMenuRow(
+                    label = stringResource(R.string.album_delete_empty),
+                    icon = Icons.Filled.DeleteSweep,
+                    onClick = {
+                        onDone()
+                        actions.onDeleteEmpty(album)
+                    },
+                ),
+            )
+        }
     }
 }

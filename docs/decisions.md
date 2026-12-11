@@ -1239,3 +1239,18 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 **代价**：目录删除多一次快照线性扫描（只在删除时）；缓存写从并行变成串行，最坏多等一次 JSON 落盘；删除失败会多一次全量重扫。
 
 **回滚**：去掉 `removedPrefixes` 与前缀判断，`deletePermanently` 收回单参数；`applyChange`/`dispatch` 去掉兜底；收藏改回逐条 `setFile`。
+## D072 菜单容器：先有底，再有分组
+
+**背景**：右上角菜单是"分段式"的，组与组之间能看见照片。原因是 `DropdownMenuPopup` 只提供窗口、不画表面（1.5.0 的签名里没有 `containerColor`），而 `ExpressiveMenuSection` 给每个分组各画一块 `surfaceContainerHigh`。于是 header、组间 8dp、上下 4dp 全部透明；分组边界同时用"表面色阶 + 1dp 分割线 + 8dp 空隙"表达三次，分割线正好落在透明带上，像照片上的一道划痕。另外：`复制路径`、`删除空文件夹` 单行成组像孤岛；删除在顶栏和菜单底部重复出现；高度上限取屏高 62%，13 行时把最后一组裁掉一半。
+
+**决定**：
+
+1. `ExpressiveDropdownMenu` 在 `DropdownMenuPopup` 内容外包一层 `Surface`：`MenuDefaults.containerColor`、`MenuDefaults.ShadowElevation`、圆角取 `MaterialTheme.shapes.medium`。不用 `MenuDefaults.shape`——那是 CornerExtraSmall（4dp），会把每个 12dp 的分组圆角切平。
+2. 分组表面改用 `MenuDefaults.groupStandardContainerColor`；组间不再画分割线，只留 `MenuDefaults.GroupSpacing`（2dp）+ 危险组前额外 8dp。一个边界只留一个信号。
+3. 菜单不再重复顶栏的删除（回收站例外：那里的删除是"永久"，文案必须说出来）。
+4. `复制路径` 并进转移组；`删除空文件夹` 只在相册确实为空时出现——两者都不再制造单行分组。
+5. 高度上限改为"屏高 − 88dp"（状态栏 + 56dp 顶栏的余量），并加 12dp 容器色渐隐提示可滚动；宽度下限 240dp。header 下的分割线保留（那是摘要与动作之间的层级边界，不是分组的边界）。
+
+**代价**：菜单整体多一层 `Surface`（一层额外绘制）；排序等其它 `ExpressiveDropdownMenu` 调用点同样获得容器，观感统一。校验只做了编译与单测，真机观感待验。
+
+**回滚**：`ExpressiveDropdownMenu` 恢复为直接 `content = content`；分组背景改回 `surfaceContainerHigh`；组间恢复分割线；`selectionMenuSections` 恢复无条件 danger 分组。

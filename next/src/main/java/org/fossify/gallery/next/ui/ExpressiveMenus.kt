@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -15,8 +14,10 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SelectableDropdownMenuItem
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -36,8 +37,23 @@ fun ExpressiveDropdownMenu(
     DropdownMenuPopup(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        content = content,
-    )
+    ) {
+        // The popup only provides a window — it draws no surface. Without this container
+        // every part that is not a group slab (the header, the gaps between groups, the
+        // padding) was transparent, and the page showed through the menu (D072). It is also
+        // where the menu's elevation and outline live, so the groups get a real backdrop to
+        // step up from.
+        Surface(
+            // Not MenuDefaults.shape: that token is CornerExtraSmall (4dp), and the group
+            // clusters are drawn with the theme's medium radius. A 4dp container would clip
+            // every cluster corner and flatten the whole menu into a plain rectangle.
+            shape = MaterialTheme.shapes.medium,
+            color = MenuDefaults.containerColor,
+            shadowElevation = MenuDefaults.ShadowElevation,
+        ) {
+            Column(content = content)
+        }
+    }
 }
 
 @Composable
@@ -75,7 +91,7 @@ fun ExpressiveMenuSection(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MenuDefaults.groupShape(index, count).shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            .background(MenuDefaults.groupStandardContainerColor),
     ) {
         DropdownMenuGroup(
             shapes = MenuDefaults.groupShape(index, count),

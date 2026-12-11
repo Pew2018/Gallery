@@ -64,6 +64,10 @@ fun mediaSelectionActions(ctx: SelectionActionContext): SelectionActions {
         add(ContentShortcutAction.Move)
         add(ContentShortcutAction.Share)
         if (single) add(ContentShortcutAction.OpenWith)
+        // "Copy path" is the same family (hand the item to somewhere else) and, on a
+        // multi-selection, the only row the info group had left. A one-row group read as a
+        // hole between two clusters.
+        add(ContentShortcutAction.CopyClipboard)
     }
     val edit = buildList {
         // These four rewrite pixels or EXIF, so they only exist when every item is a still.
@@ -78,7 +82,6 @@ fun mediaSelectionActions(ctx: SelectionActionContext): SelectionActions {
         if (single) add(ContentShortcutAction.SetAs)
         if (single) add(ContentShortcutAction.Print)
         if (single) add(ContentShortcutAction.Shortcut)
-        add(ContentShortcutAction.CopyClipboard)
         add(ContentShortcutAction.Favorite)
     }
     return SelectionActions(
