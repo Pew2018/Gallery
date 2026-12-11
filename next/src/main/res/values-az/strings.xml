@@ -594,6 +594,8 @@
     <string name="error_dest_descendant">Öz alt qovluğuna köçürmək olmaz</string>
     <string name="error_skipped_summary">%1$d keçildi</string>
     <string name="error_renamed_summary">%1$d adı dəyişdirildi</string>
+    <string name="picker_confirm_choose">Seç</string>
+    <string name="picker_low_space_args">%1$s boş, təxminən %2$s lazım</string>
     <string-array name="ui_mode_night">
         <item>Sistem kimi</item>
         <item>İşıq</item>

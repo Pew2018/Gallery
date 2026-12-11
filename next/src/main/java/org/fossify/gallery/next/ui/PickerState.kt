@@ -1,5 +1,6 @@
 package org.fossify.gallery.next.ui
 
+import org.fossify.gallery.next.files.DestinationCheck
 import org.fossify.gallery.next.files.DestinationProblem
 import org.fossify.gallery.next.files.validateDestination
 import org.fossify.gallery.next.index.normalizeAbsolutePath
@@ -108,6 +109,8 @@ fun findNestedChoice(folders: List<String>): Pair<String, String>? {
 data class PickerConfirm(
     val enabled: Boolean,
     val error: PickerError?,
+    /** The failing check, so the sheet can show free/needed bytes instead of a bare message. */
+    val check: DestinationCheck? = null,
 )
 
 /**
@@ -130,6 +133,7 @@ fun PickerState.confirmState(
     val targets = chosenFolders.ifEmpty { listOf(cursor) }
     if (targets.isEmpty()) return PickerConfirm(enabled = false, error = PickerError.NoSelection)
     var worst: PickerError? = null
+    var worstCheck: DestinationCheck? = null
     for (target in targets) {
         val check = validateDestination(
             destination = target,
@@ -140,11 +144,12 @@ fun PickerState.confirmState(
         )
         val error = check.problem.toPickerError() ?: continue
         worst = error
+        worstCheck = check
         // Being inside the source is the one problem the user must fix by navigating, so it
         // wins over the rest of the list.
         if (error == PickerError.Descendant) break
     }
-    return PickerConfirm(enabled = worst == null, error = worst)
+    return PickerConfirm(enabled = worst == null, error = worst, check = worstCheck)
 }
 
 fun DestinationProblem.toPickerError(): PickerError? = when (this) {

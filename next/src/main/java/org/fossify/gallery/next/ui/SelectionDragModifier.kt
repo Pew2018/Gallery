@@ -6,16 +6,21 @@ import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
@@ -24,7 +29,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.fossify.gallery.next.browse.SELECTION_EDGE_SCROLL_DP
-import org.fossify.gallery.next.browse.SELECTION_TOUCH_SLOP_DP
 
 /**
  * One step of a drag-to-select gesture, handed to the page (D057).
@@ -104,12 +108,6 @@ fun Modifier.selectionDrag(
 }
 
 /**
- * Longest a paint may run before the grid needs a frame; used by the page to throttle writes.
- * A 16ms budget keeps a 30k-item list from dropping frames while the finger moves.
- */
-const val SELECTION_PAINT_FRAME_MS = 16L
-
-/**
  * Hit-tests a pointer against the grid's visible cells.
  *
  * Returns the flat item index (slot) under the finger, or null when the pointer sits outside the
@@ -160,39 +158,38 @@ fun paintedRect(
     )
 }
 
+/**
+ * Outline of the run being painted: a 2dp rounded rectangle over the covered cells.
+ *
+ * Without it the user cannot see which run a drag is about to apply — the whole point of
+ * painting is that it is a range gesture, not a series of taps. Drawn from the grid's own
+ * layout offsets, so it stays correct while the list scrolls under the finger.
+ */
 @Composable
-internal fun rememberSelectionDragController(scope: CoroutineScope): SelectionDragController {
+fun SelectionPaintOverlay(rect: Rect?, color: androidx.compose.ui.graphics.Color) {
+    if (rect == null || rect.width <= 0f || rect.height <= 0f) return
     val density = LocalDensity.current
-    return remember(scope, density) { SelectionDragController(scope, density) }
-}
-
-/** Holds the in-flight drag so the page can read the anchor and the current slot. */
-class SelectionDragController(
-    private val scope: CoroutineScope,
-    private val density: Density,
-) {
-    private val anchorSlotState = mutableStateOf<Int?>(null)
-    val anchorSlot: State<Int?> get() = anchorSlotState
-
-    var lastSlot: Int? = null
-        private set
-
-    fun begin(slot: Int?) {
-        anchorSlotState.value = slot
-        lastSlot = slot
-    }
-
-    fun move(slot: Int?): Boolean {
-        if (slot == null || slot == lastSlot) return false
-        lastSlot = slot
-        return true
-    }
-
-    fun end() {
-        anchorSlotState.value = null
-        lastSlot = null
-    }
-
-    /** Threshold helpers kept here so the numbers live in one place. */
-    fun slopPx(): Float = with(density) { SELECTION_TOUCH_SLOP_DP.dp.toPx() }
+    val left = with(density) { rect.left.toDp() }
+    val top = with(density) { rect.top.toDp() }
+    val width = with(density) { rect.width.toDp() }
+    val height = with(density) { rect.height.toDp() }
+    val strokePx = with(density) { 2.dp.toPx() }
+    val cornerPx = with(density) { 12.dp.toPx() }
+    androidx.compose.foundation.layout.Box(
+        modifier = Modifier
+            .offset(x = left, y = top)
+            .size(width = width, height = height)
+            .drawBehind {
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(strokePx, strokePx),
+                    size = Size(
+                        (size.width - strokePx * 2).coerceAtLeast(0f),
+                        (size.height - strokePx * 2).coerceAtLeast(0f),
+                    ),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(cornerPx),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx),
+                )
+            },
+    )
 }

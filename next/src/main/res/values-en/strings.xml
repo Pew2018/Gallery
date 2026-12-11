@@ -601,6 +601,8 @@
     <string name="error_dest_descendant">You can\'t move this into its own subfolder</string>
     <string name="error_skipped_summary">%1$d skipped</string>
     <string name="error_renamed_summary">%1$d renamed</string>
+    <string name="picker_confirm_choose">Choose</string>
+    <string name="picker_low_space_args">%1$s free, about %2$s needed</string>
     <string-array name="ui_mode_night">
         <item>Follow system</item>
         <item>Light</item>

@@ -278,6 +278,9 @@ fun ViewerScreen(
     // media is fitted between the bars. Nothing is ever drawn over the picture, so the
     // scrim ramps the floating version needed are gone.
     val chromeSurface = chromeScheme.surfaceContainer
+    // Larger system fonts get a taller bar instead of a clipped label (D059).
+    val barHeight = viewerBarHeight(rememberFontTier())
+    val bottomBarHeight = barHeight
     val chromeContent = chromeScheme.onSurface
     /** Docked bars separate from the media with a hairline, not with a shadow (D051). */
     val chromeDivider = chromeScheme.outlineVariant.copy(alpha = 0.6f)
@@ -523,7 +526,7 @@ fun ViewerScreen(
     // Only the action bar is reserved here. The transport band is drawn by the video page
     // at its own bottom edge and reserves itself there, so swiping to a photo does not
     // leave a video-sized hole in the chrome.
-    val bottomChromeTarget = if (chromeShown) ViewerBottomBarHeight + navInset else 0.dp
+    val bottomChromeTarget = if (chromeShown) barHeight + navInset else 0.dp
     // A video resizes its surface, so it snaps; stills take the short effects ramp.
     val chromeInsetSpec = if (hasVideoPage) snap<Dp>() else tween(ChromeInsetMs)
     val topInset by animateDpAsState(
@@ -1040,7 +1043,7 @@ fun ViewerScreen(
                     .then(chromeFade())
                     .background(chromeSurface)
                     .navigationBarsPadding()
-                    .height(ViewerBottomBarHeight)
+                    .height(bottomBarHeight)
                     .drawBehind {
                         val stroke = 1.dp.toPx()
                         drawLine(
@@ -2547,9 +2550,9 @@ private const val OPEN_FLIGHT_WAIT_MS = 400L
 /**
  * Docked chrome (D051): the content band of each bar, exclusive of the system insets.
  * The media viewport is the window minus these two bands, so the bars never overlap it.
+ * The bottom band follows the font tier (D059); the top one is a single line.
  */
 private val ViewerTopBarHeight = 64.dp
-private val ViewerBottomBarHeight = 64.dp
 
 /** Media-inset animation. Video snaps instead: its surface would resize every frame. */
 private const val ChromeInsetMs = 180
@@ -2603,8 +2606,11 @@ private fun ViewerAction(
             text = label,
             color = tint,
             style = MaterialTheme.typography.labelSmall,
-            maxLines = 1,
+            // At the largest tier a single line clips "详情" to "详…"; two lines still fit
+            // inside the taller cell.
+            maxLines = if (rememberFontTier() == FontTier.Large) 2 else 1,
             overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
         )
     }
 }

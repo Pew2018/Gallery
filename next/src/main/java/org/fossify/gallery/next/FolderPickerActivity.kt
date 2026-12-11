@@ -27,6 +27,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -63,6 +67,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.fossify.gallery.next.files.CreateFolderResult
+import org.fossify.gallery.next.files.DestinationCheck
 import org.fossify.gallery.next.files.createFolder
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.index.normalizeAbsolutePath
@@ -70,6 +75,8 @@ import org.fossify.gallery.next.backup.wrapAppLanguage
 import org.fossify.gallery.next.ui.NextTheme
 import org.fossify.gallery.next.userdata.peekAppSettings
 import org.fossify.gallery.next.ui.PickerEntry
+import org.fossify.gallery.next.ui.pickerRowHeightFor
+import org.fossify.gallery.next.ui.rememberFontTier
 import org.fossify.gallery.next.ui.PickerError
 import org.fossify.gallery.next.ui.PickerMode
 import org.fossify.gallery.next.ui.PickerState
@@ -458,16 +465,25 @@ private fun PickerRow(
     onToggle: () -> Unit,
     onOpen: () -> Unit,
 ) {
+    val openLabel = stringResource(R.string.picker_open_item)
+    val tier = rememberFontTier()
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            // The whole row ticks; the trailing chevron opens. Two separate targets, because
-            // a row that both ticks and enters makes "I only wanted to select it" impossible.
-            .selectable(selected = checked, enabled = enabled, onClick = onToggle)
+            .heightIn(min = pickerRowHeightFor(tier))
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Two independent targets, side by side: the body ticks, the chevron opens. A row
+        // that both ticks and enters makes "I only wanted to select this folder" impossible,
+        // and a bare Checkbox cannot tell the two apart either.
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .selectable(selected = checked, enabled = enabled, role = Role.Checkbox, onClick = onToggle)
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
         Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
         Spacer(modifier = Modifier.width(12.dp))
         Icon(
@@ -486,7 +502,11 @@ private fun PickerRow(
             )
             if (entry.isFolder) {
                 Text(
-                    text = entry.childCount.toString(),
+                    text = pluralStringResource(
+                        R.plurals.folders_count,
+                        entry.childCount,
+                        entry.childCount,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -498,8 +518,12 @@ private fun PickerRow(
                 )
             }
         }
+        }
         if (entry.isFolder) {
-            IconButton(onClick = onOpen) {
+            IconButton(
+                onClick = onOpen,
+                modifier = Modifier.semantics { contentDescription = openLabel },
+            ) {
                 Text(
                     text = "›",
                     style = MaterialTheme.typography.titleLarge,
@@ -527,7 +551,10 @@ private fun PickerActionBar(
             val errorRes = confirm.error ?: state.error
             if (errorRes != null) {
                 Text(
-                    text = pickerErrorText(errorRes),
+                    text = pickerErrorText(
+                        errorRes,
+                        if (errorRes == PickerError.LowSpace) confirm.check else null,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(bottom = 4.dp),
@@ -558,11 +585,12 @@ private fun PickerActionBar(
 
 @Composable
 private fun confirmLabel(state: PickerState, enabled: Boolean): String {
-    if (state.mode == PickerMode.Sources) return stringResource(R.string.conflict_continue)
+    if (state.mode == PickerMode.Sources) return stringResource(R.string.picker_confirm_choose)
     if (!enabled) return stringResource(R.string.conflict_continue)
     if (state.folderCount > 1) return stringResource(R.string.picker_summary_folders, state.folderCount)
     val target = state.chosenFolders.firstOrNull() ?: state.cursor
-    return "${stringResource(R.string.picker_title_move)} ${target.substringAfterLast('/')}"
+    // The label carries the destination, so confirming is never blind.
+    return "${stringResource(R.string.conflict_continue)} · ${target.substringAfterLast('/')}"
 }
 
 @Composable
@@ -573,20 +601,33 @@ private fun pickerSummary(state: PickerState): String = when {
     else -> stringResource(R.string.picker_summary_folders, state.folderCount)
 }
 
+/**
+ * One line why the confirm button is off. The free-space case carries two numbers, so it is
+ * formatted from the check rather than looked up from a plain string.
+ */
 @Composable
-private fun pickerErrorText(error: PickerError): String = stringResource(
-    when (error) {
-        PickerError.Missing -> R.string.picker_dest_missing
-        PickerError.NotDirectory -> R.string.picker_dest_missing
-        PickerError.NotWritable -> R.string.picker_dest_not_writable
-        PickerError.Descendant -> R.string.picker_dest_descendant
-        PickerError.SameParent -> R.string.picker_dest_same_parent
-        PickerError.InRecycle -> R.string.picker_dest_in_recycle
-        PickerError.LowSpace -> R.string.picker_dest_low_space
-        PickerError.NoSelection -> R.string.picker_folder_empty
-        PickerError.NotAllowed -> R.string.picker_keep_hierarchy
-    },
-)
+private fun pickerErrorText(error: PickerError, check: DestinationCheck? = null): String {
+    if (error == PickerError.LowSpace && check != null) {
+        return stringResource(
+            R.string.picker_low_space_args,
+            formatBytes(check.freeBytes.coerceAtLeast(0L)),
+            formatBytes(check.neededBytes.coerceAtLeast(0L)),
+        )
+    }
+    return stringResource(
+        when (error) {
+            PickerError.Missing -> R.string.picker_dest_missing
+            PickerError.NotDirectory -> R.string.picker_dest_missing
+            PickerError.NotWritable -> R.string.picker_dest_not_writable
+            PickerError.Descendant -> R.string.picker_dest_descendant
+            PickerError.SameParent -> R.string.picker_dest_same_parent
+            PickerError.InRecycle -> R.string.picker_dest_in_recycle
+            PickerError.LowSpace -> R.string.picker_dest_low_space
+            PickerError.NoSelection -> R.string.picker_folder_empty
+            PickerError.NotAllowed -> R.string.picker_keep_hierarchy
+        },
+    )
+}
 
 private fun readEntries(folderPath: String): List<PickerEntry> {
     val dir = File(folderPath)

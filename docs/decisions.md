@@ -1005,3 +1005,19 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 **代价**：覆盖不可撤销，误操作只能靠再次复制回来；预检只读目标目录的直接子项，嵌套目录里的同名文件不在本次询问范围内。
 
 **回滚**：`MediaChange.Copy/Move` 去掉 `conflicts` 字段，`ConflictSheet` 与 `collisionNames` 删除，`MediaChangeResult.skippedCount/renamedCount` 保留无害。
+
+## D059 界面放大：三档字号与随档增长的行高
+
+**背景**：`sp` 跟着系统字号放大而 `dp` 不跟，所有「文字 + 固定高度」的组件在 1.3 倍字号开始裁字（查看器底栏标签变成「详…」），1.5 倍以上堆叠布局直接挤爆。选择器行高写死 56dp，副标题只能截断。
+
+**决定**：
+
+1. 新增 `ui/FontTier.kt`：`fontScale < 1.3 → Compact`、`< 1.5 → Comfortable`、`≥ 1.5 → Large`，全应用只认这一个判断，禁止各页面自己比较字号。
+2. 行高按档位增长而不是乘系数：查看器底栏 64/72/80dp（Large 时标签允许两行），编辑器控制行 48/52/56dp（面板 = 4 行，切工具仍不改画布尺寸），选择器行 56/64/72dp。
+3. `Large` 档下 `FontTier.stacksText` 为真，编辑器的 64dp 左标签列改为「标签在控件上方」的堆叠布局。
+4. 手势阈值（长按、8dp、24dp、边缘 56dp）**不随字号变化**：手势是肌肉记忆，不该因为字体变大而改变判定。
+5. 溢出时的降级顺序固定为「缩文字 → 换行 → 移入更多 → 隐藏」，主操作永不隐藏。
+
+**代价**：Large 档下画布与列表可视行数明显减少，这是放大字号的必然代价；查看器底栏在 320dp 宽设备 + 2.0 倍字号下第 4 个动作可能仍需截断一次。
+
+**回滚**：`viewerBarHeight` / `editorRowHeight` / `pickerRowHeightFor` 三处调用改回固定 64/48/56dp，删除 `FontTier.kt` 与三个测试分支。

@@ -615,6 +615,8 @@
     <string name="error_dest_descendant">Нельзя переместить папку внутрь неё самой</string>
     <string name="error_skipped_summary">Пропущено: %1$d</string>
     <string name="error_renamed_summary">Переименовано: %1$d</string>
+    <string name="picker_confirm_choose">Выбрать</string>
+    <string name="picker_low_space_args">Свободно %1$s, нужно около %2$s</string>
     <string-array name="ui_mode_night">
         <item>Как в системе</item>
         <item>Светлая</item>

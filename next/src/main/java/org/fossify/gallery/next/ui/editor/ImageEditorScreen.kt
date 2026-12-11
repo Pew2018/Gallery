@@ -431,7 +431,9 @@ fun ImageEditorScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(EditorPanelHeight),
+                    // Four rows at the current font tier: the panel still never resizes the
+                    // canvas when the tool changes, it only grows with the system font.
+                    .height(editorRow() * 4),
             ) {
                 // The two panels share the grid, so the swap can fade instead of cutting.
                 // Height is fixed above, so neither the canvas nor the photo moves.
@@ -683,6 +685,10 @@ private val EditorStageColor = Color(0xFF16181C)
 private val EditorStageContent = Color(0xE6FFFFFF)
 
 private val EditorControlRow = 48.dp
+/** Row height for the current font tier; the panel is four of these (D059). */
+@Composable
+private fun editorRow(): androidx.compose.ui.unit.Dp =
+    org.fossify.gallery.next.ui.editorRowHeight(org.fossify.gallery.next.ui.rememberFontTier())
 private val EditorActionRow = 40.dp
 
 /** Three 48dp parameter rows plus one 40dp action row; shared by crop and draw. */
@@ -774,7 +780,7 @@ private fun CropControls(
     // five, and the action row that followed had to scroll horizontally to fit.
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(EditorControlRow),
+            modifier = Modifier.fillMaxWidth().height(editorRow()),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ButtonGroup(
@@ -783,7 +789,7 @@ private fun CropControls(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(EditorControlRow),
+                    .height(editorRow()),
             ) {
                 aspectLabels.forEach { (option, label) ->
                     toggleableItem(
@@ -797,7 +803,7 @@ private fun CropControls(
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth().height(EditorControlRow),
+            modifier = Modifier.fillMaxWidth().height(editorRow()),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -811,7 +817,7 @@ private fun CropControls(
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth().height(EditorControlRow),
+            modifier = Modifier.fillMaxWidth().height(editorRow()),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -991,7 +997,7 @@ private fun DrawControls(
     var pickerOpen by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(EditorControlRow),
+            modifier = Modifier.fillMaxWidth().height(editorRow()),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -1010,7 +1016,7 @@ private fun DrawControls(
             )
         }
         Row(
-            modifier = Modifier.fillMaxWidth().height(EditorControlRow),
+            modifier = Modifier.fillMaxWidth().height(editorRow()),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ButtonGroup(
@@ -1019,7 +1025,7 @@ private fun DrawControls(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(EditorControlRow),
+                    .height(editorRow()),
             ) {
                 // Radio semantics: the brush has one mode at a time. D040.
                 modeLabels.forEach { (option, label) ->
@@ -1033,7 +1039,7 @@ private fun DrawControls(
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth().height(EditorControlRow),
+            modifier = Modifier.fillMaxWidth().height(editorRow()),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {

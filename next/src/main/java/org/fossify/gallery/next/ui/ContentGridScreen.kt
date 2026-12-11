@@ -166,6 +166,7 @@ import org.fossify.gallery.next.browse.GroupSpan
 import org.fossify.gallery.next.browse.columnsForPinch
 import org.fossify.gallery.next.browse.dateKeyForFirstVisible
 import org.fossify.gallery.next.browse.flatIndexForSlot
+import org.fossify.gallery.next.browse.lazySlotOf
 import org.fossify.gallery.next.browse.isDateGroupMode
 import org.fossify.gallery.next.browse.scrubPrefetchLimit
 import org.fossify.gallery.next.browse.scrubTargetIndex
@@ -312,7 +313,7 @@ fun ContentGridScreen(
     // selection back instead of leaving a random run selected.
     var dragGestureStart by remember { mutableStateOf<Set<String>?>(null) }
     var dragAnchor by remember { mutableStateOf<String?>(null) }
-    var dragPainted by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var dragPainted by remember { mutableStateOf<Set<String>?>(null) }
     val keyboard = LocalSoftwareKeyboardController.current
     var searchOpen by remember(folderKey) { mutableStateOf(localSearch && nameQuery.isNotEmpty()) }
     var focusSearch by remember(folderKey) { mutableStateOf(false) }
@@ -831,9 +832,13 @@ fun ContentGridScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            // Long press then drag paints a run. It runs while the grid is
+                            // idle too: a long press must start the selection and keep going
+                            // in one gesture, otherwise "drag to select 30 photos" first costs
+                            // a separate long press on another item.
                             .then(
                                 Modifier.selectionDrag(
-                                    enabled = selecting && !scrubbing,
+                                    enabled = !scrubbing,
                                     gridState = gridState,
                                     scope = scope,
                                     onBegin = { position ->
@@ -844,7 +849,7 @@ fun ContentGridScreen(
                                         if (id != null) {
                                             dragGestureStart = selection.ids
                                             dragAnchor = id
-                                            dragPainted = emptySet()
+                                            dragPainted = null
                                         }
                                     },
                                     onMove = { position ->
@@ -866,19 +871,19 @@ fun ContentGridScreen(
                                             targetId = targetId,
                                             select = add,
                                         )
-                                        dragPainted = runBetween(order, targetId, targetId).toSet()
+                                        // The outline covers the run being painted, so the
+                                        // user can see what the drag is about to apply.
+                                        dragPainted = runBetween(order, anchorId, targetId).toSet()
                                         if (next != selection.ids) {
                                             // Identical ids keep identity; otherwise report only
                                             // the difference so the host can merge cheaply.
-                                            val added = next - selection.ids
-                                            val removed = selection.ids - next
-                                            onApplyPaint(added, removed)
+                                            onApplyPaint(next - selection.ids, selection.ids - next)
                                         }
                                     },
                                     onEnd = {
                                         dragGestureStart = null
                                         dragAnchor = null
-                                        dragPainted = emptySet()
+                                        dragPainted = null
                                     },
                                 ),
                             )
@@ -1070,6 +1075,29 @@ fun ContentGridScreen(
                                 .align(Alignment.TopCenter)
                                 .padding(top = 12.dp),
                         )
+                        // Outline of the run being painted. Drawn above the cells so it reads
+                        // even when the thumbs are light, and removed the moment the finger
+                        // lifts.
+                        val painted = dragPainted
+                        if (painted != null) {
+                            val indices = remember(painted, spans, showHeaders) {
+                                val slots = HashSet<Int>(painted.size)
+                                browse.groups.forEachIndexed { groupIndex, group ->
+                                    group.items.forEachIndexed { index, item ->
+                                        if (item.id in painted) {
+                                            slots.add(
+                                                lazySlotOf(spans, showHeaders, groupIndex, index),
+                                            )
+                                        }
+                                    }
+                                }
+                                slots
+                            }
+                            SelectionPaintOverlay(
+                                rect = paintedRect(gridState, indices),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                     }
                   }

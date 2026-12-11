@@ -594,4 +594,6 @@
     <string name="error_dest_descendant">不能移动到自身的子文件夹</string>
     <string name="error_skipped_summary">%1$d 项已跳过</string>
     <string name="error_renamed_summary">%1$d 项已重命名</string>
+    <string name="picker_confirm_choose">选择</string>
+    <string name="picker_low_space_args">剩余 %1$s，预计需要 %2$s</string>
 </resources>

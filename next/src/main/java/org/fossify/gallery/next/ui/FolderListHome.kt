@@ -357,8 +357,10 @@ fun FolderListHome(
                               Box(
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    // Runs while browsing too: the long press that starts the
+                                    // selection must be able to continue into a drag.
                                     .selectionDrag(
-                                        enabled = selection.selecting,
+                                        enabled = true,
                                         gridState = gridState,
                                         scope = scope,
                                         onBegin = { position ->

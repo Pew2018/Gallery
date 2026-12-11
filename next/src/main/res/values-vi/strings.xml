@@ -594,6 +594,8 @@
     <string name="error_dest_descendant">Không thể chuyển vào thư mục con của chính nó</string>
     <string name="error_skipped_summary">Đã bỏ qua %1$d</string>
     <string name="error_renamed_summary">Đã đổi tên %1$d</string>
+    <string name="picker_confirm_choose">Chọn</string>
+    <string name="picker_low_space_args">Còn %1$s, cần khoảng %2$s</string>
     <string-array name="ui_mode_night">
         <item>Theo hệ thống</item>
         <item>Sáng</item>

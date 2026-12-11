@@ -594,6 +594,8 @@
     <string name="error_dest_descendant">নিজের সাবফোল্ডারে সরানো যাবে না</string>
     <string name="error_skipped_summary">%1$dটি বাদ</string>
     <string name="error_renamed_summary">%1$dটির নাম বদলানো হয়েছে</string>
+    <string name="picker_confirm_choose">বাছুন</string>
+    <string name="picker_low_space_args">%1$s খালি, প্রায় %2$s দরকার</string>
     <string-array name="ui_mode_night">
         <item>সিস্টেম অনুযায়ী</item>
         <item>হালকা</item>

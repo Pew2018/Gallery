@@ -579,3 +579,5 @@ error_dest_missing	操作与删除	目标文件夹不存在，请重新选择	Th
 error_dest_descendant	操作与删除	不能移动到自身的子文件夹	You can't move this into its own subfolder	不能移動到自身的子資料夾	Không thể chuyển vào thư mục con của chính nó	Нельзя переместить папку внутрь неё самой	نمی‌توان به زیرپوشهٔ خودش منتقل کرد	لا يمكن النقل إلى مجلد فرعي منه نفسه	Öz alt qovluğuna köçürmək olmaz	নিজের সাবফোল্ডারে সরানো যাবে না	نینه تونه شه زیرپوشه دله انتقال بدأ
 error_skipped_summary	操作与删除	%1$d 项已跳过	%1$d skipped	已略過 %1$d 項	Đã bỏ qua %1$d	Пропущено: %1$d	%1$d مورد رد شد	تم تخطي %1$d	%1$d keçildi	%1$dটি বাদ	%1$d مورد رد بوی
 error_renamed_summary	操作与删除	%1$d 项已重命名	%1$d renamed	已重新命名 %1$d 項	Đã đổi tên %1$d	Переименовано: %1$d	%1$d مورد تغییر نام یافت	أُعيدت تسمية %1$d	%1$d adı dəyişdirildi	%1$dটির নাম বদলানো হয়েছে	%1$d مورد نام عوض بی
+picker_confirm_choose	选择器	选择	Choose	選擇	Chọn	Выбрать	انتخاب	اختيار	Seç	বাছুন	انتخاب
+picker_low_space_args	选择器	剩余 %1$s，预计需要 %2$s	%1$s free, about %2$s needed	剩餘 %1$s，預計需要 %2$s	Còn %1$s, cần khoảng %2$s	Свободно %1$s, нужно около %2$s	%1$s خالی، حدود %2$s لازم	%1$s متاح، يلزم نحو %2$s	%1$s boş, təxminən %2$s lazım	%1$s খালি, প্রায় %2$s দরকার	%1$s خالی، حدود %2$s لازم

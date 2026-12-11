@@ -594,6 +594,8 @@
     <string name="error_dest_descendant">نینه تونه شه زیرپوشه دله انتقال بدأ</string>
     <string name="error_skipped_summary">%1$d مورد رد بوی</string>
     <string name="error_renamed_summary">%1$d مورد نام عوض بی</string>
+    <string name="picker_confirm_choose">انتخاب</string>
+    <string name="picker_low_space_args">%1$s خالی، حدود %2$s لازم</string>
     <string-array name="ui_mode_night">
         <item>مثل سیستم</item>
         <item>روشن</item>

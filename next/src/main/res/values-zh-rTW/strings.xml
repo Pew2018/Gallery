@@ -594,6 +594,8 @@
     <string name="error_dest_descendant">不能移動到自身的子資料夾</string>
     <string name="error_skipped_summary">已略過 %1$d 項</string>
     <string name="error_renamed_summary">已重新命名 %1$d 項</string>
+    <string name="picker_confirm_choose">選擇</string>
+    <string name="picker_low_space_args">剩餘 %1$s，預計需要 %2$s</string>
     <string-array name="ui_mode_night">
         <item>跟隨系統</item>
         <item>淺色</item>

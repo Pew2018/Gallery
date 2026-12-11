@@ -88,3 +88,34 @@ class BatchRenameTest {
         assertEquals("", names.single().second)
     }
 }
+
+class FontTierTest {
+
+    @Test
+    fun tiersFollowTheSystemFontScale() {
+        assertEquals(org.fossify.gallery.next.ui.FontTier.Compact, org.fossify.gallery.next.ui.fontTierFor(0.85f))
+        assertEquals(org.fossify.gallery.next.ui.FontTier.Compact, org.fossify.gallery.next.ui.fontTierFor(1.0f))
+        assertEquals(org.fossify.gallery.next.ui.FontTier.Comfortable, org.fossify.gallery.next.ui.fontTierFor(1.3f))
+        assertEquals(org.fossify.gallery.next.ui.FontTier.Comfortable, org.fossify.gallery.next.ui.fontTierFor(1.49f))
+        assertEquals(org.fossify.gallery.next.ui.FontTier.Large, org.fossify.gallery.next.ui.fontTierFor(1.5f))
+        assertEquals(org.fossify.gallery.next.ui.FontTier.Large, org.fossify.gallery.next.ui.fontTierFor(2.0f))
+    }
+
+    @Test
+    fun rowsGrowButNeverShrink() {
+        val tiers = listOf(
+            org.fossify.gallery.next.ui.FontTier.Compact,
+            org.fossify.gallery.next.ui.FontTier.Comfortable,
+            org.fossify.gallery.next.ui.FontTier.Large,
+        )
+        val heights = tiers.map { org.fossify.gallery.next.ui.pickerRowHeightFor(it).value }
+        assertEquals(heights.sorted(), heights)
+        assertEquals(heights.distinct(), heights)
+    }
+
+    @Test
+    fun onlyTheLargestTierStacksLabels() {
+        assertFalse(org.fossify.gallery.next.ui.FontTier.Comfortable.stacksText)
+        assertTrue(org.fossify.gallery.next.ui.FontTier.Large.stacksText)
+    }
+}
