@@ -794,3 +794,35 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 **代价**：底栏不再能“点空白隐藏”；顶栏日期区与底栏会阻挡从该区域起手的横向翻页（只吃 tap，不吃拖动）；删除键热区变宽，仍由二次确认兜底。
 
 **回滚**：底栏恢复 `SpaceEvenly` + 旧 `ViewerAction`，顶栏恢复 `IconButton`，视频条恢复 `TextButton` 并放回系统播放器。
+
+## D047 视频播放背景可选：跟随主题 / 深色台面 / 纯黑
+
+**背景**：视频页一直用页面 `surface` 当 letterbox（浅色主题下是近白的 `#EFFFF7`），而封面与首帧占位又是 `Color.Black`，同一块区域在 1 秒内换三种底色；用户希望自己能决定“视频背景”，浅色主题下也要能有一个深色台面。
+
+**决定**：
+
+1. `ViewerPrefs` 新增 `videoBackground: VideoBackgroundMode`（`FollowTheme` 默认 / `Dark` / `Black`），存 `viewer` DataStore 的 `video_background`，未知值回落 `FollowTheme`。
+2. 设置页「视频」分组首项为「视频播放背景」，走既有 `SettingsListItem` + 选择对话框（单选、摘要显示当前值），不新造控件。
+3. 视频页用同一个 `videoBackdropColor()` 同时给 letterbox、封面占位、首帧 hold 上色：`FollowTheme` 取 `surface`，`Dark` 取深色主题的 `surfaceContainerLowest` / 浅色主题的 `inverseSurface`，`Black` 取纯黑。占位不再是独立颜色，打开视频不再换底色。
+4. `settings-viewer.json` 增加 `videoBackground` 字段，默认 `FollowTheme`；导入时校验枚举名，非法值判为损坏。
+
+**代价**：`FollowTheme` 下首帧占位从黑变 `surface`——这正是原先“seek 白闪”修法的反面，但现在占位与台面同色，不存在“亮矩形”可闪；选 `Black` 时顶/底栏仍是 `surface` 半透明板，浅色主题下会看到“亮栏压黑台”的对比，栏体改造留给后续条目。
+
+**回滚**：删除 prefs 字段与设置项，视频页三处 `backdrop` 改回 `Color.Black` / 无背景。
+
+## D048 视频台面收敛、播放条容器化、编辑器删滤镜与定高面板
+
+**背景**：录屏逐帧取样显示，进入视频播放会经历「浅色台面 → 整页黑 367ms → 浅色」两次底色变化；黑占位是 `CoverThumbnail(drawPlaceholder = true, placeholderColor = Color.Black, fillMaxSize)` 在首帧解码窗口铺满整页造成的。同一段里，播放条是满宽直角 scrim 带、进度条要等 250ms 拿到 duration 才出现（条高跳一次），没有时间码/静音/循环；编辑器画布 `weight(1f)` + 纯黑，控制区随工具变高，切裁切/涂抹时画面纵向位移约 63dp，且默认落在滤镜面板。
+
+**决定**：
+
+1. 视频台面统一到 `videoBackdropColor()`（D047），封面、首帧占位、播放态共用；占位按 `videoSize` 的 `aspectRatio` 收进视频矩形，`framed` 只负责台面底色。首帧淡入仍是 `fastEffectsSpec`，cover 到 0.999 alpha 才移除，此时占位与台面同色，收尾不再有硬切。
+2. 播放条改 `VideoPlaybackBar`：`Surface(28dp, surfaceContainerHigh, tonalElevation 3dp)`，内含时间码行（`videoTimecode`，`m:ss` / `h:mm:ss`）、常驻 `Slider`（无 duration 时 `enabled=false` 占位）、倍速 `ButtonGroup`、48dp 播放键、静音与循环 `IconToggleButton`。静音/循环写回 `ViewerPrefs`，与设置页同源；音量拖拽在静音时禁用，取消静音恢复原音量。
+3. 编辑器删除滤镜：`EditorFilter`、`colorMatrix`、`filterBitmap`、`FilterRow`、VM 的 `filter` 字段与分支、`edit_filter_*`/`edit_tool_filter` 文案、相关单测一并移除；默认工具与外部 CROP 入口都落到 `EditorTool.Crop`，`startInCrop` 参数从 `EditorActivity` → `ImageEditorScreen` → VM 全链删除。
+4. 编辑器控制面板定高 184dp（48/48/48/40 栅格，两种工具共用），画布用 `weight(1f)` + `surfaceContainerLowest`；尺寸输入改 40dp 圆角 `SizeField`，比例与画笔模式都用 `ButtonGroup`，色板 40dp 触摸/32dp 视觉，文字动作同基线。
+5. 保存区改「撤销 IconButton + 主按钮 + 溢出菜单」：主按钮是「另存到同目录」（外部 output 时是「保存」），菜单保留覆盖原图/另存到同目录/另存到其他位置/保存到指定位置。
+6. 查看器栏体：顶/底栏改为 8dp 内缩、28dp 圆角的浮动 `Surface`，各自带 96/160dp 的 scrim 渐变；`chromeVisible` 从硬切 alpha 改为 `fastEffectsSpec` 淡入淡出；顶栏日期用 `Crossfade(180ms)`；视频的「编辑」动作 `enabled=false`（不再落到「无法编辑视频」页）。
+
+**代价**：播放条比旧 scrim 带高（约 156dp），小屏横屏时会遮住更多画面；`Slider` 常驻后无 duration 时是一根禁用轨道；滤镜是功能删减，`settings-viewer.json` 之外的旧编辑历史不含滤镜；编辑器面板在极矮窗口里不再滚动，而是压缩画布。
+
+**回滚**：恢复 `EditorFilter` 与三处滤镜代码/文案/测试，面板改回 `heightIn(max = 220.dp).verticalScroll`，播放条退回 `Column + scrim` 并删掉静音/循环/时间码。

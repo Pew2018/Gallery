@@ -42,4 +42,20 @@ class VideoPlaybackControlsTest {
         assertEquals(VideoPlayAction.Pause, nextPlayAction(ended = false, isPlaying = true))
         assertEquals(VideoPlayAction.Play, nextPlayAction(ended = false, isPlaying = false))
     }
+
+    @Test
+    fun timecodePadsSecondsAndRollsIntoHours() {
+        assertEquals("0:00", videoTimecode(0L))
+        assertEquals("0:05", videoTimecode(5_000L))
+        assertEquals("1:05", videoTimecode(65_000L))
+        assertEquals("1:02:03", videoTimecode(3_723_000L))
+    }
+
+    @Test
+    fun timecodeClampsUnknownPositions() {
+        // media3 reports TIME_UNSET (-9223372036854775807) before prepare; the strip
+        // must not show a negative clock.
+        assertEquals("0:00", videoTimecode(-1L))
+        assertEquals("0:00", videoTimecode(Long.MIN_VALUE))
+    }
 }

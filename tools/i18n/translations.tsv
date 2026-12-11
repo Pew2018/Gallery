@@ -270,17 +270,8 @@ edit_caption	图片编辑器	保存时会写回打开时的拍摄信息，像素
 edit_video_rejected	图片编辑器	无法编辑视频	Can't edit videos	無法編輯影片	Không sửa được video	Видео не редактируется	ویدیو قابل ویرایش نیست	لا يمكن تحرير الفيديو	Videolar redaktə olunmur	ভিডিও সম্পাদনা করা যায় না	ویدیو ویرایش بونه نینه
 edit_video_rejected_body	图片编辑器	视频不能在图片编辑器里修改。	Videos can't be changed in the photo editor.	影片不能在圖片編輯器裡修改。	Video không sửa được trong trình sửa ảnh.	Видео нельзя изменить в редакторе фото.	ویدیو در ویرایشگر عکس تغییر نمی‌کند.	لا يمكن تغيير الفيديو في محرر الصور.	Videolar foto redaktorunda dəyişdirilmir.	ছবির এডিটরে ভিডিও বদলানো যায় না।	ویدیو ویرایشگر عکس دله عوض بونه نینه.
 edit_load_failed	图片编辑器	无法打开这张图片	Can't open this image	無法開啟這張圖片	Không mở được ảnh này	Не удалось открыть изображение	این عکس باز نشد	تعذّر فتح هذه الصورة	Bu şəkil açıla bilmir	এই ছবি খোলা যায়নি	ای عکس وا نبو
-edit_tool_filter	图片编辑器	滤镜	Filter	濾鏡	Bộ lọc	Фильтр	فیلتر	مرشح	Filtr	ফিল্টার	فیلتر
 edit_tool_crop	图片编辑器	裁剪	Crop	裁剪	Cắt	Обрезка	برش	اقتصاص	Kəsmə	ক্রপ	برش
 edit_tool_draw	图片编辑器	画笔	Brush	畫筆	Cọ	Кисть	قلم‌مو	فرشاة	Fırça	ব্রাশ	قلم
-edit_filter_none	图片编辑器	原图	Original	原圖	Gốc	Оригинал	اصلی	الأصل	Orijinal	আসল	اصلی
-edit_filter_gray	图片编辑器	灰度	Grayscale	灰度	Thang xám	Ч/б	خاکستری	تدرج رمادي	Boz ton	গ্রেস্কেল	خاکستری
-edit_filter_sepia	图片编辑器	怀旧	Sepia	懷舊	Nâu cũ	Сепия	سپیا	سيبيا	Sepiya	সেপিয়া	سپیا
-edit_filter_bright	图片编辑器	增亮	Brighter	增亮	Sáng hơn	Ярче	روشن‌تر	أكثر إشراقًا	Daha parlaq	উজ্জ্বলতর	روشن‌تر
-edit_filter_contrast	图片编辑器	对比	Contrast	對比	Tương phản	Контраст	کنتراست	تباين	Kontrast	কনট্রাস্ট	کنتراست
-edit_filter_cool	图片编辑器	冷色	Cool	冷色	Lạnh	Холодный	سرد	بارد	Soyuq	শীতল	سرد
-edit_filter_warm	图片编辑器	暖色	Warm	暖色	Ấm	Тёплый	گرم	دافئ	İsti	উষ্ণ	گرم
-edit_filter_invert	图片编辑器	反相	Invert	反相	Đảo màu	Инверсия	معکوس	عكس الألوان	İnversiya	ইনভার্ট	وارو
 edit_rotate	图片编辑器	旋转	Rotate	旋轉	Xoay	Поворот	چرخش	تدوير	Fırlat	ঘোরান	چرخش
 edit_flip_h	图片编辑器	水平翻转	Flip horizontally	水平翻轉	Lật ngang	Отразить по горизонтали	آینه افقی	قلب أفقي	Üfüqi çevir	অনুভূমিক উল্টান	افقی وارو
 edit_flip_v	图片编辑器	垂直翻转	Flip vertically	垂直翻轉	Lật dọc	Отразить по вертикали	آینه عمودی	قلب عمودي	Şaquli çevir	উল্লম্ব উল্টান	عمودی وارو
@@ -507,3 +498,11 @@ album_prop_count	相册操作菜单	数量：%1$d	Items: %1$d	數量：%1$d	Số
 photo_source_count	照片配置	%1$d 个来源	%1$d sources	%1$d 個來源	%1$d nguồn	Источников: %1$d	%1$d منبع	%1$d مصادر	%1$d mənbə	%1$dটি উৎস	%1$d منبع
 action_delete_permanent_warning	新增	选中的 %1$d 项将被永久删除，此操作不可恢复。	%1$d items will be deleted permanently. This can't be undone.	選中的 %1$d 項將被永久刪除，此操作不可恢復。	%1$d mục sẽ bị xóa vĩnh viễn, không thể hoàn tác.	%1$d элементов будут удалены навсегда. Отменить нельзя.	%1$d مورد برای همیشه حذف می‌شود؛ بازگشتی نیست.	سيُحذف %1$d عنصر نهائيًا. لا يمكن التراجع.	%1$d element həmişəlik silinəcək. Geri qaytarılmır.	%1$dটি আইটেম স্থায়ীভাবে মুছবে। ফেরানো যাবে না।	%1$d مورد همیشه‌سی پاک بونه؛ وارگرداندن نیه.
 security_unlock_locked	新增	尝试次数过多，请 %1$d 秒后再试	Too many attempts. Try again in %1$d seconds.	嘗試次數過多，請 %1$d 秒後再試	Thử quá nhiều lần. Thử lại sau %1$d giây.	Слишком много попыток. Повторите через %1$d с.	تلاش‌ها زیاد شد. %1$d ثانیه بعد دوباره تلاش کنید.	محاولات كثيرة. أعد المحاولة بعد %1$d ثانية.	Çox cəhd edildi. %1$d saniyə sonra yenidən cəhd edin.	অনেকবার চেষ্টা হয়েছে। %1$d সেকেন্ড পরে আবার চেষ্টা করুন।	تلاش‌ها زیاد بوی. %1$d ثانیه بعد دوباره تلاش کوین.
+settings_viewer_video_background	设置	视频播放背景	Video background	影片播放背景	Nền phát video	Фон видео	پس‌زمینهٔ پخش ویدیو	خلفية تشغيل الفيديو	Video oxutma fonu	ভিডিও চালানোর পটভূমি	پرمایهٔ پخش ویدیو
+settings_viewer_video_background_theme	设置	跟随主题	Match theme	跟隨主題	Theo chủ đề	Как в теме	مثل پوسته	حسب السمة	Tema kimi	থিম অনুযায়ী	مثل پوسته
+settings_viewer_video_background_dark	设置	深色	Dark	深色	Nền tối	Тёмный	تیره	داكن	Tünd	গাঢ়	تیره
+settings_viewer_video_background_black	设置	纯黑	Black	純黑	Đen tuyền	Чёрный	مشکی	أسود	Qara	নিকষ কালো	سیو
+viewer_video_mute	查看器	静音	Mute	靜音	Tắt tiếng	Выключить звук	بی‌صدا	كتم الصوت	Səsi söndür	নিঃশব্দ	بی‌صدا کو
+viewer_video_unmute	查看器	取消静音	Unmute	取消靜音	Bật tiếng	Включить звук	باصدا	إلغاء كتم الصوت	Səsi aç	শব্দ চালু	باصدا کو
+viewer_video_loop	查看器	循环播放	Loop	循環播放	Phát lặp lại	Повторять	پخش تکرارشونده	تكرار التشغيل	Təkrar oxut	পুনরাবৃত্তি	تکرار پخش
+viewer_video_loop_off	查看器	关闭循环	Loop off	關閉循環	Tắt lặp lại	Не повторять	بدون تکرار	إيقاف التكرار	Təkrarı söndür	পুনরাবৃত্তি বন্ধ	تکرار نیه

@@ -17,6 +17,17 @@ enum class ViewerOrientationMode {
     ReverseLandscape,
 }
 
+/**
+ * Mat behind the video. [FollowTheme] keeps the page surface the viewer has always
+ * painted, [Dark] swaps in the scheme's darkest stage, [Black] is a fixed black
+ * matte for people who prefer the classic player look.
+ */
+enum class VideoBackgroundMode {
+    FollowTheme,
+    Dark,
+    Black,
+}
+
 data class ViewerPrefs(
     val allowZoom: Boolean = true,
     val allowDoubleTap: Boolean = true,
@@ -31,6 +42,7 @@ data class ViewerPrefs(
     val videoAutostart: Boolean = true,
     val videoLoop: Boolean = false,
     val videoMuted: Boolean = false,
+    val videoBackground: VideoBackgroundMode = VideoBackgroundMode.FollowTheme,
 )
 
 class ViewerPreferences(
@@ -55,6 +67,7 @@ class ViewerPreferences(
             prefs[KEY_VIDEO_AUTOSTART] = next.videoAutostart
             prefs[KEY_VIDEO_LOOP] = next.videoLoop
             prefs[KEY_VIDEO_MUTED] = next.videoMuted
+            prefs[KEY_VIDEO_BACKGROUND] = next.videoBackground.name
         }
     }
 
@@ -73,6 +86,7 @@ class ViewerPreferences(
         val KEY_VIDEO_AUTOSTART = booleanPreferencesKey("video_autostart")
         val KEY_VIDEO_LOOP = booleanPreferencesKey("video_loop")
         val KEY_VIDEO_MUTED = booleanPreferencesKey("video_muted")
+        val KEY_VIDEO_BACKGROUND = stringPreferencesKey("video_background")
     }
 }
 
@@ -96,5 +110,14 @@ fun Preferences.toViewerPrefs(): ViewerPrefs {
         videoAutostart = this[ViewerPreferences.KEY_VIDEO_AUTOSTART] ?: true,
         videoLoop = this[ViewerPreferences.KEY_VIDEO_LOOP] ?: false,
         videoMuted = this[ViewerPreferences.KEY_VIDEO_MUTED] ?: false,
+        videoBackground = videoBackgroundModeOf(this[ViewerPreferences.KEY_VIDEO_BACKGROUND]),
     )
 }
+
+/**
+ * Stored as an enum name. An unknown or missing value falls back to [FollowTheme]
+ * so a hand edited or downgraded preference file still opens a working viewer.
+ */
+fun videoBackgroundModeOf(name: String?): VideoBackgroundMode =
+    runCatching { VideoBackgroundMode.valueOf(name.orEmpty()) }
+        .getOrDefault(VideoBackgroundMode.FollowTheme)

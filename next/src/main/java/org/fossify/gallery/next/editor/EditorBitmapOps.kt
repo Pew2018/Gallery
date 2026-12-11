@@ -4,8 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
@@ -19,17 +17,6 @@ const val EDITOR_MAX_OUTPUT_EDGE = 8192
 const val EDITOR_HISTORY_LIMIT = 3
 
 private val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "webm", "mov", "3gp")
-
-enum class EditorFilter {
-    None,
-    Grayscale,
-    Sepia,
-    Bright,
-    Contrast,
-    Cool,
-    Warm,
-    Invert,
-}
 
 enum class BrushMode {
     Color,
@@ -104,61 +91,6 @@ fun pickerJpegName(displayName: String): String {
     val dot = saved.lastIndexOf('.')
     val base = if (dot > 0) saved.substring(0, dot) else saved
     return "$base.jpg"
-}
-
-fun colorMatrix(filter: EditorFilter): FloatArray = when (filter) {
-    EditorFilter.None -> floatArrayOf(
-        1f, 0f, 0f, 0f, 0f,
-        0f, 1f, 0f, 0f, 0f,
-        0f, 0f, 1f, 0f, 0f,
-        0f, 0f, 0f, 1f, 0f,
-    )
-    EditorFilter.Grayscale -> floatArrayOf(
-        0.299f, 0.587f, 0.114f, 0f, 0f,
-        0.299f, 0.587f, 0.114f, 0f, 0f,
-        0.299f, 0.587f, 0.114f, 0f, 0f,
-        0f, 0f, 0f, 1f, 0f,
-    )
-    EditorFilter.Sepia -> floatArrayOf(
-        0.393f, 0.769f, 0.189f, 0f, 0f,
-        0.349f, 0.686f, 0.168f, 0f, 0f,
-        0.272f, 0.534f, 0.131f, 0f, 0f,
-        0f, 0f, 0f, 1f, 0f,
-    )
-    EditorFilter.Bright -> floatArrayOf(
-        1f, 0f, 0f, 0f, 40f,
-        0f, 1f, 0f, 0f, 40f,
-        0f, 0f, 1f, 0f, 40f,
-        0f, 0f, 0f, 1f, 0f,
-    )
-    EditorFilter.Contrast -> {
-        val scale = 1.25f
-        val translate = 128f * (1f - scale)
-        floatArrayOf(
-            scale, 0f, 0f, 0f, translate,
-            0f, scale, 0f, 0f, translate,
-            0f, 0f, scale, 0f, translate,
-            0f, 0f, 0f, 1f, 0f,
-        )
-    }
-    EditorFilter.Cool -> floatArrayOf(
-        0.9f, 0f, 0f, 0f, 0f,
-        0f, 1f, 0f, 0f, 0f,
-        0f, 0f, 1.15f, 0f, 12f,
-        0f, 0f, 0f, 1f, 0f,
-    )
-    EditorFilter.Warm -> floatArrayOf(
-        1.15f, 0f, 0f, 0f, 12f,
-        0f, 1f, 0f, 0f, 0f,
-        0f, 0f, 0.9f, 0f, 0f,
-        0f, 0f, 0f, 1f, 0f,
-    )
-    EditorFilter.Invert -> floatArrayOf(
-        -1f, 0f, 0f, 0f, 255f,
-        0f, -1f, 0f, 0f, 255f,
-        0f, 0f, -1f, 0f, 255f,
-        0f, 0f, 0f, 1f, 0f,
-    )
 }
 
 fun dropLastStroke(strokes: List<BrushStroke>): List<BrushStroke> =
@@ -539,12 +471,8 @@ fun imageToView(point: BrushPoint, fitted: FittedImage): Pair<Float, Float> =
 fun flippedNormalizedPoint(x: Float, y: Float, horizontal: Boolean): Pair<Float, Float> =
     if (horizontal) (1f - x) to y else x to (1f - y)
 
-fun flatten(base: Bitmap, filter: EditorFilter, strokes: List<BrushStroke>): Bitmap {
-    val filtered = filterBitmap(base, filter)
-    val painted = renderStrokes(filtered, strokes)
-    if (filtered !== base && filtered !== painted && !filtered.isRecycled) filtered.recycle()
-    return painted
-}
+fun flatten(base: Bitmap, strokes: List<BrushStroke>): Bitmap =
+    renderStrokes(base, strokes)
 
 fun rotateBitmap(source: Bitmap, degreesClockwise: Int): Bitmap {
     val degrees = ((degreesClockwise % 360) + 360) % 360
@@ -586,17 +514,6 @@ fun resizeBitmap(source: Bitmap, width: Int, height: Int): Bitmap {
     val h = height.coerceIn(1, EDITOR_MAX_OUTPUT_EDGE)
     if (w == source.width && h == source.height) return source
     return Bitmap.createScaledBitmap(source, w, h, true)
-}
-
-fun filterBitmap(source: Bitmap, filter: EditorFilter): Bitmap {
-    if (filter == EditorFilter.None) return source
-    val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(result)
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        colorFilter = ColorMatrixColorFilter(ColorMatrix(colorMatrix(filter)))
-    }
-    canvas.drawBitmap(source, 0f, 0f, paint)
-    return result
 }
 
 fun renderStrokes(source: Bitmap, strokes: List<BrushStroke>): Bitmap {

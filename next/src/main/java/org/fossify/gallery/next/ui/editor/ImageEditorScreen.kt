@@ -22,23 +22,33 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
@@ -53,10 +63,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -72,6 +84,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -91,7 +104,6 @@ import org.fossify.gallery.next.editor.cropPixelRect
 import org.fossify.gallery.next.editor.dragCrop
 import org.fossify.gallery.next.editor.CropAspect
 import org.fossify.gallery.next.editor.CropHandle
-import org.fossify.gallery.next.editor.EditorFilter
 import org.fossify.gallery.next.editor.NormalizedCrop
 import org.fossify.gallery.next.editor.fitImage
 import org.fossify.gallery.next.editor.imageToView
@@ -118,7 +130,6 @@ import kotlinx.coroutines.flow.collect
 @Composable
 fun ImageEditorScreen(
     path: String,
-    startInCrop: Boolean,
     outputUri: Uri?,
     onClose: () -> Unit,
     onSaved: (Uri?) -> Unit,
@@ -144,15 +155,22 @@ fun ImageEditorScreen(
         }
     }
     var confirmOverwrite by remember { mutableStateOf(false) }
+    var saveMenuOpen by remember { mutableStateOf(false) }
     var widthText by remember { mutableStateOf("") }
     var heightText by remember { mutableStateOf("") }
     val savedMessage = stringResource(R.string.edit_saved)
     val failedMessage = stringResource(R.string.edit_save_failed)
     val unsupportedMessage = stringResource(R.string.edit_overwrite_unsupported)
     val invalidSizeMessage = stringResource(R.string.edit_resize_invalid)
+    val undoLabel = stringResource(R.string.edit_undo)
+    val moreLabel = stringResource(R.string.action_more)
+    val overwriteLabel = stringResource(R.string.edit_overwrite)
+    val saveCopyLabel = stringResource(R.string.edit_save_as_folder)
+    val savePickLabel = stringResource(R.string.edit_save_as_pick)
+    val saveOutputLabel = stringResource(R.string.edit_save_output)
 
-    LaunchedEffect(path, startInCrop) {
-        model.prepare(path, startInCrop)
+    LaunchedEffect(path) {
+        model.prepare(path)
     }
     LaunchedEffect(model.base) {
         val bitmap = model.base ?: return@LaunchedEffect
@@ -250,7 +268,9 @@ fun ImageEditorScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .background(Color.Black)
+                    // Same stage token as the video matte: a dark neutral instead of
+                    // pure black, so the editor does not read as a hole in the page.
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                     .onSizeChanged { viewSize = it },
             ) {
                 val shown = model.preview ?: model.base
@@ -261,7 +281,8 @@ fun ImageEditorScreen(
                     model.loadFailed || shown == null -> {
                         Text(
                             text = stringResource(R.string.edit_load_failed),
-                            color = Color.White,
+                            // The stage is a theme surface now, not a black hole.
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .padding(16.dp),
@@ -387,15 +408,15 @@ fun ImageEditorScreen(
                     .fillMaxWidth()
                     .padding(top = 8.dp),
             )
-            Column(
+            // Fixed height for both tools: the panel used to grow and shrink with its
+            // content, which resized the canvas and moved the photo ~63dp whenever the
+            // user switched between crop and draw.
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 220.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 4.dp),
+                    .height(EditorPanelHeight),
             ) {
                 when (model.tool) {
-                    EditorTool.Filter -> FilterRow(model.filter) { model.chooseFilter(it) }
                     EditorTool.Crop -> CropControls(
                         crop = model.crop,
                         aspect = model.cropAspect,
@@ -432,73 +453,124 @@ fun ImageEditorScreen(
                     )
                 }
             }
+            val canSave = model.base != null && !model.saving
+            val saveToFolder: () -> Unit = {
+                scope.launch {
+                    val source = File(path)
+                    val parent = source.parentFile
+                    if (parent == null) {
+                        Toast.makeText(context, failedMessage, Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+                    val dest = uniqueDestination(File(parent, saveAsFileName(source.name)))
+                    val ok = saveBitmap(model, failedMessage, savedMessage, context) { bitmap ->
+                        val wrote = writeNewFile(dest, bitmap, model.capturedExif)
+                        if (wrote) scanMediaFile(context, dest.absolutePath)
+                        wrote
+                    }
+                    if (ok) {
+                        onSaved(Uri.fromFile(dest))
+                        model.release()
+                    }
+                }
+            }
+            val saveToOutput: () -> Unit = {
+                val target = outputUri
+                if (target != null) {
+                    scope.launch {
+                        val ok = saveBitmap(model, failedMessage, savedMessage, context) { bitmap ->
+                            val wrote = writeToDestination(context, target, bitmap, model.capturedExif)
+                            if (wrote && target.scheme.equals("file", ignoreCase = true)) {
+                                target.path?.let { scanMediaFile(context, it) }
+                            }
+                            wrote
+                        }
+                        if (ok) {
+                            onSaved(target)
+                            model.release()
+                        }
+                    }
+                }
+            }
+            val startOverwrite: () -> Unit = {
+                val ext = extensionOf(path)
+                if (!overwriteFormatSupported(ext)) {
+                    Toast.makeText(context, unsupportedMessage, Toast.LENGTH_SHORT).show()
+                } else {
+                    confirmOverwrite = true
+                }
+            }
+            // Undo stays a 48dp icon, saving becomes one primary button plus an
+            // overflow: five text buttons in a scrolling row had no hierarchy and the
+            // disabled undo was nearly invisible.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    .height(56.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(
+                IconButton(
                     onClick = { model.undo() },
                     enabled = model.undoAvailable && !model.saving,
-                ) { Text(text = stringResource(R.string.edit_undo)) }
-                TextButton(
-                    onClick = {
-                        val ext = extensionOf(path)
-                        if (!overwriteFormatSupported(ext)) {
-                            Toast.makeText(context, unsupportedMessage, Toast.LENGTH_SHORT).show()
-                        } else {
-                            confirmOverwrite = true
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Undo,
+                        contentDescription = undoLabel,
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                Box {
+                    IconButton(
+                        onClick = { saveMenuOpen = true },
+                        enabled = canSave,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.MoreVert,
+                            contentDescription = moreLabel,
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = saveMenuOpen,
+                        onDismissRequest = { saveMenuOpen = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(text = overwriteLabel) },
+                            onClick = {
+                                saveMenuOpen = false
+                                startOverwrite()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(text = saveCopyLabel) },
+                            onClick = {
+                                saveMenuOpen = false
+                                saveToFolder()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(text = savePickLabel) },
+                            onClick = {
+                                saveMenuOpen = false
+                                createDocument.launch(pickerJpegName(File(path).name))
+                            },
+                        )
+                        if (outputUri != null) {
+                            DropdownMenuItem(
+                                text = { Text(text = saveOutputLabel) },
+                                onClick = {
+                                    saveMenuOpen = false
+                                    saveToOutput()
+                                },
+                            )
                         }
-                    },
-                    enabled = model.base != null && !model.saving,
-                ) { Text(text = stringResource(R.string.edit_overwrite)) }
-                TextButton(
-                    onClick = {
-                        scope.launch {
-                            val source = File(path)
-                            val parent = source.parentFile
-                            if (parent == null) {
-                                Toast.makeText(context, failedMessage, Toast.LENGTH_SHORT).show()
-                                return@launch
-                            }
-                            val dest = uniqueDestination(File(parent, saveAsFileName(source.name)))
-                            val ok = saveBitmap(model, failedMessage, savedMessage, context) { bitmap ->
-                                val wrote = writeNewFile(dest, bitmap, model.capturedExif)
-                                if (wrote) scanMediaFile(context, dest.absolutePath)
-                                wrote
-                            }
-                            if (ok) {
-                                onSaved(Uri.fromFile(dest))
-                                model.release()
-                            }
-                        }
-                    },
-                    enabled = model.base != null && !model.saving,
-                ) { Text(text = stringResource(R.string.edit_save_as_folder)) }
-                TextButton(
-                    onClick = { createDocument.launch(pickerJpegName(File(path).name)) },
-                    enabled = model.base != null && !model.saving,
-                ) { Text(text = stringResource(R.string.edit_save_as_pick)) }
-                if (outputUri != null) {
-                    TextButton(
-                        onClick = {
-                            scope.launch {
-                                val ok = saveBitmap(model, failedMessage, savedMessage, context) { bitmap ->
-                                    val wrote = writeToDestination(context, outputUri, bitmap, model.capturedExif)
-                                    if (wrote && outputUri.scheme.equals("file", ignoreCase = true)) {
-                                        outputUri.path?.let { scanMediaFile(context, it) }
-                                    }
-                                    wrote
-                                }
-                                if (ok) {
-                                    onSaved(outputUri)
-                                    model.release()
-                                }
-                            }
-                        },
-                        enabled = model.base != null && !model.saving,
-                    ) { Text(text = stringResource(R.string.edit_save_output)) }
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = { if (outputUri != null) saveToOutput() else saveToFolder() },
+                    enabled = canSave,
+                ) {
+                    Text(text = if (outputUri != null) saveOutputLabel else saveCopyLabel)
                 }
             }
         }
@@ -558,13 +630,20 @@ private suspend fun saveBitmap(
     return ok
 }
 
+private val EditorControlRow = 48.dp
+private val EditorActionRow = 40.dp
+
+/** Three 48dp parameter rows plus one 40dp action row; shared by crop and draw. */
+private val EditorPanelHeight = EditorControlRow * 3 + EditorActionRow
+
 @Composable
 private fun EditorToolPicker(
     tool: EditorTool,
     onTool: (EditorTool) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val filter = stringResource(R.string.edit_tool_filter)
+    // Filters were removed (D048). Crop is the entry tool, so the picker only offers
+    // the two tools that still have a panel.
     val crop = stringResource(R.string.edit_tool_crop)
     val draw = stringResource(R.string.edit_tool_draw)
     ButtonGroup(
@@ -573,13 +652,6 @@ private fun EditorToolPicker(
         },
         modifier = modifier,
     ) {
-        toggleableItem(
-            checked = tool == EditorTool.Filter,
-            label = filter,
-            onCheckedChange = { checked -> if (checked) onTool(EditorTool.Filter) },
-            icon = { EditorToolIcon(R.drawable.photos_ic_filter_list_18dp) },
-            weight = 1f,
-        )
         toggleableItem(
             checked = tool == EditorTool.Crop,
             label = crop,
@@ -607,36 +679,6 @@ private fun EditorToolIcon(iconRes: Int) {
 }
 
 @Composable
-private fun FilterRow(selected: EditorFilter, onSelect: (EditorFilter) -> Unit) {
-    val filters = listOf(
-        EditorFilter.None to R.string.edit_filter_none,
-        EditorFilter.Grayscale to R.string.edit_filter_gray,
-        EditorFilter.Sepia to R.string.edit_filter_sepia,
-        EditorFilter.Bright to R.string.edit_filter_bright,
-        EditorFilter.Contrast to R.string.edit_filter_contrast,
-        EditorFilter.Cool to R.string.edit_filter_cool,
-        EditorFilter.Warm to R.string.edit_filter_warm,
-        EditorFilter.Invert to R.string.edit_filter_invert,
-    )
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        filters.forEach { (filter, label) ->
-            // Radio semantics: exactly one filter is applied at a time, so this is
-            // a selection group, not a set of independent toggles. D040.
-            ToggleButton(
-                checked = filter == selected,
-                onCheckedChange = { if (it) onSelect(filter) },
-                modifier = Modifier.semantics { role = Role.RadioButton },
-            ) {
-                Text(text = stringResource(label))
-            }
-        }
-    }
-}
-
-@Composable
 private fun CropControls(
     crop: NormalizedCrop,
     aspect: CropAspect,
@@ -657,73 +699,142 @@ private fun CropControls(
     // A ratio is a mode now, so it is a selection group rather than four one-shot
     // actions. D041 kept these as chips while they only applied a rect; the drag
     // surface makes the mode visible and the ToggleButton tells the truth.
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        CropAspect.entries.forEach { option ->
-            ToggleButton(
-                checked = aspect == option,
-                onCheckedChange = { if (it) onAspect(option) },
-                modifier = Modifier.semantics { role = Role.RadioButton },
-                enabled = enabled,
-            ) {
-                Text(
-                    text = stringResource(
-                        when (option) {
-                            CropAspect.Free -> R.string.edit_aspect_free
-                            CropAspect.Square -> R.string.edit_aspect_1_1
-                            CropAspect.FourThree -> R.string.edit_aspect_4_3
-                            CropAspect.SixteenNine -> R.string.edit_aspect_16_9
-                        },
-                    ),
-                )
-            }
-        }
+    val aspectLabels = CropAspect.entries.map { option ->
+        option to stringResource(
+            when (option) {
+                CropAspect.Free -> R.string.edit_aspect_free
+                CropAspect.Square -> R.string.edit_aspect_1_1
+                CropAspect.FourThree -> R.string.edit_aspect_4_3
+                CropAspect.SixteenNine -> R.string.edit_aspect_16_9
+            },
+        )
     }
     val pixels = if (imageWidth > 0 && imageHeight > 0) {
         cropPixelRect(imageWidth, imageHeight, crop)
     } else {
         null
     }
-    Text(
-        text = pixels?.let { "${it.width} × ${it.height}" } ?: "—",
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 4.dp),
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        TextButton(onClick = onApplyCrop, enabled = enabled) { Text(text = stringResource(R.string.edit_crop_apply)) }
-        TextButton(onClick = onRotate, enabled = enabled) { Text(text = stringResource(R.string.edit_rotate)) }
-        TextButton(onClick = onFlipH, enabled = enabled) { Text(text = stringResource(R.string.edit_flip_h)) }
-        TextButton(onClick = onFlipV, enabled = enabled) { Text(text = stringResource(R.string.edit_flip_v)) }
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text = stringResource(R.string.edit_resize_width), modifier = Modifier.padding(end = 8.dp))
-        androidx.compose.foundation.text.BasicTextField(
-            value = widthText,
-            onValueChange = onWidth,
-            enabled = enabled,
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+    val widthLabel = stringResource(R.string.edit_resize_width)
+    val heightLabel = stringResource(R.string.edit_resize_height)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(EditorControlRow),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ButtonGroup(
+                overflowIndicator = { menuState ->
+                    ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(EditorControlRow),
+            ) {
+                aspectLabels.forEach { (option, label) ->
+                    toggleableItem(
+                        checked = aspect == option,
+                        label = label,
+                        onCheckedChange = { checked -> if (checked) onAspect(option) },
+                        weight = 1f,
+                        enabled = enabled,
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().height(EditorControlRow),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = widthLabel,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SizeField(
+                value = widthText,
+                onValueChange = onWidth,
+                enabled = enabled,
+                modifier = Modifier.weight(1f).padding(start = 8.dp, end = 12.dp),
+            )
+            Text(
+                text = heightLabel,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SizeField(
+                value = heightText,
+                onValueChange = onHeight,
+                enabled = enabled,
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().height(EditorControlRow),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = pixels?.let { "${it.width} × ${it.height}" } ?: "—",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            TextButton(onClick = onResize, enabled = enabled) {
+                Text(text = stringResource(R.string.edit_resize_apply))
+            }
+        }
+        Row(
             modifier = Modifier
-                .weight(1f)
-                .padding(end = 8.dp),
-        )
-        Text(text = stringResource(R.string.edit_resize_height), modifier = Modifier.padding(end = 8.dp))
-        androidx.compose.foundation.text.BasicTextField(
-            value = heightText,
-            onValueChange = onHeight,
-            enabled = enabled,
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-            modifier = Modifier.weight(1f),
-        )
+                .fillMaxWidth()
+                .height(EditorActionRow)
+                .horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            TextButton(onClick = onApplyCrop, enabled = enabled) {
+                Text(text = stringResource(R.string.edit_crop_apply))
+            }
+            TextButton(onClick = onRotate, enabled = enabled) {
+                Text(text = stringResource(R.string.edit_rotate))
+            }
+            TextButton(onClick = onFlipH, enabled = enabled) {
+                Text(text = stringResource(R.string.edit_flip_h))
+            }
+            TextButton(onClick = onFlipV, enabled = enabled) {
+                Text(text = stringResource(R.string.edit_flip_v))
+            }
+        }
     }
-    TextButton(onClick = onResize, enabled = enabled) { Text(text = stringResource(R.string.edit_resize_apply)) }
+}
+
+/** 40dp rounded field, so the size inputs share the panel's control height. */
+@Composable
+private fun SizeField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.height(40.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                enabled = enabled,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
+            )
+        }
+    }
 }
 
 @Composable
@@ -735,41 +846,11 @@ private fun DrawControls(
     onWidth: (Float) -> Unit,
     onColor: (Int) -> Unit,
 ) {
-    Text(text = stringResource(R.string.edit_brush_width))
-    FlatSlider(
-        value = width,
-        onValueChange = onWidth,
-        valueRange = 4f..72f,
-        tickMarkCount = 45,
-        valueFormat = { it.roundToInt().toString() + "px" },
+    val modeLabels = listOf(
+        BrushMode.Color to stringResource(R.string.edit_brush_color),
+        BrushMode.Mosaic to stringResource(R.string.edit_brush_mosaic),
+        BrushMode.Blur to stringResource(R.string.edit_brush_blur),
     )
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // Radio semantics: the brush has one mode at a time. D040.
-        ToggleButton(
-            checked = mode == BrushMode.Color,
-            onCheckedChange = { if (it) onMode(BrushMode.Color) },
-            modifier = Modifier.semantics { role = Role.RadioButton },
-        ) {
-            Text(text = stringResource(R.string.edit_brush_color))
-        }
-        ToggleButton(
-            checked = mode == BrushMode.Mosaic,
-            onCheckedChange = { if (it) onMode(BrushMode.Mosaic) },
-            modifier = Modifier.semantics { role = Role.RadioButton },
-        ) {
-            Text(text = stringResource(R.string.edit_brush_mosaic))
-        }
-        ToggleButton(
-            checked = mode == BrushMode.Blur,
-            onCheckedChange = { if (it) onMode(BrushMode.Blur) },
-            modifier = Modifier.semantics { role = Role.RadioButton },
-        ) {
-            Text(text = stringResource(R.string.edit_brush_blur))
-        }
-    }
     val colors = listOf(
         0xFFFFFFFF.toInt(),
         0xFF000000.toInt(),
@@ -779,28 +860,100 @@ private fun DrawControls(
         0xFF1E88E5.toInt(),
         0xFF8E24AA.toInt(),
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-        colors.forEach { swatch ->
-            val selected = mode == BrushMode.Color && swatch == color
-            val swatchColor = Color(swatch)
-            val swatchLuminance = swatchColor.red * 0.299f + swatchColor.green * 0.587f + swatchColor.blue * 0.114f
-            val restingRing = if (swatchLuminance > 0.6f) {
-                Color.Black.copy(alpha = 0.55f)
-            } else {
-                Color.White.copy(alpha = 0.9f)
-            }
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .background(swatchColor, CircleShape)
-                    .border(
-                        width = if (selected) 3.dp else 1.dp,
-                        color = if (selected) MaterialTheme.colorScheme.primary else restingRing,
-                        shape = CircleShape,
-                    )
-                    .clickable { onColor(swatch) },
+    val colorActive = mode == BrushMode.Color
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(EditorControlRow),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.edit_brush_width),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = 8.dp),
+            )
+            FlatSlider(
+                value = width,
+                onValueChange = onWidth,
+                valueRange = 4f..72f,
+                tickMarkCount = 45,
+                valueFormat = { it.roundToInt().toString() + "px" },
+                modifier = Modifier.weight(1f),
             )
         }
+        Row(
+            modifier = Modifier.fillMaxWidth().height(EditorControlRow),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ButtonGroup(
+                overflowIndicator = { menuState ->
+                    ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(EditorControlRow),
+            ) {
+                // Radio semantics: the brush has one mode at a time. D040.
+                modeLabels.forEach { (option, label) ->
+                    toggleableItem(
+                        checked = mode == option,
+                        label = label,
+                        onCheckedChange = { checked -> if (checked) onMode(option) },
+                        weight = 1f,
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().height(EditorControlRow),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            colors.forEach { swatch ->
+                val selected = colorActive && swatch == color
+                val swatchColor = Color(swatch)
+                val swatchLuminance =
+                    swatchColor.red * 0.299f + swatchColor.green * 0.587f + swatchColor.blue * 0.114f
+                val restingRing = if (swatchLuminance > 0.6f) {
+                    Color.Black.copy(alpha = 0.55f)
+                } else {
+                    Color.White.copy(alpha = 0.9f)
+                }
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .then(
+                            if (colorActive) {
+                                Modifier.clickable { onColor(swatch) }
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .background(
+                                if (colorActive) swatchColor else swatchColor.copy(alpha = 0.38f),
+                                CircleShape,
+                            )
+                            .border(
+                                width = if (selected) 3.dp else 1.dp,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    restingRing
+                                },
+                                shape = CircleShape,
+                            ),
+                    )
+                }
+            }
+        }
+        // The fourth 40dp slot is intentionally empty for draw: the panel height is
+        // shared with crop so switching tools never resizes the canvas.
     }
 }
 

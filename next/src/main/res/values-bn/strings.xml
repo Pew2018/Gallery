@@ -271,17 +271,8 @@
     <string name="edit_video_rejected">ভিডিও সম্পাদনা করা যায় না</string>
     <string name="edit_video_rejected_body">ছবির এডিটরে ভিডিও বদলানো যায় না।</string>
     <string name="edit_load_failed">এই ছবি খোলা যায়নি</string>
-    <string name="edit_tool_filter">ফিল্টার</string>
     <string name="edit_tool_crop">ক্রপ</string>
     <string name="edit_tool_draw">ব্রাশ</string>
-    <string name="edit_filter_none">আসল</string>
-    <string name="edit_filter_gray">গ্রেস্কেল</string>
-    <string name="edit_filter_sepia">সেপিয়া</string>
-    <string name="edit_filter_bright">উজ্জ্বলতর</string>
-    <string name="edit_filter_contrast">কনট্রাস্ট</string>
-    <string name="edit_filter_cool">শীতল</string>
-    <string name="edit_filter_warm">উষ্ণ</string>
-    <string name="edit_filter_invert">ইনভার্ট</string>
     <string name="edit_rotate">ঘোরান</string>
     <string name="edit_flip_h">অনুভূমিক উল্টান</string>
     <string name="edit_flip_v">উল্লম্ব উল্টান</string>
@@ -522,6 +513,14 @@
     <plurals name="security_unlock_locked">
         <item quantity="other">অনেকবার চেষ্টা হয়েছে। %1$d সেকেন্ড পরে আবার চেষ্টা করুন।</item>
     </plurals>
+    <string name="settings_viewer_video_background">ভিডিও চালানোর পটভূমি</string>
+    <string name="settings_viewer_video_background_theme">থিম অনুযায়ী</string>
+    <string name="settings_viewer_video_background_dark">গাঢ়</string>
+    <string name="settings_viewer_video_background_black">নিকষ কালো</string>
+    <string name="viewer_video_mute">নিঃশব্দ</string>
+    <string name="viewer_video_unmute">শব্দ চালু</string>
+    <string name="viewer_video_loop">পুনরাবৃত্তি</string>
+    <string name="viewer_video_loop_off">পুনরাবৃত্তি বন্ধ</string>
     <string-array name="ui_mode_night">
         <item>সিস্টেম অনুযায়ী</item>
         <item>হালকা</item>

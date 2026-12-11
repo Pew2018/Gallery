@@ -271,17 +271,8 @@
     <string name="edit_video_rejected">Videolar redaktə olunmur</string>
     <string name="edit_video_rejected_body">Videolar foto redaktorunda dəyişdirilmir.</string>
     <string name="edit_load_failed">Bu şəkil açıla bilmir</string>
-    <string name="edit_tool_filter">Filtr</string>
     <string name="edit_tool_crop">Kəsmə</string>
     <string name="edit_tool_draw">Fırça</string>
-    <string name="edit_filter_none">Orijinal</string>
-    <string name="edit_filter_gray">Boz ton</string>
-    <string name="edit_filter_sepia">Sepiya</string>
-    <string name="edit_filter_bright">Daha parlaq</string>
-    <string name="edit_filter_contrast">Kontrast</string>
-    <string name="edit_filter_cool">Soyuq</string>
-    <string name="edit_filter_warm">İsti</string>
-    <string name="edit_filter_invert">İnversiya</string>
     <string name="edit_rotate">Fırlat</string>
     <string name="edit_flip_h">Üfüqi çevir</string>
     <string name="edit_flip_v">Şaquli çevir</string>
@@ -522,6 +513,14 @@
     <plurals name="security_unlock_locked">
         <item quantity="other">Çox cəhd edildi. %1$d saniyə sonra yenidən cəhd edin.</item>
     </plurals>
+    <string name="settings_viewer_video_background">Video oxutma fonu</string>
+    <string name="settings_viewer_video_background_theme">Tema kimi</string>
+    <string name="settings_viewer_video_background_dark">Tünd</string>
+    <string name="settings_viewer_video_background_black">Qara</string>
+    <string name="viewer_video_mute">Səsi söndür</string>
+    <string name="viewer_video_unmute">Səsi aç</string>
+    <string name="viewer_video_loop">Təkrar oxut</string>
+    <string name="viewer_video_loop_off">Təkrarı söndür</string>
     <string-array name="ui_mode_night">
         <item>Sistem kimi</item>
         <item>İşıq</item>

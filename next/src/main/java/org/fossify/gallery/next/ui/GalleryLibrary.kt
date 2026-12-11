@@ -20,6 +20,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
@@ -544,6 +545,9 @@ internal fun GalleryLibrary(
     val photoResolveReady = photoResolve != null
     val viewerSession by viewerViewModel.session.collectAsStateWithLifecycle()
     val viewerPrefs by runtime.viewerPreferences.prefs.collectAsState(initial = ViewerPrefs())
+    // In-player toggles (mute, loop) write through the same store as the settings
+    // page, so the two surfaces never disagree.
+    val viewerPrefsScope = rememberCoroutineScope()
     val cellBounds = remember { CellBoundsStore() }
     val externalMedia = externalPath?.let { path ->
         if (surface == SystemSurface.ViewFile) mediaItemForExternalPath(path, externalMime, index.items) else null
@@ -621,6 +625,9 @@ internal fun GalleryLibrary(
                             session = session,
                             itemsById = itemsById,
                             prefs = viewerPrefs,
+                            onViewerPrefs = { next ->
+                                viewerPrefsScope.launch { runtime.viewerPreferences.update { next } }
+                            },
                             onEdit = onEdit,
                             onClose = {
                                 viewerViewModel.close()
@@ -1162,6 +1169,9 @@ internal fun GalleryLibrary(
                             session = session,
                             itemsById = itemsById,
                             prefs = viewerPrefs,
+                            onViewerPrefs = { next ->
+                                viewerPrefsScope.launch { runtime.viewerPreferences.update { next } }
+                            },
                             onEdit = onEdit,
                             onClose = { viewerViewModel.close() },
                             onShare = { paths -> shareMedia(activity, paths) },

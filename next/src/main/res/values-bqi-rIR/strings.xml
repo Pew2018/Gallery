@@ -271,17 +271,8 @@
     <string name="edit_video_rejected">ویدیو ویرایش بونه نینه</string>
     <string name="edit_video_rejected_body">ویدیو ویرایشگر عکس دله عوض بونه نینه.</string>
     <string name="edit_load_failed">ای عکس وا نبو</string>
-    <string name="edit_tool_filter">فیلتر</string>
     <string name="edit_tool_crop">برش</string>
     <string name="edit_tool_draw">قلم</string>
-    <string name="edit_filter_none">اصلی</string>
-    <string name="edit_filter_gray">خاکستری</string>
-    <string name="edit_filter_sepia">سپیا</string>
-    <string name="edit_filter_bright">روشن‌تر</string>
-    <string name="edit_filter_contrast">کنتراست</string>
-    <string name="edit_filter_cool">سرد</string>
-    <string name="edit_filter_warm">گرم</string>
-    <string name="edit_filter_invert">وارو</string>
     <string name="edit_rotate">چرخش</string>
     <string name="edit_flip_h">افقی وارو</string>
     <string name="edit_flip_v">عمودی وارو</string>
@@ -522,6 +513,14 @@
     <plurals name="security_unlock_locked">
         <item quantity="other">تلاش‌ها زیاد بوی. %1$d ثانیه بعد دوباره تلاش کوین.</item>
     </plurals>
+    <string name="settings_viewer_video_background">پرمایهٔ پخش ویدیو</string>
+    <string name="settings_viewer_video_background_theme">مثل پوسته</string>
+    <string name="settings_viewer_video_background_dark">تیره</string>
+    <string name="settings_viewer_video_background_black">سیو</string>
+    <string name="viewer_video_mute">بی‌صدا کو</string>
+    <string name="viewer_video_unmute">باصدا کو</string>
+    <string name="viewer_video_loop">تکرار پخش</string>
+    <string name="viewer_video_loop_off">تکرار نیه</string>
     <string-array name="ui_mode_night">
         <item>مثل سیستم</item>
         <item>روشن</item>

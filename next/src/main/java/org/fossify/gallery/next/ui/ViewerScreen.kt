@@ -8,6 +8,10 @@ import android.os.SystemClock
 import android.view.WindowManager
 import android.widget.ImageView
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
@@ -21,7 +25,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.CircleShape
@@ -38,11 +41,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -62,9 +65,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
@@ -78,10 +78,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -99,6 +97,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -154,6 +153,8 @@ import org.fossify.gallery.next.R
 import org.fossify.gallery.next.files.isUnderRecycle
 import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
+import org.fossify.gallery.next.ui.settings.LocalDarkTheme
+import org.fossify.gallery.next.userdata.VideoBackgroundMode
 import org.fossify.gallery.next.userdata.ViewerOrientationMode
 import org.fossify.gallery.next.userdata.ViewerPrefs
 import org.fossify.gallery.next.viewer.DecodeKind
@@ -233,6 +234,7 @@ fun ViewerScreen(
     session: ViewerSession,
     itemsById: Map<String, MediaItem>,
     prefs: ViewerPrefs,
+    onViewerPrefs: (ViewerPrefs) -> Unit = {},
     onEdit: (MediaItem) -> Unit,
     onClose: () -> Unit,
     onShare: (List<String>) -> Unit = {},
@@ -694,6 +696,7 @@ fun ViewerScreen(
                 VideoPage(
                     item = item,
                     prefs = prefs,
+                    onViewerPrefs = onViewerPrefs,
                     viewModel = viewModel,
                     isCurrent = isCurrent,
                     playback = isCurrent && transitionSettled && !closing && pagePose == null,
@@ -764,20 +767,47 @@ fun ViewerScreen(
             }
         }
 
+        // Chrome fades instead of cutting: `chromeVisible` used to flip alpha in a single
+        // frame, which read as a flash over a bright matte. The latch still keeps both
+        // bars in sync while the pager moves.
+        val chromeAlpha by animateFloatAsState(
+            targetValue = if (chromeVisible) 1f else 0f,
+            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+            label = "viewer-chrome",
+        )
         run {
             fun chromeFade(): Modifier = Modifier.graphicsLayer {
                 val dismissFade = (1f - dismissP).coerceIn(0f, 1f)
-                val latch = if (chromeVisible) 1f else 0f
-                // Keep chrome latched while visible across pager swipes; only content updates.
-                alpha = (latch * liveScrim * dismissFade).coerceIn(0f, 1f)
+                alpha = (chromeAlpha * liveScrim * dismissFade).coerceIn(0f, 1f)
             }
+            // A short scrim ramp under each bar separates chrome from the media the way
+            // a M3E floating toolbar does, without a full-width slab.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(96.dp)
+                    .then(chromeFade())
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.scrim.copy(alpha = 0.22f),
+                                Color.Transparent,
+                            ),
+                        ),
+                    ),
+            )
             Row(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .then(chromeFade())
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
                     .statusBarsPadding()
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
+                    .background(
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                        RoundedCornerShape(28.dp),
+                    )
                     .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -801,14 +831,22 @@ fun ViewerScreen(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = if (whenMs != null) formatEpochMillis(whenMs) else "",
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.titleMedium,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    // Paging changes the timestamp in place; a crossfade keeps it from
+                    // reading as a hard title swap on every swipe.
+                    Crossfade(
+                        targetState = whenMs,
+                        animationSpec = tween(180),
+                        label = "viewer-date",
+                    ) { stamp ->
+                        Text(
+                            text = if (stamp != null) formatEpochMillis(stamp) else "",
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.titleMedium,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     ViewerIconButton(
@@ -890,9 +928,28 @@ fun ViewerScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .height(160.dp)
                     .then(chromeFade())
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Transparent,
+                                MaterialTheme.colorScheme.scrim.copy(alpha = 0.25f),
+                            ),
+                        ),
+                    ),
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .then(chromeFade())
                     .navigationBarsPadding()
+                    .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+                    .background(
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                        RoundedCornerShape(28.dp),
+                    )
                     .pointerInput(Unit) {
                         // The bar owns every tap in its strip. Empty space next to
                         // the four segments used to fall through to the photo and
@@ -923,7 +980,9 @@ fun ViewerScreen(
                     ViewerAction(
                         painter = painterResource(R.drawable.photos_edit_symbols_20dp),
                         label = stringResource(R.string.edit_title),
-                        enabled = chromeInteractive,
+                        // The editor only handles stills: videos used to land on the
+                        // "cannot edit video" screen, so the action is dimmed instead.
+                        enabled = chromeInteractive && currentItem?.kind != MediaKind.Video,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                         onClick = { if (currentItem != null) onEdit(currentItem) },
                     )
@@ -1970,10 +2029,32 @@ private fun releaseAnimatedDrawable(drawable: android.graphics.drawable.Drawable
     drawable?.callback = null
 }
 
+/**
+ * Mat behind the video: the same colour is used for the letterbox, the cover's
+ * placeholder and the first-frame hold, so opening a video never swaps the
+ * background from one tone to another.
+ */
+@Composable
+private fun videoBackdropColor(mode: VideoBackgroundMode): Color {
+    val scheme = MaterialTheme.colorScheme
+    val darkTheme = LocalDarkTheme.current
+    return when (mode) {
+        // Whatever the pages already paint; the viewer shipped this look first.
+        VideoBackgroundMode.FollowTheme -> scheme.surface
+        // Dark stage that still belongs to the palette: the darkest container in
+        // dark mode, and the inverse (dark) surface in light mode, where M3 has
+        // no dark container token.
+        VideoBackgroundMode.Dark ->
+            if (darkTheme) scheme.surfaceContainerLowest else scheme.inverseSurface
+        VideoBackgroundMode.Black -> Color.Black
+    }
+}
+
 @Composable
 private fun VideoPage(
     item: MediaItem,
     prefs: ViewerPrefs,
+    onViewerPrefs: (ViewerPrefs) -> Unit,
     viewModel: ViewerViewModel,
     isCurrent: Boolean,
     playback: Boolean,
@@ -1989,14 +2070,21 @@ private fun VideoPage(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    // Shape of the clip, known before the first frame: it lets the cover, the
+    // placeholder and the player share one rect instead of painting the whole stage.
+    var videoSize by remember(item.id) { mutableStateOf(IntSize.Zero) }
     LaunchedEffect(item.id, isCurrent) {
         val size = withContext(Dispatchers.IO) { readOrientedVideoSize(item.id) }
         if (!isCurrent) return@LaunchedEffect
-        if (size != null) onOrientedSize(IntSize(size.first, size.second))
+        if (size != null) {
+            videoSize = IntSize(size.first, size.second)
+            onOrientedSize(IntSize(size.first, size.second))
+        }
         onFitReady()
     }
     Box(modifier = modifier) {
     if (!reveal) return@Box
+    val backdrop = videoBackdropColor(prefs.videoBackground)
     val frame = flightRect
     val framed = if (frame != null && frame.width > 1f && frame.height > 1f) {
         val rect = frame
@@ -2018,24 +2106,21 @@ private fun VideoPage(
     } else {
         Modifier.fillMaxSize()
     }
-    if (!playback) {
-        CoverThumbnail(
-            path = item.id,
-            mediaStoreId = item.mediaStoreId,
-            video = true,
-            contentScale = ContentScale.Fit,
-            cornerRadius = 0.dp,
-            drawPlaceholder = false,
-            placeholderColor = Color.Black,
-            modifier = framed,
-        )
-        return@Box
+    // The clip rect comes from the reported size, so the cover, its placeholder and
+    // the player all share one shape; before the size is known the stage is used.
+    val mediaAspect = if (videoSize.width > 0 && videoSize.height > 0) {
+        videoSize.width.toFloat() / videoSize.height.toFloat()
+    } else {
+        0f
     }
-    if (prefs.useSystemVideoPlayer) {
+    val mediaRect = if (mediaAspect > 0f) {
+        Modifier.aspectRatio(mediaAspect)
+    } else {
+        Modifier.fillMaxSize()
+    }
+    if (!playback) {
         Box(
-            modifier = framed.pointerInput(item.id) {
-                detectTapGestures(onTap = { onToggleChrome() })
-            },
+            modifier = framed.background(backdrop),
             contentAlignment = Alignment.Center,
         ) {
             CoverThumbnail(
@@ -2045,8 +2130,30 @@ private fun VideoPage(
                 contentScale = ContentScale.Fit,
                 cornerRadius = 0.dp,
                 drawPlaceholder = false,
-                placeholderColor = Color.Black,
-                modifier = Modifier.fillMaxSize(),
+                placeholderColor = backdrop,
+                modifier = Modifier.then(mediaRect),
+            )
+        }
+        return@Box
+    }
+    if (prefs.useSystemVideoPlayer) {
+        Box(
+            modifier = framed
+                .background(backdrop)
+                .pointerInput(item.id) {
+                    detectTapGestures(onTap = { onToggleChrome() })
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            CoverThumbnail(
+                path = item.id,
+                mediaStoreId = item.mediaStoreId,
+                video = true,
+                contentScale = ContentScale.Fit,
+                cornerRadius = 0.dp,
+                drawPlaceholder = false,
+                placeholderColor = backdrop,
+                modifier = Modifier.then(mediaRect),
             )
             if (chromeVisible) {
                 TextButton(onClick = { openSystemVideo(context, item, prefs) }) {
@@ -2112,18 +2219,23 @@ private fun VideoPage(
         player.playWhenReady = prefs.videoAutostart && isCurrent
         if (!isCurrent) player.pause()
     }
-    // The repeat mode is applied at construction, but the toggle must also take effect while the
-    // player is already open on this item.
-    LaunchedEffect(player, prefs.videoLoop) {
-        player.repeatMode =
-            if (prefs.videoLoop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-    }
     var selectedSpeed by remember(item.id) { mutableFloatStateOf(1f) }
     var holdState by remember(item.id) { mutableStateOf(beginHold2x(1f).let { endHold2x(it) }) }
     var positionMs by remember(item.id) { mutableLongStateOf(0L) }
     var durationMs by remember(item.id) { mutableLongStateOf(0L) }
-    var volume by remember(item.id) {
-        mutableFloatStateOf(if (prefs.videoMuted) 0f else 1f)
+    var volume by remember(item.id) { mutableFloatStateOf(1f) }
+    // Volume is the level the vertical drag dials in; [muted] decides whether that
+    // level reaches the player, so un-muting restores the previous loudness instead
+    // of silence.
+    var muted by remember(item.id) { mutableStateOf(prefs.videoMuted) }
+    var looping by remember(item.id) { mutableStateOf(prefs.videoLoop) }
+    // The repeat mode is applied at construction, but the toggle must also take effect
+    // while the player is already open on this item.
+    LaunchedEffect(prefs.videoLoop) { looping = prefs.videoLoop }
+    LaunchedEffect(prefs.videoMuted) { muted = prefs.videoMuted }
+    LaunchedEffect(player, looping) {
+        player.repeatMode =
+            if (looping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
     }
     var playing by remember(item.id) { mutableStateOf(player.isPlaying) }
     var ended by remember(item.id) {
@@ -2153,10 +2265,11 @@ private fun VideoPage(
                 hasFrame = true
             }
 
-            override fun onVideoSizeChanged(videoSize: VideoSize) {
-                val width = (videoSize.width * videoSize.pixelWidthHeightRatio).roundToInt()
-                val height = videoSize.height
+            override fun onVideoSizeChanged(size: VideoSize) {
+                val width = (size.width * size.pixelWidthHeightRatio).roundToInt()
+                val height = size.height
                 if (width > 0 && height > 0 && isCurrent) {
+                    videoSize = IntSize(width, height)
                     onOrientedSize(IntSize(width, height))
                 }
             }
@@ -2165,13 +2278,8 @@ private fun VideoPage(
         onDispose { player.removeListener(listener) }
     }
 
-    LaunchedEffect(item, prefs.videoMuted) {
-        if (prefs.videoMuted) {
-            player.volume = 0f
-            volume = 0f
-        } else {
-            player.volume = volume
-        }
+    LaunchedEffect(player, muted, volume) {
+        player.volume = if (muted) 0f else volume
     }
 
     LaunchedEffect(player, isCurrent) {
@@ -2186,46 +2294,54 @@ private fun VideoPage(
         player.setPlaybackSpeed(holdPlaybackSpeed(holdState.copy(baseSpeed = selectedSpeed)))
     }
 
-    // The cover is black, not the hashed photo tone: a seek used to expose a
-    // bright full-screen placeholder for the duration of the new frame decode.
+    // The cover is painted in the matte the user picked for playback and is laid out
+    // on the clip's own aspect, so the placeholder cannot spill over the letterbox:
+    // dropping it at the end of the fade is invisible now, instead of the hard
+    // black-to-surface cut the full-page hold used to leave.
     val playerAlpha by animateFloatAsState(
         targetValue = if (hasFrame) 1f else 0f,
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "video-first-frame",
     )
-    Box(modifier = framed) {
-        if (!hasFrame || playerAlpha < 0.999f) {
-            CoverThumbnail(
-                path = item.id,
-                mediaStoreId = item.mediaStoreId,
-                video = true,
-                contentScale = ContentScale.Fit,
-                cornerRadius = 0.dp,
-                drawPlaceholder = true,
-                placeholderColor = Color.Black,
+    Box(modifier = framed.background(backdrop)) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .then(mediaRect),
+        ) {
+            if (!hasFrame || playerAlpha < 0.999f) {
+                CoverThumbnail(
+                    path = item.id,
+                    mediaStoreId = item.mediaStoreId,
+                    video = true,
+                    contentScale = ContentScale.Fit,
+                    cornerRadius = 0.dp,
+                    drawPlaceholder = true,
+                    placeholderColor = backdrop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            AndroidView(
+                factory = { ctx ->
+                    android.view.LayoutInflater.from(ctx)
+                        .inflate(R.layout.viewer_player_view, null, false)
+                        .let { it as PlayerView }
+                        .apply {
+                            this.player = player
+                            useController = false
+                            isClickable = false
+                            isFocusable = false
+                            setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        }
+                },
+                update = { view ->
+                    if (view.player !== player) view.player = player
+                    view.alpha = playerAlpha
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        AndroidView(
-            factory = { ctx ->
-                android.view.LayoutInflater.from(ctx)
-                    .inflate(R.layout.viewer_player_view, null, false)
-                    .let { it as PlayerView }
-                    .apply {
-                        this.player = player
-                        useController = false
-                        isClickable = false
-                        isFocusable = false
-                        setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
-                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                    }
-            },
-            update = { view ->
-                if (view.player !== player) view.player = player
-                view.alpha = playerAlpha
-            },
-            modifier = Modifier.fillMaxSize(),
-        )
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -2249,95 +2365,68 @@ private fun VideoPage(
                         }
                     }
                 }
-                .pointerInput(item.id, prefs.videoMuted) {
-                    if (prefs.videoMuted) return@pointerInput
+                .pointerInput(item.id, muted) {
+                    if (muted) return@pointerInput
                     detectVerticalDragGestures { _, dragAmount ->
                         volume = volumeAfterVerticalDrag(volume, dragAmount)
                         player.volume = volume
                     }
                 },
         )
-        // Cover (with placeholder) or the first frame is always under the controls.
-        if (chromeVisible) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(bottom = 80.dp)
-                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-                if (durationMs > 0L) {
-                    Slider(
-                        value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat()),
-                        onValueChange = { value ->
-                            positionMs = value.toLong()
-                            seekVideo(positionMs)
-                        },
-                        valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        VIDEO_SPEED_CHOICES.forEach { speed ->
-                            ToggleButton(
-                                checked = selectedSpeed == speed,
-                                onCheckedChange = { checked ->
-                                    if (!checked) return@ToggleButton
-                                    selectedSpeed = speed
-                                    if (!holdState.holding) {
-                                        holdState = endHold2x(beginHold2x(speed))
-                                    }
-                                },
-                                modifier = Modifier.semantics { role = Role.RadioButton },
-                            ) {
-                                Text(text = stringResource(R.string.viewer_video_speed, speed))
-                            }
-                        }
+        // Chrome floats on the matte, above the clip. The 80dp clearance is the
+        // bottom action bar (56 + 8 + 8 insets) plus an 8dp gap; the strip adds its
+        // own navigation bar padding, so side nav bars and landscape still clear it.
+        AnimatedVisibility(
+            visible = chromeVisible,
+            enter = fadeIn(animationSpec = tween(120)),
+            exit = fadeOut(animationSpec = tween(90)),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            VideoPlaybackBar(
+                positionMs = positionMs,
+                durationMs = durationMs,
+                selectedSpeed = selectedSpeed,
+                playing = playing,
+                ended = ended,
+                muted = muted,
+                looping = looping,
+                onSeek = { seekVideo(it) },
+                onSpeed = { speed ->
+                    selectedSpeed = speed
+                    if (!holdState.holding) {
+                        holdState = endHold2x(beginHold2x(speed))
                     }
-                    ViewerAction(
-                        painter = rememberVectorPainter(
-                            when {
-                                ended -> Icons.Filled.Replay
-                                playing -> Icons.Filled.Pause
-                                else -> Icons.Filled.PlayArrow
-                            },
-                        ),
-                        label = stringResource(
-                            when {
-                                ended -> R.string.viewer_replay
-                                playing -> R.string.viewer_pause
-                                else -> R.string.viewer_play
-                            },
-                        ),
-                        modifier = Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp),
-                        onClick = {
-                            when (
-                                nextPlayAction(
-                                    ended = player.playbackState == Player.STATE_ENDED,
-                                    isPlaying = player.isPlaying,
-                                )
-                            ) {
-                                VideoPlayAction.Restart -> {
-                                    seekVideo(0L)
-                                    player.play()
-                                }
-                                VideoPlayAction.Pause -> player.pause()
-                                VideoPlayAction.Play -> player.play()
-                            }
-                        },
-                    )
-                }
-            }
+                },
+                onTogglePlay = {
+                    when (
+                        nextPlayAction(
+                            ended = player.playbackState == Player.STATE_ENDED,
+                            isPlaying = player.isPlaying,
+                        )
+                    ) {
+                        VideoPlayAction.Restart -> {
+                            seekVideo(0L)
+                            player.play()
+                        }
+                        VideoPlayAction.Pause -> player.pause()
+                        VideoPlayAction.Play -> player.play()
+                    }
+                },
+                onToggleMuted = {
+                    val next = !muted
+                    muted = next
+                    onViewerPrefs(prefs.copy(videoMuted = next))
+                },
+                onToggleLoop = {
+                    val next = !looping
+                    looping = next
+                    onViewerPrefs(prefs.copy(videoLoop = next))
+                },
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .padding(horizontal = 8.dp)
+                    .padding(bottom = 80.dp),
+            )
         }
     }
     }

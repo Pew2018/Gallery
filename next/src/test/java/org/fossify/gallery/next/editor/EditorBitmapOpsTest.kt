@@ -88,21 +88,4 @@ class EditorBitmapOpsTest {
         assertEquals(BrushMode.Color, dropLastStroke(strokes).single().mode)
         assertTrue(dropLastStroke(emptyList()).isEmpty())
     }
-
-    @Test
-    fun filterMatricesStay4x5() {
-        EditorFilter.entries.forEach { filter ->
-            val matrix = colorMatrix(filter)
-            assertEquals(20, matrix.size)
-            assertEquals(1f, matrix[18], 0.001f)
-        }
-        val gray = colorMatrix(EditorFilter.Grayscale)
-        assertEquals(gray[0], gray[5], 0.001f)
-        assertEquals(gray[0], gray[10], 0.001f)
-        val invert = colorMatrix(EditorFilter.Invert)
-        assertEquals(255f, invert[4], 0.001f)
-        val identity = colorMatrix(EditorFilter.None)
-        assertEquals(1f, identity[0], 0f)
-        assertEquals(0f, identity[1], 0f)
-    }
 }

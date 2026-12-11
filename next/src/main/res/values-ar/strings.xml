@@ -271,17 +271,8 @@
     <string name="edit_video_rejected">لا يمكن تحرير الفيديو</string>
     <string name="edit_video_rejected_body">لا يمكن تغيير الفيديو في محرر الصور.</string>
     <string name="edit_load_failed">تعذّر فتح هذه الصورة</string>
-    <string name="edit_tool_filter">مرشح</string>
     <string name="edit_tool_crop">اقتصاص</string>
     <string name="edit_tool_draw">فرشاة</string>
-    <string name="edit_filter_none">الأصل</string>
-    <string name="edit_filter_gray">تدرج رمادي</string>
-    <string name="edit_filter_sepia">سيبيا</string>
-    <string name="edit_filter_bright">أكثر إشراقًا</string>
-    <string name="edit_filter_contrast">تباين</string>
-    <string name="edit_filter_cool">بارد</string>
-    <string name="edit_filter_warm">دافئ</string>
-    <string name="edit_filter_invert">عكس الألوان</string>
     <string name="edit_rotate">تدوير</string>
     <string name="edit_flip_h">قلب أفقي</string>
     <string name="edit_flip_v">قلب عمودي</string>
@@ -557,6 +548,14 @@
         <item quantity="many">محاولات كثيرة. أعد المحاولة بعد %1$d ثانية.</item>
         <item quantity="other">محاولات كثيرة. أعد المحاولة بعد %1$d ثانية.</item>
     </plurals>
+    <string name="settings_viewer_video_background">خلفية تشغيل الفيديو</string>
+    <string name="settings_viewer_video_background_theme">حسب السمة</string>
+    <string name="settings_viewer_video_background_dark">داكن</string>
+    <string name="settings_viewer_video_background_black">أسود</string>
+    <string name="viewer_video_mute">كتم الصوت</string>
+    <string name="viewer_video_unmute">إلغاء كتم الصوت</string>
+    <string name="viewer_video_loop">تكرار التشغيل</string>
+    <string name="viewer_video_loop_off">إيقاف التكرار</string>
     <string-array name="ui_mode_night">
         <item>حسب النظام</item>
         <item>فاتح</item>

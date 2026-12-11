@@ -42,8 +42,6 @@ class EditorActivity : FragmentActivity() {
             finish()
             return
         }
-        val crop = intent.getBooleanExtra(EXTRA_CROP, false) ||
-            classifySystemIntent(intent.action) == SystemIntentKind.Crop
         val output = outputExtra(intent)
         val external = intent.getBooleanExtra(EXTRA_EXTERNAL, false) ||
             classifySystemIntent(intent.action) == SystemIntentKind.Edit ||
@@ -56,7 +54,6 @@ class EditorActivity : FragmentActivity() {
                     } else {
                         ImageEditorScreen(
                             path = path,
-                            startInCrop = crop,
                             outputUri = output,
                             onClose = { finishCanceled() },
                             onSaved = { uri -> finishSaved(uri, external) },
@@ -140,7 +137,6 @@ class EditorActivity : FragmentActivity() {
 
     companion object {
         const val EXTRA_PATH = "editor_path"
-        const val EXTRA_CROP = "editor_crop"
         const val EXTRA_OUTPUT = "editor_output"
         private const val EXTRA_EXTERNAL = "editor_external"
 
@@ -148,12 +144,10 @@ class EditorActivity : FragmentActivity() {
             context: Context,
             path: String,
             mime: String?,
-            crop: Boolean = false,
             outputUri: Uri? = null,
             external: Boolean = false,
         ): Intent = Intent(context, EditorActivity::class.java).apply {
             putExtra(EXTRA_PATH, path)
-            putExtra(EXTRA_CROP, crop)
             putExtra(EXTRA_EXTERNAL, external)
             if (mime != null) type = mime
             if (outputUri != null) putExtra(EXTRA_OUTPUT, outputUri.toString())

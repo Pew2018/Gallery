@@ -14,7 +14,6 @@ import org.fossify.gallery.next.editor.BrushPoint
 import org.fossify.gallery.next.editor.BrushStroke
 import org.fossify.gallery.next.editor.CropAspect
 import org.fossify.gallery.next.editor.EDITOR_HISTORY_LIMIT
-import org.fossify.gallery.next.editor.EditorFilter
 import org.fossify.gallery.next.editor.NormalizedCrop
 import org.fossify.gallery.next.editor.TAG_ORIENTATION
 import org.fossify.gallery.next.editor.boundedSize
@@ -31,7 +30,6 @@ import org.fossify.gallery.next.editor.resizeBitmap
 import org.fossify.gallery.next.editor.rotateBitmap
 
 enum class EditorTool {
-    Filter,
     Crop,
     Draw,
 }
@@ -43,8 +41,6 @@ class ImageEditorViewModel : ViewModel() {
         private set
     var strokes by mutableStateOf<List<BrushStroke>>(emptyList())
         private set
-    var filter by mutableStateOf(EditorFilter.None)
-        private set
     var capturedExif by mutableStateOf<Map<String, String>>(emptyMap())
         private set
     var loading by mutableStateOf(false)
@@ -54,7 +50,7 @@ class ImageEditorViewModel : ViewModel() {
     var undoAvailable by mutableStateOf(false)
         private set
 
-    var tool by mutableStateOf(EditorTool.Filter)
+    var tool by mutableStateOf(EditorTool.Crop)
     var crop by mutableStateOf(NormalizedCrop.Full)
     var cropAspect by mutableStateOf(CropAspect.Free)
     var brushMode by mutableStateOf(BrushMode.Color)
@@ -68,7 +64,7 @@ class ImageEditorViewModel : ViewModel() {
     private val history = ArrayDeque<Bitmap>()
     private var retire: Bitmap? = null
 
-    fun prepare(path: String, startInCrop: Boolean) {
+    fun prepare(path: String) {
         val sameImage = !released && loadedPath == path && base != null && !base!!.isRecycled
         if (sameImage) return
         val keep = base
@@ -83,7 +79,6 @@ class ImageEditorViewModel : ViewModel() {
         strokes = emptyList()
         crop = NormalizedCrop.Full
         cropAspect = CropAspect.Free
-        tool = if (startInCrop) EditorTool.Crop else EditorTool.Filter
         released = false
         val generation = ++loadGeneration
         loading = true
@@ -110,17 +105,9 @@ class ImageEditorViewModel : ViewModel() {
             capturedExif = loaded.first
             loadedPath = path
             strokes = emptyList()
-            filter = EditorFilter.None
             if (previous != null && previous !== bitmap && !previous.isRecycled) previous.recycle()
             touchUndo()
         }
-    }
-
-    fun chooseFilter(next: EditorFilter) {
-        if (saving || released) return
-        filter = next
-        refreshPreview()
-        touchUndo()
     }
 
     fun rotateClockwise() {
@@ -151,7 +138,7 @@ class ImageEditorViewModel : ViewModel() {
         val rect = cropPixelRect(current.width, current.height, crop)
         val unchanged = rect.left == 0 && rect.top == 0 &&
             rect.width == current.width && rect.height == current.height &&
-            strokes.isEmpty() && filter == EditorFilter.None
+            strokes.isEmpty()
         if (unchanged) {
             crop = NormalizedCrop.Full
             cropAspect = CropAspect.Free
@@ -164,7 +151,7 @@ class ImageEditorViewModel : ViewModel() {
         val size = boundedSize(width, height) ?: return false
         val current = base ?: return false
         if (size.first == current.width && size.second == current.height &&
-            strokes.isEmpty() && filter == EditorFilter.None
+            strokes.isEmpty()
         ) {
             return true
         }
@@ -192,12 +179,6 @@ class ImageEditorViewModel : ViewModel() {
             touchUndo()
             return
         }
-        if (filter != EditorFilter.None) {
-            filter = EditorFilter.None
-            refreshPreview()
-            touchUndo()
-            return
-        }
         if (history.isEmpty()) return
         val previous = history.removeLast()
         val old = base
@@ -213,7 +194,7 @@ class ImageEditorViewModel : ViewModel() {
 
     fun copyForSave(): Bitmap? {
         val current = base ?: return null
-        val flat = flatten(current, filter, strokes)
+        val flat = flatten(current, strokes)
         return if (flat === current) current.copy(Bitmap.Config.ARGB_8888, false) else flat
     }
 
@@ -245,7 +226,7 @@ class ImageEditorViewModel : ViewModel() {
     private fun commit(transform: (Bitmap) -> Bitmap) {
         val current = base ?: return
         if (saving || released) return
-        val flat = flatten(current, filter, strokes)
+        val flat = flatten(current, strokes)
         val snapshot = flat.copy(Bitmap.Config.ARGB_8888, false)
         if (snapshot == null) {
             if (flat !== current) flat.recycle()
@@ -271,7 +252,6 @@ class ImageEditorViewModel : ViewModel() {
         base = next
         preview = next
         strokes = emptyList()
-        filter = EditorFilter.None
         // The rect is in the old bitmap's coordinates; a rotate, flip, resize or
         // crop invalidates it. Keep the tool, drop the selection.
         crop = NormalizedCrop.Full
@@ -286,17 +266,16 @@ class ImageEditorViewModel : ViewModel() {
 
     private fun refreshPreview() {
         val current = base ?: return
-        val activeFilter = filter
         val activeStrokes = strokes.toList()
         retire?.let { old ->
             if (old !== current && old !== preview && !history.contains(old) && !old.isRecycled) old.recycle()
         }
         retire = null
-        if (activeFilter == EditorFilter.None && activeStrokes.isEmpty()) {
+        if (activeStrokes.isEmpty()) {
             preview = current
             return
         }
-        val rendered = flatten(current, activeFilter, activeStrokes)
+        val rendered = flatten(current, activeStrokes)
         if (released || base !== current) {
             if (rendered !== current && !rendered.isRecycled) rendered.recycle()
             return
@@ -317,7 +296,7 @@ class ImageEditorViewModel : ViewModel() {
     }
 
     private fun touchUndo() {
-        undoAvailable = strokes.isNotEmpty() || filter != EditorFilter.None || history.isNotEmpty()
+        undoAvailable = strokes.isNotEmpty() || history.isNotEmpty()
     }
 
     private fun recycleUnused(bitmaps: List<Bitmap>, keep: Set<Bitmap>) {

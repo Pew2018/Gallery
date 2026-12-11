@@ -1,6 +1,7 @@
 package org.fossify.gallery.next.userdata
 
 import androidx.datastore.preferences.core.mutablePreferencesOf
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,5 +36,29 @@ class ViewerPreferencesTest {
         assertTrue(view.allowOneToOne)
         assertTrue(view.allowRotate)
         assertTrue(view.allowSwipeDownClose)
+    }
+
+    @Test
+    fun videoBackgroundDefaultsToFollowTheme() {
+        assertEquals(
+            VideoBackgroundMode.FollowTheme,
+            mutablePreferencesOf().toViewerPrefs().videoBackground,
+        )
+    }
+
+    @Test
+    fun videoBackgroundReadsStoredMode() {
+        val prefs = mutablePreferencesOf(
+            ViewerPreferences.KEY_VIDEO_BACKGROUND to VideoBackgroundMode.Black.name,
+        )
+        assertEquals(VideoBackgroundMode.Black, prefs.toViewerPrefs().videoBackground)
+    }
+
+    @Test
+    fun videoBackgroundFallsBackOnUnknownName() {
+        val prefs = mutablePreferencesOf(
+            ViewerPreferences.KEY_VIDEO_BACKGROUND to "neon",
+        )
+        assertEquals(VideoBackgroundMode.FollowTheme, prefs.toViewerPrefs().videoBackground)
     }
 }

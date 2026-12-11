@@ -236,7 +236,6 @@ class NextActivity : FragmentActivity() {
                             context = this,
                             path = path,
                             mime = intent.type,
-                            crop = classifySystemIntent(intent.action) == SystemIntentKind.Crop,
                             outputUri = outputExtra(intent),
                             external = true,
                         ),

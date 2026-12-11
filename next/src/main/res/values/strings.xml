@@ -271,17 +271,8 @@
     <string name="edit_video_rejected">无法编辑视频</string>
     <string name="edit_video_rejected_body">视频不能在图片编辑器里修改。</string>
     <string name="edit_load_failed">无法打开这张图片</string>
-    <string name="edit_tool_filter">滤镜</string>
     <string name="edit_tool_crop">裁剪</string>
     <string name="edit_tool_draw">画笔</string>
-    <string name="edit_filter_none">原图</string>
-    <string name="edit_filter_gray">灰度</string>
-    <string name="edit_filter_sepia">怀旧</string>
-    <string name="edit_filter_bright">增亮</string>
-    <string name="edit_filter_contrast">对比</string>
-    <string name="edit_filter_cool">冷色</string>
-    <string name="edit_filter_warm">暖色</string>
-    <string name="edit_filter_invert">反相</string>
     <string name="edit_rotate">旋转</string>
     <string name="edit_flip_h">水平翻转</string>
     <string name="edit_flip_v">垂直翻转</string>
@@ -522,4 +513,12 @@
     <plurals name="security_unlock_locked">
         <item quantity="other">尝试次数过多，请 %1$d 秒后再试</item>
     </plurals>
+    <string name="settings_viewer_video_background">视频播放背景</string>
+    <string name="settings_viewer_video_background_theme">跟随主题</string>
+    <string name="settings_viewer_video_background_dark">深色</string>
+    <string name="settings_viewer_video_background_black">纯黑</string>
+    <string name="viewer_video_mute">静音</string>
+    <string name="viewer_video_unmute">取消静音</string>
+    <string name="viewer_video_loop">循环播放</string>
+    <string name="viewer_video_loop_off">关闭循环</string>
 </resources>

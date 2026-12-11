@@ -271,17 +271,8 @@
     <string name="edit_video_rejected">Видео не редактируется</string>
     <string name="edit_video_rejected_body">Видео нельзя изменить в редакторе фото.</string>
     <string name="edit_load_failed">Не удалось открыть изображение</string>
-    <string name="edit_tool_filter">Фильтр</string>
     <string name="edit_tool_crop">Обрезка</string>
     <string name="edit_tool_draw">Кисть</string>
-    <string name="edit_filter_none">Оригинал</string>
-    <string name="edit_filter_gray">Ч/б</string>
-    <string name="edit_filter_sepia">Сепия</string>
-    <string name="edit_filter_bright">Ярче</string>
-    <string name="edit_filter_contrast">Контраст</string>
-    <string name="edit_filter_cool">Холодный</string>
-    <string name="edit_filter_warm">Тёплый</string>
-    <string name="edit_filter_invert">Инверсия</string>
     <string name="edit_rotate">Поворот</string>
     <string name="edit_flip_h">Отразить по горизонтали</string>
     <string name="edit_flip_v">Отразить по вертикали</string>
@@ -543,6 +534,14 @@
         <item quantity="many">Слишком много попыток. Повторите через %1$d секунд.</item>
         <item quantity="other">Слишком много попыток. Повторите через %1$d с.</item>
     </plurals>
+    <string name="settings_viewer_video_background">Фон видео</string>
+    <string name="settings_viewer_video_background_theme">Как в теме</string>
+    <string name="settings_viewer_video_background_dark">Тёмный</string>
+    <string name="settings_viewer_video_background_black">Чёрный</string>
+    <string name="viewer_video_mute">Выключить звук</string>
+    <string name="viewer_video_unmute">Включить звук</string>
+    <string name="viewer_video_loop">Повторять</string>
+    <string name="viewer_video_loop_off">Не повторять</string>
     <string-array name="ui_mode_night">
         <item>Как в системе</item>
         <item>Светлая</item>

@@ -82,13 +82,16 @@ import org.fossify.gallery.next.ui.settings.AppSettingsCard
 import org.fossify.gallery.next.ui.settings.AppTopBar
 import org.fossify.gallery.next.ui.settings.NavigationBarsSpacer
 import org.fossify.gallery.next.ui.settings.PreferenceGroupHeader
+import org.fossify.gallery.next.ui.settings.SettingsListItem
 import org.fossify.gallery.next.ui.settings.SettingsMenuItem
 import org.fossify.gallery.next.ui.settings.SettingsSwitchItem
 import org.fossify.gallery.next.ui.settings.ThemeColorsPage
 import org.fossify.gallery.next.userdata.AppLanguage
 import org.fossify.gallery.next.userdata.DateFormatStyle
+import org.fossify.gallery.next.userdata.VideoBackgroundMode
 import org.fossify.gallery.next.userdata.ViewerOrientationMode
 import org.fossify.gallery.next.userdata.ViewerPrefs
+import org.fossify.gallery.next.userdata.videoBackgroundModeOf
 
 enum class SettingsPage {
     Home,
@@ -485,6 +488,26 @@ private fun ViewSettingsPage(
         item(key = "view-video") {
             AppSettingsCard {
                 PreferenceGroupHeader(title = stringResource(R.string.settings_section_video))
+                SettingsListItem(
+                    title = stringResource(R.string.settings_viewer_video_background),
+                    entries = listOf(
+                        stringResource(R.string.settings_viewer_video_background_theme),
+                        stringResource(R.string.settings_viewer_video_background_dark),
+                        stringResource(R.string.settings_viewer_video_background_black),
+                    ),
+                    values = listOf(
+                        VideoBackgroundMode.FollowTheme.name,
+                        VideoBackgroundMode.Dark.name,
+                        VideoBackgroundMode.Black.name,
+                    ),
+                    selectedValue = viewerPrefs.videoBackground.name,
+                    onSelected = { value ->
+                        onViewerPrefs(
+                            viewerPrefs.copy(videoBackground = videoBackgroundModeOf(value)),
+                        )
+                    },
+                    showNavigationChevron = true,
+                )
                 SettingsSwitchItem(
                     title = stringResource(R.string.settings_viewer_system_video),
                     checked = viewerPrefs.useSystemVideoPlayer,

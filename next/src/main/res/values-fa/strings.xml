@@ -271,17 +271,8 @@
     <string name="edit_video_rejected">ویدیو قابل ویرایش نیست</string>
     <string name="edit_video_rejected_body">ویدیو در ویرایشگر عکس تغییر نمی‌کند.</string>
     <string name="edit_load_failed">این عکس باز نشد</string>
-    <string name="edit_tool_filter">فیلتر</string>
     <string name="edit_tool_crop">برش</string>
     <string name="edit_tool_draw">قلم‌مو</string>
-    <string name="edit_filter_none">اصلی</string>
-    <string name="edit_filter_gray">خاکستری</string>
-    <string name="edit_filter_sepia">سپیا</string>
-    <string name="edit_filter_bright">روشن‌تر</string>
-    <string name="edit_filter_contrast">کنتراست</string>
-    <string name="edit_filter_cool">سرد</string>
-    <string name="edit_filter_warm">گرم</string>
-    <string name="edit_filter_invert">معکوس</string>
     <string name="edit_rotate">چرخش</string>
     <string name="edit_flip_h">آینه افقی</string>
     <string name="edit_flip_v">آینه عمودی</string>
@@ -522,6 +513,14 @@
     <plurals name="security_unlock_locked">
         <item quantity="other">تلاش‌ها زیاد شد. %1$d ثانیه بعد دوباره تلاش کنید.</item>
     </plurals>
+    <string name="settings_viewer_video_background">پس‌زمینهٔ پخش ویدیو</string>
+    <string name="settings_viewer_video_background_theme">مثل پوسته</string>
+    <string name="settings_viewer_video_background_dark">تیره</string>
+    <string name="settings_viewer_video_background_black">مشکی</string>
+    <string name="viewer_video_mute">بی‌صدا</string>
+    <string name="viewer_video_unmute">باصدا</string>
+    <string name="viewer_video_loop">پخش تکرارشونده</string>
+    <string name="viewer_video_loop_off">بدون تکرار</string>
     <string-array name="ui_mode_night">
         <item>مثل سیستم</item>
         <item>روشن</item>

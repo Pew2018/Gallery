@@ -13,6 +13,7 @@ import org.fossify.gallery.next.userdata.AppSettingsFile
 import org.fossify.gallery.next.userdata.FavoriteFolderAdded
 import org.fossify.gallery.next.userdata.FileFavoriteStore
 import org.fossify.gallery.next.userdata.UI_MODE_DARK
+import org.fossify.gallery.next.userdata.VideoBackgroundMode
 import org.fossify.gallery.next.userdata.ViewerPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -92,7 +93,7 @@ class UserTransferTest {
             contentSort = listOf(
                 ContentSortLocation("__all__", "DateTaken", true),
             ),
-            viewer = ViewerPrefs(allowZoom = false, videoMuted = true),
+            viewer = ViewerPrefs(allowZoom = false, videoMuted = true, videoBackground = VideoBackgroundMode.Dark),
             diagnosticsEnabled = false,
         )
         val zip = buildTransferZip(snapshot)
@@ -107,6 +108,10 @@ class UserTransferTest {
         )
         assertEquals(1, decodeContentSortTransfer(entries.getValue(ENTRY_SETTINGS_CONTENT_SORT)).locations.size)
         assertFalse(decodeViewerTransfer(entries.getValue(ENTRY_SETTINGS_VIEWER)).allowZoom)
+        assertEquals(
+            VideoBackgroundMode.Dark,
+            decodeViewerTransfer(entries.getValue(ENTRY_SETTINGS_VIEWER)).videoBackground,
+        )
         assertFalse(decodeDiagnosticsTransfer(entries.getValue(ENTRY_SETTINGS_DIAGNOSTICS)))
     }
 

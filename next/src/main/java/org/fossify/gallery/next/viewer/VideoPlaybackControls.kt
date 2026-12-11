@@ -3,6 +3,24 @@ package org.fossify.gallery.next.viewer
 /** Speeds offered in the in-app video toolbar. */
 val VIDEO_SPEED_CHOICES: List<Float> = listOf(0.5f, 1f, 1.5f, 2f)
 
+/**
+ * Player clock as `m:ss`, or `h:mm:ss` once the clip passes an hour. A negative or
+ * unknown position (media3 reports [androidx.media3.common.C.TIME_UNSET] before the
+ * duration is known) renders as `0:00`, so the transport strip never shows a negative
+ * time or an empty label.
+ */
+fun videoTimecode(ms: Long): String {
+    val totalSeconds = (ms.coerceAtLeast(0L)) / 1000L
+    val seconds = totalSeconds % 60L
+    val minutes = (totalSeconds / 60L) % 60L
+    val hours = totalSeconds / 3600L
+    return if (hours > 0L) {
+        "%d:%02d:%02d".format(hours, minutes, seconds)
+    } else {
+        "%d:%02d".format(minutes, seconds)
+    }
+}
+
 data class HoldSpeedState(
     val baseSpeed: Float,
     val holding: Boolean,
