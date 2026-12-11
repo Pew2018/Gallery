@@ -28,7 +28,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -82,6 +81,7 @@ import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ripple
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -2571,26 +2571,19 @@ private fun ViewerAction(
     onClick: () -> Unit,
 ) {
     val tint = if (enabled) contentColor else contentColor.copy(alpha = 0.38f)
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
+            // A real ripple, tinted from the bar's own content colour: the flat 8% press
+            // wash this replaced read as "nothing happened" on a dark matte.
             .clickable(
                 enabled = enabled,
                 role = Role.Button,
-                interactionSource = interaction,
-                indication = null,
+                indication = ripple(color = contentColor),
+                interactionSource = remember { MutableInteractionSource() },
                 onClick = onClick,
-            )
-            .background(
-                if (pressed && enabled) {
-                    contentColor.copy(alpha = 0.08f)
-                } else {
-                    Color.Transparent
-                },
             )
             .padding(horizontal = 4.dp, vertical = 4.dp),
     ) {
@@ -2615,7 +2608,7 @@ private fun ViewerAction(
     }
 }
 
-/** 48dp circular target for the viewer toolbar. The pressed disc shows the hit area. */
+/** 48dp circular target for the viewer toolbar. The ripple shows the round hit area. */
 @Composable
 private fun ViewerIconButton(
     imageVector: ImageVector,
@@ -2624,25 +2617,18 @@ private fun ViewerIconButton(
     tint: Color = MaterialTheme.colorScheme.onSurface,
     onClick: () -> Unit,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
     Box(
         modifier = Modifier
             .size(48.dp)
             .clip(CircleShape)
+            // Same reason as [ViewerAction]: the press wash was invisible over a photo, and
+            // these buttons sit on the chrome *and* on the image.
             .clickable(
                 enabled = enabled,
                 role = Role.Button,
-                interactionSource = interaction,
-                indication = null,
+                indication = ripple(color = tint),
+                interactionSource = remember { MutableInteractionSource() },
                 onClick = onClick,
-            )
-            .background(
-                if (pressed && enabled) {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-                } else {
-                    Color.Transparent
-                },
             ),
         contentAlignment = Alignment.Center,
     ) {

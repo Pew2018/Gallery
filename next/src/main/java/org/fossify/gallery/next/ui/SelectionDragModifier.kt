@@ -2,41 +2,76 @@ package org.fossify.gallery.next.ui
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import kotlin.math.abs
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.fossify.gallery.next.browse.SELECTION_EDGE_SCROLL_DP
+import org.fossify.gallery.next.browse.edgeScrollStep
 
 /**
- * One step of a drag-to-select gesture, handed to the page (D057).
+ * What one drag gesture knows about the selection it started from (D057).
  *
  * The page owns the item order, so it does the hit test and the range maths; this file only
  * decides *when* a press became a drag and how the viewport follows the finger.
+ *
+ * It is a plain holder, not `mutableStateOf`: a press touches it before anything is painted,
+ * and the only thing the composition must react to is the outline, which the page keeps in
+ * its own state. Written by the gesture callbacks, read by them on the next move.
  */
-data class SelectionDrag(val start: Offset, val current: Offset)
+class SelectionDragSession {
+    /** Selection as it was when the finger went down — before the cell's own long press. */
+    var startIds: Set<String> = emptySet()
+
+    /** Item the run is measured from. */
+    var anchorId: String? = null
+
+    /** True when the run paints selection on, false when it paints it off. */
+    var adds: Boolean = true
+
+    /** What this gesture last applied, so each step only reports the difference. */
+    var applied: Set<String>? = null
+
+    /**
+     * Captures the pre-gesture selection for [id].
+     *
+     * Decided on the *down*, not on the long press: the cell under the finger may enter
+     * selection on its own long press, and that must not turn an additive run into a
+     * subtractive one.
+     */
+    fun prepare(id: String?, selection: Set<String>) {
+        startIds = selection
+        anchorId = id
+        adds = id != null && id !in selection
+        applied = null
+    }
+
+    fun reset() {
+        startIds = emptySet()
+        anchorId = null
+        applied = null
+    }
+}
 
 /**
  * Long-press-then-drag over a grid.
@@ -47,64 +82,122 @@ data class SelectionDrag(val start: Offset, val current: Offset)
  * after that is consumed so the grid stops scrolling — without the consume the list would keep
  * moving under the finger and the painted run would jump.
  *
+ * Two details make the difference between "works" and "does nothing on a real build":
+ *
+ * - the callbacks are read through [rememberUpdatedState] and the modifier itself is
+ *   remembered, so a recomposition in the middle of the gesture (every painted step is one)
+ *   cannot restart the pointer handler and cancel the drag;
+ * - every pointer event is taken in [PointerEventPass.Initial], one pass *before* the grid.
+ *   Consuming there is what actually stops the list from scrolling under the paint; the same
+ *   consume in the default pass arrives after the scroller has already moved.
+ *
  * The grid keeps every move below the long-press threshold, which is why plain scrolling is
  * untouched: nothing is consumed and nothing is painted until the press has lasted long enough.
  */
+@Composable
 fun Modifier.selectionDrag(
     enabled: Boolean,
-    gridState: LazyGridState,
-    scope: CoroutineScope,
+    onDown: (Offset) -> Unit,
     onBegin: (Offset) -> Unit,
     onMove: (Offset) -> Unit,
     onEnd: () -> Unit,
-): Modifier = if (!enabled) {
-    this
-} else {
-    this.pointerInput(enabled) {
-        val edgePx = SELECTION_EDGE_SCROLL_DP.dp.toPx()
-        val maxStep = 14.dp.toPx()
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
-            // Anything shorter than this is a tap and belongs to the cell underneath.
-            val longPress = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
-            onBegin(longPress.position)
-            var scrollJob: Job? = null
-            try {
-                while (true) {
-                    val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull { it.id == longPress.id }
-                    if (change == null || !change.pressed) {
-                        onEnd()
-                        return@awaitEachGesture
-                    }
-                    val delta = change.positionChange()
-                    if (abs(delta.x) > 0.5f || abs(delta.y) > 0.5f) {
-                        change.consume()
-                        onMove(change.position)
-                        if (scrollJob?.isActive != true) {
-                            val y = change.position.y
-                            val top = y
-                            val bottom = size.height - y
-                            if (top <= edgePx || bottom <= edgePx) {
-                                val direction = if (top <= edgePx) -1f else 1f
-                                val distance = if (direction < 0) top else bottom
-                                val ratio = ((edgePx - distance.coerceAtLeast(0f)) / edgePx)
-                                    .coerceIn(0.05f, 1f)
-                                scrollJob = scope.launch {
-                                    while (isActive) {
-                                        gridState.scrollBy(direction * maxStep * ratio)
-                                        delay(16)
-                                    }
-                                }
+    /** The scrollable the gesture drags over; exactly one of the two is set. */
+    gridState: LazyGridState? = null,
+    listState: LazyListState? = null,
+): Modifier {
+    val down = rememberUpdatedState(onDown)
+    val begin = rememberUpdatedState(onBegin)
+    val move = rememberUpdatedState(onMove)
+    val end = rememberUpdatedState(onEnd)
+    val scope = rememberCoroutineScope()
+    return remember(enabled, gridState, listState, scope) {
+        if (!enabled || (gridState == null && listState == null)) {
+            Modifier
+        } else {
+            Modifier.pointerInput(gridState, listState) {
+                val edgePx = SELECTION_EDGE_SCROLL_DP.dp.toPx()
+                val maxStepPx = 18.dp.toPx()
+                val holdMs = viewConfiguration.longPressTimeoutMillis
+                val slopPx = viewConfiguration.touchSlop
+                awaitEachGesture {
+                    val press = awaitFirstDown(
+                        requireUnconsumed = false,
+                        pass = PointerEventPass.Initial,
+                    )
+                    down.value(press.position)
+                    // Anything shorter than this is a tap and belongs to the cell underneath,
+                    // and anything that travels further is a scroll. Both are decided here
+                    // without looking at consumption: the cell under the finger consumes its
+                    // own down, and the SDK's long-press helper treats that as a cancel.
+                    val cancelled = withTimeoutOrNull(holdMs) {
+                        var travelled = 0f
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == press.id }
+                                ?: return@withTimeoutOrNull true
+                            if (!change.pressed) return@withTimeoutOrNull true
+                            if (change.positionChanged()) {
+                                travelled += change.positionChange().getDistance()
+                                if (travelled > slopPx) return@withTimeoutOrNull true
                             }
                         }
+                        @Suppress("UNREACHABLE_CODE")
+                        false
+                    }
+                    // Null means the timeout expired with the finger still down.
+                    if (cancelled != null) return@awaitEachGesture
+                    begin.value(press.position)
+                    var position = press.position
+                    var step = 0f
+                    // One loop drives the auto-scroll and the painting that follows it:
+                    // while the finger holds near an edge the list moves, and the run must
+                    // grow with it even though the pointer itself stands still.
+                    val scroll = scope.launch {
+                        while (isActive) {
+                            if (step != 0f) {
+                                if (gridState != null) {
+                                    gridState.scrollBy(step)
+                                } else {
+                                    listState?.scrollBy(step)
+                                }
+                                move.value(position)
+                            }
+                            delay(16L)
+                        }
+                    }
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == press.id }
+                                ?: break
+                            if (change.positionChanged()) {
+                                change.consume()
+                                position = change.position
+                                move.value(position)
+                            }
+                            if (!change.pressed) break
+                            step = edgeStep(position.y, size.height.toFloat(), edgePx, maxStepPx)
+                        }
+                    } finally {
+                        // Tell the page first: it drops the anchor, so a frame that the
+                        // scroll loop had already queued can no longer paint anything.
+                        step = 0f
+                        end.value()
+                        scroll.cancel()
                     }
                 }
-            } finally {
-                scrollJob?.cancel()
             }
         }
     }
+}
+
+/** Signed scroll step for a pointer at [y] inside a viewport [height] px tall. */
+private fun edgeStep(y: Float, height: Float, edgePx: Float, maxStepPx: Float): Float {
+    val top = y.coerceAtLeast(0f)
+    val bottom = (height - y).coerceAtLeast(0f)
+    if (top <= edgePx) return -edgeScrollStep(top, edgePx, maxStepPx)
+    if (bottom <= edgePx) return edgeScrollStep(bottom, edgePx, maxStepPx)
+    return 0f
 }
 
 /**
@@ -175,7 +268,7 @@ fun SelectionPaintOverlay(rect: Rect?, color: androidx.compose.ui.graphics.Color
     val height = with(density) { rect.height.toDp() }
     val strokePx = with(density) { 2.dp.toPx() }
     val cornerPx = with(density) { 12.dp.toPx() }
-    androidx.compose.foundation.layout.Box(
+    Box(
         modifier = Modifier
             .offset(x = left, y = top)
             .size(width = width, height = height)

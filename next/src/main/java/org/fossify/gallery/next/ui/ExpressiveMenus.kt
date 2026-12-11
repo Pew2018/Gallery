@@ -9,11 +9,13 @@ import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /**
@@ -51,10 +53,11 @@ fun ExpressiveMenuGroupGap() {
 }
 
 @Composable
-private fun MenuLeadingIcon(icon: ImageVector) {
+private fun MenuLeadingIcon(icon: ImageVector, tint: Color = Color.Unspecified) {
     Icon(
         imageVector = icon,
         contentDescription = null,
+        tint = if (tint == Color.Unspecified) LocalContentColor.current else tint,
         modifier = Modifier.size(MenuDefaults.LeadingIconSize),
     )
 }
@@ -105,6 +108,8 @@ fun ExpressiveActionItem(
     index: Int,
     count: Int,
     enabled: Boolean = true,
+    /** Explicit foreground for rows that must read as destructive. */
+    color: Color? = null,
 ) {
     val shape = when {
         count <= 1 -> MenuDefaults.standaloneItemShape
@@ -114,9 +119,15 @@ fun ExpressiveActionItem(
     }
     DropdownMenuItem(
         onClick = onClick,
-        text = { Text(text = text) },
+        text = {
+            if (color == null) {
+                Text(text = text)
+            } else {
+                Text(text = text, color = color)
+            }
+        },
         shape = shape,
         enabled = enabled,
-        leadingIcon = icon?.let { { MenuLeadingIcon(it) } },
+        leadingIcon = icon?.let { vector -> { MenuLeadingIcon(vector, color ?: Color.Unspecified) } },
     )
 }

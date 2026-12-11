@@ -1036,3 +1036,22 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 **代价**：单相册菜单多两次点击（长按 → 选中 → 更多 → 单个相册的操作）；「排除」这类低频危险操作藏得更深，属于有意的防误触。
 
 **回滚**：`FolderListHome` 恢复 `onLongClick = { menuAlbum = album }`，删除面板里的单相册分组与顶栏溢出入口。
+
+## D061 选择动作收进一个右上角菜单，拖动多选修到能用
+
+**背景**：D056/D057/D060 那一版在真机上有三处结构性问题。`more` 打开的是整屏 `ModalBottomSheet`，用户点角落的三点却从底部升起一块新表面；相册多选里「单个相册的操作」还要再点一次、再开一个 `AlertDialog`，等于一个菜单里套一个菜单。更严重的是拖动多选：`pointerInput(enabled)` 的键不含回调，手势协程拿到的是**首次组合**的闭包（那时的 selection 是空的），而每次画一格都会重组并重建 modifier，节点一 reset，正在进行的拖动被取消——表现就是「长按选中一个，之后怎么拖都没反应」。
+
+**决定**：
+
+1. 选择顶栏动作顺序固定为「收藏 / 删除 / 更多」：收藏可逆、放最左；删除带确认、放中间；更多在最右，因为它从那弹出、向右下展开。
+2. `more` 改回 Material 3 Expressive 的锚定菜单（`DropdownMenuPopup` + `DropdownMenuGroup`），不再用 `ModalBottomSheet`。页面留在背后，视觉上就是「从按钮上掉下来」。
+3. 菜单只有一层。媒体选择的动作按 传输 / 编辑 / 信息 / 危险 分成形状分组，收藏与删除从菜单里去掉（顶栏已经有了），仅回收站保留「永久删除」行。相册选择把置顶 / 上移 / 下移 / 隐藏 / 排除 / 属性 / 删除空文件夹直接放进第一个分组，删掉 `ALBUM_MENU_ACTION` 与那个二级 `AlertDialog`。
+4. 菜单内容自带滚动并限高 `0.62 × 屏幕高`：`DropdownMenuPopup` 不接受 `ScrollState`，行数一多就会被弹窗高度裁掉且无法滚动，所以由调用方保证能看到最后一行。
+5. `selectionDrag` 用 `rememberUpdatedState` + `remember` 固定 modifier 实例，回调永远读到最新组合；指针事件改在 `PointerEventPass.Initial` 取，消费发生在网格之前，才真正阻止列表跟着滚。手势开始时用**按下**时的选择快照决定加/减（长按可能已经被单元格自己抢先选中一格），并在边缘自动滚动时持续补画。
+6. `applySelectionPaint` 在宿主里读当前 `selection` 再合并，不再用首次组合捕获的 `selectedIds`。
+7. 「改尺寸」弹窗改为宽 + 高两个输入框 + 锁定比例。原实现只有一个「最大边长」，却被当成 `size × size` 传给每张图；现在用首个可读图片的像素尺寸（含 EXIF 四分之一转）预填，超过 1920 的按长边缩到 1920，编辑器仍按各自的宽高比缩进这个框、不放大。
+8. 查看器底栏与顶栏图标的点击态换成真正的 `ripple(color = tint)`：原来的 8% 纯色底在深色衬底上看不见。
+
+**代价**：菜单最长的一屏（单图 12 行）需要滚动才能看到最后一组；相册的「单个相册的操作」与多选动作在同一屏里，没有再分一次层。`folderDest*` 那套「手输绝对路径」的相册复制/移动对话框自此没有入口（相册复制/移动走选择器），本次不删，留作单独清理。
+
+**回滚**：`SelectionTopBar` 的 `menu` 槽改回 `onMore` + `SelectionActionSheet`；`SelectionDragModifier` 恢复 `pointerInput(enabled)` 与 Main 透传；`ResizeDialog` 换回单字段；`ViewerAction`/`ViewerIconButton` 恢复 `indication = null` 加手绘 8% 底。

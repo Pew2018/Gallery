@@ -30,17 +30,24 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Numbers
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,7 +61,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -131,15 +137,33 @@ fun FolderListHome(
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val columns = if (isLandscape) prefs.columnsLandscape else prefs.columnsPortrait
-    // Single-album menu (pin, custom order, exclude, delete empty, properties). It is a
-    // per-album surface, so it opens from the selection's overflow on exactly one album
-    // rather than from a long press, which now starts a multi-selection (D056).
-    var menuAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
+    // The overflow of the album selection. Per-album operations are rows of it, so there is
+    // no second-level menu to open from a long press (D056, D061).
     var albumMoreOpen by remember { mutableStateOf(false) }
     // Drag-to-select over album covers, same gesture as the media grid (D057).
-    var dragStartIds by remember { mutableStateOf<Set<String>?>(null) }
-    var dragAnchorPath by remember { mutableStateOf<String?>(null) }
+    val dragSession = remember { SelectionDragSession() }
     val albumOrder = remember(albums) { albums.map { it.path } }
+    // Shared by the grid and the list layout: only the hit test differs, the paint does not.
+    fun beginAlbumDrag(path: String?) {
+        val anchor = path ?: dragSession.anchorId
+        if (anchor == null) dragSession.reset() else dragSession.anchorId = anchor
+    }
+    fun moveAlbumDrag(target: String?) {
+        val anchor = dragSession.anchorId ?: return
+        if (target == null) return
+        val previous = dragSession.applied ?: dragSession.startIds
+        val next = paintRun(
+            gestureStartIds = dragSession.startIds,
+            ordered = albumOrder,
+            anchorId = anchor,
+            targetId = target,
+            select = dragSession.adds,
+        )
+        if (next != previous) {
+            dragSession.applied = next
+            onApplyPaint(next - previous, previous - next)
+        }
+    }
     var albumDeleteSelected by remember { mutableStateOf<List<String>?>(null) }
     var pendingDeleteAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
     var folderDestAction by remember { mutableStateOf<String?>(null) } // copy | move
@@ -150,7 +174,6 @@ fun FolderListHome(
     var sortMenuOpen by remember { mutableStateOf(false) }
     var viewMenuOpen by remember { mutableStateOf(false) }
     val navInset = floatingNavBottomInset()
-    val scope = rememberCoroutineScope()
     // Ephemeral: cold start / process death must open at top; warm resume keeps scroll.
     val listState = rememberEphemeralLazyListState(placeKey = "albums#list")
     val gridState = rememberEphemeralLazyGridState(placeKey = "albums#grid")
@@ -182,39 +205,45 @@ fun FolderListHome(
                 onToggleFavorite = {
                     onSelectionAction(ContentShortcutAction.Favorite, selection.ids.toList())
                 },
-                onMore = { albumMoreOpen = true },
+                menuExpanded = albumMoreOpen,
+                onMenuOpen = { albumMoreOpen = true },
+                onMenuDismiss = { albumMoreOpen = false },
                 onDelete = { albumDeleteSelected = selection.ids.toList() },
                 deleteEnabled = true,
-            )
-            if (albumMoreOpen) {
+            ) {
+                // One popup for the whole selection. The per-album operations used to sit
+                // behind an entry that opened a second dialog; they are rows of the first
+                // cluster now, so nothing here is two levels deep (D061).
                 val labels = selectionActionLabels(allFavorite = false)
-                // The per-album operations get their own header, separate from the
-                // multi-album groups above them.
-                val titles = selectionGroupTitles() + listOf(stringResource(R.string.album_more_actions))
-                val singleAlbum = selectedFolders.singleOrNull()
-                SelectionActionSheet(
-                    groups = buildList {
-                        addAll(selectionMenuGroups(actions = folderActions, labels = labels, titles = titles))
-                        if (singleAlbum != null) {
-                            // Album-only operations for exactly one album.
-                            add(
-                                SelectionMenuGroup(
-                                    title = titles.last(),
-                                    entries = albumMenuEntries(singleAlbum),
-                                ),
-                            )
-                        }
-                    },
-                    note = null,
-                    onDismiss = { albumMoreOpen = false },
-                    onAction = { action ->
-                        if (action == ALBUM_MENU_ACTION) {
-                            albumMoreOpen = false
-                            menuAlbum = singleAlbum
-                            return@SelectionActionSheet
-                        }
-                        albumMoreOpen = false
-                        onSelectionAction(action, selection.ids.toList())
+                val titles = selectionGroupTitles()
+                val albumRows = singleAlbumRows(
+                    album = selectedFolders.singleOrNull(),
+                    customOrder = prefs.sort == AlbumSortMode.Custom,
+                    recycleRoot = recycleRoot,
+                    actions = AlbumRowActions(
+                        onTogglePin = onTogglePin,
+                        onMoveCustom = onMoveCustom,
+                        onHideAlbum = onHideAlbum,
+                        onExcludeAlbum = onExcludeAlbum,
+                        onProperties = { propertiesAlbum = it },
+                        onDeleteEmpty = onDeleteEmptyFolder,
+                    ),
+                    onDone = { albumMoreOpen = false },
+                )
+                SelectionOverflowMenu(
+                    sections = buildList {
+                        add(SelectionMenuSection(rows = albumRows))
+                        addAll(
+                            selectionMenuSections(
+                                actions = folderActions,
+                                labels = labels,
+                                titles = titles,
+                                onAction = { action ->
+                                    albumMoreOpen = false
+                                    onSelectionAction(action, selection.ids.toList())
+                                },
+                            ),
+                        )
                     },
                 )
             }
@@ -381,27 +410,56 @@ fun FolderListHome(
                             label = "album-layout",
                         ) { layout ->
                             if (layout == AlbumLayout.List) {
-                                LazyColumn(
-                                    state = listState,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(
-                                        start = 16.dp,
-                                        top = 8.dp,
-                                        end = 16.dp,
-                                        bottom = 8.dp + navInset,
-                                    ),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    items(albums, key = { it.path }) { album ->
-                                        AlbumListRow(
-                                            album = album,
-                                            selected = album.path in selection.ids,
-                                            selecting = selection.selecting,
-                                            onClick = {
-                                                if (selection.selecting) onToggleSelect(album.path) else onOpenFolder(album)
+                                // The same drag as the grid, over rows: a list is where a
+                                // run of albums is easiest to read, so it cannot be the one
+                                // layout where painting does not exist.
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .selectionDrag(
+                                            enabled = true,
+                                            listState = listState,
+                                            onDown = { position ->
+                                                dragSession.prepare(
+                                                    albumUnderPointerInList(listState, position, albums),
+                                                    selection.ids,
+                                                )
                                             },
-                                            onLongClick = { onEnterSelect(album.path) },
-                                        )
+                                            onBegin = { position ->
+                                                beginAlbumDrag(
+                                                    albumUnderPointerInList(listState, position, albums),
+                                                )
+                                            },
+                                            onMove = { position ->
+                                                moveAlbumDrag(
+                                                    albumUnderPointerInList(listState, position, albums),
+                                                )
+                                            },
+                                            onEnd = { dragSession.reset() },
+                                        ),
+                                ) {
+                                    LazyColumn(
+                                        state = listState,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentPadding = PaddingValues(
+                                            start = 16.dp,
+                                            top = 8.dp,
+                                            end = 16.dp,
+                                            bottom = 8.dp + navInset,
+                                        ),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        items(albums, key = { it.path }) { album ->
+                                            AlbumListRow(
+                                                album = album,
+                                                selected = album.path in selection.ids,
+                                                selecting = selection.selecting,
+                                                onClick = {
+                                                    if (selection.selecting) onToggleSelect(album.path) else onOpenFolder(album)
+                                                },
+                                                onLongClick = { onEnterSelect(album.path) },
+                                            )
+                                        }
                                     }
                                 }
                             } else {
@@ -413,33 +471,23 @@ fun FolderListHome(
                                     .selectionDrag(
                                         enabled = true,
                                         gridState = gridState,
-                                        scope = scope,
+                                        onDown = { position ->
+                                            dragSession.prepare(
+                                                albumUnderPointer(gridState, position, albums),
+                                                selection.ids,
+                                            )
+                                        },
                                         onBegin = { position ->
-                                            val path = albumUnderPointer(gridState, position, albums)
-                                            if (path != null) {
-                                                dragStartIds = selection.ids
-                                                dragAnchorPath = path
-                                            }
+                                            beginAlbumDrag(
+                                                albumUnderPointer(gridState, position, albums),
+                                            )
                                         },
                                         onMove = { position ->
-                                            val anchor = dragAnchorPath ?: return@selectionDrag
-                                            val start = dragStartIds ?: return@selectionDrag
-                                            val target = albumUnderPointer(gridState, position, albums)
-                                                ?: return@selectionDrag
-                                            val add = anchor !in start
-                                            val next = paintRun(
-                                                gestureStartIds = start,
-                                                ordered = albumOrder,
-                                                anchorId = anchor,
-                                                targetId = target,
-                                                select = add,
+                                            moveAlbumDrag(
+                                                albumUnderPointer(gridState, position, albums),
                                             )
-                                            onApplyPaint(next - selection.ids, selection.ids - next)
                                         },
-                                        onEnd = {
-                                            dragStartIds = null
-                                            dragAnchorPath = null
-                                        },
+                                        onEnd = { dragSession.reset() },
                                     ),
                               ) {
                                 LazyVerticalGrid(
@@ -499,143 +547,6 @@ fun FolderListHome(
             },
             dismissButton = {
                 TextButton(onClick = { albumDeleteSelected = null }) {
-                    Text(text = stringResource(R.string.album_cancel))
-                }
-            },
-        )
-    }
-    menuAlbum?.let { album ->
-        AlertDialog(
-            onDismissRequest = { menuAlbum = null },
-            title = { Text(text = album.name) },
-            text = {
-                Column {
-                    TextButton(
-                        onClick = {
-                            menuAlbum = null
-                            onTogglePin(album)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = stringResource(
-                                if (album.pinned) R.string.album_unpin else R.string.album_pin,
-                            ),
-                        )
-                    }
-                    if (prefs.sort == AlbumSortMode.Custom) {
-                        TextButton(
-                            onClick = {
-                                menuAlbum = null
-                                onMoveCustom(album, -1)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(text = stringResource(R.string.album_move_up))
-                        }
-                        TextButton(
-                            onClick = {
-                                menuAlbum = null
-                                onMoveCustom(album, 1)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(text = stringResource(R.string.album_move_down))
-                        }
-                    }
-                    val favorited = isFolderFavorite(album.path)
-                    TextButton(
-                        onClick = {
-                            menuAlbum = null
-                            onToggleFavoriteFolder(album)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = stringResource(
-                                if (favorited) R.string.action_unfavorite else R.string.album_favorite,
-                            ),
-                        )
-                    }
-                    val isRecycle = recycleRoot != null && album.path == recycleRoot
-                    if (!isRecycle) {
-                        TextButton(
-                            onClick = {
-                                menuAlbum = null
-                                onHideAlbum(album)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(text = stringResource(R.string.album_hide))
-                        }
-                        TextButton(
-                            onClick = {
-                                menuAlbum = null
-                                onExcludeAlbum(album)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(text = stringResource(R.string.album_exclude))
-                        }
-                        TextButton(
-                            onClick = {
-                                menuAlbum = null
-                                folderDestAlbum = album
-                                folderDestAction = "copy"
-                                folderDestPath = ""
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(text = stringResource(R.string.action_copy))
-                        }
-                        TextButton(
-                            onClick = {
-                                menuAlbum = null
-                                folderDestAlbum = album
-                                folderDestAction = "move"
-                                folderDestPath = ""
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(text = stringResource(R.string.action_move))
-                        }
-                        TextButton(
-                            onClick = {
-                                menuAlbum = null
-                                propertiesAlbum = album
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(text = stringResource(R.string.album_properties))
-                        }
-                        TextButton(
-                            onClick = {
-                                menuAlbum = null
-                                pendingDeleteAlbum = album
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(text = stringResource(R.string.album_delete))
-                        }
-                        TextButton(
-                            onClick = {
-                                menuAlbum = null
-                                onDeleteEmptyFolder(album)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(text = stringResource(R.string.album_delete_empty))
-                        }
-                    }
-                    Text(
-                        text = album.path,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { menuAlbum = null }) {
                     Text(text = stringResource(R.string.album_cancel))
                 }
             },
@@ -959,17 +870,119 @@ private fun albumUnderPointer(
     return albums.getOrNull(hit.index)?.path
 }
 
-/**
- * The single-album operations that stayed per-album after long press became multi-select.
- * They ride in the selection sheet under their own group and open the album menu, which
- * already owns the state for pin / order / exclude / delete-empty / properties.
- */
-internal val ALBUM_MENU_ACTION: ContentShortcutAction = ContentShortcutAction.FixTakenAt
+/** Album path under a pointer in the list layout, same idea as [albumUnderPointer]. */
+private fun albumUnderPointerInList(
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    position: androidx.compose.ui.geometry.Offset,
+    albums: List<PresentedAlbum>,
+): String? {
+    val hit = listState.layoutInfo.visibleItemsInfo.firstOrNull { item ->
+        position.y >= item.offset && position.y < item.offset + item.size
+    } ?: return null
+    return albums.getOrNull(hit.index)?.path
+}
 
-internal fun albumMenuEntries(album: PresentedAlbum): List<SelectionMenuEntry> = listOf(
-    SelectionMenuEntry(
-        action = ALBUM_MENU_ACTION,
-        label = album.name,
-        icon = Icons.Filled.Folder,
-    ),
+/**
+ * The single-album operations that stayed per-album after long press became multi-select
+ * (pin, custom order, hide, exclude, properties, delete empty).
+ *
+ * They are rows of the selection menu's first cluster, not a second dialog: the old entry
+ * opened another modal, and a menu that opens a menu is two decisions for one tap.
+ */
+internal class AlbumRowActions(
+    val onTogglePin: (PresentedAlbum) -> Unit = {},
+    val onMoveCustom: (PresentedAlbum, Int) -> Unit = { _, _ -> },
+    val onHideAlbum: (PresentedAlbum) -> Unit = {},
+    val onExcludeAlbum: (PresentedAlbum) -> Unit = {},
+    val onProperties: (PresentedAlbum) -> Unit = {},
+    val onDeleteEmpty: (PresentedAlbum) -> Unit = {},
 )
+
+@Composable
+internal fun singleAlbumRows(
+    album: PresentedAlbum?,
+    customOrder: Boolean,
+    recycleRoot: String?,
+    actions: AlbumRowActions,
+    onDone: () -> Unit,
+): List<SelectionMenuRow> {
+    if (album == null) return emptyList()
+    // The recycle bin is a system folder: none of these apply to it.
+    if (recycleRoot != null && album.path == recycleRoot) return emptyList()
+    return buildList {
+        add(
+            SelectionMenuRow(
+                label = stringResource(
+                    if (album.pinned) R.string.album_unpin else R.string.album_pin,
+                ),
+                icon = Icons.Filled.PushPin,
+                onClick = {
+                    onDone()
+                    actions.onTogglePin(album)
+                },
+            ),
+        )
+        if (customOrder) {
+            add(
+                SelectionMenuRow(
+                    label = stringResource(R.string.album_move_up),
+                    icon = Icons.Filled.ArrowUpward,
+                    onClick = {
+                        onDone()
+                        actions.onMoveCustom(album, -1)
+                    },
+                ),
+            )
+            add(
+                SelectionMenuRow(
+                    label = stringResource(R.string.album_move_down),
+                    icon = Icons.Filled.ArrowDownward,
+                    onClick = {
+                        onDone()
+                        actions.onMoveCustom(album, 1)
+                    },
+                ),
+            )
+        }
+        add(
+            SelectionMenuRow(
+                label = stringResource(R.string.album_hide),
+                icon = Icons.Filled.VisibilityOff,
+                onClick = {
+                    onDone()
+                    actions.onHideAlbum(album)
+                },
+            ),
+        )
+        add(
+            SelectionMenuRow(
+                label = stringResource(R.string.album_exclude),
+                icon = Icons.Filled.Block,
+                onClick = {
+                    onDone()
+                    actions.onExcludeAlbum(album)
+                },
+            ),
+        )
+        add(
+            SelectionMenuRow(
+                label = stringResource(R.string.album_properties),
+                icon = Icons.Filled.Info,
+                onClick = {
+                    onDone()
+                    actions.onProperties(album)
+                },
+            ),
+        )
+        add(
+            SelectionMenuRow(
+                label = stringResource(R.string.album_delete_empty),
+                icon = Icons.Filled.DeleteSweep,
+                onClick = {
+                    onDone()
+                    actions.onDeleteEmpty(album)
+                },
+            ),
+        )
+    }
+}

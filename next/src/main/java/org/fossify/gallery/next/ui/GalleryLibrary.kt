@@ -187,6 +187,18 @@ internal fun GalleryLibrary(
     fun setSelectedIds(ids: Set<String>) {
         selection = selection.copy(ids = ids, anchor = selection.anchor?.takeIf { it in ids })
     }
+    /**
+     * Merge one painted step into the live selection.
+     *
+     * Reads [selection] inside the call, not from a captured `selectedIds`: the pair of sets
+     * comes from a drag that runs for longer than one composition, and diffing against a
+     * captured copy silently dropped everything the previous steps had added.
+     */
+    fun applySelectionPaint(added: Set<String>, removed: Set<String>) {
+        if (added.isEmpty() && removed.isEmpty()) return
+        val next = (selection.ids + added) - removed
+        selection = selection.copy(ids = next, anchor = selection.anchor?.takeIf { it in next })
+    }
     // Saveable: the search window now survives opening a folder, so a rotation or a
     // process restart must not wipe the query the user is coming back to.
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -991,8 +1003,7 @@ internal fun GalleryLibrary(
                         },
                         onClearSelection = { selection = noSelection(selection.scope) },
                         onApplyPaint = { added, removed ->
-                            if (added.isEmpty() && removed.isEmpty()) return@AccessHome
-                            setSelectedIds((selectedIds + added) - removed)
+                            applySelectionPaint(added, removed)
                         },
                         onCreateFolderAlbum = {
                             // The picker is the only surface that may create a folder. Opening
@@ -1149,7 +1160,9 @@ internal fun GalleryLibrary(
                         onMoveTo = { paths -> requestMoveTo(paths) },
                         onRename = { path, name -> dispatch(MediaChange.Rename(path, name)) },
                         onRotate = { paths -> dispatch(MediaChange.Rotate(paths, 90)) },
-                        onResize = { paths, size -> dispatch(MediaChange.Resize(paths, size, size)) },
+                        onResize = { paths, width, height ->
+                            dispatch(MediaChange.Resize(paths, width, height))
+                        },
                         onFixTakenAt = { paths ->
                             dispatch(MediaChange.FixTakenAt(paths, System.currentTimeMillis()))
                         },

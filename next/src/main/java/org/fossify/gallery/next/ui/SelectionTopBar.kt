@@ -1,72 +1,65 @@
 package org.fossify.gallery.next.ui
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FileCopy
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PhotoSizeSelectLarge
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Wallpaper
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.browse.ContentShortcutAction
-import org.fossify.gallery.next.browse.SelectionScope
 import org.fossify.gallery.next.browse.SelectionActions
+import org.fossify.gallery.next.browse.SelectionScope
 import org.fossify.gallery.next.browse.SelectionSummary
 
 /** No system insets: the bar sits inside the page, under the existing status-bar inset. */
 private val GridBarInsets = WindowInsets(0, 0, 0, 0)
 
 /**
- * The selection top bar (D056). It is deliberately fixed and does not read the browsing
- * shortcuts: sharing, copying and moving left the bar because five unlabelled icons put
- * "delete" one tap away from "copy", and because which actions a *selection* offers is a
- * different question from which shortcuts a *browser* wants.
+ * The selection top bar (D056, D061).
  *
- * Primary actions stay: favourite (reversible), more (everything else), delete (frequent,
- * confirmed). Copy/Move/Share live in the "more" sheet under transfer.
+ * Right-to-left here is intentional: favourite is the reversible action and sits furthest
+ * from the thumb's resting place in the corner, delete is confirmed and sits in the middle,
+ * and overflow owns the corner because it opens downwards from there. The previous order put
+ * delete in the corner, one slip away from the menu.
+ *
+ * The overflow itself is the anchored Material 3 Expressive menu, not a bottom sheet: it opens
+ * from the button the user pressed, keeps the page visible behind it, and holds *every*
+ * selection action in one place (D061 — no submenus, no second surface).
  */
 @Composable
 fun SelectionTopBar(
@@ -76,9 +69,12 @@ fun SelectionTopBar(
     allFavorite: Boolean,
     onExit: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onMore: () -> Unit,
+    menuExpanded: Boolean,
+    onMenuOpen: () -> Unit,
+    onMenuDismiss: () -> Unit,
     onDelete: () -> Unit,
     deleteEnabled: Boolean,
+    menu: @Composable ColumnScope.() -> Unit,
 ) {
     TopAppBar(
         windowInsets = GridBarInsets,
@@ -122,11 +118,6 @@ fun SelectionTopBar(
                 tint = if (allFavorite) MaterialTheme.colorScheme.tertiary else null,
             )
             ToolIconButton(
-                icon = Icons.Filled.MoreVert,
-                description = stringResource(R.string.selection_more),
-                onClick = onMore,
-            )
-            ToolIconButton(
                 icon = Icons.Filled.Delete,
                 description = stringResource(R.string.action_delete),
                 onClick = onDelete,
@@ -136,6 +127,19 @@ fun SelectionTopBar(
                     MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                 },
             )
+            // The menu is anchored here, so it opens against the bar's trailing edge.
+            Box {
+                ToolIconButton(
+                    icon = Icons.Filled.MoreVert,
+                    description = stringResource(R.string.selection_more),
+                    onClick = { if (!menuExpanded) onMenuOpen() },
+                )
+                ExpressiveDropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = onMenuDismiss,
+                    content = menu,
+                )
+            }
         },
     )
 }
@@ -153,126 +157,82 @@ fun summaryLine(summary: SelectionSummary): String = when {
     else -> stringResource(R.string.kind_image) + " × " + summary.images
 }
 
-/** One entry in the selection action sheet. */
-data class SelectionMenuEntry(
-    val action: ContentShortcutAction,
+/** One row of the selection overflow menu. */
+data class SelectionMenuRow(
     val label: String,
-    val icon: ImageVector,
+    val icon: ImageVector?,
     val enabled: Boolean = true,
     val danger: Boolean = false,
-)
-
-/** One titled block of the sheet. Empty groups are dropped by the caller. */
-data class SelectionMenuGroup(
-    val title: String,
-    val entries: List<SelectionMenuEntry>,
+    val onClick: () -> Unit,
 )
 
 /**
- * The "more" sheet. Groups keep the seventeen flat rows of the old dropdown readable, and
- * unavailable actions are omitted rather than greyed, with one line saying why (a video in
- * the selection hides the photo-only edits).
+ * One cluster of the overflow menu.
+ *
+ * [title] is carried for accessibility only: Material 3 Expressive menu groups are drawn as
+ * rounded clusters, and a caption row inside them would break the shape language. The blank
+ * title on the common groups is why the media menu stays short enough to open without
+ * scrolling.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+data class SelectionMenuSection(
+    val title: String? = null,
+    val rows: List<SelectionMenuRow>,
+)
+
+/**
+ * The whole selection overflow: one popup, one cluster per kind of action.
+ *
+ * Fifteen flat rows were unreadable as a list, and five titled sections in a bottom sheet cost
+ * a whole extra surface. Clusters keep both: the shape says where a section ends, the caption
+ * says what it is, and the danger rows still stand apart in [MaterialTheme.colorScheme.error].
+ *
+ * The content scrolls, because [ExpressiveDropdownMenu] does not: the popup is capped at
+ * `DropdownMenuPopup`'s height and nothing inside it scrolls on its own, so a long media menu
+ * would simply be cut off at the bottom. The cap is a fraction of the screen so the menu never
+ * reaches the navigation bar.
+ */
 @Composable
-fun SelectionActionSheet(
-    groups: List<SelectionMenuGroup>,
-    note: String?,
-    onDismiss: () -> Unit,
-    onAction: (ContentShortcutAction) -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+fun SelectionOverflowMenu(sections: List<SelectionMenuSection>) {
+    val shown = sections.filter { it.rows.isNotEmpty() }
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.62f).dp
+    Column(
+        modifier = Modifier
+            .heightIn(max = maxHeight)
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 4.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 16.dp),
-        ) {
-            groups.forEachIndexed { index, group ->
-                if (index > 0) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
+        shown.forEachIndexed { sectionIndex, section ->
+            if (sectionIndex > 0) ExpressiveMenuGroupGap()
+            val title = section.title
+            if (!title.isNullOrEmpty()) {
                 Text(
-                    text = group.title,
-                    style = MaterialTheme.typography.labelLarge,
+                    text = title,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(start = 4.dp, top = 8.dp, bottom = 4.dp)
+                        .padding(start = 16.dp, top = 6.dp, bottom = 2.dp)
                         .semantics { heading() },
                 )
-                group.entries.forEach { entry ->
-                    SelectionRow(
-                        entry = entry,
-                        onClick = {
-                            onAction(entry.action)
-                        },
+            }
+            ExpressiveMenuGroup(index = 0, count = 1) {
+                val rows = section.rows
+                rows.forEachIndexed { index, row ->
+                    ExpressiveActionItem(
+                        onClick = row.onClick,
+                        text = row.label,
+                        icon = row.icon,
+                        index = index,
+                        count = rows.size,
+                        enabled = row.enabled,
+                        color = if (row.danger) MaterialTheme.colorScheme.error else null,
                     )
                 }
             }
-            if (note != null) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = note,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp),
-                )
-            }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SelectionRow(entry: SelectionMenuEntry, onClick: () -> Unit) {
-    val contentColor = when {
-        !entry.enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-        entry.danger -> MaterialTheme.colorScheme.error
-        else -> MaterialTheme.colorScheme.onSurface
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TextButton(
-            onClick = onClick,
-            enabled = entry.enabled,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Start,
-            ) {
-                Icon(
-                    imageVector = entry.icon,
-                    contentDescription = null,
-                    tint = contentColor,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(modifier = Modifier.width(16.dp))
-                Text(
-                    text = entry.label,
-                    color = contentColor,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (entry.danger) FontWeight.Medium else FontWeight.Normal,
-                )
-            }
-        }
-    }
-}
-
-/** Group titles used by [selectionGroups]. Kept here so the split is testable by eye. */
+/** Group titles used by [selectionMenuSections]. Kept here so the split is testable by eye. */
 @Composable
 fun selectionGroupTitles(): List<String> = listOf(
     stringResource(R.string.selection_group_select),
@@ -282,8 +242,7 @@ fun selectionGroupTitles(): List<String> = listOf(
     stringResource(R.string.selection_group_danger),
 )
 
-
-/** Localised labels for [actions], keyed by the action so the sheet only formats once. */
+/** Localised labels for [actions], keyed by the action so the menu only formats once. */
 @Composable
 fun selectionActionLabels(
     allFavorite: Boolean,
@@ -322,40 +281,59 @@ fun selectionActionLabels(
 }
 
 /**
- * Turns a [SelectionActions] split plus a label map into the sheet's groups.
+ * Turns a [SelectionActions] split plus a label map into the menu's clusters.
  *
- * The danger group is last and separated on purpose: "delete" used to sit beside "copy" in a
- * row of five identical icons, which is how a selection gets wiped by a mis-tap.
+ * The danger cluster is last and its own shape on purpose: "delete" used to sit beside "copy"
+ * in a row of five identical icons, which is how a selection gets wiped by a mis-tap.
+ *
+ * Favourite and delete are dropped from the menu because the bar already owns them; the one
+ * exception is the recycle bin, where delete means permanent and must be reachable from the
+ * menu that explains it.
  */
 @Composable
-fun selectionMenuGroups(
+fun selectionMenuSections(
     actions: SelectionActions,
     labels: Map<ContentShortcutAction, String>,
     titles: List<String>,
-): List<SelectionMenuGroup> {
+    isRecycleBin: Boolean = false,
+    note: String? = null,
+    onAction: (ContentShortcutAction) -> Unit,
+): List<SelectionMenuSection> {
     val icons = selectionActionIconLookup()
-    fun entry(action: ContentShortcutAction, danger: Boolean = false) = SelectionMenuEntry(
-        action = action,
-        label = labels[action] ?: action.name,
-        icon = icons.getValue(action),
-        danger = danger,
-    )
+    fun rowsOf(list: List<ContentShortcutAction>): List<SelectionMenuRow> =
+        list.filter { action ->
+            isRecycleBin || (action != ContentShortcutAction.Favorite &&
+                action != ContentShortcutAction.Delete)
+        }.map { action ->
+            SelectionMenuRow(
+                label = labels[action] ?: action.name,
+                icon = icons[action],
+                onClick = { onAction(action) },
+            )
+        }
+    fun dangerRowsOf(list: List<ContentShortcutAction>): List<SelectionMenuRow> =
+        list.map { action ->
+            SelectionMenuRow(
+                label = labels[action] ?: action.name,
+                icon = icons[action],
+                danger = true,
+                onClick = { onAction(action) },
+            )
+        }
     return buildList {
-        if (actions.select.isNotEmpty()) {
-            add(SelectionMenuGroup(titles[0], actions.select.map { entry(it) }))
+        // Select-all and the other whole-page entries stay untitled: they are one cluster
+        // that reads as "this page", not a named category.
+        add(SelectionMenuSection(titles[0], rowsOf(actions.select)))
+        add(SelectionMenuSection(titles[1], rowsOf(actions.transfer)))
+        val editRows = rowsOf(actions.edit).toMutableList()
+        if (note != null) {
+            // Why the photo actions are missing, said in the cluster where they would have
+            // been. The bottom sheet used to carry this line under all seventeen rows.
+            editRows += SelectionMenuRow(label = note, icon = null, enabled = false, onClick = {})
         }
-        if (actions.transfer.isNotEmpty()) {
-            add(SelectionMenuGroup(titles[1], actions.transfer.map { entry(it) }))
-        }
-        if (actions.edit.isNotEmpty()) {
-            add(SelectionMenuGroup(titles[2], actions.edit.map { entry(it) }))
-        }
-        if (actions.info.isNotEmpty()) {
-            add(SelectionMenuGroup(titles[3], actions.info.map { entry(it) }))
-        }
-        if (actions.danger.isNotEmpty()) {
-            add(SelectionMenuGroup(titles[4], actions.danger.map { entry(it, danger = true) }))
-        }
+        add(SelectionMenuSection(titles[2], editRows))
+        add(SelectionMenuSection(titles[3], rowsOf(actions.info)))
+        add(SelectionMenuSection(titles[4], dangerRowsOf(actions.danger)))
     }
 }
 

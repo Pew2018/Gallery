@@ -236,7 +236,7 @@ fun ContentGridScreen(
     onMoveTo: (List<String>) -> Unit = {},
     onRename: (String, String) -> Unit = { _, _ -> },
     onRotate: (List<String>) -> Unit = {},
-    onResize: (List<String>, Int) -> Unit = { _, _ -> },
+    onResize: (List<String>, Int, Int) -> Unit = { _, _, _ -> },
     onFixTakenAt: (List<String>) -> Unit = {},
     onHide: (List<String>) -> Unit = {},
     favoriteIds: Set<String> = emptySet(),
@@ -274,7 +274,6 @@ fun ContentGridScreen(
     var renameTarget by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
     var resizeOpen by remember { mutableStateOf(false) }
-    var resizeText by remember { mutableStateOf("1920") }
     var shortcutsOpen by remember { mutableStateOf(false) }
     var shortcutDraft by remember { mutableStateOf(prefs.shortcuts) }
     var shortcutError by remember { mutableStateOf(false) }
@@ -315,11 +314,18 @@ fun ContentGridScreen(
         SelectionSummary(images = images, videos = videos, totalBytes = bytes)
     }
     val allFavorite = selection.ids.isNotEmpty() && selection.ids.all { it in favoriteIds }
-    // Drag-to-select (D057). The gesture start is captured so a cancelled paint can roll the
-    // selection back instead of leaving a random run selected.
-    var dragGestureStart by remember { mutableStateOf<Set<String>?>(null) }
-    var dragAnchor by remember { mutableStateOf<String?>(null) }
+    // Drag-to-select (D057). The selection is captured on the press, before the cell's own
+    // long press can change it: the mode of the run is decided by what the finger landed on.
+    val dragSession = remember { SelectionDragSession() }
     var dragPainted by remember { mutableStateOf<Set<String>?>(null) }
+    // Item order as a plain list of ids: rebuilding it from the snapshot on every painted
+    // step was an allocation per pointer move on a large folder.
+    val dragOrder = remember(browse) { browse.flatItems.map { it.id } }
+    // Slot under the finger -> media id. Reads the snapshot of the current composition, which
+    // is what the drag callbacks see because they are re-read on every event.
+    fun itemIdAt(position: Offset): String? =
+        slotUnderPointer(gridState, position) { flatIndexForSlot(spans, showHeaders, it) }
+            ?.let { browse.flatItems.getOrNull(it)?.id }
     val keyboard = LocalSoftwareKeyboardController.current
     var searchOpen by remember(folderKey) { mutableStateOf(localSearch && nameQuery.isNotEmpty()) }
     var focusSearch by remember(folderKey) { mutableStateOf(false) }
@@ -415,26 +421,33 @@ fun ContentGridScreen(
                 allFavorite = allFavorite,
                 onExit = onClearSelection,
                 onToggleFavorite = { onToggleFavorite(selection.ids.toList()) },
-                onMore = { moreOpen = true },
+                menuExpanded = moreOpen,
+                onMenuOpen = { moreOpen = true },
+                onMenuDismiss = { moreOpen = false },
                 onDelete = { confirmDelete = true },
                 deleteEnabled = true,
-            )
-            if (moreOpen) {
-                // In the recycle bin "delete" is permanent, and the sheet must say so.
-                val labels = selectionActionLabels(allFavorite = allFavorite, isRecycleBin = isRecycleBin)
-                val titles = selectionGroupTitles()
-                SelectionActionSheet(
-                    groups = selectionMenuGroups(actions = actions, labels = labels, titles = titles),
-                    note = if (actions.hiddenByVideo > 0) {
-                        stringResource(R.string.selection_hidden_by_kind, actions.hiddenByVideo)
-                    } else {
-                        null
-                    },
-                    onDismiss = { moreOpen = false },
-                    onAction = { action ->
-                        moreOpen = false
-                        invokeSelectedAction(action)
-                    },
+            ) {
+                // One popup, every action: the groups are shapes, and the only rows the menu
+                // leaves out are the two the bar already carries.
+                SelectionOverflowMenu(
+                    sections = selectionMenuSections(
+                        actions = actions,
+                        labels = selectionActionLabels(
+                            allFavorite = allFavorite,
+                            isRecycleBin = isRecycleBin,
+                        ),
+                        titles = selectionGroupTitles(),
+                        isRecycleBin = isRecycleBin,
+                        note = if (actions.hiddenByVideo > 0) {
+                            stringResource(R.string.selection_hidden_by_kind, actions.hiddenByVideo)
+                        } else {
+                            null
+                        },
+                        onAction = { action ->
+                            moreOpen = false
+                            invokeSelectedAction(action)
+                        },
+                    ),
                 )
             }
             }
@@ -841,49 +854,47 @@ fun ContentGridScreen(
                                 Modifier.selectionDrag(
                                     enabled = !scrubbing,
                                     gridState = gridState,
-                                    scope = scope,
+                                    onDown = { position ->
+                                        dragSession.prepare(itemIdAt(position), selection.ids)
+                                    },
                                     onBegin = { position ->
-                                        val slot = slotUnderPointer(gridState, position) {
-                                            flatIndexForSlot(spans, showHeaders, it)
-                                        }
-                                        val id = slot?.let { browse.flatItems.getOrNull(it)?.id }
-                                        if (id != null) {
-                                            dragGestureStart = selection.ids
-                                            dragAnchor = id
-                                            dragPainted = null
+                                        // The cell's own long press may have already selected
+                                        // the pressed item; the anchor comes from the press.
+                                        val id = itemIdAt(position) ?: dragSession.anchorId
+                                        if (id == null) {
+                                            dragSession.reset()
+                                        } else {
+                                            dragSession.anchorId = id
+                                            dragPainted = setOf(id)
                                         }
                                     },
                                     onMove = { position ->
-                                        val anchorId = dragAnchor ?: return@selectionDrag
-                                        val slot = slotUnderPointer(gridState, position) {
-                                            flatIndexForSlot(spans, showHeaders, it)
-                                        } ?: return@selectionDrag
-                                        val targetId = browse.flatItems.getOrNull(slot)?.id
+                                        val anchorId = dragSession.anchorId
                                             ?: return@selectionDrag
-                                        val order = browse.flatItems.map { it.id }
-                                        val startIds = dragGestureStart ?: return@selectionDrag
-                                        // The pressed item decides the mode for the whole run:
-                                        // starting on a selected cell removes, otherwise adds.
-                                        val add = anchorId !in startIds
+                                        val targetId = itemIdAt(position)
+                                            ?: return@selectionDrag
+                                        val order = dragOrder
+                                        val previous = dragSession.applied
+                                            ?: dragSession.startIds
                                         val next = paintRun(
-                                            gestureStartIds = startIds,
+                                            gestureStartIds = dragSession.startIds,
                                             ordered = order,
                                             anchorId = anchorId,
                                             targetId = targetId,
-                                            select = add,
+                                            select = dragSession.adds,
                                         )
                                         // The outline covers the run being painted, so the
                                         // user can see what the drag is about to apply.
                                         dragPainted = runBetween(order, anchorId, targetId).toSet()
-                                        if (next != selection.ids) {
-                                            // Identical ids keep identity; otherwise report only
-                                            // the difference so the host can merge cheaply.
-                                            onApplyPaint(next - selection.ids, selection.ids - next)
+                                        if (next != previous) {
+                                            // Only the difference, so the host never has to
+                                            // rebuild the whole selection per pointer move.
+                                            dragSession.applied = next
+                                            onApplyPaint(next - previous, previous - next)
                                         }
                                     },
                                     onEnd = {
-                                        dragGestureStart = null
-                                        dragAnchor = null
+                                        dragSession.reset()
                                         dragPainted = null
                                     },
                                 ),
@@ -1347,33 +1358,18 @@ fun ContentGridScreen(
         )
     }
     if (resizeOpen) {
-        AlertDialog(
-            onDismissRequest = { resizeOpen = false },
-            title = { Text(text = stringResource(R.string.action_resize)) },
-            text = {
-                OutlinedTextField(
-                    value = resizeText,
-                    onValueChange = { resizeText = it },
-                    label = { Text(text = stringResource(R.string.action_resize_label)) },
-                    singleLine = true,
-                )
+        // One dialog for the whole selection: the box is a bound, and each file is scaled
+        // into it on its own aspect ratio (a portrait and a landscape shot both end up
+        // inside the same 1920 x 1440).
+        ResizeDialog(
+            sourcePath = selectedList.firstOrNull { path ->
+                browse.flatItems.firstOrNull { it.id == path }?.kind != MediaKind.Video
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        resizeOpen = false
-                        val size = resizeText.toIntOrNull() ?: return@TextButton
-                        onResize(selectedList, size)
-                        onClearSelection()
-                    },
-                ) {
-                    Text(text = stringResource(R.string.action_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { resizeOpen = false }) {
-                    Text(text = stringResource(R.string.album_cancel))
-                }
+            onDismiss = { resizeOpen = false },
+            onApply = { width, height ->
+                resizeOpen = false
+                onResize(selectedList, width, height)
+                onClearSelection()
             },
         )
     }
