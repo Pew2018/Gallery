@@ -132,6 +132,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -173,7 +175,6 @@ import org.fossify.gallery.next.browse.dateKeyForFirstVisible
 import org.fossify.gallery.next.browse.flatIndexForSlot
 import org.fossify.gallery.next.browse.centeringShiftPx
 import org.fossify.gallery.next.browse.slotOfFlatIndex
-import org.fossify.gallery.next.browse.lazySlotOf
 import org.fossify.gallery.next.browse.isDateGroupMode
 import org.fossify.gallery.next.browse.scrubPrefetchLimit
 import org.fossify.gallery.next.browse.scrubTargetIndex
@@ -904,6 +905,7 @@ fun ContentGridScreen(
                                     showFileName = prefs.showFileName,
                                     selecting = selecting,
                                     thumbAlpha = if (item.id == hiddenItemId) 0f else 1f,
+                                    painted = dragPainted?.contains(item.id) == true,
                                     onThumbPositioned = { coords ->
                                         cellBounds?.update(item.id, coords)
                                     },
@@ -1117,6 +1119,7 @@ fun ContentGridScreen(
                                         showFileName = prefs.showFileName,
                                         selecting = selecting,
                                         thumbAlpha = if (item.id == hiddenItemId) 0f else 1f,
+                                        painted = dragPainted?.contains(item.id) == true,
                                         onThumbPositioned = { coords ->
                                             cellBounds?.update(item.id, coords)
                                         },
@@ -1198,27 +1201,9 @@ fun ContentGridScreen(
                                 .align(Alignment.TopCenter)
                                 .padding(top = 12.dp),
                         )
-                        // Per-cell marks for the run being painted (D063). They fade out when
-                        // the finger lifts, and only cover cells the drag actually crossed.
-                        val painted = dragPainted
-                        val paintSlots = remember(painted, spans, showHeaders) {
-                            if (painted == null) emptySet() else buildSet {
-                                browse.groups.forEachIndexed { groupIndex, group ->
-                                    group.items.forEachIndexed { index, item ->
-                                        if (item.id in painted) {
-                                            add(lazySlotOf(spans, showHeaders, groupIndex, index))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        SelectionPaintOverlay(
-                            rects = paintedRects(gridState, paintSlots),
-                            color = MaterialTheme.colorScheme.primary,
-                            // Stays mounted for the fade-out: the moment the finger lifts the
-                            // marks animate to zero instead of disappearing between frames.
-                            visible = painted != null,
-                        )
+                        // The mark for the run being painted lives inside each cell now:
+                        // a full-screen overlay had to convert layout offsets into its own
+                        // space, and that conversion drifted from the cards (D069).
                     }
                     }
                   }
@@ -1732,6 +1717,8 @@ private fun MediaGridCell(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     thumbAlpha: Float = 1f,
+    /** True while the drag is painting this cell (D069). */
+    painted: Boolean = false,
     onThumbPositioned: ((androidx.compose.ui.layout.LayoutCoordinates) -> Unit)? = null,
 ) {
     Column(
@@ -1767,6 +1754,10 @@ private fun MediaGridCell(
                     modifier = Modifier.fillMaxSize(),
                 )
                 MediaBadges(item = item, modifier = Modifier.align(Alignment.BottomStart))
+                CellPaintMark(
+                    active = painted,
+                    modifier = Modifier.matchParentSize(),
+                )
                 if (selecting) {
                     Checkbox(
                         checked = selected,
@@ -1797,58 +1788,118 @@ private fun MediaListRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     thumbAlpha: Float = 1f,
+    /** True while the drag is painting this row (D069). */
+    painted: Boolean = false,
     onThumbPositioned: ((androidx.compose.ui.layout.LayoutCoordinates) -> Unit)? = null,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier.size(64.dp),
+    // The mark covers the whole row here: a list row *is* the card. It is declared after
+    // the row so the wash lands over the thumbnail and the text, as the overlay used to.
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = thumbAlpha }
-                    .onGloballyPositioned { coordinates ->
-                        onThumbPositioned?.invoke(coordinates)
-                    }
-                    .clip(RoundedCornerShape(THUMB_CORNER_DP.dp)),
+                modifier = Modifier.size(64.dp),
             ) {
-                CoverThumbnail(
-                    path = item.id,
-                    mediaStoreId = item.mediaStoreId,
-                    video = item.kind == MediaKind.Video,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                MediaBadges(item = item, modifier = Modifier.align(Alignment.BottomStart))
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = thumbAlpha }
+                        .onGloballyPositioned { coordinates ->
+                            onThumbPositioned?.invoke(coordinates)
+                        }
+                        .clip(RoundedCornerShape(THUMB_CORNER_DP.dp)),
+                ) {
+                    CoverThumbnail(
+                        path = item.id,
+                        mediaStoreId = item.mediaStoreId,
+                        video = item.kind == MediaKind.Video,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    MediaBadges(item = item, modifier = Modifier.align(Alignment.BottomStart))
+                }
             }
-        }
-        Spacer(modifier = Modifier.size(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            if (showFileName) {
+            Spacer(modifier = Modifier.size(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                if (showFileName) {
+                    Text(
+                        text = item.displayName,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Text(
-                    text = item.displayName,
-                    style = MaterialTheme.typography.titleSmall,
+                    text = item.folderPath,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = item.folderPath,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (selecting) {
+                Checkbox(checked = selected, onCheckedChange = null)
+            }
         }
-        if (selecting) {
-            Checkbox(checked = selected, onCheckedChange = null)
-        }
+        CellPaintMark(
+            active = painted,
+            modifier = Modifier.matchParentSize(),
+            cornerRadiusDp = 12f,
+        )
     }
+}
+
+/**
+ * Wash and hairline for a cell the drag is currently painting (D063/D069).
+ *
+ * Drawn inside the card instead of by a full-screen overlay: the mark then shares the
+ * card's coordinate space and corner radius, so it cannot drift from the thumbnail when
+ * the grid scrolls, changes its padding, or shows file names. The fade-out keeps the
+ * gesture from ending on a hard cut.
+ */
+@Composable
+private fun CellPaintMark(
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    cornerRadiusDp: Float = THUMB_CORNER_DP,
+    insetDp: Float = 1f,
+) {
+    val alpha by animateFloatAsState(
+        targetValue = if (active) 1f else 0f,
+        animationSpec = tween(durationMillis = if (active) 80 else 140),
+        label = "cell-paint-alpha",
+    )
+    if (alpha <= 0.01f && !active) {
+        // Nothing to draw and nothing fading: keep the layer out of the draw pass.
+        return
+    }
+    val color = MaterialTheme.colorScheme.primary
+    Spacer(
+        modifier = modifier.drawBehind {
+            val fade = alpha.coerceIn(0f, 1f)
+            if (fade <= 0.01f) return@drawBehind
+            val radius = cornerRadiusDp.dp.toPx()
+            val inset = insetDp.dp.toPx()
+            drawRoundRect(
+                color = color.copy(alpha = 0.10f * fade),
+                cornerRadius = CornerRadius(radius),
+            )
+            drawRoundRect(
+                color = color.copy(alpha = 0.55f * fade),
+                topLeft = Offset(inset, inset),
+                size = Size(
+                    (size.width - inset * 2f).coerceAtLeast(0f),
+                    (size.height - inset * 2f).coerceAtLeast(0f),
+                ),
+                cornerRadius = CornerRadius((radius - inset).coerceAtLeast(0f)),
+                style = Stroke(width = 1.5.dp.toPx()),
+            )
+        },
+    )
 }
 
 @Composable

@@ -1185,3 +1185,20 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 **代价**：打开时仍可能有 1–3 帧"点下去还没动"的静止（IO 读尺寸），但可见的是缩略图本身，读作未响应而不是白闪；打开瞬间有一帧格子与飞行同时存在（几何一致、差异 <1px），这是不断档的代价。`settleOpenFlight` 之后格子会恢复可见，但此时遮罩已不透明，不可见。
 
 **回滚**：`hiddenItemId` 改回 `viewerSession?.currentId`；`shouldPaintPlaceholder` 去掉 `inFlight` 分支；视频页恢复无条件台面底色。
+
+## D069 刷选标记从全屏覆盖层搬进格子
+
+**背景**：多选拖动时出现"错位的金色方框"：框不套住卡片、四角比卡片更方、框的底边落进两行之间的空隙（表现为几条横贯的金线）。同一条信息（哪些格子被刷到）画在卡片内部的部分是对的——勾选标记与选中边框都贴着卡片边——只有覆盖层 `SelectionPaintOverlay` 是错的。
+
+原因是覆盖层做了三件"看起来合理但都错"的事：① 用 `layoutInfo.visibleItemsInfo` 的 `item.offset` 换算到自己的绘制空间，两套坐标系之间少了一次对齐；② 圆角用 12dp/10dp，而卡片是 `THUMB_CORNER_DP = 16dp`，即使偏移为 0 四角也会探头；③ 用的是 slot 矩形（`item.size`，含文件名行），不是缩略图矩形，于是框比图高、底边落进行间空隙。
+
+**决定**：
+
+1. 标记改由每个格子自己画：`CellPaintMark`（10% 洗色 + 内侧 1dp 处 1.5dp 发丝线 + 卡片同款 16dp 圆角），由 `MediaGridCell` / `MediaListRow` 在 `painted` 为真时绘制。列表布局覆盖整行（12dp 圆角，一行就是一张卡）。
+2. 标记与勾选标记、选中边框共用卡片的坐标系与剪裁，**不再做任何坐标换算**，因此不受 padding、间距、列数、滚动、文件名开关影响。
+3. 淡出仍是 140ms（出现不淡入，与旧行为一致），但动画状态移到格子内部：`active` 变假后每格各自淡出，滚动出去的格子自然不再绘制。
+4. 删除 `SelectionPaintOverlay`、`paintedRects` 与随之失去唯一调用者的 `lazySlotOf`（`slotOfFlatIndex` 已是 `flatIndexForSlot` 的逆，功能重复）。
+
+**代价**：每个可见格子多一个 `animateFloatAsState`（目标值不变时不产生动画帧）；一次拖动重组的格子数与旧版同量级（旧版是整块覆盖层重组）。文件名为空时旧版与新版视觉一致，打开文件名后旧版的行间横线消失。
+
+**回滚**：恢复 `SelectionPaintOverlay` 与 `paintedRects`（含 `lazySlotOf`），把 `painted` 参数从两个格子组件上撤掉。

@@ -1,31 +1,22 @@
 package org.fossify.gallery.next.ui
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -224,81 +215,4 @@ fun slotUnderPointer(
             position.y < item.offset.y + item.size.height
     } ?: return null
     return slotOf(hit.index)
-}
-
-
-/**
- * Highlight of the run being painted, drawn per cell (D063).
- *
- * This started as one rectangle around every covered cell, which read as a stray frame the
- * moment the run happened to be a plain block — and it also enclosed cells the drag never
- * touched (an L-shaped path boxes in its missing corner). Per-cell marks fix both: only the
- * cells actually painted light up, and each mark sits inside a thumbnail instead of crossing
- * the grid.
- *
- * It fades out when the finger lifts rather than vanishing: an instant removal reads as a
- * flicker.
- */
-@Composable
-fun SelectionPaintOverlay(
-    rects: List<Rect>,
-    color: androidx.compose.ui.graphics.Color,
-    visible: Boolean,
-) {
-    val alpha by animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = tween(durationMillis = if (visible) 80 else 140),
-        label = "selection-paint-alpha",
-    )
-    if (alpha <= 0.01f) return
-    val density = LocalDensity.current
-    for (rect in rects) {
-        if (rect.width <= 0f || rect.height <= 0f) continue
-        val left = with(density) { rect.left.toDp() }
-        val top = with(density) { rect.top.toDp() }
-        val width = with(density) { rect.width.toDp() }
-        val height = with(density) { rect.height.toDp() }
-        val inset = with(density) { 1.5.dp }
-        Box(
-            modifier = Modifier
-                .offset(x = left, y = top)
-                .size(width = width, height = height)
-                .graphicsLayer { this.alpha = alpha }
-                .drawBehind {
-                    // A wash plus a hairline inside the thumbnail: the cell keeps its own
-                    // selected border, so the two marks must not stack into a double frame.
-                    drawRoundRect(
-                        color = color.copy(alpha = 0.10f),
-                        topLeft = Offset.Zero,
-                        size = size,
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx()),
-                    )
-                    drawRoundRect(
-                        color = color.copy(alpha = 0.55f),
-                        topLeft = Offset(inset.toPx(), inset.toPx()),
-                        size = Size(
-                            (size.width - inset.toPx() * 2).coerceAtLeast(0f),
-                            (size.height - inset.toPx() * 2).coerceAtLeast(0f),
-                        ),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()),
-                    )
-                },
-        )
-    }
-}
-
-/** Every painted cell's rectangle, in grid coordinates; only laid-out cells are returned. */
-fun paintedRects(gridState: LazyGridState, indices: Set<Int>): List<Rect> {
-    if (indices.isEmpty()) return emptyList()
-    return gridState.layoutInfo.visibleItemsInfo
-        .filter { it.index in indices }
-        .map { item ->
-            Rect(
-                left = item.offset.x.toFloat(),
-                top = item.offset.y.toFloat(),
-                right = (item.offset.x + item.size.width).toFloat(),
-                bottom = (item.offset.y + item.size.height).toFloat(),
-            )
-        }
 }

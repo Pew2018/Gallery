@@ -143,27 +143,6 @@ fun columnsForPinch(startColumns: Int, zoom: Float, min: Int = 2, max: Int = 6):
 }
 
 /**
- * Index of [groupIndex]/[itemIndex] in the lazy list, i.e. how many slots come before it.
- * The inverse of [flatIndexForSlot], used to map a painted set back to cells for the outline.
- */
-fun lazySlotOf(
-    groups: List<GroupSpan>,
-    showHeaders: Boolean,
-    groupIndex: Int,
-    itemIndex: Int,
-): Int {
-    var slot = 0
-    for (index in 0 until groupIndex.coerceAtMost(groups.size)) {
-        val group = groups[index]
-        if (showHeaders && group.key.isNotEmpty()) slot += 1
-        slot += group.count.coerceAtLeast(0)
-    }
-    val current = groups.getOrNull(groupIndex)
-    if (current != null && showHeaders && current.key.isNotEmpty()) slot += 1
-    return slot + itemIndex.coerceAtLeast(0)
-}
-
-/**
  * Lazy slot for an item in flat media order, or null when the index is past the end.
  *
  * The other half of [flatIndexForSlot]: a group header occupies a slot but carries no
