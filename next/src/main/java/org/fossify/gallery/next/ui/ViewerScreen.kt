@@ -241,6 +241,12 @@ fun ViewerScreen(
     onViewerPrefs: (ViewerPrefs) -> Unit = {},
     onEdit: (MediaItem) -> Unit,
     onClose: () -> Unit,
+    /**
+     * A back press that arrives while the close flight is running. The viewer cannot act
+     * on it (it is already leaving) and dropping it made the activity finish instead, so
+     * the host is told and pops one level once this overlay is gone.
+     */
+    onBackWhileClosing: () -> Unit = {},
     onShare: (List<String>) -> Unit = {},
     onDelete: (List<String>) -> Unit = {},
     onDeletePermanent: (List<String>) -> Unit = {},
@@ -303,6 +309,7 @@ fun ViewerScreen(
     var oneToOneTick by remember { mutableIntStateOf(0) }
     var chromeVisible by remember { mutableStateOf(true) }
     var closing by remember { mutableStateOf(false) }
+    var backWhileClosing by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     // Second step for the permanent branch: the choice dialog hands off here
@@ -413,7 +420,18 @@ fun ViewerScreen(
             }
         }
     }
-    BackHandler(enabled = !closing) {
+    // Enabled for the whole lifetime of the overlay, including the close flight. Disabling
+    // it while `closing` left a window with no enabled back callback at all — the host's
+    // destination handler is off while a session exists — so a second press finished the
+    // activity and the app dropped to the home screen.
+    BackHandler(enabled = true) {
+        if (closing) {
+            if (!backWhileClosing) {
+                backWhileClosing = true
+                onBackWhileClosing()
+            }
+            return@BackHandler
+        }
         requestClose()
     }
     fun toggleChrome() {

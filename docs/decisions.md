@@ -845,3 +845,25 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 **代价**：设置项名字比实际作用范围宽（用说明文案兜住）；浅色主题 + 纯黑查看器时，`inverseSurface` 生成的深色 chrome 与纯黑台面有一档明度差；`video_background` 旧键仍在磁盘上留值。
 
 **回滚**：删除 `mediaBackground` 字段与设置项，`ViewerScreen` 改回只给视频上色并删掉 `rememberMediaBackdrop`/系统栏覆盖，恢复 `settings-viewer.json` 的 `videoBackground`。
+
+## D050 冷启动不阻塞主线程、扫描合并、返回栈两道门闩
+
+**背景**：Actions 构建产物的实机测试反馈三处 P0。① 冷启动偶发停在加载态，划掉后台重开正常；② 从查看器或文件夹快连两次返回直接回到桌面；③ 底栏搜索 → 打开文件夹 → 返回落到 tab 首页而不是搜索结果。排查结论：冷启动是「首帧前的主线程串行读盘 + 首扫被 1 s 去抖的 ContentObserver 反复取消 + 加载门没有超时出口」三者叠加；两次返回是「查看器关闭飞行期间与卡片退出动画期间，全窗口没有任何 enabled 的返回回调」，`onBackPressed()` 于是走 fallback `finish()`；搜索是 `openFolder` 对 Search 模式显式 `activity.finish()`，把搜索窗口和查询串一起销毁。
+
+**决定**：
+
+1. `NextActivity` 不再用 `runBlocking` 读 `album_home` DataStore。`startupDestination` 改为可空：恢复态直接用 `LibrarySession`，冷启动第一帧只画 `windowBackground`，下一帧用首个 prefs emission 解析起始目的地后组出 `GalleryLibrary`。
+2. `DefaultMediaRepository.refresh()` 不再取消正在跑的扫描，改为单 worker + `scanRequested` 合并：跑完当前 pass 后按最新 generation 再跑一次；`workerToken` 保证被补丁取代的 worker 不会清掉新 worker 的 `scanning` 标志；扫描异常不再逃逸出协程（原先会带走整个进程），保留上一份快照等下次刷新生效。`publishPatched` 仍是唯一需要取消在跑扫描的地方。
+3. `GalleryRuntime.refresh()` 每个进程只 hydrate 一次缓存；`hydrate` 只填空状态，不覆盖已发布的快照。
+4. `LibraryLoadGate` 增加 `slowAfterMs` 与 `onRetry`：等待超过 8 s 后把 spinner 换成「媒体库读取得有点慢 + 重试」，相册首页接 `onRefresh`。等待期不再是一个没有任何出口的不确定进度。
+5. 返回门闩两处。`ViewerScreen` 的 `BackHandler` 全程 enabled：关闭飞行期间到达的返回记为 `onBackWhileClosing()`，宿主用 `popAfterViewerBack` 在 `session == null` 之后补一层（tabs 走 `navigateUpFromDestination`，独立窗口走 `performSystemBack`）。`PredictiveBackDismissBox` 在 `dismissing` 期间注册空 `BackHandler`，把卡片退出动画里的第二次返回吞掉。
+6. 搜索：`openFolder` 不再对 `LibraryMode.Search` 调 `activity.finish()`，文件夹窗口压在搜索窗口之上，关闭即回到搜索结果；`searchQuery` 改 `rememberSaveable`，旋转/进程重建后关键词仍在。
+7. debug 构建启用 `StrictMode`（`system/DebugStrictMode.kt`，只 `penaltyLog`），以后主线程读写盘会在 logcat 里被点出来。
+
+**代价**：
+- 冷启动第一帧只画窗口底色，起始目的地比原先晚一帧决定（默认顺序已解锁的用户会看到一次极短的底色帧）。
+- 扫描合并意味着大库扫描期间的新改动要等当前 pass 结束才进快照（最多一个 pass 的时长），换来的是永不饥饿。
+- 卡片退出飞行期间被吞掉的那次返回不会补发，用户需要再按一次；刻意取舍为「宁可少退一层，也不回桌面」。
+- 慢速态只在相册首页启用：搜索页、收藏、照片配置仍是纯 spinner（它们的 `ready` 不是首扫，暂不加超时）。
+
+**回滚**：`NextActivity` 恢复 `runBlocking` 与不可空 `startupDestination`；`DefaultMediaRepository` 恢复 cancel-then-relaunch 与 `myGen == currentGeneration` 复位；`GalleryRuntime` 每次 refresh 都 hydrate；删掉 `LibraryLoadGate` 的两个新参数、`LibraryLoadSlow`、`DebugStrictMode.kt`；`ViewerScreen` 改回 `BackHandler(enabled = !closing)` 并删 `onBackWhileClosing`/`popAfterViewerBack`，`PredictiveBackDismissBox` 删掉吞返回；`openFolder` 加回 `if (mode is LibraryMode.Search) activity.finish()`，`searchQuery` 改回 `remember`。

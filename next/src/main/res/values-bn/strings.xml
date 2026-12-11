@@ -495,12 +495,15 @@
     <plurals name="folders_count">
         <item quantity="other">%1$dটি অ্যালবাম</item>
     </plurals>
+    <string name="library_load_slow">লাইব্রেরি এখনও পড়া হচ্ছে</string>
+    <string name="library_load_slow_hint">বড় লাইব্রেরি প্রথমবার বেশি সময় নেয়। একটু অপেক্ষা করুন বা আবার স্ক্যান করুন।</string>
     <plurals name="action_delete_confirm_message">
         <item quantity="other">%1$dটি আইটেম রিসাইকেল বিনে যাবে।</item>
     </plurals>
     <plurals name="action_delete_permanent_message">
         <item quantity="other">%1$dটি আইটেম স্থায়ীভাবে মুছবে।</item>
     </plurals>
+    <string name="action_retry">আবার চেষ্টা করুন</string>
     <plurals name="album_prop_count">
         <item quantity="other">সংখ্যা: %1$d</item>
     </plurals>

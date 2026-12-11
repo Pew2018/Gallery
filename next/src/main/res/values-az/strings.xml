@@ -495,12 +495,15 @@
     <plurals name="folders_count">
         <item quantity="other">%1$d albom</item>
     </plurals>
+    <string name="library_load_slow">Kitabxana hələ oxunur</string>
+    <string name="library_load_slow_hint">Böyük kitabxana ilk dəfə daha uzun çəkir. Bir az gözləyin və ya skanı yenidən başladın.</string>
     <plurals name="action_delete_confirm_message">
         <item quantity="other">%1$d element səbətə köçürüləcək.</item>
     </plurals>
     <plurals name="action_delete_permanent_message">
         <item quantity="other">%1$d element həmişəlik silinəcək.</item>
     </plurals>
+    <string name="action_retry">Yenidən cəhd et</string>
     <plurals name="album_prop_count">
         <item quantity="other">Say: %1$d</item>
     </plurals>

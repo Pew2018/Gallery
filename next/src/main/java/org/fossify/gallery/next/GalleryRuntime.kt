@@ -94,6 +94,13 @@ class GalleryRuntime private constructor(val app: Application) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val debouncedRefresh = Runnable { repository.refresh() }
+
+    /**
+     * The on-disk snapshot is read once per process. MediaStore notifies us on every
+     * change, and re-reading (and re-decoding) the cache on each of those refreshes was
+     * pure IO on the cold-start path with nothing to gain: a scan follows either way.
+     */
+    private var hydrated = false
     private val mediaObserver = object : ContentObserver(mainHandler) {
         override fun onChange(selfChange: Boolean) {
             onChange(selfChange, null)
@@ -143,7 +150,10 @@ class GalleryRuntime private constructor(val app: Application) {
 
     fun refresh() {
         scope.launch {
-            repository.hydrate(app.readAccessSnapshot())
+            if (!hydrated) {
+                hydrated = true
+                repository.hydrate(app.readAccessSnapshot())
+            }
             repository.refresh()
         }
     }

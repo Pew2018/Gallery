@@ -242,7 +242,14 @@ fun FolderListHome(
                 onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                LibraryLoadGate(ready = indexReady) {
+                LibraryLoadGate(
+                    ready = indexReady,
+                    // A first scan that never publishes used to look like a frozen app:
+                    // the gate only ever showed the spinner. The retry is the same
+                    // refresh the pull gesture runs.
+                    slowAfterMs = IndexLoadSlowAfterMs,
+                    onRetry = onRefresh,
+                ) {
                     when {
                         albums.isEmpty() && !scanning -> {
                         EmptyFolders(

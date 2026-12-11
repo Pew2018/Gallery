@@ -500,6 +500,8 @@
         <item quantity="many">%1$d ألبومًا</item>
         <item quantity="other">%1$d ألبوم</item>
     </plurals>
+    <string name="library_load_slow">لا تزال المكتبة قيد القراءة</string>
+    <string name="library_load_slow_hint">تستغرق المكتبة الكبيرة وقتًا أطول في المرة الأولى. انتظر قليلًا أو أعد الفحص.</string>
     <plurals name="action_delete_confirm_message">
         <item quantity="zero">لن يُنقل أي عنصر إلى سلة المحذوفات.</item>
         <item quantity="one">سينتقل عنصر واحد إلى سلة المحذوفات.</item>
@@ -516,6 +518,7 @@
         <item quantity="many">سيُحذف %1$d عنصرًا نهائيًا.</item>
         <item quantity="other">سيُحذف %1$d عنصر نهائيًا.</item>
     </plurals>
+    <string name="action_retry">إعادة المحاولة</string>
     <plurals name="album_prop_count">
         <item quantity="zero">لا عناصر</item>
         <item quantity="one">عنصر واحد</item>

@@ -496,6 +496,8 @@
         <item quantity="one">%1$d album</item>
         <item quantity="other">%1$d albums</item>
     </plurals>
+    <string name="library_load_slow">Still reading your library</string>
+    <string name="library_load_slow_hint">A large library takes longer the first time. Wait a moment, or retry the scan.</string>
     <plurals name="action_delete_confirm_message">
         <item quantity="one">1 item will move to the recycle bin.</item>
         <item quantity="other">%1$d items will move to the recycle bin.</item>
@@ -504,6 +506,7 @@
         <item quantity="one">1 item will be deleted permanently.</item>
         <item quantity="other">%1$d items will be deleted permanently.</item>
     </plurals>
+    <string name="action_retry">Try again</string>
     <plurals name="album_prop_count">
         <item quantity="one">%1$d item</item>
         <item quantity="other">Items: %1$d</item>

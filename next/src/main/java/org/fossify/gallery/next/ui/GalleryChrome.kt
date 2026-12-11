@@ -10,7 +10,9 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material.icons.outlined.PhotoAlbum
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Button
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults
@@ -45,6 +48,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.ShortNavigationBarItemDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,6 +66,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -359,14 +364,23 @@ internal fun LibraryLoading(modifier: Modifier = Modifier) {
  *
  * A snapshot that is ready inside [LoadIndicatorDelayMs] never shows the indicator
  * at all: the content simply fades in.
+ *
+ * [slowAfterMs] > 0 turns a wait that never resolves into a visible state: after that
+ * delay the spinner becomes "still reading" with a retry. A first scan can be slow on a
+ * large library, and a page that only ever shows an indeterminate spinner looks like a
+ * frozen app — which is exactly how the cold-start stall was reported.
  */
 @Composable
 internal fun LibraryLoadGate(
     ready: Boolean,
     modifier: Modifier = Modifier,
+    /** Zero disables the slow state: the page only ever waits. */
+    slowAfterMs: Long = 0L,
+    onRetry: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     var showContent by remember { mutableStateOf(ready) }
+    var slow by remember { mutableStateOf(false) }
     val startedAt = remember { SystemClock.uptimeMillis() }
     LaunchedEffect(ready) {
         if (ready) {
@@ -374,21 +388,33 @@ internal fun LibraryLoadGate(
             val minEnd = indicatorAt + LoadIndicatorMinVisibleMs
             val now = SystemClock.uptimeMillis()
             if (now in indicatorAt until minEnd) delay(minEnd - now)
+            slow = false
             showContent = true
         } else {
             showContent = false
         }
     }
+    LaunchedEffect(ready, slowAfterMs) {
+        // Ready cancels this effect, so a wait that resolves keeps the spinner's state.
+        if (ready || slowAfterMs <= 0L) return@LaunchedEffect
+        delay(slowAfterMs)
+        slow = true
+    }
     val motion = MaterialTheme.motionScheme
+    val state = when {
+        showContent -> LoadGateState.Ready
+        slow -> LoadGateState.Slow
+        else -> LoadGateState.Loading
+    }
     AnimatedContent(
-        targetState = showContent,
+        targetState = state,
         modifier = modifier.fillMaxSize(),
         transitionSpec = {
             val enterFade = motion.defaultEffectsSpec<Float>()
             val exitFade = motion.fastEffectsSpec<Float>()
-            val scale = motion.defaultSpatialSpec<Float>()
-            if (targetState) {
+            if (targetState == LoadGateState.Ready) {
                 // Fade-through: the indicator leaves while the grid arrives from 92%.
+                val scale = motion.defaultSpatialSpec<Float>()
                 (fadeIn(enterFade) + scaleIn(initialScale = 0.92f, animationSpec = scale)) togetherWith
                     (fadeOut(exitFade) + scaleOut(targetScale = 0.96f, animationSpec = scale))
             } else {
@@ -396,8 +422,53 @@ internal fun LibraryLoadGate(
             }
         },
         label = "library-load-gate",
-    ) { loaded ->
-        if (loaded) content() else LibraryLoading()
+    ) { current ->
+        when (current) {
+            LoadGateState.Ready -> content()
+            LoadGateState.Slow -> LibraryLoadSlow(onRetry = onRetry)
+            LoadGateState.Loading -> LibraryLoading()
+        }
+    }
+}
+
+private enum class LoadGateState { Loading, Slow, Ready }
+
+/** Delay before a page admits the first scan is taking unusually long. */
+internal const val IndexLoadSlowAfterMs = 8_000L
+
+/**
+ * The waiting state after [IndexLoadSlowAfterMs]. It says what is happening and offers the
+ * one action that can help; without it a slow scan is indistinguishable from a hang.
+ */
+@Composable
+private fun LibraryLoadSlow(onRetry: (() -> Unit)?) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier.padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.library_load_slow),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(R.string.library_load_slow_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            if (onRetry != null) {
+                Button(
+                    onClick = onRetry,
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    Text(text = stringResource(R.string.action_retry))
+                }
+            }
+        }
     }
 }
 

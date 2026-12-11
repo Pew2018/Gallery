@@ -495,12 +495,15 @@
     <plurals name="folders_count">
         <item quantity="other">%1$d 個相簿</item>
     </plurals>
+    <string name="library_load_slow">媒體庫讀取有點慢</string>
+    <string name="library_load_slow_hint">大型媒體庫第一次掃描需要更久。可以再等一下，或點重試重新掃描。</string>
     <plurals name="action_delete_confirm_message">
         <item quantity="other">選中的 %1$d 項將移入回收桶。</item>
     </plurals>
     <plurals name="action_delete_permanent_message">
         <item quantity="other">選中的 %1$d 項將永久刪除。</item>
     </plurals>
+    <string name="action_retry">重試</string>
     <plurals name="album_prop_count">
         <item quantity="other">數量：%1$d</item>
     </plurals>

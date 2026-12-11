@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
@@ -171,10 +172,14 @@ internal fun GalleryLibrary(
         )
     }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
-    var searchQuery by remember { mutableStateOf("") }
+    // Saveable: the search window now survives opening a folder, so a rotation or a
+    // process restart must not wipe the query the user is coming back to.
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var localNameQueries by remember { mutableStateOf(LibrarySession.nameQueries()) }
     var actionGate by remember { mutableStateOf<LockKind?>(null) }
     var pendingChange by remember { mutableStateOf<MediaChange?>(null) }
+    /** A back arrived while the viewer was closing: pop one level once it is gone. */
+    var popAfterViewerBack by remember { mutableStateOf(false) }
 
     fun syncHostTab() {
         hostTab = destinationHistory.lastOrNull { it.isPrimaryTab() }
@@ -212,10 +217,10 @@ internal fun GalleryLibrary(
             navigateTo(GalleryDestination.Folder(path, name))
             return
         }
+        // Search and the config list open the folder as a window on top of themselves and
+        // stay alive, so closing the folder returns to that page with its query and scroll
+        // position intact. Finishing here used to drop the caller and land back on the tab.
         activity.launchHierarchical(FolderActivity.intent(activity, path, name))
-        // Search sits on the tab activity. Finishing it leaves the folder above
-        // that activity, so back from the folder does not return to search.
-        if (mode is LibraryMode.Search) activity.finish()
     }
     LaunchedEffect(revealPhotoConfigNonce) {
         if (revealPhotoConfigNonce == 0 || mode !is LibraryMode.Tabs) return@LaunchedEffect
@@ -1177,6 +1182,11 @@ internal fun GalleryLibrary(
                             },
                             onEdit = onEdit,
                             onClose = { viewerViewModel.close() },
+                            // The viewer keeps its back callback while it closes. A press
+                            // inside that flight is reported here instead of reaching the
+                            // dispatcher, which used to have no enabled callback and
+                            // finished the activity to the home screen.
+                            onBackWhileClosing = { popAfterViewerBack = true },
                             onShare = { paths -> shareMedia(activity, paths) },
                             onDelete = { paths -> requestChange(MediaChange.DeleteToRecycle(paths)) },
                             onDeletePermanent = { paths ->
@@ -1187,6 +1197,19 @@ internal fun GalleryLibrary(
                             favoriteIds = favoriteState.files,
                             resolveCell = { id -> cellBounds.get(id) },
                         )
+                    }
+                    // Runs after the viewer leaves the composition, so the pop cannot
+                    // race the close flight and the dispatcher is idle again.
+                    LaunchedEffect(session, popAfterViewerBack) {
+                        if (session != null || !popAfterViewerBack) return@LaunchedEffect
+                        popAfterViewerBack = false
+                        if (mode is LibraryMode.Tabs) {
+                            if (!navigateUpFromDestination(albumPrefs.navSlots)) {
+                                resetToDestination(leftmostTab(albumPrefs.navSlots))
+                            }
+                        } else {
+                            activity.performSystemBack()
+                        }
                     }
                 }
             }

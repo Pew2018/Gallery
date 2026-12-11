@@ -1,6 +1,7 @@
 package org.fossify.gallery.next.ui
 
 import androidx.activity.BackEventCompat
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
@@ -505,6 +506,10 @@ fun PredictiveBackDismissBox(
     }
 
     val active = scrubbing || fadeButtonBack || settled || dismissing
+    // A second press inside the exit flight used to reach the dispatcher after this page
+    // had already left, and the only handler left was the activity's, which finishes.
+    // Swallow presses for the length of the exit; the next one lands on the revealed page.
+    BackHandler(enabled = dismissing) { }
     val scrimPage = style == BackDismissStyle.ActivityShift ||
         (style == BackDismissStyle.Card && controller != null)
     Box(modifier = modifier.fillMaxSize()) {

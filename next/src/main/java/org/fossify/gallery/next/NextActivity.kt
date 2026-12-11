@@ -13,6 +13,7 @@ import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -20,7 +21,6 @@ import androidx.fragment.app.FragmentActivity
 import java.io.File
 import java.io.FileInputStream
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import org.fossify.gallery.next.access.AccessLevel
 import org.fossify.gallery.next.access.AccessSnapshot
 import org.fossify.gallery.next.access.permissionsToRequest
@@ -38,6 +38,7 @@ import org.fossify.gallery.next.system.FOLDER_WIDGET_PREFS
 import org.fossify.gallery.next.system.FolderWidgetProvider
 import org.fossify.gallery.next.system.SystemIntentKind
 import org.fossify.gallery.next.system.classifySystemIntent
+import org.fossify.gallery.next.system.enableStrictModeInDebug
 import org.fossify.gallery.next.system.folderDisplayName
 import org.fossify.gallery.next.system.resolveIncomingMediaPath
 import org.fossify.gallery.next.system.widgetBindingEntries
@@ -72,9 +73,13 @@ class NextActivity : FragmentActivity() {
     private var viewRequest by mutableStateOf(0)
     private var widgetId by mutableStateOf(AppWidgetManager.INVALID_APPWIDGET_ID)
     private var widgetShowName by mutableStateOf(true)
-    private var startupDestination by mutableStateOf<org.fossify.gallery.next.ui.GalleryDestination>(
-        org.fossify.gallery.next.ui.GalleryDestination.Albums,
-    )
+    /**
+     * Null until the bottom-bar order is known. It lives in a DataStore, and reading it
+     * inside `onCreate` with `runBlocking` was the cold-start stall: the window stayed
+     * blank until the read returned. The first frame now draws the window background and
+     * the order is resolved one frame later, so a slow disk cannot freeze startup.
+     */
+    private var startupDestination by mutableStateOf<org.fossify.gallery.next.ui.GalleryDestination?>(null)
     private var appliedLanguage: AppLanguage? = null
     private var restorePlaces = false
     private var revealPhotoConfigId by mutableStateOf<String?>(null)
@@ -101,68 +106,72 @@ class NextActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableStrictModeInDebug(this)
         galleryEdgeToEdge()
         runtime = GalleryRuntime.acquire(this)
         biometric = BiometricAuthenticator(this)
         access = readAccessSnapshot()
         val remembered = if (savedInstanceState != null) LibrarySession.tabsDestination else null
         restorePlaces = remembered != null
-        if (remembered != null) {
-            // The stopped instance was destroyed. Skip the DataStore read so this
-            // window can draw during the predictive-back transition.
-            startupDestination = remembered
-        } else {
-            val navSlots = runBlocking { runtime.albumHomePreferences.prefs.first().navSlots }
-            startupDestination = startupDestination(
-                navSlots,
-                runtime.photoConfigStore.configs.value,
-                runtime.photoConfigStore.lastOpenedId.value,
-            )
-        }
+        // A restored window already remembers where it was: skip the DataStore read so
+        // this frame can draw during the predictive-back transition. A fresh start
+        // resolves the order from the first prefs emission instead of blocking here.
+        startupDestination = remembered
         applyIncomingIntent(intent)
         if (isFinishing) return
         clearDynamicShortcuts()
         setContent {
-            GalleryLibrary(
-                activity = this,
-                runtime = runtime,
-                viewerViewModel = viewerViewModel,
-                securityViewModel = securityViewModel,
-                biometric = biometric,
-                mode = LibraryMode.Tabs(startupDestination),
-                restorePlaces = restorePlaces,
-                revealPhotoConfigId = revealPhotoConfigId,
-                revealPhotoConfigNonce = revealPhotoConfigNonce,
-                access = access,
-                showDenial = showDenial,
-                onShowDenial = { showDenial = it },
-                allFilesSettingsUnavailable = allFilesSettingsUnavailable,
-                onAllFilesUnavailable = { allFilesSettingsUnavailable = it },
-                appSettingsUnavailable = appSettingsUnavailable,
-                onAppSettingsUnavailable = { appSettingsUnavailable = it },
-                requestMedia = {
-                    mediaPermissionLauncher.launch(permissionsToRequest(Build.VERSION.SDK_INT))
-                },
-                surface = surface,
-                externalPath = externalPath,
-                externalMime = externalMime,
-                viewRequest = viewRequest,
-                pickMime = pickMime,
-                widgetShowName = widgetShowName,
-                onWidgetShowName = { widgetShowName = it },
-                onBindWidget = { path -> bindWidget(path) },
-                onPickPath = { path -> returnPickedPath(path) },
-                onApplyWallpaper = { path -> applyWallpaper(path) },
-                onEdit = { item ->
-                    editorLauncher.launch(
-                        EditorActivity.intent(
-                            context = this,
-                            path = item.id,
-                            mime = if (item.kind == MediaKind.Video) "video/*" else item.mime,
-                        ),
+            val initial = startupDestination
+            if (initial != null) {
+                GalleryLibrary(
+                    activity = this,
+                    runtime = runtime,
+                    viewerViewModel = viewerViewModel,
+                    securityViewModel = securityViewModel,
+                    biometric = biometric,
+                    mode = LibraryMode.Tabs(initial),
+                    restorePlaces = restorePlaces,
+                    revealPhotoConfigId = revealPhotoConfigId,
+                    revealPhotoConfigNonce = revealPhotoConfigNonce,
+                    access = access,
+                    showDenial = showDenial,
+                    onShowDenial = { showDenial = it },
+                    allFilesSettingsUnavailable = allFilesSettingsUnavailable,
+                    onAllFilesUnavailable = { allFilesSettingsUnavailable = it },
+                    appSettingsUnavailable = appSettingsUnavailable,
+                    onAppSettingsUnavailable = { appSettingsUnavailable = it },
+                    requestMedia = {
+                        mediaPermissionLauncher.launch(permissionsToRequest(Build.VERSION.SDK_INT))
+                    },
+                    surface = surface,
+                    externalPath = externalPath,
+                    externalMime = externalMime,
+                    viewRequest = viewRequest,
+                    pickMime = pickMime,
+                    widgetShowName = widgetShowName,
+                    onWidgetShowName = { widgetShowName = it },
+                    onBindWidget = { path -> bindWidget(path) },
+                    onPickPath = { path -> returnPickedPath(path) },
+                    onApplyWallpaper = { path -> applyWallpaper(path) },
+                    onEdit = { item ->
+                        editorLauncher.launch(
+                            EditorActivity.intent(
+                                context = this,
+                                path = item.id,
+                                mime = if (item.kind == MediaKind.Video) "video/*" else item.mime,
+                            ),
+                        )
+                    },
+                )
+            } else {
+                LaunchedEffect(Unit) {
+                    startupDestination = startupDestination(
+                        navSlots = runtime.albumHomePreferences.prefs.first().navSlots,
+                        photoConfigs = runtime.photoConfigStore.configs.value,
+                        lastOpenedPhotoConfigId = runtime.photoConfigStore.lastOpenedId.value,
                     )
-                },
-            )
+                }
+            }
         }
     }
 

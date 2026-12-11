@@ -495,12 +495,15 @@
     <plurals name="folders_count">
         <item quantity="other">%1$d آلبوم</item>
     </plurals>
+    <string name="library_load_slow">کتابخانه هنوز در حال خواندن است</string>
+    <string name="library_load_slow_hint">کتابخانهٔ بزرگ بار اول بیشتر طول می‌کشد. کمی صبر کنید یا اسکن را دوباره اجرا کنید.</string>
     <plurals name="action_delete_confirm_message">
         <item quantity="other">%1$d مورد به سطل بازیافت منتقل می‌شود.</item>
     </plurals>
     <plurals name="action_delete_permanent_message">
         <item quantity="other">%1$d مورد برای همیشه حذف می‌شود.</item>
     </plurals>
+    <string name="action_retry">تلاش دوباره</string>
     <plurals name="album_prop_count">
         <item quantity="other">تعداد: %1$d</item>
     </plurals>

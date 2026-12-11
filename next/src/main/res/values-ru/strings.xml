@@ -498,6 +498,8 @@
         <item quantity="many">%1$d альбомов</item>
         <item quantity="other">%1$d альбомов</item>
     </plurals>
+    <string name="library_load_slow">Библиотека всё ещё читается</string>
+    <string name="library_load_slow_hint">Большая библиотека сканируется дольше в первый раз. Подождите или запустите сканирование снова.</string>
     <plurals name="action_delete_confirm_message">
         <item quantity="one">1 элемент переместится в корзину.</item>
         <item quantity="few">%1$d элемента переместятся в корзину.</item>
@@ -510,6 +512,7 @@
         <item quantity="many">%1$d элементов будут удалены навсегда.</item>
         <item quantity="other">%1$d элементов будут удалены навсегда.</item>
     </plurals>
+    <string name="action_retry">Повторить</string>
     <plurals name="album_prop_count">
         <item quantity="one">%1$d элемент</item>
         <item quantity="few">%1$d элемента</item>

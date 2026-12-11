@@ -24,6 +24,7 @@ import org.fossify.gallery.next.access.readAccessSnapshot
 import org.fossify.gallery.next.backup.wrapAppLanguage
 import org.fossify.gallery.next.security.BiometricAuthenticator
 import org.fossify.gallery.next.security.SecurityViewModel
+import org.fossify.gallery.next.system.enableStrictModeInDebug
 import org.fossify.gallery.next.ui.GalleryLibrary
 import org.fossify.gallery.next.ui.LibraryMode
 import org.fossify.gallery.next.ui.NextTheme
@@ -83,6 +84,7 @@ abstract class StandaloneLibraryActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableStrictModeInDebug(this)
         installHierarchicalTransitions()
         galleryEdgeToEdge()
         restorePlaces = savedInstanceState != null

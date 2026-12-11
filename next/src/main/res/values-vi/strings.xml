@@ -495,12 +495,15 @@
     <plurals name="folders_count">
         <item quantity="other">%1$d album</item>
     </plurals>
+    <string name="library_load_slow">Đang đọc thư viện của bạn</string>
+    <string name="library_load_slow_hint">Thư viện lớn cần lâu hơn ở lần quét đầu. Hãy đợi thêm hoặc thử quét lại.</string>
     <plurals name="action_delete_confirm_message">
         <item quantity="other">%1$d mục sẽ vào thùng rác.</item>
     </plurals>
     <plurals name="action_delete_permanent_message">
         <item quantity="other">%1$d mục sẽ bị xóa vĩnh viễn.</item>
     </plurals>
+    <string name="action_retry">Thử lại</string>
     <plurals name="album_prop_count">
         <item quantity="other">Số lượng: %1$d</item>
     </plurals>

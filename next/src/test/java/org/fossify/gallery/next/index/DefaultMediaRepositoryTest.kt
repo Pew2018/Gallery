@@ -225,6 +225,105 @@ class DefaultMediaRepositoryTest {
         assertTrue(repository.snapshot.value.folders.isEmpty())
     }
 
+    @Test
+    fun hydrateDoesNotOverwriteAPublishedScan() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(dispatcher)
+        val access = AccessSnapshot(AccessLevel.Media, canReadMediaLocation = false)
+        val cache = MemorySnapshotCache()
+        cache.write(snapshot(generation = 9L, folderName = "stale-cache", access = AccessLevel.Media))
+
+        val repository = DefaultMediaRepository(
+            accessReader = { access },
+            scanner = { _, generation -> snapshot(generation, folderName = "live", access = access.level) },
+            scope = scope,
+            dispatcher = dispatcher,
+            cache = cache,
+        )
+
+        repository.refresh()
+        scope.advanceUntilIdle()
+        assertEquals("live", repository.snapshot.value.folders.single().name)
+
+        // A hydrate that arrives late must not roll the visible rows back to the cache.
+        repository.hydrate(access)
+        assertEquals("live", repository.snapshot.value.folders.single().name)
+    }
+
+    /**
+     * The cold-start stall: a refresh that lands mid-scan used to cancel the scan, and the
+     * 1 s MediaStore debounce turned that into a loop where nothing ever published.
+     */
+    @Test
+    fun refreshDuringScanRunsOneFollowUpPassInsteadOfCancellingIt() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(dispatcher)
+        val access = AccessSnapshot(AccessLevel.Media, canReadMediaLocation = false)
+        val firstGate = Channel<Unit>(capacity = 1)
+        var calls = 0
+
+        val repository = DefaultMediaRepository(
+            accessReader = { access },
+            scanner = { _, generation ->
+                calls += 1
+                if (calls == 1) firstGate.receive()
+                snapshot(generation, folderName = "pass-$calls", access = access.level)
+            },
+            scope = scope,
+            dispatcher = dispatcher,
+        )
+
+        repository.refresh()
+        scope.advanceUntilIdle()
+        assertTrue(repository.isScanning.value)
+
+        // Three notifications while the first pass is still running.
+        repository.refresh()
+        repository.refresh()
+        repository.refresh()
+        scope.advanceUntilIdle()
+        assertEquals(1, calls)
+
+        firstGate.trySend(Unit)
+        scope.advanceUntilIdle()
+
+        // One coalesced follow-up pass, not one per notification, and never a cancel.
+        assertEquals(2, calls)
+        assertEquals("pass-2", repository.snapshot.value.folders.single().name)
+        assertFalse(repository.isScanning.value)
+    }
+
+    @Test
+    fun failedScanKeepsPreviousSnapshotAndStopsScanning() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(dispatcher)
+        val access = AccessSnapshot(AccessLevel.Media, canReadMediaLocation = false)
+        var calls = 0
+
+        val repository = DefaultMediaRepository(
+            accessReader = { access },
+            scanner = { _, generation ->
+                calls += 1
+                if (calls == 1) throw IllegalStateException("cursor window full")
+                snapshot(generation, folderName = "recovered", access = access.level)
+            },
+            scope = scope,
+            dispatcher = dispatcher,
+        )
+
+        repository.refresh()
+        scope.advanceUntilIdle()
+        // A failed scan must not escape the worker (it used to take the process down) and
+        // must not leave the page stuck on the load gate.
+        assertFalse(repository.isScanning.value)
+        assertFalse(repository.snapshot.value.isPublished())
+
+        repository.refresh()
+        scope.advanceUntilIdle()
+        assertEquals("recovered", repository.snapshot.value.folders.single().name)
+        assertFalse(repository.isScanning.value)
+    }
+
     private fun snapshot(generation: Long, folderName: String, access: AccessLevel): IndexSnapshot {
         val folderPath = "/sdcard/$folderName"
         val item = MediaItem(
