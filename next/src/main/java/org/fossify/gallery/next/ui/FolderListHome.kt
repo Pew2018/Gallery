@@ -30,6 +30,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Numbers
@@ -123,10 +125,15 @@ fun FolderListHome(
     onClearSelection: () -> Unit = {},
     onSelectionAction: (ContentShortcutAction, List<String>) -> Unit = { _, _ -> },
     onApplyPaint: (added: Set<String>, removed: Set<String>) -> Unit = { _, _ -> },
+    /** Opens the picker so the user can create a folder without typing a path. */
+    onCreateFolder: () -> Unit = {},
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val columns = if (isLandscape) prefs.columnsLandscape else prefs.columnsPortrait
+    // Single-album menu (pin, custom order, exclude, delete empty, properties). It is a
+    // per-album surface, so it opens from the selection's overflow on exactly one album
+    // rather than from a long press, which now starts a multi-selection (D056).
     var menuAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
     var albumMoreOpen by remember { mutableStateOf(false) }
     // Drag-to-select over album covers, same gesture as the media grid (D057).
@@ -139,6 +146,7 @@ fun FolderListHome(
     var folderDestAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
     var folderDestPath by remember { mutableStateOf("") }
     var propertiesAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
+    var albumOverflowOpen by remember { mutableStateOf(false) }
     var sortMenuOpen by remember { mutableStateOf(false) }
     var viewMenuOpen by remember { mutableStateOf(false) }
     val navInset = floatingNavBottomInset()
@@ -180,12 +188,31 @@ fun FolderListHome(
             )
             if (albumMoreOpen) {
                 val labels = selectionActionLabels(allFavorite = false)
-                val titles = selectionGroupTitles()
+                // The per-album operations get their own header, separate from the
+                // multi-album groups above them.
+                val titles = selectionGroupTitles() + listOf(stringResource(R.string.album_more_actions))
+                val singleAlbum = selectedFolders.singleOrNull()
                 SelectionActionSheet(
-                    groups = selectionMenuGroups(actions = folderActions, labels = labels, titles = titles),
+                    groups = buildList {
+                        addAll(selectionMenuGroups(actions = folderActions, labels = labels, titles = titles))
+                        if (singleAlbum != null) {
+                            // Album-only operations for exactly one album.
+                            add(
+                                SelectionMenuGroup(
+                                    title = titles.last(),
+                                    entries = albumMenuEntries(singleAlbum),
+                                ),
+                            )
+                        }
+                    },
                     note = null,
                     onDismiss = { albumMoreOpen = false },
                     onAction = { action ->
+                        if (action == ALBUM_MENU_ACTION) {
+                            albumMoreOpen = false
+                            menuAlbum = singleAlbum
+                            return@SelectionActionSheet
+                        }
                         albumMoreOpen = false
                         onSelectionAction(action, selection.ids.toList())
                     },
@@ -289,6 +316,30 @@ fun FolderListHome(
                                 icon = Icons.AutoMirrored.Filled.ViewList,
                                 index = 1,
                                 count = 2,
+                            )
+                        }
+                    }
+                }
+                Box {
+                    ToolIconButton(
+                        icon = Icons.Filled.MoreVert,
+                        description = stringResource(R.string.selection_more),
+                        onClick = { albumOverflowOpen = true },
+                    )
+                    ExpressiveDropdownMenu(
+                        expanded = albumOverflowOpen,
+                        onDismissRequest = { albumOverflowOpen = false },
+                    ) {
+                        ExpressiveMenuGroup(index = 0, count = 1) {
+                            ExpressiveActionItem(
+                                onClick = {
+                                    albumOverflowOpen = false
+                                    onCreateFolder()
+                                },
+                                text = stringResource(R.string.picker_new_folder),
+                                icon = Icons.Filled.CreateNewFolder,
+                                index = 0,
+                                count = 1,
                             )
                         }
                     }
@@ -425,6 +476,34 @@ fun FolderListHome(
             }
     }
 
+    albumDeleteSelected?.let { paths ->
+        val count = paths.size
+        AlertDialog(
+            onDismissRequest = { albumDeleteSelected = null },
+            title = { Text(text = stringResource(R.string.action_delete_confirm_title)) },
+            text = { Text(text = stringResource(R.plurals.action_delete_permanent_warning, count)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        albumDeleteSelected = null
+                        // Folders go to the recycle bin, matches the media delete path.
+                        onSelectionAction(ContentShortcutAction.Delete, paths)
+                        onClearSelection()
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { albumDeleteSelected = null }) {
+                    Text(text = stringResource(R.string.album_cancel))
+                }
+            },
+        )
+    }
     menuAlbum?.let { album ->
         AlertDialog(
             onDismissRequest = { menuAlbum = null },
@@ -879,3 +958,18 @@ private fun albumUnderPointer(
     } ?: return null
     return albums.getOrNull(hit.index)?.path
 }
+
+/**
+ * The single-album operations that stayed per-album after long press became multi-select.
+ * They ride in the selection sheet under their own group and open the album menu, which
+ * already owns the state for pin / order / exclude / delete-empty / properties.
+ */
+internal val ALBUM_MENU_ACTION: ContentShortcutAction = ContentShortcutAction.FixTakenAt
+
+internal fun albumMenuEntries(album: PresentedAlbum): List<SelectionMenuEntry> = listOf(
+    SelectionMenuEntry(
+        action = ALBUM_MENU_ACTION,
+        label = album.name,
+        icon = Icons.Filled.Folder,
+    ),
+)

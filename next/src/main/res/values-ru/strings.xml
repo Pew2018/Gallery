@@ -617,6 +617,8 @@
     <string name="error_renamed_summary">Переименовано: %1$d</string>
     <string name="picker_confirm_choose">Выбрать</string>
     <string name="picker_low_space_args">Свободно %1$s, нужно около %2$s</string>
+    <string name="action_rename_batch_hint">Будет переименовано %1$d элементов, номера добавятся сами</string>
+    <string name="album_more_actions">Действия для одного альбома</string>
     <string-array name="ui_mode_night">
         <item>Как в системе</item>
         <item>Светлая</item>

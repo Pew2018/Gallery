@@ -631,6 +631,8 @@
     <string name="error_renamed_summary">أُعيدت تسمية %1$d</string>
     <string name="picker_confirm_choose">اختيار</string>
     <string name="picker_low_space_args">%1$s متاح، يلزم نحو %2$s</string>
+    <string name="action_rename_batch_hint">ستُعاد تسمية %1$d عناصر بهذا الاسم مع إضافة أرقام</string>
+    <string name="album_more_actions">إجراءات هذا الألبوم</string>
     <string-array name="ui_mode_night">
         <item>حسب النظام</item>
         <item>فاتح</item>

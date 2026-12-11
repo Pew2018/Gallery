@@ -41,11 +41,32 @@ class SelectionActionsTest {
     }
 
     @Test
-    fun recycleBinOnlyOffersRestoreAndDelete() {
+    fun recycleBinOffersRestoreAsTransferAndDeleteAsDanger() {
         val actions = mediaSelectionActions(SelectionActionContext(images = 2, videos = 0, folders = 0, isRecycleBin = true))
-        assertEquals(listOf(ContentShortcutAction.Restore), actions.select)
+        // Restore is recoverable, so it sits with the transfer group rather than in the
+        // danger group next to "delete permanently".
+        assertEquals(listOf(ContentShortcutAction.Restore), actions.transfer)
         assertEquals(listOf(ContentShortcutAction.Delete), actions.danger)
-        assertTrue(actions.transfer.isEmpty())
+        assertTrue(actions.select.isEmpty())
+        assertTrue(actions.edit.isEmpty())
+    }
+
+    @Test
+    fun groupTapSelectsOrClearsTheWholeGroup() {
+        val ids = listOf("a", "b", "c")
+        assertEquals(setOf("a", "b", "c"), groupSelectionTarget(ids, emptySet()))
+        assertEquals(setOf("a", "b", "c", "x"), groupSelectionTarget(ids, setOf("x")))
+        // Fully selected group toggles off, leaving the rest alone.
+        assertEquals(
+            setOf("x"),
+            groupSelectionTarget(ids, setOf("a", "b", "c", "x")),
+        )
+        // Partially selected group completes, and the rest stays.
+        assertEquals(
+            setOf("a", "b", "c", "x"),
+            groupSelectionTarget(ids, setOf("b", "x")),
+        )
+        assertEquals(setOf("x"), groupSelectionTarget(emptyList(), setOf("x")))
     }
 
     @Test

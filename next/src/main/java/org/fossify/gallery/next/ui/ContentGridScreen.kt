@@ -204,6 +204,12 @@ fun ContentGridScreen(
     onClearSelection: () -> Unit,
     /** One paint step: ids to add and ids to remove. Fired per frame while dragging. */
     onApplyPaint: (added: Set<String>, removed: Set<String>) -> Unit = { _, _ -> },
+    /**
+     * A whole group was tapped in the header. Reported as one set instead of dozens of
+     * per-item toggles: the old loop re-read a stale `selecting` flag and rebuilt the set once
+     * per item, which both dropped items and thrashed recomposition on large groups.
+     */
+    onApplyGroup: (ids: List<String>) -> Unit = {},
     onSetSort: (ContentSortMode, Boolean) -> Unit,
     onReshuffleRandom: () -> Unit,
     onSetGroup: (ContentGroupGranularity) -> Unit,
@@ -414,7 +420,8 @@ fun ContentGridScreen(
                 deleteEnabled = true,
             )
             if (moreOpen) {
-                val labels = selectionActionLabels(allFavorite = allFavorite)
+                // In the recycle bin "delete" is permanent, and the sheet must say so.
+                val labels = selectionActionLabels(allFavorite = allFavorite, isRecycleBin = isRecycleBin)
                 val titles = selectionGroupTitles()
                 SelectionActionSheet(
                     groups = selectionMenuGroups(actions = actions, labels = labels, titles = titles),
@@ -759,13 +766,7 @@ fun ContentGridScreen(
                                         groupSelected = group.items.isNotEmpty() &&
                                             group.items.all { it.id in selection.ids },
                                         onToggleGroup = {
-                                            toggleGroupSelection(
-                                                ids = group.items.map { it.id },
-                                                selectedIds = selection.ids,
-                                                selecting = selecting,
-                                                onToggleSelect = onToggleSelect,
-                                                onEnterSelect = onEnterSelect,
-                                            )
+                                            onApplyGroup(group.items.map { it.id })
                                         },
                                     )
                                 }
@@ -976,13 +977,7 @@ fun ContentGridScreen(
                                             groupSelected = group.items.isNotEmpty() &&
                                                 group.items.all { it.id in selection.ids },
                                             onToggleGroup = {
-                                                toggleGroupSelection(
-                                                    ids = group.items.map { it.id },
-                                                    selectedIds = selection.ids,
-                                                    selecting = selecting,
-                                                    onToggleSelect = onToggleSelect,
-                                                    onEnterSelect = onEnterSelect,
-                                                )
+                                                onApplyGroup(group.items.map { it.id })
                                             },
                                         )
                                     }
@@ -1313,12 +1308,22 @@ fun ContentGridScreen(
             onDismissRequest = { renameTarget = null },
             title = { Text(text = stringResource(R.string.action_rename)) },
             text = {
-                OutlinedTextField(
-                    value = renameText,
-                    onValueChange = { renameText = it },
-                    label = { Text(text = stringResource(R.string.action_rename_label)) },
-                    singleLine = true,
-                )
+                Column {
+                    OutlinedTextField(
+                        value = renameText,
+                        onValueChange = { renameText = it },
+                        label = { Text(text = stringResource(R.string.action_rename_label)) },
+                        singleLine = true,
+                    )
+                    if (selection.size > 1) {
+                        Text(
+                            text = stringResource(R.string.action_rename_batch_hint, selection.size),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton(
@@ -1602,27 +1607,7 @@ private fun GroupHeader(
     }
 }
 
-private fun toggleGroupSelection(
-    ids: List<String>,
-    selectedIds: Set<String>,
-    selecting: Boolean,
-    onToggleSelect: (String) -> Unit,
-    onEnterSelect: (String) -> Unit,
-) {
-    if (ids.isEmpty()) return
-    if (ids.all { it in selectedIds }) {
-        ids.forEach(onToggleSelect)
-        return
-    }
-    if (!selecting) {
-        onEnterSelect(ids.first())
-        ids.drop(1).forEach(onToggleSelect)
-    } else {
-        ids.forEach { id ->
-            if (id !in selectedIds) onToggleSelect(id)
-        }
-    }
-}
+
 
 
 

@@ -596,6 +596,8 @@
     <string name="error_renamed_summary">%1$d مورد نام عوض بی</string>
     <string name="picker_confirm_choose">انتخاب</string>
     <string name="picker_low_space_args">%1$s خالی، حدود %2$s لازم</string>
+    <string name="action_rename_batch_hint">%1$d مورد ای نام جه نام عوض بونن، شماره خودکار اضافه بوی</string>
+    <string name="album_more_actions">کارهای ای آلبوم</string>
     <string-array name="ui_mode_night">
         <item>مثل سیستم</item>
         <item>روشن</item>

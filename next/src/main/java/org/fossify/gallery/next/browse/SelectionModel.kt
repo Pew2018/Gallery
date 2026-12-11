@@ -115,3 +115,16 @@ data class SelectionSummary(
     val total: Int get() = images + videos + folders
     val empty: Boolean get() = total == 0
 }
+
+/**
+ * Header tap: select the whole group, or clear it when it was already fully selected.
+ * Pure so the rule is the same for a date group and for any future grouping.
+ */
+fun groupSelectionTarget(ids: List<String>, selectedIds: Set<String>): Set<String> =
+    if (ids.isEmpty()) {
+        selectedIds
+    } else if (ids.all { it in selectedIds }) {
+        selectedIds - ids.toSet()
+    } else {
+        selectedIds + ids
+    }

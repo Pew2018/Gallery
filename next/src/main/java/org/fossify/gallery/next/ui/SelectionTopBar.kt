@@ -285,7 +285,10 @@ fun selectionGroupTitles(): List<String> = listOf(
 
 /** Localised labels for [actions], keyed by the action so the sheet only formats once. */
 @Composable
-fun selectionActionLabels(allFavorite: Boolean): Map<ContentShortcutAction, String> {
+fun selectionActionLabels(
+    allFavorite: Boolean,
+    isRecycleBin: Boolean = false,
+): Map<ContentShortcutAction, String> {
     return buildMap {
         for (action in ContentShortcutAction.entries) {
             put(
@@ -296,7 +299,11 @@ fun selectionActionLabels(allFavorite: Boolean): Map<ContentShortcutAction, Stri
                     )
                     ContentShortcutAction.Share -> stringResource(R.string.action_share)
                     ContentShortcutAction.Delete -> stringResource(R.string.action_delete)
-                    ContentShortcutAction.Restore -> stringResource(R.string.action_restore)
+                    // Mixed selections restore and delete; a full delete reads as
+                    // "delete permanently" there, which is what it does.
+                    ContentShortcutAction.Restore -> stringResource(
+                        if (isRecycleBin) R.string.action_delete_permanent else R.string.action_restore,
+                    )
                     ContentShortcutAction.OpenWith -> stringResource(R.string.action_open_with)
                     ContentShortcutAction.SetAs -> stringResource(R.string.action_set_as)
                     ContentShortcutAction.CopyClipboard -> stringResource(R.string.action_copy_clipboard)

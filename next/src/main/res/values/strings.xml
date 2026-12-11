@@ -596,4 +596,6 @@
     <string name="error_renamed_summary">%1$d 项已重命名</string>
     <string name="picker_confirm_choose">选择</string>
     <string name="picker_low_space_args">剩余 %1$s，预计需要 %2$s</string>
+    <string name="action_rename_batch_hint">将按此名称重命名 %1$d 项，序号自动追加</string>
+    <string name="album_more_actions">单个相册的操作</string>
 </resources>

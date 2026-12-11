@@ -603,6 +603,8 @@
     <string name="error_renamed_summary">%1$d renamed</string>
     <string name="picker_confirm_choose">Choose</string>
     <string name="picker_low_space_args">%1$s free, about %2$s needed</string>
+    <string name="action_rename_batch_hint">Renames %1$d items from this base; numbers are appended</string>
+    <string name="album_more_actions">For this album</string>
     <string-array name="ui_mode_night">
         <item>Follow system</item>
         <item>Light</item>

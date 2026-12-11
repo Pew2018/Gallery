@@ -33,6 +33,7 @@ import org.fossify.gallery.next.browse.PresentedAlbum
 import org.fossify.gallery.next.browse.ResolvedFavorites
 import org.fossify.gallery.next.browse.ResolvedPhotoConfig
 import org.fossify.gallery.next.browse.SelectionState
+import org.fossify.gallery.next.browse.groupSelectionTarget
 import org.fossify.gallery.next.index.Folder
 import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
@@ -77,6 +78,8 @@ fun AccessHome(
     onEnterSelect: (String) -> Unit,
     onClearSelection: () -> Unit,
     onFolderSelectionAction: (ContentShortcutAction, List<String>) -> Unit = { _, _ -> },
+    /** Opens the folder picker on "new folder", which is the only place that creates one. */
+    onCreateFolderAlbum: () -> Unit = {},
     onApplyPaint: (added: Set<String>, removed: Set<String>) -> Unit = { _, _ -> },
     onSetContentSort: (ContentSortMode, Boolean) -> Unit,
     onReshuffleContentRandom: () -> Unit,
@@ -229,6 +232,7 @@ fun AccessHome(
                             onEnterSelect = onEnterSelect,
                             onClearSelection = onClearSelection,
                             onSelectionAction = onFolderSelectionAction,
+                            onCreateFolder = onCreateFolderAlbum,
                             onApplyPaint = onApplyPaint,
                         )
                         GalleryDestination.Favorites -> FavoritesHome(
@@ -345,6 +349,13 @@ fun AccessHome(
                                 onEnterSelect = onEnterSelect,
                                 onClearSelection = onClearSelection,
                                 onApplyPaint = onApplyPaint,
+                                onApplyGroup = { ids ->
+                                    // Header tap: whole group in, or whole group out when it
+                                    // was already complete. One set at a time, no per-item
+                                    // toggling against a stale flag.
+                                    val target = groupSelectionTarget(ids, selection.ids)
+                                    onApplyPaint(target - selection.ids, selection.ids - target)
+                                },
                                 onSetSort = onSetContentSort,
                                 onReshuffleRandom = onReshuffleContentRandom,
                                 onSetGroup = onSetContentGroup,

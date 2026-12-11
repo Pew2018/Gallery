@@ -390,9 +390,15 @@ internal fun GalleryLibrary(
     val pickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
-        val pending = pendingPicker ?: return@rememberLauncherForActivityResult
+        val pending = pendingPicker
         pendingPicker = null
         val picked = pickerResultFrom(result.resultCode, result.data) ?: return@rememberLauncherForActivityResult
+        if (pending == null) {
+            // "New folder" from the album page: nothing to copy, just make sure the album
+            // list picks the folder up once the media scanner has seen it.
+            runtime.repository.refresh()
+            return@rememberLauncherForActivityResult
+        }
         val target = picked.folders.firstOrNull() ?: return@rememberLauncherForActivityResult
         val album = pendingAlbumTransfer
         pendingAlbumTransfer = null
@@ -987,6 +993,19 @@ internal fun GalleryLibrary(
                         onApplyPaint = { added, removed ->
                             if (added.isEmpty() && removed.isEmpty()) return@AccessHome
                             setSelectedIds((selectedIds + added) - removed)
+                        },
+                        onCreateFolderAlbum = {
+                            // The picker is the only surface that may create a folder. Opening
+                            // it here just lets the user create one; nothing is copied.
+                            pickerLauncher.launch(
+                                PickerRequest(
+                                    mode = PickerMode.Destination,
+                                    startPath = runtime.primaryStoragePath,
+                                    sources = emptyList(),
+                                    move = false,
+                                    recycleRoot = runtime.recycleRootPath,
+                                ).toIntent(activity),
+                            )
                         },
                         onFolderSelectionAction = { action, paths ->
                             when (action) {

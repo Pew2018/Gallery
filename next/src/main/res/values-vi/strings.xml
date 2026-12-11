@@ -596,6 +596,8 @@
     <string name="error_renamed_summary">Đã đổi tên %1$d</string>
     <string name="picker_confirm_choose">Chọn</string>
     <string name="picker_low_space_args">Còn %1$s, cần khoảng %2$s</string>
+    <string name="action_rename_batch_hint">Đổi tên %1$d mục theo tên này, tự thêm số thứ tự</string>
+    <string name="album_more_actions">Thao tác cho một album</string>
     <string-array name="ui_mode_night">
         <item>Theo hệ thống</item>
         <item>Sáng</item>

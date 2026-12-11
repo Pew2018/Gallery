@@ -596,6 +596,8 @@
     <string name="error_renamed_summary">%1$d مورد تغییر نام یافت</string>
     <string name="picker_confirm_choose">انتخاب</string>
     <string name="picker_low_space_args">%1$s خالی، حدود %2$s لازم</string>
+    <string name="action_rename_batch_hint">%1$d مورد با این نام تغییر نام می‌یابد؛ شماره خودکار اضافه می‌شود</string>
+    <string name="album_more_actions">کارهای همین آلبوم</string>
     <string-array name="ui_mode_night">
         <item>مثل سیستم</item>
         <item>روشن</item>

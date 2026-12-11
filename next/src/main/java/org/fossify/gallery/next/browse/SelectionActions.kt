@@ -44,8 +44,9 @@ data class SelectionActions(
  */
 fun mediaSelectionActions(ctx: SelectionActionContext): SelectionActions {
     if (ctx.isRecycleBin) {
+        // Restoring is the safe, recoverable action and stays in the primary group.
         return SelectionActions(
-            select = listOf(ContentShortcutAction.Restore),
+            transfer = listOf(ContentShortcutAction.Restore),
             danger = listOf(ContentShortcutAction.Delete),
             canSelectAll = true,
         )

@@ -596,6 +596,8 @@
     <string name="error_renamed_summary">%1$d adı dəyişdirildi</string>
     <string name="picker_confirm_choose">Seç</string>
     <string name="picker_low_space_args">%1$s boş, təxminən %2$s lazım</string>
+    <string name="action_rename_batch_hint">%1$d element bu adla adlandırılacaq, nömrə əlavə olunacaq</string>
+    <string name="album_more_actions">Tək albom əməliyyatları</string>
     <string-array name="ui_mode_night">
         <item>Sistem kimi</item>
         <item>İşıq</item>
