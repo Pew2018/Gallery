@@ -34,4 +34,33 @@ class FavoriteStoreTest {
         assertTrue(text.contains("/sdcard/DCIM"))
         assertFalse(text.contains("/sdcard/DCIM/b.jpg"))
     }
+
+    @Test
+    fun removeFilesDropsTheWholeBatchInOneWrite() {
+        val dir = temp.newFolder("userdata")
+        val store = FileFavoriteStore(dir)
+        store.setFile("/sdcard/DCIM/a.jpg", true)
+        store.setFile("/sdcard/DCIM/b.jpg", true)
+        store.setFile("/sdcard/DCIM/keep.jpg", true)
+
+        store.removeFiles(listOf("/sdcard/DCIM/a.jpg", "/sdcard/DCIM//b.jpg", "/nope.jpg"))
+
+        val reloaded = FileFavoriteStore(dir)
+        assertEquals(setOf("/sdcard/DCIM/keep.jpg"), reloaded.state.value.files)
+        assertTrue(reloaded.isFileFavorite("/sdcard/DCIM/keep.jpg"))
+    }
+
+    @Test
+    fun removeFilesOnAnEmptySetDoesNotTouchTheFile() {
+        val dir = temp.newFolder("userdata")
+        val store = FileFavoriteStore(dir)
+        store.setFile("/sdcard/DCIM/a.jpg", true)
+        val file = File(dir, FileFavoriteStore.FILE_NAME)
+        val stamp = file.lastModified()
+
+        store.removeFiles(emptyList())
+
+        assertEquals(stamp, file.lastModified())
+        assertTrue(store.isFileFavorite("/sdcard/DCIM/a.jpg"))
+    }
 }

@@ -1218,3 +1218,24 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 **代价**：`revealCell` 依赖 `prefs.layout` 分支取几何（两个 state 类型不同，因此有 `geometryOf`/`viewportStart`/三个滚动函数五个小包装）；真正发生滚动时，返回矩形最多多等 1–2 帧（约 16–33ms，且被不透明遮罩挡住）。
 
 **回滚**：把 `revealCell` 恢复为"`scrollTo` + 按 `CellBoundsStore` 修正"，并移除 `gridOriginY` 与 `ItemGeometry`。
+
+## D071 删除是一笔事务：目录按前缀出索引，写入链路有异常边界
+
+**背景**：直接删除（`DeletePermanently`）与回收站内删除（`DeleteToRecycle` 的"已在回收站"分支）都会闪退，且删除看起来没发生。两条链路在 UI 层是两个 `MediaChange`、两个对话框，但在执行器之后汇合成同一条尾部：`deleteRecursivelyQuiet` → `DiskMutationEffect(removedIds)` → `patchSnapshot` → `persist` → 回 UI。这条尾部有三个问题：
+
+1. `DeletePermanently` 递归删目录，但 `removedIds` 只放了目录本身；索引是一文件一行，子项全留在快照里，之后被写进 `last_snapshot.json`，重启后"复活"。
+2. `dispatch` 在 `activity.lifecycleScope.launch` 里，`applyChange` 在 `withContext(IO)` 里，删除路径没有任何 `try/catch`：任何 `IOException`（含缓存 tmp 名冲突）都会杀掉进程，而磁盘可能已经删完。
+3. 删除后按路径逐条重写 `favorites.json`（每条一次全量序列化 + 落盘，跑在主线程）。
+
+**决定**：
+
+1. `DiskMutationEffect` 与 `MediaChangeResult` 增加 `removedPrefixes`；`patchSnapshot` 按"等于前缀或 `前缀/` 开头"删除整棵子树（`isUnderAnyPrefix`），兄弟目录 `Trip` vs `Trips` 不会被误伤。
+2. `deletePermanently` 接收快照：目录删除成功后把该目录下所有已索引行一并放进 `removedIds`，并把目录放进 `removedPrefixes`。`/`、存储卷根、回收站根一律拒绝（计入 failures，不抛、不清盘）。
+3. `applyChange` 自己兜底：磁盘/补丁/缓存任一环抛异常，返回 `error_file_op_failed`，不再向调用方传播；`persist` 收进 `persistMutex`，扫描与补丁共用一个写者；`FileSnapshotCache.write` 用随机 tmp 名且不再回读 tmp。
+4. `dispatch` 包一层 `try/catch`：失败给一条提示并 `refresh()`，进程不退出。
+5. 收藏改为 `FavoriteStore.removeFiles(paths)` 批量一次写盘，并在 `Dispatchers.IO` 上执行；回收站删除也会清理收藏（以前只有 `DeletePermanently` 清）。
+6. 删除成功后按 `removedIds`/`removedPrefixes` 从选择集里剪掉这些 id，而不是在对话框里无条件清空选择——失败时选择保留，可以直接重试。
+
+**代价**：目录删除多一次快照线性扫描（只在删除时）；缓存写从并行变成串行，最坏多等一次 JSON 落盘；删除失败会多一次全量重扫。
+
+**回滚**：去掉 `removedPrefixes` 与前缀判断，`deletePermanently` 收回单参数；`applyChange`/`dispatch` 去掉兜底；收藏改回逐条 `setFile`。

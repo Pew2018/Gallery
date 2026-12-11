@@ -46,6 +46,38 @@ class PatchSnapshotTest {
     }
 
     @Test
+    fun removedPrefixDropsTheWholeSubtree() {
+        val before = IndexSnapshot(
+            generation = 1L,
+            folders = emptyList(),
+            items = listOf(
+                item("/sdcard/DCIM/Trip/a.jpg", "/sdcard/DCIM/Trip"),
+                item("/sdcard/DCIM/Trip/Day/b.jpg", "/sdcard/DCIM/Trip/Day"),
+                item("/sdcard/DCIM/Trips/c.jpg", "/sdcard/DCIM/Trips"),
+                item("/sdcard/DCIM/d.jpg", "/sdcard/DCIM"),
+            ),
+            accessLevel = AccessLevel.AllFiles,
+            complete = true,
+            scannedAt = 10L,
+        )
+        val after = patchSnapshot(
+            snapshot = before,
+            effect = DiskMutationEffect(
+                removedIds = setOf("/sdcard/DCIM/Trip/a.jpg"),
+                removedPrefixes = setOf("/sdcard/DCIM/Trip"),
+            ),
+            generation = 2L,
+        )
+        assertEquals(
+            listOf("/sdcard/DCIM/Trips/c.jpg", "/sdcard/DCIM/d.jpg"),
+            after.items.map { it.id },
+        )
+        // A prefix must not swallow a sibling whose name merely starts with it.
+        assertTrue(after.items.any { it.id == "/sdcard/DCIM/Trips/c.jpg" })
+        assertTrue(after.folders.none { it.path == "/sdcard/DCIM/Trip" })
+    }
+
+    @Test
     fun filterItemsOutsideRecycle() {
         val root = "/sdcard/Android/media/org.fossify.gallery.next/recycle"
         val items = listOf(

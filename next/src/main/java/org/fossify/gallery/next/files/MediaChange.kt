@@ -58,12 +58,20 @@ data class MediaChangeResult(
     val skippedCount: Int = 0,
     /** Items whose name had to be changed because the destination already had it. */
     val renamedCount: Int = 0,
+    /** Directories removed from disk; every row under one is gone from the index too. */
+    val removedPrefixes: Set<String> = emptySet(),
 )
 
 data class DiskMutationEffect(
     val removedIds: Set<String> = emptySet(),
     val upserted: List<MediaItem> = emptyList(),
     val pathRemap: Map<String, String> = emptyMap(),
+    /**
+     * Directories that no longer exist. A directory delete removes a whole subtree, and the
+     * index holds one row per *file*, so dropping only the directory's own path left every
+     * child behind as a ghost row (D071).
+     */
+    val removedPrefixes: Set<String> = emptySet(),
 )
 
 fun patchSnapshot(
@@ -72,12 +80,15 @@ fun patchSnapshot(
     generation: Long,
     scannedAt: Long = snapshot.scannedAt,
 ): IndexSnapshot {
-    if (effect.removedIds.isEmpty() && effect.upserted.isEmpty() && effect.pathRemap.isEmpty()) {
+    if (effect.removedIds.isEmpty() && effect.upserted.isEmpty() &&
+        effect.pathRemap.isEmpty() && effect.removedPrefixes.isEmpty()
+    ) {
         return snapshot.copy(generation = generation, complete = true, scannedAt = scannedAt)
     }
     val remapped = snapshot.items.mapNotNull { item ->
         when {
             item.id in effect.removedIds -> null
+            isUnderAnyPrefix(item.id, effect.removedPrefixes) -> null
             effect.pathRemap.containsKey(item.id) -> {
                 // Will be replaced by upserted entry when present.
                 if (effect.upserted.any { it.id == effect.pathRemap[item.id] }) null else {
@@ -105,6 +116,15 @@ fun patchSnapshot(
         complete = true,
         scannedAt = scannedAt,
     )
+}
+
+/** True when [id] is [prefix] itself or a file inside it. Used for directory deletes. */
+fun isUnderAnyPrefix(id: String, prefixes: Set<String>): Boolean {
+    if (prefixes.isEmpty()) return false
+    for (prefix in prefixes) {
+        if (id == prefix || id.startsWith("$prefix/")) return true
+    }
+    return false
 }
 
 fun filterItemsOutsideRecycle(items: List<MediaItem>, recycleRoot: String): List<MediaItem> {
@@ -155,7 +175,7 @@ class FileMediaChangeExecutor(
     fun apply(change: MediaChange, snapshot: IndexSnapshot): Pair<MediaChangeResult, DiskMutationEffect?> {
         return when (change) {
             is MediaChange.DeleteToRecycle -> deleteToRecycle(change.paths, snapshot)
-            is MediaChange.DeletePermanently -> deletePermanently(change.paths)
+            is MediaChange.DeletePermanently -> deletePermanently(change.paths, snapshot)
             is MediaChange.RestoreFromRecycle -> restore(change.paths, snapshot)
             MediaChange.EmptyRecycle -> emptyRecycle(snapshot)
             is MediaChange.Copy -> copyItems(
@@ -192,6 +212,7 @@ class FileMediaChangeExecutor(
     ): Pair<MediaChangeResult, DiskMutationEffect?> {
         val byId = snapshot.items.associateBy { it.id }
         val removed = LinkedHashSet<String>()
+        val prefixes = LinkedHashSet<String>()
         val upserted = ArrayList<MediaItem>()
         val remap = LinkedHashMap<String, String>()
         val affected = LinkedHashSet<String>()
@@ -201,9 +222,11 @@ class FileMediaChangeExecutor(
             if (isUnderRecycle(id, recycleRootPath)) {
                 // Already in recycle: permanent delete.
                 val file = File(id)
+                val directory = file.isDirectory
                 if (deleteRecursivelyQuiet(file)) {
                     removed.add(id)
                     affected.add(parentFolderPath(id))
+                    if (directory) prefixes.add(id)
                 } else {
                     failures++
                 }
@@ -246,22 +269,52 @@ class FileMediaChangeExecutor(
             messageCount = failures,
             affectedFolderPaths = affected,
             pathRemap = remap,
-        ) to DiskMutationEffect(removedIds = removed, upserted = upserted, pathRemap = remap)
+            removedPrefixes = prefixes,
+        ) to DiskMutationEffect(
+            removedIds = removed,
+            upserted = upserted,
+            pathRemap = remap,
+            removedPrefixes = prefixes,
+        )
     }
 
+    /**
+     * Permanently deletes [paths] and reports exactly what left the index.
+     *
+     * A path may be a directory: the recursive delete takes the whole subtree, so every row
+     * below it has to leave the snapshot in the same pass. Storage roots and the recycle root
+     * are refused instead of emptied, and an unusable path is a counted failure rather than a
+     * throw — this used to escape the executor and take the whole process down.
+     */
     private fun deletePermanently(
         paths: List<String>,
+        snapshot: IndexSnapshot,
     ): Pair<MediaChangeResult, DiskMutationEffect?> {
         val removed = LinkedHashSet<String>()
+        val prefixes = LinkedHashSet<String>()
         val affected = LinkedHashSet<String>()
         var failures = 0
         for (raw in paths) {
-            val id = normalizeAbsolutePath(raw)
-            if (deleteRecursivelyQuiet(File(id))) {
-                removed.add(id)
-                affected.add(parentFolderPath(id))
-            } else {
+            val id = runCatching { normalizeAbsolutePath(raw) }.getOrNull()
+            if (id == null || isProtectedDeleteTarget(id)) {
                 failures++
+                continue
+            }
+            val target = File(id)
+            val directory = target.isDirectory
+            if (!deleteRecursivelyQuiet(target)) {
+                failures++
+                continue
+            }
+            removed.add(id)
+            affected.add(parentFolderPath(id))
+            if (!directory) continue
+            prefixes.add(id)
+            for (item in snapshot.items) {
+                if (item.id == id || item.id.startsWith("$id/")) {
+                    removed.add(item.id)
+                    affected.add(item.folderPath)
+                }
             }
         }
         if (removed.isEmpty()) {
@@ -274,7 +327,26 @@ class FileMediaChangeExecutor(
             messageCount = failures,
             affectedFolderPaths = affected,
             removedIds = removed,
-        ) to DiskMutationEffect(removedIds = removed)
+            removedPrefixes = prefixes,
+        ) to DiskMutationEffect(removedIds = removed, removedPrefixes = prefixes)
+    }
+
+    /**
+     * Roots a media change must never delete: the filesystem root, a storage volume root and
+     * the recycle bin itself (that one has its own "empty" change).
+     */
+    private fun isProtectedDeleteTarget(path: String): Boolean {
+        if (path == "/") return true
+        if (path == normalizeAbsolutePath(recycleRootPath)) return true
+        if (path == normalizeAbsolutePath(primaryStorage)) return true
+        if (File(path).parentFile == null) return true
+        val parts = path.split('/').filter { it.isNotEmpty() }
+        if (parts.firstOrNull() != "storage") return false
+        return when {
+            parts.size == 1 -> true
+            parts[1] == "emulated" -> parts.size <= 3
+            else -> parts.size <= 2
+        }
     }
 
     private fun restore(

@@ -1279,8 +1279,9 @@ fun ContentGridScreen(
                     TextButton(
                         onClick = {
                             confirmDelete = false
+                            // The host prunes the ids that actually left the index once the
+                            // change lands, so a failed delete keeps the selection to retry.
                             onDelete(selectedList)
-                            onClearSelection()
                         },
                     ) {
                         Text(text = stringResource(R.string.action_confirm))
@@ -1317,7 +1318,6 @@ fun ContentGridScreen(
                             onClick = {
                                 confirmDelete = false
                                 onDelete(selectedList)
-                                onClearSelection()
                             },
                         ) {
                             Text(text = stringResource(R.string.action_delete_to_recycle))
@@ -1344,7 +1344,6 @@ fun ContentGridScreen(
                     onClick = {
                         confirmPermanent = false
                         onDeletePermanent(selectedList)
-                        onClearSelection()
                     },
                 ) {
                     Text(

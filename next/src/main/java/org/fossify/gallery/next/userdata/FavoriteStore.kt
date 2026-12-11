@@ -38,6 +38,14 @@ data class FavoriteState(
 interface FavoriteStore {
     val state: StateFlow<FavoriteState>
     fun setFile(path: String, favorite: Boolean)
+    /**
+     * Drops [paths] from the file favourites in one write.
+     *
+     * Deleting N items used to call [setFile] N times, and every call rewrote the whole
+     * JSON synchronously on the caller's thread (usually the main one). One batch keeps the
+     * delete path at a single write and lets it run off the UI thread.
+     */
+    fun removeFiles(paths: Collection<String>)
     fun setFolder(path: String, favorite: Boolean)
     fun isFileFavorite(path: String): Boolean
     fun isFolderFavorite(path: String): Boolean
@@ -59,6 +67,16 @@ class FileFavoriteStore(
         val current = mutable.value
         val next = current.files.toMutableSet()
         if (favorite) next.add(key) else next.remove(key)
+        persist(current.copy(files = next))
+    }
+
+    override fun removeFiles(paths: Collection<String>) {
+        if (paths.isEmpty()) return
+        val keys = paths.mapTo(LinkedHashSet(paths.size)) { normalizeAbsolutePath(it) }
+        val current = mutable.value
+        if (current.files.none { it in keys }) return
+        val next = LinkedHashSet<String>()
+        for (path in current.files) if (path !in keys) next.add(path)
         persist(current.copy(files = next))
     }
 
@@ -204,6 +222,16 @@ class MemoryFavoriteStore(
         val next = mutable.value.files.toMutableSet()
         if (favorite) next.add(key) else next.remove(key)
         mutable.value = mutable.value.copy(files = next)
+    }
+
+    override fun removeFiles(paths: Collection<String>) {
+        if (paths.isEmpty()) return
+        val keys = paths.mapTo(LinkedHashSet(paths.size)) { normalizeAbsolutePath(it) }
+        val current = mutable.value
+        if (current.files.none { it in keys }) return
+        val next = LinkedHashSet<String>()
+        for (path in current.files) if (path !in keys) next.add(path)
+        mutable.value = current.copy(files = next)
     }
 
     override fun setFolder(path: String, favorite: Boolean) {

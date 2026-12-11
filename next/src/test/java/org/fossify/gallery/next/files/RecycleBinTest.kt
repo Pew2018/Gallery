@@ -9,6 +9,7 @@ import org.fossify.gallery.next.index.aggregateFolders
 import org.fossify.gallery.next.index.normalizeAbsolutePath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -90,6 +91,73 @@ class RecycleBinTest {
         assertTrue(!recycle.exists() || recycle.walk().none { it.isFile })
         val patched = patchSnapshot(snapshot, effect!!, generation = 2)
         assertEquals(listOf(keepId), patched.items.map { it.id })
+    }
+
+    @Test
+    fun permanentDeleteOfADirectoryTakesEveryIndexedChild() {
+        val primary = temp.newFolder("primary")
+        val trip = File(primary, "DCIM/Trip").also { it.mkdirs() }
+        val day = File(trip, "Day").also { it.mkdirs() }
+        val a = File(trip, "a.jpg").also { it.writeText("a") }
+        val b = File(day, "b.jpg").also { it.writeText("b") }
+        val sibling = File(primary, "DCIM/Trips").also { it.mkdirs() }
+        val c = File(sibling, "c.jpg").also { it.writeText("c") }
+        val ids = listOf(a, b, c).map { normalizeAbsolutePath(it.absolutePath) }
+        val items = listOf(
+            mediaItem(ids[0], "a.jpg"),
+            mediaItem(ids[1], "b.jpg"),
+            mediaItem(ids[2], "c.jpg"),
+        )
+        val snapshot = IndexSnapshot(
+            generation = 1L,
+            folders = aggregateFolders(items),
+            items = items,
+            accessLevel = AccessLevel.AllFiles,
+            complete = true,
+            scannedAt = 1L,
+        )
+        val directoryId = normalizeAbsolutePath(trip.absolutePath)
+        val executor = FileMediaChangeExecutor(normalizeAbsolutePath(primary.absolutePath))
+        val (result, effect) = executor.apply(
+            MediaChange.DeletePermanently(listOf(directoryId)),
+            snapshot,
+        )
+        assertTrue(result.ok)
+        assertFalse(trip.exists())
+        assertTrue(c.exists())
+        assertEquals(setOf(directoryId), result.removedPrefixes)
+        assertTrue(result.removedIds.containsAll(ids.take(2)))
+        // The patch has to drop both children and keep the sibling's row.
+        val patched = patchSnapshot(snapshot, effect!!, generation = 2)
+        assertEquals(listOf(ids[2]), patched.items.map { it.id })
+    }
+
+    @Test
+    fun permanentDeleteRefusesStorageRootsAndUnusablePaths() {
+        val primary = temp.newFolder("primary")
+        val primaryPath = normalizeAbsolutePath(primary.absolutePath)
+        val item = mediaItem("$primaryPath/a.jpg", "a.jpg")
+        val snapshot = IndexSnapshot(
+            generation = 1L,
+            folders = emptyList(),
+            items = listOf(item),
+            accessLevel = AccessLevel.AllFiles,
+            complete = true,
+            scannedAt = 1L,
+        )
+        val executor = FileMediaChangeExecutor(primaryPath)
+        // The volume root and the recycle root are not media: refusing them is a counted
+        // failure, not an exception and not an empty disk.
+        val (rootResult, rootEffect) = executor.apply(
+            MediaChange.DeletePermanently(listOf(primaryPath)),
+            snapshot,
+        )
+        assertFalse(rootResult.ok)
+        assertNull(rootEffect)
+        assertTrue(primary.exists())
+
+        val (blankResult, _) = executor.apply(MediaChange.DeletePermanently(listOf("")), snapshot)
+        assertFalse(blankResult.ok)
     }
 
     @Test

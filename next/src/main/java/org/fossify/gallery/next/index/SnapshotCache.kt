@@ -62,11 +62,18 @@ class FileSnapshotCache(
     override fun write(snapshot: IndexSnapshot) {
         if (!snapshot.complete) return
         directory.mkdirs()
-        val tmp = File(directory, "$FILE_NAME.tmp")
-        tmp.writeText(json.encodeToString(CacheEnvelope.serializer(), CacheEnvelope.from(snapshot)))
-        if (!tmp.renameTo(file)) {
-            file.writeText(tmp.readText())
-            tmp.delete()
+        val payload = json.encodeToString(CacheEnvelope.serializer(), CacheEnvelope.from(snapshot))
+        // A per-writer temp name, and the payload is never read back: two writers could
+        // share the old fixed name, and the loser's readText() threw FileNotFoundException
+        // straight through the delete path.
+        val tmp = File.createTempFile("$FILE_NAME.", ".tmp", directory)
+        try {
+            tmp.writeText(payload)
+            if (!tmp.renameTo(file)) {
+                file.writeText(payload)
+            }
+        } finally {
+            if (tmp.exists()) tmp.delete()
         }
     }
 

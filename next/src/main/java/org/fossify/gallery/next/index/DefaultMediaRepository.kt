@@ -65,6 +65,12 @@ class DefaultMediaRepository(
     /** Identifies the current worker so a superseded one cannot reset the shared flags. */
     private var workerToken = 0
     private val changeMutex = Mutex()
+    /**
+     * Serialises cache writes. A scan and a delete patch can publish within the same
+     * millisecond, and [SnapshotCache.write] is not safe for two writers (both used the same
+     * temp file name).
+     */
+    private val persistMutex = Mutex()
 
     override val snapshot: StateFlow<IndexSnapshot> = state.asStateFlow()
     override val isScanning: StateFlow<Boolean> = scanning.asStateFlow()
@@ -124,7 +130,7 @@ class DefaultMediaRepository(
                 if (generation != currentGeneration) continue
                 val published = result.copy(generation = generation, complete = true)
                 state.value = published
-                persist(published, access)
+                persistSerialized(published, access)
             }
         } finally {
             if (workerToken == token) {
@@ -147,58 +153,71 @@ class DefaultMediaRepository(
     override suspend fun applyChange(change: MediaChange): MediaChangeResult {
         return changeMutex.withLock {
             withContext(dispatcher) {
-                when (change) {
-                    is MediaChange.Hide -> {
-                        folderUserStore?.setHidden(change.paths, hidden = true)
-                        return@withContext MediaChangeResult(
-                            ok = true,
-                            userOnly = true,
-                            hiddenPaths = folderUserStore?.state?.value?.hiddenPaths,
-                        )
-                    }
-                    is MediaChange.Unhide -> {
-                        folderUserStore?.setHidden(change.paths, hidden = false)
-                        return@withContext MediaChangeResult(
-                            ok = true,
-                            userOnly = true,
-                            hiddenPaths = folderUserStore?.state?.value?.hiddenPaths,
-                        )
-                    }
-                    is MediaChange.Exclude -> {
-                        folderUserStore?.setExcluded(change.prefixes, excluded = true)
-                        return@withContext MediaChangeResult(
-                            ok = true,
-                            userOnly = true,
-                            excludedPrefixes = folderUserStore?.state?.value?.excludedPrefixes,
-                        )
-                    }
-                    is MediaChange.Unexclude -> {
-                        folderUserStore?.setExcluded(change.prefixes, excluded = false)
-                        return@withContext MediaChangeResult(
-                            ok = true,
-                            userOnly = true,
-                            excludedPrefixes = folderUserStore?.state?.value?.excludedPrefixes,
-                        )
-                    }
-                    else -> Unit
+                try {
+                    applyLocked(change)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    // The disk may already have changed. Throwing here used to reach the
+                    // activity's unscoped launch and kill the process; report it instead so
+                    // the UI can show a message and rescan.
+                    MediaChangeResult(ok = false, messageRes = R.string.error_file_op_failed)
                 }
-
-                val executor = changeExecutor
-                    ?: return@withContext MediaChangeResult(ok = false, messageRes = R.string.error_file_op_failed)
-                val current = state.value
-                val (result, effect) = executor.apply(change, current)
-                if (!result.ok) return@withContext result
-                if (effect != null) {
-                    publishPatched(current, effect, result.pathRemap)
-                } else if (result.pathRemap.isNotEmpty()) {
-                    folderUserStore?.remapPaths(result.pathRemap)
-                }
-                result
             }
         }
     }
 
-    private fun publishPatched(
+    private suspend fun applyLocked(change: MediaChange): MediaChangeResult {
+        when (change) {
+            is MediaChange.Hide -> {
+                folderUserStore?.setHidden(change.paths, hidden = true)
+                return MediaChangeResult(
+                    ok = true,
+                    userOnly = true,
+                    hiddenPaths = folderUserStore?.state?.value?.hiddenPaths,
+                )
+            }
+            is MediaChange.Unhide -> {
+                folderUserStore?.setHidden(change.paths, hidden = false)
+                return MediaChangeResult(
+                    ok = true,
+                    userOnly = true,
+                    hiddenPaths = folderUserStore?.state?.value?.hiddenPaths,
+                )
+            }
+            is MediaChange.Exclude -> {
+                folderUserStore?.setExcluded(change.prefixes, excluded = true)
+                return MediaChangeResult(
+                    ok = true,
+                    userOnly = true,
+                    excludedPrefixes = folderUserStore?.state?.value?.excludedPrefixes,
+                )
+            }
+            is MediaChange.Unexclude -> {
+                folderUserStore?.setExcluded(change.prefixes, excluded = false)
+                return MediaChangeResult(
+                    ok = true,
+                    userOnly = true,
+                    excludedPrefixes = folderUserStore?.state?.value?.excludedPrefixes,
+                )
+            }
+            else -> Unit
+        }
+
+        val executor = changeExecutor
+            ?: return MediaChangeResult(ok = false, messageRes = R.string.error_file_op_failed)
+        val current = state.value
+        val (result, effect) = executor.apply(change, current)
+        if (!result.ok) return result
+        if (effect != null) {
+            publishPatched(current, effect, result.pathRemap)
+        } else if (result.pathRemap.isNotEmpty()) {
+            folderUserStore?.remapPaths(result.pathRemap)
+        }
+        return result
+    }
+
+    private suspend fun publishPatched(
         current: IndexSnapshot,
         effect: DiskMutationEffect,
         pathRemap: Map<String, String>,
@@ -221,11 +240,16 @@ class DefaultMediaRepository(
         )
         state.value = published
         val access = accessReader()
-        persist(published, access)
+        persistSerialized(published, access)
         val remap = if (pathRemap.isNotEmpty()) pathRemap else effect.pathRemap
         if (remap.isNotEmpty()) {
             folderUserStore?.remapPaths(remap)
         }
+    }
+
+    /** One cache writer at a time; the scan worker and a delete patch can both get here. */
+    private suspend fun persistSerialized(snapshot: IndexSnapshot, access: AccessSnapshot) {
+        persistMutex.withLock { persist(snapshot, access) }
     }
 
     private fun persist(snapshot: IndexSnapshot, access: AccessSnapshot) {

@@ -30,6 +30,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -61,6 +62,7 @@ import org.fossify.gallery.next.browse.resolveFavorites
 import org.fossify.gallery.next.browse.resolvePhotoConfig
 import org.fossify.gallery.next.files.MediaChange
 import org.fossify.gallery.next.files.copyPathToClipboard
+import org.fossify.gallery.next.files.isUnderAnyPrefix
 import org.fossify.gallery.next.files.openWithMedia
 import org.fossify.gallery.next.files.printImage
 import org.fossify.gallery.next.files.requestPinMediaShortcut
@@ -340,43 +342,71 @@ internal fun GalleryLibrary(
     }
     fun dispatch(change: MediaChange) {
         activity.lifecycleScope.launch {
-            when (change) {
-                is MediaChange.Hide,
-                is MediaChange.Unhide,
-                is MediaChange.Exclude,
-                is MediaChange.Unexclude,
-                -> {
-                    runtime.repository.applyChange(change)
-                    if (change is MediaChange.Exclude || change is MediaChange.Unexclude) {
-                        runtime.repository.refresh()
-                    }
-                }
-                else -> {
-                    val result = runtime.repository.applyChange(change)
-                    if (result.pathRemap.isNotEmpty()) {
-                        runtime.favoriteStore.remapPaths(result.pathRemap)
-                        runtime.photoConfigStore.remapPaths(result.pathRemap)
-                    }
-                    if (change is MediaChange.DeletePermanently) {
-                        result.removedIds.forEach { path ->
-                            runtime.favoriteStore.setFile(path, favorite = false)
+            try {
+                when (change) {
+                    is MediaChange.Hide,
+                    is MediaChange.Unhide,
+                    is MediaChange.Exclude,
+                    is MediaChange.Unexclude,
+                    -> {
+                        runtime.repository.applyChange(change)
+                        if (change is MediaChange.Exclude || change is MediaChange.Unexclude) {
+                            runtime.repository.refresh()
                         }
                     }
-                    if (!result.ok) {
-                        Toast.makeText(
-                            activity,
-                            result.messageRes?.let { activity.getString(it, result.messageCount) }
-                                ?: activity.getString(R.string.action_failed),
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    } else if (result.messageRes != null) {
-                        Toast.makeText(
-                            activity,
-                            activity.getString(result.messageRes, result.messageCount),
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                    else -> {
+                        val result = runtime.repository.applyChange(change)
+                        if (result.pathRemap.isNotEmpty()) {
+                            runtime.favoriteStore.remapPaths(result.pathRemap)
+                            runtime.photoConfigStore.remapPaths(result.pathRemap)
+                        }
+                        if (!result.ok) {
+                            Toast.makeText(
+                                activity,
+                                result.messageRes?.let { activity.getString(it, result.messageCount) }
+                                    ?: activity.getString(R.string.action_failed),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                            return@launch
+                        }
+                        if (result.removedIds.isNotEmpty() || result.removedPrefixes.isNotEmpty()) {
+                            // Removed rows must not stay selected, and their favourite entries
+                            // go in one write instead of one full rewrite per file.
+                            withContext(Dispatchers.IO) {
+                                runtime.favoriteStore.removeFiles(result.removedIds)
+                            }
+                            val ids = selection.ids.filterNot { id ->
+                                id in result.removedIds ||
+                                    isUnderAnyPrefix(id, result.removedPrefixes)
+                            }.toSet()
+                            if (ids.size != selection.ids.size) {
+                                selection = selection.copy(
+                                    ids = ids,
+                                    anchor = selection.anchor?.takeIf { it in ids },
+                                )
+                            }
+                        }
+                        if (result.messageRes != null) {
+                            Toast.makeText(
+                                activity,
+                                activity.getString(result.messageRes, result.messageCount),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                // This coroutine has no supervisor: anything that escapes used to kill the
+                // process mid-delete, leaving the disk, the snapshot and the UI disagreeing.
+                // A delete may already have touched the disk, so report and rescan.
+                Toast.makeText(
+                    activity,
+                    activity.getString(R.string.error_file_op_failed),
+                    Toast.LENGTH_SHORT,
+                ).show()
+                runtime.repository.refresh()
             }
         }
     }
