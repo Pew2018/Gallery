@@ -1,6 +1,7 @@
 package org.fossify.gallery.next.ui
 
 import android.content.res.Configuration
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animate
@@ -119,6 +120,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -126,6 +128,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -139,11 +142,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -154,6 +159,7 @@ import androidx.compose.ui.unit.dp
 import java.time.ZoneId
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -181,6 +187,7 @@ import org.fossify.gallery.next.browse.centeringShiftPx
 import org.fossify.gallery.next.browse.slotOfFlatIndex
 import org.fossify.gallery.next.browse.isDateGroupMode
 import org.fossify.gallery.next.browse.isInScrubGrabBand
+import org.fossify.gallery.next.browse.scrubExclusion
 import org.fossify.gallery.next.browse.scrubFractionForDrag
 import org.fossify.gallery.next.browse.scrubPrefetchLimit
 import org.fossify.gallery.next.browse.scrubTargetIndex
@@ -1657,8 +1664,19 @@ private val ScrubHitWidth = 34.dp
 /** How far from the thumb a press still counts as grabbing it. */
 private val ScrubGrabBand = 14.dp
 
+/** Rect this scrubber last published, so a later publish can replace just that one. */
+private class ScrubExclusionSlot {
+    var rect: android.graphics.Rect? = null
+}
+
 /** Inset from the viewport's trailing edge to the track's trailing edge. */
 private val ScrubTrackEndPadding = 6.dp
+
+/**
+ * Tallest system-gesture exclusion the platform keeps on a vertical edge.
+ * A full-height strip is over the ~200dp budget and is ignored entirely.
+ */
+private val ScrubExclusionMaxHeight = 180.dp
 
 /**
  * Scroll indicator + fast-jump track for the content grid.
@@ -1708,6 +1726,50 @@ private fun ContentScrubber(
     }
     val trackWidthPx = with(density) { ScrubTrackWidth.toPx() }
     val minThumbPx = with(density) { ScrubMinThumbHeight.toPx() }
+    val grabBandPx = with(density) { ScrubGrabBand.toPx() }
+    val maxExclusionPx = with(density) { ScrubExclusionMaxHeight.toPx() }
+    // The platform modifier only republishes when this canvas moves. The thumb
+    // slides inside it, so the exclusion is pushed from here whenever the thumb
+    // geometry changes — the down is only protected if the rect is already there.
+    val view = LocalView.current
+    val exclusionSlot = remember { ScrubExclusionSlot() }
+    var canvasBounds by remember { mutableStateOf<Rect?>(null) }
+    DisposableEffect(view) {
+        onDispose {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@onDispose
+            val ours = exclusionSlot.rect ?: return@onDispose
+            view.systemGestureExclusionRects =
+                view.systemGestureExclusionRects.filter { it != ours }
+            exclusionSlot.rect = null
+        }
+    }
+    SideEffect {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@SideEffect
+        val bounds = canvasBounds ?: return@SideEffect
+        val local = scrubExclusion(
+            trackPx = bounds.height,
+            thumbTopFraction = thumbTop,
+            thumbLengthFraction = thumbLength,
+            minThumbPx = minThumbPx,
+            grabBandPx = grabBandPx,
+            maxHeightPx = maxExclusionPx,
+        )
+        val next = if (local.heightPx <= 0f) {
+            null
+        } else {
+            android.graphics.Rect(
+                bounds.left.roundToInt(),
+                (bounds.top + local.topPx).roundToInt(),
+                bounds.right.roundToInt(),
+                (bounds.top + local.topPx + local.heightPx).roundToInt(),
+            )
+        }
+        val previous = exclusionSlot.rect
+        if (previous == next) return@SideEffect
+        val kept = view.systemGestureExclusionRects.filter { it != previous }
+        view.systemGestureExclusionRects = if (next == null) kept else kept + next
+        exclusionSlot.rect = next
+    }
     Box(
         modifier = modifier
             .fillMaxHeight()
@@ -1718,6 +1780,10 @@ private fun ContentScrubber(
             modifier = Modifier
                 .width(ScrubHitWidth)
                 .fillMaxHeight()
+                .onGloballyPositioned { coordinates ->
+                    val bounds = coordinates.boundsInRoot()
+                    if (bounds != canvasBounds) canvasBounds = bounds
+                }
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)

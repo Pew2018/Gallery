@@ -193,4 +193,69 @@ class GridChromeTest {
         assertEquals(8, scrubPrefetchLimit(columns = 2, rows = 4))
         assertEquals(4, scrubPrefetchLimit(columns = 0, rows = 4))
     }
+
+    @Test
+    fun scrubExclusionCoversTheThumbAndItsGrabBand() {
+        // 100px thumb at y=400 on a 1000px track, 20px grab band, cap far above that.
+        val middle = scrubExclusion(
+            trackPx = 1000f,
+            thumbTopFraction = 0.4f,
+            thumbLengthFraction = 0.1f,
+            minThumbPx = 28f,
+            grabBandPx = 20f,
+            maxHeightPx = 400f,
+        )
+        assertClose(380f, middle.topPx)
+        assertClose(140f, middle.heightPx)
+
+        // Band above the top of the track is clipped, not pushed onto the thumb.
+        val top = scrubExclusion(
+            trackPx = 1000f,
+            thumbTopFraction = 0f,
+            thumbLengthFraction = 0.1f,
+            minThumbPx = 28f,
+            grabBandPx = 20f,
+            maxHeightPx = 400f,
+        )
+        assertClose(0f, top.topPx)
+        assertClose(120f, top.heightPx)
+    }
+
+    @Test
+    fun scrubExclusionStaysUnderTheSystemCap() {
+        // A thumb taller than the cap keeps the middle 180px, not the whole track.
+        // The system drops an exclusion taller than about 200dp for the entire edge.
+        val tall = scrubExclusion(
+            trackPx = 2000f,
+            thumbTopFraction = 0f,
+            thumbLengthFraction = 0.5f,
+            minThumbPx = 28f,
+            grabBandPx = 20f,
+            maxHeightPx = 180f,
+        )
+        assertClose(180f, tall.heightPx)
+        assertClose(410f, tall.topPx)
+        assertTrue(tall.topPx >= 0f)
+        assertTrue(tall.topPx + tall.heightPx <= 2000f)
+
+        val empty = scrubExclusion(
+            trackPx = 0f,
+            thumbTopFraction = 0f,
+            thumbLengthFraction = 1f,
+            minThumbPx = 28f,
+            grabBandPx = 14f,
+            maxHeightPx = 180f,
+        )
+        assertClose(0f, empty.heightPx)
+        val nan = scrubExclusion(
+            trackPx = 1000f,
+            thumbTopFraction = Float.NaN,
+            thumbLengthFraction = Float.NaN,
+            minThumbPx = 28f,
+            grabBandPx = 14f,
+            maxHeightPx = 180f,
+        )
+        assertTrue(nan.topPx >= 0f)
+        assertTrue(nan.heightPx <= 180f)
+    }
 }

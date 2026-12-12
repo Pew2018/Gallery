@@ -161,6 +161,49 @@ fun flatIndexForSlot(groups: List<GroupSpan>, showHeaders: Boolean, slot: Int): 
     return null
 }
 
+/**
+ * Vertical slice of the scrub hit canvas that must stay out of the system back gesture.
+ *
+ * [topPx] and [heightPx] are in the canvas's local pixels. A zero height means "exclude nothing".
+ */
+data class ScrubExclusion(val topPx: Float, val heightPx: Float)
+
+/**
+ * Exclusion around the scrub thumb, capped so the system will actually honour it.
+ *
+ * Each vertical edge only keeps about 200dp of exclusion; anything taller is dropped
+ * for the whole edge, which is why this is not the full track. The rect is the thumb
+ * plus [grabBandPx] on either side — the same band a press may grab — and when that
+ * is taller than [maxHeightPx] it keeps the middle of the thumb. The press has to
+ * already sit inside this rect: the system decides at the down, not during the drag.
+ */
+fun scrubExclusion(
+    trackPx: Float,
+    thumbTopFraction: Float,
+    thumbLengthFraction: Float,
+    minThumbPx: Float,
+    grabBandPx: Float,
+    maxHeightPx: Float,
+): ScrubExclusion {
+    if (trackPx <= 0f || maxHeightPx <= 0f || trackPx.isNaN() || maxHeightPx.isNaN()) {
+        return ScrubExclusion(0f, 0f)
+    }
+    val length = if (thumbLengthFraction.isNaN()) 0f else thumbLengthFraction.coerceIn(0f, 1f)
+    val topFraction = if (thumbTopFraction.isNaN()) 0f else thumbTopFraction.coerceIn(0f, 1f)
+    val minThumb = minThumbPx.coerceAtLeast(0f).coerceAtMost(trackPx)
+    val thumbHeight = (trackPx * length).coerceIn(minThumb, trackPx)
+    val thumbTop = (trackPx * topFraction).coerceIn(0f, (trackPx - thumbHeight).coerceAtLeast(0f))
+    val band = grabBandPx.coerceAtLeast(0f)
+    val rawTop = (thumbTop - band).coerceAtLeast(0f)
+    val rawBottom = (thumbTop + thumbHeight + band).coerceAtMost(trackPx)
+    val rawHeight = (rawBottom - rawTop).coerceAtLeast(0f)
+    val cap = maxHeightPx.coerceAtMost(trackPx)
+    if (rawHeight <= cap) return ScrubExclusion(rawTop, rawHeight)
+    val center = thumbTop + thumbHeight / 2f
+    val top = (center - cap / 2f).coerceIn(0f, (trackPx - cap).coerceAtLeast(0f))
+    return ScrubExclusion(top, cap)
+}
+
 /** How many items to warm around a scrub landing. About four rows. */
 fun scrubPrefetchLimit(columns: Int, rows: Int = 4): Int =
     (columns.coerceAtLeast(1) * rows.coerceAtLeast(1)).coerceAtLeast(1)
