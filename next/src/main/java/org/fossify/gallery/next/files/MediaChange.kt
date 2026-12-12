@@ -228,6 +228,9 @@ class FileMediaChangeExecutor(
     ): Pair<MediaChangeResult, DiskMutationEffect?> {
         val byId = snapshot.items.associateBy { it.id }
         val removed = LinkedHashSet<String>()
+        // Ids that left the disk for good (already in the bin). Moved files stay out of this
+        // set: the host uses it to drop selection and favourites, and a move still has a row.
+        val permanentlyRemoved = LinkedHashSet<String>()
         val prefixes = LinkedHashSet<String>()
         val upserted = ArrayList<MediaItem>()
         val remap = LinkedHashMap<String, String>()
@@ -248,6 +251,7 @@ class FileMediaChangeExecutor(
                 val directory = file.isDirectory
                 if (deleteRecursivelyQuiet(file)) {
                     removed.add(id)
+                    permanentlyRemoved.add(id)
                     affected.add(parentFolderPath(id))
                     if (directory) prefixes.add(id)
                 } else {
@@ -292,6 +296,7 @@ class FileMediaChangeExecutor(
             messageCount = failures,
             affectedFolderPaths = affected,
             pathRemap = remap,
+            removedIds = permanentlyRemoved,
             removedPrefixes = prefixes,
         ) to DiskMutationEffect(
             removedIds = removed,

@@ -58,7 +58,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -66,6 +68,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -166,6 +169,21 @@ fun FolderListHome(
     }
     var albumDeleteSelected by remember { mutableStateOf<List<String>?>(null) }
     var pendingDeleteAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
+    var folderDeleteBeat by remember { mutableIntStateOf(0) }
+    var folderDeletePaths by remember { mutableStateOf<List<String>>(emptyList()) }
+    var folderDeleteAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
+    LaunchedEffect(folderDeleteBeat) {
+        if (folderDeleteBeat == 0) return@LaunchedEffect
+        val album = folderDeleteAlbum
+        val paths = folderDeletePaths
+        awaitDialogWindowGone()
+        if (album != null) {
+            onDeleteAlbum(album)
+        } else if (paths.isNotEmpty()) {
+            onSelectionAction(ContentShortcutAction.Delete, paths)
+            onClearSelection()
+        }
+    }
     var folderDestAction by remember { mutableStateOf<String?>(null) } // copy | move
     var folderDestAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
     var folderDestPath by remember { mutableStateOf("") }
@@ -536,14 +554,24 @@ fun FolderListHome(
         AlertDialog(
             onDismissRequest = { albumDeleteSelected = null },
             title = { Text(text = stringResource(R.string.action_delete_confirm_title)) },
-            text = { Text(text = stringResource(R.plurals.action_delete_permanent_warning, count)) },
+            text = {
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.action_delete_permanent_warning,
+                        count,
+                        count,
+                    ),
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
                         albumDeleteSelected = null
-                        // Folders go to the recycle bin, matches the media delete path.
-                        onSelectionAction(ContentShortcutAction.Delete, paths)
-                        onClearSelection()
+                        // Same window teardown as a file delete: start the move only
+                        // after this dialog is gone, or the process dies first.
+                        folderDeleteAlbum = null
+                        folderDeletePaths = paths
+                        folderDeleteBeat += 1
                     },
                 ) {
                     Text(
@@ -570,8 +598,11 @@ fun FolderListHome(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        val target = album
                         pendingDeleteAlbum = null
-                        onDeleteAlbum(album)
+                        folderDeletePaths = emptyList()
+                        folderDeleteAlbum = target
+                        folderDeleteBeat += 1
                     },
                 ) {
                     Text(text = stringResource(R.string.action_confirm))

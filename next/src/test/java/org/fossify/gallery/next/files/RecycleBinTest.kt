@@ -161,6 +161,35 @@ class RecycleBinTest {
     }
 
     @Test
+    fun deleteInsideRecycleRemovesTheFileAndReportsIt() {
+        val primary = temp.newFolder("primary")
+        val primaryPath = normalizeAbsolutePath(primary.absolutePath)
+        val root = recycleRoot(primaryPath)
+        val file = File(root, "DCIM/a.jpg")
+        file.parentFile?.mkdirs()
+        file.writeText("a")
+        val id = normalizeAbsolutePath(file.absolutePath)
+        val item = mediaItem(id, "a.jpg")
+        val snapshot = IndexSnapshot(
+            generation = 1L,
+            folders = emptyList(),
+            items = listOf(item),
+            accessLevel = AccessLevel.AllFiles,
+            complete = true,
+            scannedAt = 1L,
+        )
+        val (result, effect) = FileMediaChangeExecutor(primaryPath).apply(
+            MediaChange.DeleteToRecycle(listOf(id)),
+            snapshot,
+        )
+        assertTrue(result.ok)
+        assertFalse(file.exists())
+        assertEquals(setOf(id), result.removedIds)
+        val patched = patchSnapshot(snapshot, effect!!, generation = 2)
+        assertTrue(patched.items.isEmpty())
+    }
+
+    @Test
     fun recycleDeleteRefusesTheRecycleRootItself() {
         val primary = temp.newFolder("primary")
         val primaryPath = normalizeAbsolutePath(primary.absolutePath)

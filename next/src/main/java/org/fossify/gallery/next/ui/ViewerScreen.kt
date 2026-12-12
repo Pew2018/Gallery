@@ -353,12 +353,14 @@ fun ViewerScreen(
     var frozenChrome by remember { mutableStateOf<Boolean?>(null) }
     var backWhileClosing by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    // Second step for the permanent branch: the choice dialog hands off here
-    // instead of deleting, so the irreversible path costs two taps.
-    var confirmPermanent by remember { mutableStateOf(false) }
+    var deleteSurface by remember { mutableStateOf(DeleteSurface.None) }
     var deleteStep by remember { mutableStateOf(DeleteCommit.None) }
     var deleteBeat by remember { mutableIntStateOf(0) }
+    var deleteIds by remember { mutableStateOf<List<String>>(emptyList()) }
+    // Id of the in-app video that is actually playing, if any. Keyed by id so a
+    // neighbour page leaving the pager cannot clear the page that is on screen.
+    var playingVideoId by remember { mutableStateOf<String?>(null) }
+    val videoHoldingScreen = playingVideoId != null
     var detailsOpen by remember { mutableStateOf(false) }
     var dismiss by remember { mutableStateOf(DismissDrag.Zero) }
     /** The page the viewer opened on: only that one may fall back to `heroCell`. */
@@ -564,33 +566,18 @@ fun ViewerScreen(
             }
         }
     }
-    // Consumes a delete tap one frame after the dialog that was on screen has left: closing
-    // that window and opening the next (or starting the change) in one composition pass is a
-    // window swap in a single frame, and when it goes wrong the process dies before the
-    // executor has touched the disk. See [DeleteCommit].
+    // Disk work waits until the confirm window has finished tearing down. See
+    // [awaitDialogWindowGone]. The id is the one the tap captured, not whichever
+    // page is current two frames later.
     LaunchedEffect(deleteBeat) {
         if (deleteBeat == 0) return@LaunchedEffect
-        val id = session.ids.getOrNull(pagerState.currentPage)
-        when (deleteStep) {
-            DeleteCommit.None -> Unit
-            DeleteCommit.ChoiceToPermanent -> {
-                confirmDelete = false
-                withFrameNanos { }
-                confirmPermanent = true
-            }
-            DeleteCommit.ToRecycle -> {
-                confirmDelete = false
-                withFrameNanos { }
-                if (id != null) onDelete(listOf(id))
-                requestClose()
-            }
-            DeleteCommit.Permanent -> {
-                confirmPermanent = false
-                withFrameNanos { }
-                if (id != null) onDeletePermanent(listOf(id))
-                requestClose()
-            }
-        }
+        val step = deleteStep
+        val ids = deleteIds
+        if (step != DeleteCommit.ToRecycle && step != DeleteCommit.Permanent) return@LaunchedEffect
+        awaitDialogWindowGone()
+        if (ids.isEmpty()) return@LaunchedEffect
+        if (step == DeleteCommit.ToRecycle) onDelete(ids) else onDeletePermanent(ids)
+        requestClose()
     }
     // Enabled for the whole lifetime of the overlay, including the close flight. Disabling
     // it while `closing` left a window with no enabled back callback at all — the host's
@@ -680,7 +667,7 @@ fun ViewerScreen(
         if (host.requestedOrientation != next) host.requestedOrientation = next
     }
 
-    DisposableEffect(prefs.maxBrightness, prefs.keepScreenOn, prefs.showInCutout) {
+    DisposableEffect(prefs.maxBrightness, prefs.keepScreenOn, prefs.showInCutout, videoHoldingScreen) {
         val window = activity?.window
         val layout = window?.attributes
         val oldBrightness = layout?.screenBrightness
@@ -689,8 +676,11 @@ fun ViewerScreen(
             layout.screenBrightness = 1f
             window.attributes = layout
         }
-        if (prefs.keepScreenOn) {
+        // Playback holds the screen on its own. The preference still does, for stills too.
+        if (prefs.keepScreenOn || videoHoldingScreen) {
             window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
         onDispose {
             if (layout != null && window != null && oldBrightness != null) {
@@ -1043,7 +1033,11 @@ fun ViewerScreen(
                     contentTopPx = mediaTopPx,
                     // Frozen while the viewer closes: growing the video at the start of
                     // its close flight reads as a jump.
-                    transportInset = if (chromeShown) VideoTransportHeight else 0.dp,
+                    transportInset = if (chromeShown && !prefs.useSystemVideoPlayer) {
+                        VideoTransportHeight
+                    } else {
+                        0.dp
+                    },
                     flightFrame = pagePose,
                     clipRadiusDp = if (isCurrent) poseCorner else 0f,
                     shadowElevationDp = if (isCurrent) closeElevation else 0f,
@@ -1054,6 +1048,9 @@ fun ViewerScreen(
                     },
                     onFitReady = {
                         if (isCurrent) fitReady = true
+                    },
+                    onHoldingScreen = { id, holding ->
+                        playingVideoId = if (holding) id else playingVideoId.takeIf { it != id }
                     },
                     modifier = pageModifier,
                 )
@@ -1329,7 +1326,17 @@ fun ViewerScreen(
                         enabled = chromeInteractive,
                         contentColor = chromeContent,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
-                        onClick = { if (currentItem != null) confirmDelete = true },
+                        onClick = {
+                            val item = currentItem ?: return@ViewerAction
+                            deleteIds = listOf(item.id)
+                            deleteSurface = if (
+                                recycleRoot != null && isUnderRecycle(item.id, recycleRoot)
+                            ) {
+                                DeleteSurface.RecycleConfirm
+                            } else {
+                                DeleteSurface.Choice
+                            }
+                        },
                     )
                 }
             }
@@ -1407,90 +1414,90 @@ fun ViewerScreen(
         }
     }
 
-    if (confirmDelete) {
-        val item = currentItem
-        val alreadyInRecycle = item != null && recycleRoot != null &&
-            isUnderRecycle(item.id, recycleRoot)
-        if (alreadyInRecycle) {
-            AlertDialog(
-                onDismissRequest = { confirmDelete = false },
-                title = { Text(text = stringResource(R.string.action_delete_confirm_title)) },
-                text = {
-                    Text(text = pluralStringResource(R.plurals.action_delete_permanent_message, 1, 1))
-                },
-                confirmButton = {
+    if (deleteSurface != DeleteSurface.None) {
+        val permanentStep = deleteSurface == DeleteSurface.Permanent
+        val recycleOnly = deleteSurface == DeleteSurface.RecycleConfirm
+        fun commit(step: DeleteCommit) {
+            val id = deleteIds.firstOrNull() ?: currentItem?.id ?: return
+            deleteIds = listOf(id)
+            deleteStep = step
+            deleteBeat += 1
+            deleteSurface = DeleteSurface.None
+        }
+        AlertDialog(
+            onDismissRequest = { deleteSurface = DeleteSurface.None },
+            title = {
+                Text(
+                    text = stringResource(
+                        if (permanentStep) {
+                            R.string.action_delete_permanent_title
+                        } else {
+                            R.string.action_delete_confirm_title
+                        },
+                    ),
+                )
+            },
+            text = {
+                Text(
+                    text = when {
+                        permanentStep -> pluralStringResource(
+                            R.plurals.action_delete_permanent_warning,
+                            1,
+                            1,
+                        )
+                        recycleOnly -> pluralStringResource(
+                            R.plurals.action_delete_permanent_message,
+                            1,
+                            1,
+                        )
+                        else -> stringResource(R.string.action_delete_choice_message)
+                    },
+                )
+            },
+            confirmButton = {
+                if (permanentStep || recycleOnly) {
                     TextButton(
                         onClick = {
-                            // Already in the bin: this is a permanent delete, one confirm.
-                            deleteStep = DeleteCommit.ToRecycle
-                            deleteBeat += 1
+                            commit(if (recycleOnly) DeleteCommit.ToRecycle else DeleteCommit.Permanent)
                         },
                     ) {
-                        Text(text = stringResource(R.string.action_confirm))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { confirmDelete = false }) {
-                        Text(text = stringResource(R.string.album_cancel))
-                    }
-                },
-            )
-        } else {
-            AlertDialog(
-                onDismissRequest = { confirmDelete = false },
-                title = { Text(text = stringResource(R.string.action_delete_confirm_title)) },
-                text = { Text(text = stringResource(R.string.action_delete_choice_message)) },
-                // Two actions and no cancel: the scrim and back dismiss instead.
-                // The recoverable path holds the trailing edge; the irreversible
-                // one sits a step in from it.
-                confirmButton = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(
-                            onClick = {
-                                deleteStep = DeleteCommit.ChoiceToPermanent
-                                deleteBeat += 1
+                        Text(
+                            text = stringResource(
+                                if (permanentStep) {
+                                    R.string.action_delete_permanent_action
+                                } else {
+                                    R.string.action_confirm
+                                },
+                            ),
+                            color = if (permanentStep) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primary
                             },
-                        ) {
+                        )
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { deleteSurface = DeleteSurface.Permanent }) {
                             Text(
                                 text = stringResource(R.string.action_delete_permanent),
                                 color = MaterialTheme.colorScheme.error,
                             )
                         }
-                        TextButton(
-                            onClick = {
-                                deleteStep = DeleteCommit.ToRecycle
-                                deleteBeat += 1
-                            },
-                        ) {
+                        TextButton(onClick = { commit(DeleteCommit.ToRecycle) }) {
                             Text(text = stringResource(R.string.action_delete_to_recycle))
                         }
                     }
-                },
-            )
-        }
-    }
-    if (confirmPermanent) {
-        AlertDialog(
-            onDismissRequest = { confirmPermanent = false },
-            title = { Text(text = stringResource(R.string.action_delete_permanent_title)) },
-            text = { Text(text = pluralStringResource(R.plurals.action_delete_permanent_warning, 1, 1)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        deleteStep = DeleteCommit.Permanent
-                        deleteBeat += 1
-                    },
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_delete_permanent_action),
-                        color = MaterialTheme.colorScheme.error,
-                    )
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { confirmPermanent = false }) {
-                    Text(text = stringResource(R.string.album_cancel))
+            dismissButton = if (permanentStep || recycleOnly) {
+                {
+                    TextButton(onClick = { deleteSurface = DeleteSurface.None }) {
+                        Text(text = stringResource(R.string.album_cancel))
+                    }
                 }
+            } else {
+                null
             },
         )
     }
@@ -2420,6 +2427,8 @@ private fun VideoPage(
     reveal: Boolean,
     onOrientedSize: (IntSize) -> Unit,
     onFitReady: () -> Unit,
+    /** Current page only. [holding] is true while this page's player is actually playing. */
+    onHoldingScreen: (pageId: String, holding: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -2604,6 +2613,12 @@ private fun VideoPage(
             if (looping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
     }
     var playing by remember(item.id) { mutableStateOf(player.isPlaying) }
+    if (isCurrent) {
+        DisposableEffect(playing) {
+            onHoldingScreen(item.id, playing)
+            onDispose { onHoldingScreen(item.id, false) }
+        }
+    }
     var ended by remember(item.id) {
         mutableStateOf(player.playbackState == Player.STATE_ENDED)
     }
@@ -2669,6 +2684,10 @@ private fun VideoPage(
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "video-first-frame",
     )
+    // The transport band occupies [transportInset], which is padding on the stage.
+    // Putting the band inside that padding left an empty strip the same height
+    // between the controls and the action bar.
+    Box(modifier = Modifier.fillMaxSize()) {
     Box(modifier = framed.then(stageMatte)) {
         Box(
             modifier = Modifier
@@ -2739,9 +2758,8 @@ private fun VideoPage(
                     }
                 },
         )
-        // D051: the transport is the first band of the docked bottom chrome, not a pill
-        // floating over the video. The page reserves [transportInset] for it, so it sits
-        // flush above the action bar and covers nothing.
+    }
+        if (flightFrame == null && transportInset > 0.dp) {
         AnimatedVisibility(
             visible = chromeVisible,
             enter = fadeIn(animationSpec = tween(120)),
@@ -2789,12 +2807,11 @@ private fun VideoPage(
                         looping = next
                         onViewerPrefs(prefs.copy(videoLoop = next))
                     },
-                    // Flush with the action bar: the pager already reserves this band's
-                    // height, so this is the bottom edge of the media viewport.
                     modifier = Modifier,
                 )
             }
         }
+    }
     }
     }
 }

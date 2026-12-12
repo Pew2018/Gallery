@@ -282,17 +282,14 @@ fun ContentGridScreen(
     var filterOpen by remember { mutableStateOf(false) }
     var viewOpen by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    // Second step for the permanent branch: the choice dialog hands off here
-    // instead of deleting, so the irreversible path costs two taps.
-    var confirmPermanent by remember { mutableStateOf(false) }
-    // Every step above commits a frame later. Tearing one dialog window down and opening
-    // the next (or starting the delete) inside a single composition pass is a window swap
-    // in one frame; when it goes wrong it takes the process down before the executor has
-    // touched the disk, which reads as "flash, and nothing was deleted".
+    // One dialog window for the whole confirm. Switching Choice → Permanent only
+    // changes the copy; destroying the window and opening another is what crashed.
+    var deleteSurface by remember { mutableStateOf(DeleteSurface.None) }
     var deleteStep by remember { mutableStateOf(DeleteCommit.None) }
     var deleteBeat by remember { mutableIntStateOf(0) }
+    var deleteIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var confirmEmpty by remember { mutableStateOf(false) }
+    var emptyBeat by remember { mutableIntStateOf(0) }
     var renameTarget by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
     var resizeOpen by remember { mutableStateOf(false) }
@@ -320,30 +317,21 @@ fun ContentGridScreen(
     }
     val selecting = selection.selecting
     val selectedList = selection.ids.toList()
-    // Consumes the tap that asked for a delete step, one frame after the dialog that was
-    // on screen has left. See the note on [DeleteCommit].
+    // The disk change starts only after the confirm window has left and its teardown
+    // frame has passed. See [awaitDialogWindowGone].
     LaunchedEffect(deleteBeat) {
         if (deleteBeat == 0) return@LaunchedEffect
-        when (deleteStep) {
-            DeleteCommit.None -> Unit
-            DeleteCommit.ChoiceToPermanent -> {
-                // Two beats: the choice dialog leaves this frame, the confirmation arrives
-                // on the next one.
-                confirmDelete = false
-                withFrameNanos { }
-                confirmPermanent = true
-            }
-            DeleteCommit.ToRecycle -> {
-                confirmDelete = false
-                withFrameNanos { }
-                onDelete(selectedList)
-            }
-            DeleteCommit.Permanent -> {
-                confirmPermanent = false
-                withFrameNanos { }
-                onDeletePermanent(selectedList)
-            }
-        }
+        val step = deleteStep
+        val ids = deleteIds
+        if (step != DeleteCommit.ToRecycle && step != DeleteCommit.Permanent) return@LaunchedEffect
+        awaitDialogWindowGone()
+        if (ids.isEmpty()) return@LaunchedEffect
+        if (step == DeleteCommit.ToRecycle) onDelete(ids) else onDeletePermanent(ids)
+    }
+    LaunchedEffect(emptyBeat) {
+        if (emptyBeat == 0) return@LaunchedEffect
+        awaitDialogWindowGone()
+        onEmptyRecycle()
     }
     // Counted here, off the snapshot the grid is already sorted from: the composer must not
     // walk the whole index on every recomposition of the top bar.
@@ -557,7 +545,9 @@ fun ContentGridScreen(
             selectedList = selectedList,
             favoriteIds = favoriteIds,
             onShare = onShare,
-            onDelete = { confirmDelete = true },
+            onDelete = {
+                deleteSurface = if (isRecycleBin) DeleteSurface.RecycleConfirm else DeleteSurface.Choice
+            },
             onRestore = {
                 onRestore(selectedList)
                 onClearSelection()
@@ -623,7 +613,9 @@ fun ContentGridScreen(
                 menuExpanded = moreOpen,
                 onMenuOpen = { moreOpen = true },
                 onMenuDismiss = { moreOpen = false },
-                onDelete = { confirmDelete = true },
+                onDelete = {
+                    deleteSurface = if (isRecycleBin) DeleteSurface.RecycleConfirm else DeleteSurface.Choice
+                },
                 deleteEnabled = true,
             ) {
                 // One popup, every action: the groups are shapes, and the only rows the menu
@@ -1309,55 +1301,71 @@ fun ContentGridScreen(
             }
     }
 
-    if (confirmDelete) {
-        if (isRecycleBin) {
-            AlertDialog(
-                onDismissRequest = { confirmDelete = false },
-                title = { Text(text = stringResource(R.string.action_delete_confirm_title)) },
-                text = {
-                    Text(
-                        text = stringResource(
+    if (deleteSurface != DeleteSurface.None) {
+        val count = selection.size
+        val permanentStep = deleteSurface == DeleteSurface.Permanent
+        val recycleOnly = deleteSurface == DeleteSurface.RecycleConfirm
+        AlertDialog(
+            onDismissRequest = { deleteSurface = DeleteSurface.None },
+            title = {
+                Text(
+                    text = stringResource(
+                        if (permanentStep) {
+                            R.string.action_delete_permanent_title
+                        } else {
+                            R.string.action_delete_confirm_title
+                        },
+                    ),
+                )
+            },
+            text = {
+                Text(
+                    text = when {
+                        permanentStep -> pluralStringResource(
+                            R.plurals.action_delete_permanent_warning,
+                            count,
+                            count,
+                        )
+                        recycleOnly -> pluralStringResource(
                             R.plurals.action_delete_permanent_message,
-                            selection.size,
-                            selection.size,
-                        ),
-                    )
-                },
-                confirmButton = {
+                            count,
+                            count,
+                        )
+                        else -> stringResource(R.string.action_delete_choice_message)
+                    },
+                )
+            },
+            // Choice has no cancel button: the scrim and back dismiss it.
+            // The recoverable action holds the trailing edge.
+            confirmButton = {
+                if (permanentStep || recycleOnly) {
                     TextButton(
                         onClick = {
-                            // The host prunes the ids that actually left the index once the
-                            // change lands, so a failed delete keeps the selection to retry.
-                            deleteStep = DeleteCommit.ToRecycle
+                            deleteIds = selection.ids.toList()
+                            deleteStep = if (recycleOnly) DeleteCommit.ToRecycle else DeleteCommit.Permanent
                             deleteBeat += 1
+                            deleteSurface = DeleteSurface.None
                         },
                     ) {
-                        Text(text = stringResource(R.string.action_confirm))
+                        Text(
+                            text = stringResource(
+                                if (permanentStep) {
+                                    R.string.action_delete_permanent_action
+                                } else {
+                                    R.string.action_confirm
+                                },
+                            ),
+                            color = if (permanentStep) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
+                        )
                     }
-                },
-                dismissButton = {
-                    TextButton(onClick = { confirmDelete = false }) {
-                        Text(text = stringResource(R.string.album_cancel))
-                    }
-                },
-            )
-        } else {
-            AlertDialog(
-                onDismissRequest = { confirmDelete = false },
-                title = { Text(text = stringResource(R.string.action_delete_confirm_title)) },
-                text = { Text(text = stringResource(R.string.action_delete_choice_message)) },
-                // Two actions and no cancel: the scrim and back dismiss instead.
-                // The recoverable path holds the trailing edge; the irreversible
-                // one sits a step in from it.
-                confirmButton = {
+                } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(
-                            onClick = {
-                                // Hands off to the confirmation instead of deleting: the
-                                // irreversible path costs one more surface.
-                                deleteStep = DeleteCommit.ChoiceToPermanent
-                                deleteBeat += 1
-                            },
+                            onClick = { deleteSurface = DeleteSurface.Permanent },
                         ) {
                             Text(
                                 text = stringResource(R.string.action_delete_permanent),
@@ -1366,46 +1374,25 @@ fun ContentGridScreen(
                         }
                         TextButton(
                             onClick = {
+                                deleteIds = selection.ids.toList()
                                 deleteStep = DeleteCommit.ToRecycle
                                 deleteBeat += 1
+                                deleteSurface = DeleteSurface.None
                             },
                         ) {
                             Text(text = stringResource(R.string.action_delete_to_recycle))
                         }
                     }
-                },
-            )
-        }
-    }
-    if (confirmPermanent) {
-        AlertDialog(
-            onDismissRequest = { confirmPermanent = false },
-            title = { Text(text = stringResource(R.string.action_delete_permanent_title)) },
-            text = {
-                Text(
-                    text = stringResource(
-                        R.plurals.action_delete_permanent_warning,
-                        selection.size,
-                    ),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        deleteStep = DeleteCommit.Permanent
-                        deleteBeat += 1
-                    },
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_delete_permanent_action),
-                        color = MaterialTheme.colorScheme.error,
-                    )
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { confirmPermanent = false }) {
-                    Text(text = stringResource(R.string.album_cancel))
+            dismissButton = if (permanentStep || recycleOnly) {
+                {
+                    TextButton(onClick = { deleteSurface = DeleteSurface.None }) {
+                        Text(text = stringResource(R.string.album_cancel))
+                    }
                 }
+            } else {
+                null
             },
         )
     }
@@ -1418,7 +1405,7 @@ fun ContentGridScreen(
                 TextButton(
                     onClick = {
                         confirmEmpty = false
-                        onEmptyRecycle()
+                        emptyBeat += 1
                     },
                 ) {
                     Text(text = stringResource(R.string.action_confirm))
@@ -2331,10 +2318,31 @@ private fun runShortcutAction(
 }
 
 /**
- * Which delete step a tap asked for. Only ever consumed one frame later, so the dialog
- * that was on screen is gone before the next surface opens or the change starts.
+ * Which confirm copy the single delete dialog is showing.
+ *
+ * [Permanent] replaces [Choice] inside that same window. A second [AlertDialog] used to
+ * be created in the frame the first one was destroyed, and that window swap took the
+ * process down before the delete ran.
+ */
+internal enum class DeleteSurface { None, Choice, Permanent, RecycleConfirm }
+
+/**
+ * Disk work a confirm asked for. Consumed only after [awaitDialogWindowGone], so the
+ * confirm window is gone before anything touches the files.
  */
 internal enum class DeleteCommit { None, ChoiceToPermanent, ToRecycle, Permanent }
+
+/**
+ * Two frames after the dialog leaves composition.
+ *
+ * The window is removed in the frame after the composable goes, not in the composition
+ * that dropped it. Starting the delete — or opening another dialog — on that teardown
+ * frame is the crash: the process dies in the window manager, and the executor never runs.
+ */
+internal suspend fun awaitDialogWindowGone() {
+    withFrameNanos { }
+    withFrameNanos { }
+}
 
 /**
  * Launches decoration: a scrub scroll, a thumbnail warm-up, a settle animation.
