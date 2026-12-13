@@ -30,7 +30,16 @@ sealed class MediaChange {
     data class Rename(val path: String, val newDisplayName: String) : MediaChange()
     data class Rotate(val paths: List<String>, val degreesClockwise: Int) : MediaChange()
     data class Resize(val paths: List<String>, val maxWidth: Int, val maxHeight: Int) : MediaChange()
-    data class FixTakenAt(val paths: List<String>, val takenAtEpochMs: Long) : MediaChange()
+    data class FixTakenAt(
+        val paths: List<String>,
+        val takenAtEpochMs: Long,
+        /**
+         * Also stamp the file's own modified time, which is what the grid sorts by, so the
+         * photo moves to where the new date puts it. Off by default: it is a second change
+         * to the file, and it reorders every library that sorts by date modified.
+         */
+        val setModifiedTime: Boolean = false,
+    ) : MediaChange()
     data class DeleteEmptyFolders(val folderPaths: List<String>) : MediaChange()
     data class DeleteFoldersToRecycle(val folderPaths: List<String>) : MediaChange()
     data class CopyFolder(val folderPath: String, val destinationParent: String) : MediaChange()
@@ -210,7 +219,8 @@ class FileMediaChangeExecutor(
             is MediaChange.Rename -> renameItem(change.path, change.newDisplayName, snapshot)
             is MediaChange.Rotate -> rotateItems(change.paths, change.degreesClockwise, snapshot)
             is MediaChange.Resize -> resizeItems(change.paths, change.maxWidth, change.maxHeight, snapshot)
-            is MediaChange.FixTakenAt -> fixTakenAt(change.paths, change.takenAtEpochMs, snapshot)
+            is MediaChange.FixTakenAt ->
+                fixTakenAt(change.paths, change.takenAtEpochMs, change.setModifiedTime, snapshot)
             is MediaChange.DeleteEmptyFolders -> deleteEmptyFolders(change.folderPaths)
             is MediaChange.DeleteFoldersToRecycle -> deleteFoldersToRecycle(change.folderPaths, snapshot)
             is MediaChange.CopyFolder -> copyFolder(change.folderPath, change.destinationParent, snapshot)
@@ -743,6 +753,7 @@ class FileMediaChangeExecutor(
     private fun fixTakenAt(
         paths: List<String>,
         takenAtEpochMs: Long,
+        setModifiedTime: Boolean,
         snapshot: IndexSnapshot,
     ): Pair<MediaChangeResult, DiskMutationEffect?> {
         val editor = imageEditor
@@ -760,11 +771,21 @@ class FileMediaChangeExecutor(
             // The file is the truth: a row that says "changed" while the EXIF still holds the
             // old date is worse than a failure the user can see, so an unwritten file counts
             // as a failure and is left out of the patch.
-            if (editor == null || !editor.writeTakenAt(File(id), takenAtEpochMs)) {
+            val file = File(id)
+            if (editor == null || !editor.writeTakenAt(file, takenAtEpochMs)) {
                 failures++
                 continue
             }
-            upserted.add(item.copy(takenAt = takenAtEpochMs))
+            // Optional second change (D084). The grid's default order is date modified, so a
+            // library that sorts that way would otherwise not move the photo at all. A refused
+            // setLastModified is not a failure: the capture date, the part the user asked for,
+            // did land.
+            val modified = if (setModifiedTime && file.setLastModified(takenAtEpochMs)) {
+                takenAtEpochMs
+            } else {
+                item.modifiedAt
+            }
+            upserted.add(item.copy(takenAt = takenAtEpochMs, modifiedAt = modified))
             affected.add(item.folderPath)
         }
         if (upserted.isEmpty()) {

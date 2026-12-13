@@ -1269,8 +1269,10 @@ internal fun GalleryLibrary(
                         onResize = { paths, width, height ->
                             dispatch(MediaChange.Resize(paths, width, height))
                         },
-                        onFixTakenAt = { paths, takenAtEpochMs ->
-                            dispatch(MediaChange.FixTakenAt(paths, takenAtEpochMs))
+                        onFixTakenAt = { paths, takenAtEpochMs, setModifiedTime ->
+                            dispatch(
+                                MediaChange.FixTakenAt(paths, takenAtEpochMs, setModifiedTime),
+                            )
                         },
                         onHideItems = { paths -> dispatch(MediaChange.Hide(paths)) },
                         onToggleFavoriteFolder = { album ->

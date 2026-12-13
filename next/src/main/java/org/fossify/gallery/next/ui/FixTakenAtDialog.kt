@@ -3,19 +3,30 @@ package org.fossify.gallery.next.ui
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DisplayMode
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TimePickerState
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -27,6 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -35,21 +48,21 @@ import java.util.TimeZone
 import org.fossify.gallery.next.R
 
 /**
- * Date and time for "fix capture date" (D079).
+ * Date and time for "fix capture date" (D079, D083).
  *
- * Two steps because a [DatePicker] and a [TimePicker] do not fit one dialog: the calendar alone
- * is about 480dp tall and the clock about 300dp. The date comes first, its confirm button moves
- * on to the clock, and the clock's confirm is what applies — the picker is opened from the
- * action sheet, so nothing is written until the user has seen both.
+ * One window with three states - calendar, typed date, clock - instead of the two dialogs this
+ * used to swap between. The surface is a fixed size, and no state animates its own size: the jank
+ * came from Material's mode toggle running a size animation while the platform dialog window
+ * followed it and re-centred, with the keyboard animation landing on the same span of time.
  *
- * [initialEpochMs] seeds both steps with what the file already carries (its capture date, else
+ * [initialEpochMs] seeds every state with what the file already carries (its capture date, else
  * its modified date), so a wrong day only needs the day corrected.
  */
 @Composable
 fun FixTakenAtDialog(
     initialEpochMs: Long,
     onDismiss: () -> Unit,
-    onApply: (takenAtEpochMs: Long) -> Unit,
+    onApply: (takenAtEpochMs: Long, setModifiedTime: Boolean) -> Unit,
 ) {
     val zone = remember { TimeZone.getDefault() }
     val initial = remember(initialEpochMs) { localCalendar(initialEpochMs, zone) }
@@ -63,91 +76,289 @@ fun FixTakenAtDialog(
         initialMinute = initial.get(Calendar.MINUTE),
         is24Hour = DateFormat.is24HourFormat(context),
     )
+    var typing by remember { mutableStateOf(false) }
     var pickingTime by remember { mutableStateOf(false) }
+    var setModifiedTime by remember { mutableStateOf(false) }
+    var typed by remember(initialEpochMs) { mutableStateOf(TypedDate.fromUtcDay(dayInUtc(initial, zone))) }
+    val typedDay = typed.toUtcDay()
+    val pickedDay = if (typing) typedDay else dateState.selectedDateMillis
 
-    val pickedDay = dateState.selectedDateMillis
-    if (!pickingTime) {
-        DatePickerDialog(
-            onDismissRequest = onDismiss,
-            confirmButton = {
-                TextButton(
-                    enabled = pickedDay != null,
-                    onClick = { pickingTime = true },
-                ) {
-                    Text(text = stringResource(R.string.action_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss) {
-                    Text(text = stringResource(R.string.album_cancel))
-                }
-            },
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            // The window is the whole screen and the surface is ours to place. A platform-width
+            // window would resize itself around the content, which is what made the old toggle
+            // look like it was sliding.
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .imePadding()
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            DatePicker(
-                state = dateState,
-                // The default title resolves against the system locale, which can differ from
-                // the language picked inside the app.
-                title = {
-                    Text(
-                        text = stringResource(R.string.action_fix_taken),
-                        modifier = Modifier.padding(start = 24.dp, top = 16.dp, end = 12.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-            )
-        }
-    } else {
-        // A plain AlertDialog is too narrow for the clock, so the window is sized here and the
-        // surface is drawn the way DatePickerDialog draws it. The clock carries its own 24dp
-        // padding, so only the header and the buttons are inset here.
-        Dialog(
-            onDismissRequest = onDismiss,
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                // One height for all three states, capped by what the keyboard leaves. The sheet
+                // is top-aligned, so the keyboard takes the bottom edge and nothing the user is
+                // looking at moves.
+                val surfaceHeight = minOf(SheetHeight, maxHeight)
                 Surface(
+                    modifier = Modifier
+                        .widthIn(max = 400.dp)
+                        .fillMaxWidth()
+                        .height(surfaceHeight),
                     shape = MaterialTheme.shapes.extraLarge,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     tonalElevation = 6.dp,
                 ) {
-                    Column(modifier = Modifier.padding(bottom = 8.dp)) {
-                        Text(
-                            text = stringResource(R.string.action_fix_taken),
-                            modifier = Modifier.padding(start = 24.dp, top = 24.dp, end = 24.dp),
-                            style = MaterialTheme.typography.headlineSmall,
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Header(
+                            pickingTime = pickingTime,
+                            typing = typing,
+                            onToggleTyping = {
+                                if (typing) {
+                                    // Leaving typed input: carry the typed day, if it is a real
+                                    // one, so the calendar opens on it.
+                                    typedDay?.let { dateState.selectedDateMillis = it }
+                                } else {
+                                    // Entering it: start from whatever the calendar is showing.
+                                    dateState.selectedDateMillis?.let {
+                                        typed = TypedDate.fromUtcDay(it)
+                                    }
+                                }
+                                typing = !typing
+                            },
+                            onBackToCalendar = { pickingTime = false },
                         )
-                        TimePicker(state = timeState)
-                        Row(
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically,
+                                .weight(1f)
+                                .fillMaxWidth(),
                         ) {
-                            // "Cancel" drops the whole fix rather than walking back to the
-                            // calendar: a back label would be a new string in ten languages.
-                            TextButton(onClick = onDismiss) {
-                                Text(text = stringResource(R.string.album_cancel))
-                            }
-                            TextButton(
-                                enabled = pickedDay != null,
-                                onClick = {
-                                    val day = pickedDay ?: return@TextButton
-                                    onApply(combine(day, timeState.hour, timeState.minute, zone))
-                                },
-                            ) {
-                                Text(text = stringResource(R.string.action_confirm))
+                            when {
+                                pickingTime -> ClockStep(
+                                    timePicker = {
+                                        TimePicker(
+                                            state = timeState,
+                                            modifier = Modifier.align(Alignment.Center),
+                                        )
+                                    },
+                                    setModifiedTime = setModifiedTime,
+                                    onSetModifiedTime = { setModifiedTime = it },
+                                )
+                                typing -> TypedStep(
+                                    typed = typed,
+                                    typedDay = typedDay,
+                                    onChange = { typed = it },
+                                )
+                                // No built-in title (ours is above) and no mode toggle: the
+                                // calendar is the only thing this state shows.
+                                else -> DatePicker(
+                                    state = dateState,
+                                    showModeToggle = false,
+                                    title = null,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                             }
                         }
+                        Actions(
+                            confirmEnabled = pickedDay != null,
+                            onCancel = onDismiss,
+                            onConfirm = {
+                                if (!pickingTime) {
+                                    pickingTime = true
+                                } else {
+                                    val day = pickedDay
+                                    if (day != null) {
+                                        onApply(
+                                            combine(day, timeState.hour, timeState.minute, zone),
+                                            setModifiedTime,
+                                        )
+                                    }
+                                }
+                            },
+                        )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun Header(
+    pickingTime: Boolean,
+    typing: Boolean,
+    onToggleTyping: () -> Unit,
+    onBackToCalendar: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, end = 8.dp, top = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.action_fix_taken),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        if (pickingTime) {
+            TextButton(onClick = onBackToCalendar) {
+                Text(text = stringResource(R.string.search_back))
+            }
+        } else {
+            TextButton(onClick = onToggleTyping) {
+                Text(
+                    text = stringResource(
+                        if (typing) R.string.search_back else R.string.action_fix_taken_manual,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * One height for all three states (D083).
+ *
+ * Sized so the calendar is not cut off; the keyboard shrinks the sheet instead of the sheet
+ * resizing itself between states.
+ */
+private val SheetHeight = 540.dp
+
+private data class TypedDate(val year: String, val month: String, val day: String) {
+    fun toUtcDay(): Long? = typedDateUtc(
+        year = year.toIntOrNull(),
+        month = month.toIntOrNull(),
+        day = day.toIntOrNull(),
+    )
+
+    companion object {
+        /** The typed fields for the UTC day [utcMillis], zero-padded as the picker shows it. */
+        fun fromUtcDay(utcMillis: Long): TypedDate {
+            val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                timeInMillis = utcMillis
+            }
+            return TypedDate(
+                year = utc.get(Calendar.YEAR).toString(),
+                month = (utc.get(Calendar.MONTH) + 1).toString().padStart(2, '0'),
+                day = utc.get(Calendar.DAY_OF_MONTH).toString().padStart(2, '0'),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TypedStep(
+    typed: TypedDate,
+    typedDay: Long?,
+    onChange: (TypedDate) -> Unit,
+) {
+    // Year first in most of the world, but not all of it: the fields follow the locale's own
+    // order, so the same three numbers do not move around between languages.
+    val context = LocalContext.current
+    val order = remember(context) { DateFormat.getDateFormatOrder(context) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        DatePickerDefaults.DatePickerHeadline(
+            selectedDateMillis = typedDay,
+            displayMode = DisplayMode.Input,
+            dateFormatter = DatePickerDefaults.dateFormatter(),
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            order.forEachIndexed { index, symbol ->
+                val value = when (symbol) {
+                    'y' -> typed.year
+                    'M' -> typed.month
+                    else -> typed.day
+                }
+                val onValueChange: (String) -> Unit = when (symbol) {
+                    'y' -> { next -> onChange(typed.copy(year = next.take(4))) }
+                    'M' -> { next -> onChange(typed.copy(month = next.take(2))) }
+                    else -> { next -> onChange(typed.copy(day = next.take(2))) }
+                }
+                OutlinedTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    modifier = Modifier.weight(if (symbol == 'y') 1.5f else 1f),
+                    singleLine = true,
+                    // No label: the three boxes are the year, month and day of the date above
+                    // them, and a label per box would be three more strings in ten languages.
+                    isError = typedDay == null,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = if (index == order.lastIndex) ImeAction.Done else ImeAction.Next,
+                    ),
+                )
+            }
+        }
+        if (typedDay == null) {
+            Text(
+                text = stringResource(R.string.action_fix_taken_invalid_date),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ClockStep(
+    timePicker: @Composable () -> Unit,
+    setModifiedTime: Boolean,
+    onSetModifiedTime: (Boolean) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            timePicker()
+        }
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 24.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.action_fix_taken_set_modified),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            Switch(checked = setModifiedTime, onCheckedChange = onSetModifiedTime)
+        }
+    }
+}
+
+@Composable
+private fun Actions(
+    confirmEnabled: Boolean,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TextButton(onClick = onCancel) {
+            Text(text = stringResource(R.string.album_cancel))
+        }
+        TextButton(enabled = confirmEnabled, onClick = onConfirm) {
+            Text(text = stringResource(R.string.action_confirm))
         }
     }
 }
@@ -175,6 +386,31 @@ internal fun dayInUtc(local: Calendar, zone: TimeZone): Long {
     )
     return utc.timeInMillis
 }
+
+/**
+ * The UTC midnight of [year]-[month]-[day], or null when that day does not exist.
+ *
+ * Typed input cannot be trusted to be a date: 31 April passes any per-field range check, and a
+ * typed month of 13 has to be rejected rather than rolled into January, which is what a lenient
+ * [Calendar] does.
+ */
+internal fun typedDateUtc(year: Int?, month: Int?, day: Int?): Long? {
+    if (year == null || month == null || day == null) return null
+    if (year !in TypedYearRange) return null
+    if (month !in 1..12 || day !in 1..31) return null
+    val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
+    utc.clear()
+    utc.isLenient = false
+    utc.set(year, month - 1, day, 0, 0, 0)
+    return try {
+        utc.timeInMillis
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+}
+
+/** The year range the picker itself offers, so a typed year cannot land where it cannot go. */
+private val TypedYearRange = 1900..2100
 
 /** The instant [hour]:[minute] of the day [dayUtcMillis] names, read in [zone]. */
 internal fun combine(dayUtcMillis: Long, hour: Int, minute: Int, zone: TimeZone): Long {

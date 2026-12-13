@@ -1429,3 +1429,19 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 **代价**：太阳比 D081 再小 1.3 个百分点（44.4% → 43.1%）；天空与海面都在前景层，前景层面积变大，主题图标切换时差异更明显（但这是"日出"该有的样子）。按 108dp 全幅绘制的启动器上太阳只有 29.5%，仍比 App info 页小一圈，属于渲染器差异。
 
 **回滚**：背景恢复天/海两块矩形；前景只留太阳（`M38,54 A16,16 0 0 1 70,54 Z`）；monochrome 恢复单个拱。
+
+## D083 拍摄时间弹窗：一个窗口、三个状态、固定尺寸
+
+**背景**：D079 的弹窗有日期和时间两步，但用的是 M3 `DatePickerDialog` 的默认形态，切换"选择/手动输入"时卡顿，输入法弹出时更明显。源码层面是四段开销叠在一起：① `DatePicker` L1497 `AnimatedContent` + L1531 `SizeTransform(clip = true)`，每帧同时测量日历（42 格 + 月 pager）与输入态两棵子树；② 对话框窗口是平台默认宽度的 wrap_content，内容每帧变高变矮，窗口就每帧重新居中（两态高度差约 300dp，位移约 140dp）；③ `DateInput.kt` L227 在 `delay(DurationMedium2)`（300ms）后 `requestFocus()`，输入法恰好落在尺寸动画的尾巴上，系统再 resize 一次窗口；④ 日期→时间直接换窗口（销毁 `DatePickerDialog`、新建 `Dialog`），一帧黑加一次重排。另外 M3 1.5.0 把输入态做成了 `internal fun DateInputContent`，应用侧拿不到。
+
+**决定**：
+
+1. **一个 `Dialog`、三个状态**（日历 / 手动输入 / 时钟），`properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)`：窗口铺满，Surface 由我们摆放，平台不再跟着内容改窗口尺寸。
+2. **Surface 尺寸固定**（540dp，按 `BoxWithConstraints` 的可用高度封顶），顶对齐。状态切换只换内容，没有任何尺寸动画；键盘出现时是被 `imePadding()` 从底部吃掉，顶边不动，用户正在看的东西不移动。
+3. **不用 M3 的模式切换**：`showModeToggle = false`，`title = null`（标题我们自己画），日历态只放日历。切换按钮用现成文案（`action_fix_taken_manual` / `search_back`），不新增"上一步"。
+4. **手动输入自己实现**：三个数字输入框，顺序跟随 `DateFormat.getDateFormatOrder`（不同语言年月日顺序不同），`imeAction` 依次 Next/Done，不自动聚焦（不主动拉起输入法）。输入合法与否由纯函数 `typedDateUtc` 判定（拒绝 4 月 31 日、13 月、超出 1900..2100），非法时输入框 `isError` + 提示 + 确认按钮禁用。
+5. 钟表态多一个开关"同时改文件时间"（D084），放在钟表下方，用 `HorizontalDivider` 分隔。
+
+**代价**：手动输入比 M3 的单框输入少一个"整体格式"提示（靠上方的 headline 实时回显解析结果）；固定高度让手动输入态下方留白；切换不再有淡入淡出（瞬时替换），读起来会比 M3 生硬一点，但没有任何一帧在做布局。
+
+**回滚**：恢复 `DatePickerDialog` + `DatePicker(showModeToggle = true)` 的两段式弹窗与 M3 自带输入态；删除 `TypedStep` / `typedDateUtc` 与三条新文案。

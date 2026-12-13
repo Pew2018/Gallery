@@ -117,7 +117,7 @@ fun AccessHome(
     onRename: (String, String) -> Unit = { _, _ -> },
     onRotate: (List<String>) -> Unit = {},
     onResize: (List<String>, Int, Int) -> Unit = { _, _, _ -> },
-    onFixTakenAt: (List<String>, Long) -> Unit = { _, _ -> },
+    onFixTakenAt: (List<String>, Long, Boolean) -> Unit = { _, _, _ -> },
     onHideItems: (List<String>) -> Unit = {},
     onNavigateFavorites: () -> Unit = {},
     onNavigatePhotos: () -> Unit = {},

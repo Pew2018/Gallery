@@ -69,4 +69,39 @@ class FixTakenAtDialogTest {
         // Seconds are dropped, so a stamped date never carries a stray fraction.
         assertTrue(local.get(Calendar.SECOND) == 0)
     }
+
+    @Test
+    fun typedDateRejectsDaysThatDoNotExist() {
+        assertTrue(typedDateUtc(2024, 2, 29) != null)
+        assertTrue(typedDateUtc(2023, 2, 29) == null)
+        assertTrue(typedDateUtc(2024, 4, 31) == null)
+        assertTrue(typedDateUtc(2024, 13, 1) == null)
+        assertTrue(typedDateUtc(2024, 0, 1) == null)
+        assertTrue(typedDateUtc(2024, 1, 0) == null)
+        assertTrue(typedDateUtc(null, 1, 1) == null)
+        assertTrue(typedDateUtc(2024, null, 1) == null)
+    }
+
+    @Test
+    fun typedDateStaysInsideTheRangeThePickerCanShow() {
+        assertTrue(typedDateUtc(1899, 12, 31) == null)
+        assertTrue(typedDateUtc(2101, 1, 1) == null)
+        assertTrue(typedDateUtc(1900, 1, 1) != null)
+        assertTrue(typedDateUtc(2100, 12, 31) != null)
+    }
+
+    @Test
+    fun typedDateIsAUtcMidnightThatCombineThenReadsLocally() {
+        val day = requireNotNull(typedDateUtc(2021, 10, 15))
+        val utc = Calendar.getInstance(zone("UTC")).apply { timeInMillis = day }
+        assertEquals(0, utc.get(Calendar.HOUR_OF_DAY))
+        // The same day fed through the dialog's own conversion comes back as that local day.
+        val shanghai = zone("Asia/Shanghai")
+        val picked = combine(day, 7, 5, shanghai)
+        val local = Calendar.getInstance(shanghai).apply { timeInMillis = picked }
+        assertEquals(2021, local.get(Calendar.YEAR))
+        assertEquals(Calendar.OCTOBER, local.get(Calendar.MONTH))
+        assertEquals(15, local.get(Calendar.DAY_OF_MONTH))
+        assertEquals(7, local.get(Calendar.HOUR_OF_DAY))
+    }
 }

@@ -262,7 +262,7 @@ fun ContentGridScreen(
     onRename: (String, String) -> Unit = { _, _ -> },
     onRotate: (List<String>) -> Unit = {},
     onResize: (List<String>, Int, Int) -> Unit = { _, _, _ -> },
-    onFixTakenAt: (List<String>, Long) -> Unit = { _, _ -> },
+    onFixTakenAt: (List<String>, Long, Boolean) -> Unit = { _, _, _ -> },
     onHide: (List<String>) -> Unit = {},
     favoriteIds: Set<String> = emptySet(),
     onToggleFavorite: (List<String>) -> Unit = {},
@@ -1635,9 +1635,9 @@ fun ContentGridScreen(
         FixTakenAtDialog(
             initialEpochMs = seed?.takenAt ?: seed?.modifiedAt ?: System.currentTimeMillis(),
             onDismiss = { fixTakenPaths = null },
-            onApply = { takenAtEpochMs ->
+            onApply = { takenAtEpochMs, setModifiedTime ->
                 fixTakenPaths = null
-                onFixTakenAt(paths, takenAtEpochMs)
+                onFixTakenAt(paths, takenAtEpochMs, setModifiedTime)
                 onClearSelection()
             },
         )

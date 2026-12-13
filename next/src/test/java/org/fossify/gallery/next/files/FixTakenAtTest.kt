@@ -102,8 +102,7 @@ class FixTakenAtTest {
     }
 
     @Test
-    fun noEditorAndAVideoBothCountAsFailures() {
-        val primary = temp.newFolder("primary")
+    fun noEditorAndAVideoBothCountAsFailures() {        val primary = temp.newFolder("primary")
         val still = File(primary, "c.jpg").absolutePath
         val video = File(primary, "d.mp4").absolutePath
         val executor = FileMediaChangeExecutor(primary.absolutePath, imageEditor = null)
@@ -121,5 +120,29 @@ class FixTakenAtTest {
         assertFalse(result.ok)
         // Nothing was written, so the whole change reports "couldn't fix the capture date".
         assertEquals(R.string.error_taken_failed, result.messageRes)
+    }
+
+    @Test
+    fun alsoStampsTheModifiedTimeOnlyWhenAsked() {
+        val primary = temp.newFolder("primary")
+        val path = File(File(primary, "DCIM"), "e.jpg").apply {
+            parentFile?.mkdirs()
+            writeText("x")
+        }.absolutePath
+        val chosen = 1_700_000_040_000L
+        val executor = FileMediaChangeExecutor(primary.absolutePath, imageEditor = FakeEditor(true))
+        val before = snapshotOf(listOf(item(path, takenAt = 1L)))
+
+        val (_, untouched) = executor.apply(MediaChange.FixTakenAt(listOf(path), chosen), before)
+        assertEquals(1L, untouched?.upserted?.first()?.modifiedAt)
+
+        val (result, moved) = executor.apply(
+            MediaChange.FixTakenAt(listOf(path), chosen, setModifiedTime = true),
+            before,
+        )
+        assertTrue(result.ok)
+        // The row follows the file, so a grid sorting by date modified moves the photo too.
+        assertEquals(chosen, moved?.upserted?.first()?.modifiedAt)
+        assertEquals(chosen, File(path).lastModified())
     }
 }
