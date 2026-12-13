@@ -1430,7 +1430,7 @@ fun ViewerScreen(
             title = {
                 Text(
                     text = stringResource(
-                        if (permanentStep) {
+                        if (permanentStep || recycleOnly) {
                             R.string.action_delete_permanent_title
                         } else {
                             R.string.action_delete_confirm_title
@@ -1438,22 +1438,22 @@ fun ViewerScreen(
                     ),
                 )
             },
-            text = {
-                Text(
-                    text = when {
-                        permanentStep -> pluralStringResource(
-                            R.plurals.action_delete_permanent_warning,
-                            1,
-                            1,
-                        )
-                        recycleOnly -> pluralStringResource(
-                            R.plurals.action_delete_permanent_message,
-                            1,
-                            1,
-                        )
-                        else -> stringResource(R.string.action_delete_choice_message)
-                    },
-                )
+            text = if (recycleOnly) {
+                null
+            } else {
+                {
+                    Text(
+                        text = if (permanentStep) {
+                            pluralStringResource(
+                                R.plurals.action_delete_permanent_warning,
+                                1,
+                                1,
+                            )
+                        } else {
+                            stringResource(R.string.action_delete_choice_message)
+                        },
+                    )
+                }
             },
             confirmButton = {
                 if (permanentStep || recycleOnly) {
@@ -1463,18 +1463,8 @@ fun ViewerScreen(
                         },
                     ) {
                         Text(
-                            text = stringResource(
-                                if (permanentStep) {
-                                    R.string.action_delete_permanent_action
-                                } else {
-                                    R.string.action_confirm
-                                },
-                            ),
-                            color = if (permanentStep) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            },
+                            text = stringResource(R.string.action_delete_permanent_action),
+                            color = MaterialTheme.colorScheme.error,
                         )
                     }
                 } else {

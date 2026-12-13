@@ -137,7 +137,8 @@
     <string name="favorites_search_hint">ابحث في المفضلة</string>
     <string name="album_search_empty">لا ألبومات مطابقة</string>
     <string name="search_folders_prompt">ابحث في الألبومات</string>
-    <string name="action_empty_recycle_confirm">تفريغ السلة؟ لا يمكن التراجع.</string>
+    <string name="action_empty_recycle_title">تفريغ السلة؟</string>
+    <string name="action_empty_recycle_action">تفريغ</string>
     <string name="action_rename_label">اسم الملف الجديد</string>
     <string name="action_resize_label">الضلع الأطول (بكسل)</string>
     <string name="action_dest_folder_label">مسار المجلد الوجهة</string>

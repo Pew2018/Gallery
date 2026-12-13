@@ -137,7 +137,8 @@
     <string name="favorites_search_hint">পছন্দে খুঁজুন</string>
     <string name="album_search_empty">মিলে যাওয়া অ্যালবাম নেই</string>
     <string name="search_folders_prompt">অ্যালবাম খুঁজুন</string>
-    <string name="action_empty_recycle_confirm">রিসাইকেল বিন খালি করবেন? ফেরানো যাবে না।</string>
+    <string name="action_empty_recycle_title">রিসাইকেল বিন খালি করবেন?</string>
+    <string name="action_empty_recycle_action">খালি করুন</string>
     <string name="action_rename_label">নতুন ফাইলের নাম</string>
     <string name="action_resize_label">দীর্ঘতম বাহু (পিক্সেল)</string>
     <string name="action_dest_folder_label">গন্তব্য ফোল্ডারের পথ</string>

@@ -83,9 +83,10 @@ fun ToolIconButton(
     onClick: () -> Unit,
     tooltip: String? = null,
     tint: Color? = null,
+    enabled: Boolean = true,
 ) {
     val button: @Composable () -> Unit = {
-        IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = onClick, modifier = Modifier.size(40.dp), enabled = enabled) {
             Icon(
                 imageVector = icon,
                 contentDescription = description,

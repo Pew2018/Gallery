@@ -137,7 +137,8 @@
     <string name="favorites_search_hint">Tìm trong yêu thích</string>
     <string name="album_search_empty">Không có album phù hợp</string>
     <string name="search_folders_prompt">Tìm album</string>
-    <string name="action_empty_recycle_confirm">Làm trống thùng rác? Không thể hoàn tác.</string>
+    <string name="action_empty_recycle_title">Làm trống thùng rác?</string>
+    <string name="action_empty_recycle_action">Làm trống</string>
     <string name="action_rename_label">Tên tệp mới</string>
     <string name="action_resize_label">Cạnh dài nhất (pixel)</string>
     <string name="action_dest_folder_label">Đường dẫn thư mục đích</string>

@@ -137,7 +137,8 @@
     <string name="favorites_search_hint">搜尋收藏</string>
     <string name="album_search_empty">沒有匹配的相簿</string>
     <string name="search_folders_prompt">搜尋相簿</string>
-    <string name="action_empty_recycle_confirm">清空回收桶？此操作不可撤銷。</string>
+    <string name="action_empty_recycle_title">清空回收桶？</string>
+    <string name="action_empty_recycle_action">清空</string>
     <string name="action_rename_label">新檔名</string>
     <string name="action_resize_label">最大邊長（畫素）</string>
     <string name="action_dest_folder_label">目標資料夾路徑</string>

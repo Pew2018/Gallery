@@ -65,6 +65,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Favorite
@@ -624,6 +625,11 @@ fun ContentGridScreen(
                     deleteSurface = if (isRecycleBin) DeleteSurface.RecycleConfirm else DeleteSurface.Choice
                 },
                 deleteEnabled = true,
+                isRecycleBin = isRecycleBin,
+                onRestore = {
+                    onRestore(selection.ids.toList())
+                    onClearSelection()
+                },
             ) {
                 // One popup, every action: the groups are shapes, and the only rows the menu
                 // leaves out are the two the bar already carries.
@@ -871,17 +877,22 @@ fun ContentGridScreen(
                     }
                 }
                 if (isRecycleBin) {
-                    TextButton(
-                        onClick = {
-                            onRestore(browse.flatItems.map { it.id })
-                        },
-                        enabled = browse.flatItems.isNotEmpty(),
-                    ) {
-                        Text(text = stringResource(R.string.action_restore_all))
-                    }
-                    TextButton(onClick = { confirmEmpty = true }) {
-                        Text(text = stringResource(R.string.action_empty_recycle))
-                    }
+                    val hasItems = browse.flatItems.isNotEmpty()
+                    ToolIconButton(
+                        icon = Icons.Filled.Restore,
+                        description = stringResource(R.string.action_restore_all),
+                        tooltip = stringResource(R.string.action_restore_all),
+                        onClick = { onRestore(browse.flatItems.map { it.id }) },
+                        enabled = hasItems,
+                    )
+                    ToolIconButton(
+                        icon = Icons.Filled.DeleteForever,
+                        description = stringResource(R.string.action_empty_recycle),
+                        tooltip = stringResource(R.string.action_empty_recycle),
+                        onClick = { confirmEmpty = true },
+                        enabled = hasItems,
+                        tint = if (hasItems) MaterialTheme.colorScheme.error else null,
+                    )
                 }
                 if (localSearch) {
                     ToolIconButton(
@@ -1317,7 +1328,7 @@ fun ContentGridScreen(
             title = {
                 Text(
                     text = stringResource(
-                        if (permanentStep) {
+                        if (permanentStep || recycleOnly) {
                             R.string.action_delete_permanent_title
                         } else {
                             R.string.action_delete_confirm_title
@@ -1325,22 +1336,22 @@ fun ContentGridScreen(
                     ),
                 )
             },
-            text = {
-                Text(
-                    text = when {
-                        permanentStep -> pluralStringResource(
-                            R.plurals.action_delete_permanent_warning,
-                            count,
-                            count,
-                        )
-                        recycleOnly -> pluralStringResource(
-                            R.plurals.action_delete_permanent_message,
-                            count,
-                            count,
-                        )
-                        else -> stringResource(R.string.action_delete_choice_message)
-                    },
-                )
+            text = if (recycleOnly) {
+                null
+            } else {
+                {
+                    Text(
+                        text = if (permanentStep) {
+                            pluralStringResource(
+                                R.plurals.action_delete_permanent_warning,
+                                count,
+                                count,
+                            )
+                        } else {
+                            stringResource(R.string.action_delete_choice_message)
+                        },
+                    )
+                }
             },
             // Choice has no cancel button: the scrim and back dismiss it.
             // The recoverable action holds the trailing edge.
@@ -1355,18 +1366,8 @@ fun ContentGridScreen(
                         },
                     ) {
                         Text(
-                            text = stringResource(
-                                if (permanentStep) {
-                                    R.string.action_delete_permanent_action
-                                } else {
-                                    R.string.action_confirm
-                                },
-                            ),
-                            color = if (permanentStep) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            },
+                            text = stringResource(R.string.action_delete_permanent_action),
+                            color = MaterialTheme.colorScheme.error,
                         )
                     }
                 } else {
@@ -1406,8 +1407,7 @@ fun ContentGridScreen(
     if (confirmEmpty) {
         AlertDialog(
             onDismissRequest = { confirmEmpty = false },
-            title = { Text(text = stringResource(R.string.action_empty_recycle)) },
-            text = { Text(text = stringResource(R.string.action_empty_recycle_confirm)) },
+            title = { Text(text = stringResource(R.string.action_empty_recycle_title)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -1415,7 +1415,10 @@ fun ContentGridScreen(
                         emptyBeat += 1
                     },
                 ) {
-                    Text(text = stringResource(R.string.action_confirm))
+                    Text(
+                        text = stringResource(R.string.action_empty_recycle_action),
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
             },
             dismissButton = {

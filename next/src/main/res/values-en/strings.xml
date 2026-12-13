@@ -137,7 +137,8 @@
     <string name="favorites_search_hint">Search favorites</string>
     <string name="album_search_empty">No matching albums</string>
     <string name="search_folders_prompt">Search albums</string>
-    <string name="action_empty_recycle_confirm">Empty the recycle bin? This can\'t be undone.</string>
+    <string name="action_empty_recycle_title">Empty the recycle bin?</string>
+    <string name="action_empty_recycle_action">Empty</string>
     <string name="action_rename_label">New file name</string>
     <string name="action_resize_label">Longest side (pixels)</string>
     <string name="action_dest_folder_label">Destination folder path</string>

@@ -137,7 +137,8 @@
     <string name="favorites_search_hint">Seçilmişlərdə axtar</string>
     <string name="album_search_empty">Uyğun albom yoxdur</string>
     <string name="search_folders_prompt">Albomlarda axtar</string>
-    <string name="action_empty_recycle_confirm">Səbət boşaldılsın? Geri qaytarılmır.</string>
+    <string name="action_empty_recycle_title">Səbət boşaldılsın?</string>
+    <string name="action_empty_recycle_action">Boşalt</string>
     <string name="action_rename_label">Yeni fayl adı</string>
     <string name="action_resize_label">Ən uzun tərəf (piksel)</string>
     <string name="action_dest_folder_label">Hədəf qovluq yolu</string>

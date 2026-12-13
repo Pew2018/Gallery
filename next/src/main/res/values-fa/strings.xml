@@ -137,7 +137,8 @@
     <string name="favorites_search_hint">جستجو در دلخواه‌ها</string>
     <string name="album_search_empty">آلبومی مطابقت ندارد</string>
     <string name="search_folders_prompt">جستجوی آلبوم‌ها</string>
-    <string name="action_empty_recycle_confirm">سطل بازیافت خالی شود؟ بازگشت ندارد.</string>
+    <string name="action_empty_recycle_title">سطل بازیافت خالی شود؟</string>
+    <string name="action_empty_recycle_action">خالی کردن</string>
     <string name="action_rename_label">نام فایل جدید</string>
     <string name="action_resize_label">بلندترین ضلع (پیکسل)</string>
     <string name="action_dest_folder_label">مسیر پوشهٔ مقصد</string>

@@ -83,6 +83,9 @@ fun SelectionTopBar(
     onMenuDismiss: () -> Unit,
     onDelete: () -> Unit,
     deleteEnabled: Boolean,
+    /** Recycle bin: restore and permanent delete live on the bar. No favourite, no overflow. */
+    isRecycleBin: Boolean = false,
+    onRestore: () -> Unit = {},
     menu: @Composable ColumnScope.() -> Unit,
 ) {
     TopAppBar(
@@ -118,38 +121,56 @@ fun SelectionTopBar(
             }
         },
         actions = {
-            ToolIconButton(
-                icon = if (allFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                description = stringResource(
-                    if (allFavorite) R.string.action_unfavorite else R.string.selection_toggle_favorite,
-                ),
-                onClick = onToggleFavorite,
-                tint = if (allFavorite) MaterialTheme.colorScheme.tertiary else null,
-            )
+            if (isRecycleBin) {
+                ToolIconButton(
+                    icon = Icons.Filled.Restore,
+                    description = stringResource(R.string.action_restore),
+                    tooltip = stringResource(R.string.action_restore),
+                    onClick = onRestore,
+                )
+            } else {
+                ToolIconButton(
+                    icon = if (allFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                    description = stringResource(
+                        if (allFavorite) R.string.action_unfavorite else R.string.selection_toggle_favorite,
+                    ),
+                    onClick = onToggleFavorite,
+                    tint = if (allFavorite) MaterialTheme.colorScheme.tertiary else null,
+                )
+            }
             ToolIconButton(
                 icon = Icons.Filled.Delete,
-                description = stringResource(R.string.action_delete),
-                onClick = onDelete,
-                tint = if (deleteEnabled) {
-                    MaterialTheme.colorScheme.onSurface
+                description = stringResource(
+                    if (isRecycleBin) R.string.action_delete_permanent_action else R.string.action_delete,
+                ),
+                tooltip = if (isRecycleBin) {
+                    stringResource(R.string.action_delete_permanent_action)
                 } else {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    null
+                },
+                onClick = onDelete,
+                tint = when {
+                    !deleteEnabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    isRecycleBin -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.onSurface
                 },
             )
             // The menu is anchored here, so it opens against the bar's trailing edge.
-            // A plain glyph, on purpose: the tonal disc this used to carry was an unrequested
-            // restyle of the trigger that made it louder than the actions it sits next to.
-            Box {
-                ToolIconButton(
-                    icon = Icons.Filled.MoreVert,
-                    description = stringResource(R.string.selection_more),
-                    onClick = { if (!menuExpanded) onMenuOpen() },
-                )
-                ExpressiveDropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = onMenuDismiss,
-                    content = menu,
-                )
+            // The recycle bin has nothing left to put in it: restore and permanent delete
+            // are the two icons, and the confirm dialog carries the words.
+            if (!isRecycleBin) {
+                Box {
+                    ToolIconButton(
+                        icon = Icons.Filled.MoreVert,
+                        description = stringResource(R.string.selection_more),
+                        onClick = { if (!menuExpanded) onMenuOpen() },
+                    )
+                    ExpressiveDropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = onMenuDismiss,
+                        content = menu,
+                    )
+                }
             }
         },
     )
@@ -356,12 +377,14 @@ fun selectionActionLabels(
                         if (allFavorite) R.string.action_unfavorite else R.string.selection_toggle_favorite,
                     )
                     ContentShortcutAction.Share -> stringResource(R.string.action_share)
-                    ContentShortcutAction.Delete -> stringResource(R.string.action_delete)
-                    // Mixed selections restore and delete; a full delete reads as
-                    // "delete permanently" there, which is what it does.
-                    ContentShortcutAction.Restore -> stringResource(
-                        if (isRecycleBin) R.string.action_delete_permanent else R.string.action_restore,
+                    ContentShortcutAction.Delete -> stringResource(
+                        if (isRecycleBin) {
+                            R.string.action_delete_permanent_action
+                        } else {
+                            R.string.action_delete
+                        },
                     )
+                    ContentShortcutAction.Restore -> stringResource(R.string.action_restore)
                     ContentShortcutAction.OpenWith -> stringResource(R.string.action_open_with)
                     ContentShortcutAction.SetAs -> stringResource(R.string.action_set_as)
                     ContentShortcutAction.CopyClipboard -> stringResource(R.string.action_copy_clipboard)
@@ -432,9 +455,9 @@ fun selectionMenuSections(
         }
         add(SelectionMenuSection(titles[2], editRows))
         add(SelectionMenuSection(titles[3], rowsOf(actions.info)))
-        // The bar already owns delete, and repeating it at the very bottom of the menu put the
-        // most destructive row exactly where a thumb coasting to a stop lands. The recycle bin
-        // keeps it: there the label has to say "permanent", which the icon cannot.
+        // The bar already owns delete. Repeating it at the bottom of the menu put the
+        // most destructive row where a thumb coasting to a stop lands. The recycle bin
+        // does not open this menu: restore and permanent delete are the two bar icons.
         if (isRecycleBin) {
             add(SelectionMenuSection(titles[4], dangerRowsOf(actions.danger), danger = true))
         }

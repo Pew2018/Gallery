@@ -136,7 +136,8 @@ folder_search_hint	搜索	此相册中的文件	Files in this album	此相簿中
 favorites_search_hint	收藏	搜索收藏	Search favorites	搜尋收藏	Tìm trong yêu thích	Поиск в избранном	جستجو در دلخواه‌ها	ابحث في المفضلة	Seçilmişlərdə axtar	পছন্দে খুঁজুন	دلخواه‌ها دله بگرد
 album_search_empty	搜索	没有匹配的相册	No matching albums	沒有匹配的相簿	Không có album phù hợp	Нет подходящих альбомов	آلبومی مطابقت ندارد	لا ألبومات مطابقة	Uyğun albom yoxdur	মিলে যাওয়া অ্যালবাম নেই	آلبومی پیدا نینه
 search_folders_prompt	搜索	搜索相册	Search albums	搜尋相簿	Tìm album	Поиск альбомов	جستجوی آلبوم‌ها	ابحث في الألبومات	Albomlarda axtar	অ্যালবাম খুঁজুন	آلبوم‌ها ره بگرد
-action_empty_recycle_confirm	操作与删除	清空回收站？此操作不可撤销。	Empty the recycle bin? This can't be undone.	清空回收桶？此操作不可撤銷。	Làm trống thùng rác? Không thể hoàn tác.	Очистить корзину? Отменить нельзя.	سطل بازیافت خالی شود؟ بازگشت ندارد.	تفريغ السلة؟ لا يمكن التراجع.	Səbət boşaldılsın? Geri qaytarılmır.	রিসাইকেল বিন খালি করবেন? ফেরানো যাবে না।	سطل خالی بوه؟ وارگرداندن نیه.
+action_empty_recycle_title	操作与删除	清空回收站？	Empty the recycle bin?	清空回收桶？	Làm trống thùng rác?	Очистить корзину?	سطل بازیافت خالی شود؟	تفريغ السلة؟	Səbət boşaldılsın?	রিসাইকেল বিন খালি করবেন?	سطل خالی بوه؟
+action_empty_recycle_action	操作与删除	清空	Empty	清空	Làm trống	Очистить	خالی کردن	تفريغ	Boşalt	খালি করুন	خالی کو
 action_rename_label	操作与删除	新文件名	New file name	新檔名	Tên tệp mới	Новое имя файла	نام فایل جدید	اسم الملف الجديد	Yeni fayl adı	নতুন ফাইলের নাম	نوم فایل جدید
 action_resize_label	操作与删除	最大边长（像素）	Longest side (pixels)	最大邊長（畫素）	Cạnh dài nhất (pixel)	Длинная сторона (пикс.)	بلندترین ضلع (پیکسل)	الضلع الأطول (بكسل)	Ən uzun tərəf (piksel)	দীর্ঘতম বাহু (পিক্সেল)	بلندترین ضلع (پیکسل)
 action_dest_folder_label	操作与删除	目标文件夹路径	Destination folder path	目標資料夾路徑	Đường dẫn thư mục đích	Путь папки назначения	مسیر پوشهٔ مقصد	مسار المجلد الوجهة	Hədəf qovluq yolu	গন্তব্য ফোল্ডারের পথ	مسیر پوشه مقصد
