@@ -26,7 +26,7 @@ fun buildMediaShortcutInfo(
     return ShortcutInfoCompat.Builder(context, "media:${path.hashCode()}")
         .setShortLabel(label.take(20))
         .setLongLabel(label)
-        .setIcon(IconCompat.createWithResource(context, R.drawable.ic_launcher_foreground))
+        .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_launcher))
         .setIntent(intent)
         .build()
 }
