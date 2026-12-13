@@ -48,14 +48,13 @@ class ViewerLandingBridge {
     var flightVisible by mutableStateOf(false)
 
     /**
-     * True from the frame the viewer starts closing.
+     * True while the landing cell must show its placeholder instead of the thumbnail.
      *
-     * The cell the photo came from is emptied *before* the flight rather than a frame into
-     * it: hiding it on "the flight has a frame" (what [flightVisible] means) always lands
-     * one frame late, so the thumbnail was still there when the animation had already
-     * started and then vanished — the "image, then a hole" flicker (D074). Unlike
-     * [flightVisible] this is driven by the user's intent (`closing`), not by a rendered
-     * frame, so it applies in the same frame as the close.
+     * Set in the same frame a close starts, and also on the first sample of a swipe-down:
+     * the matte is already fading, so waiting for finger-up left the real thumbnail
+     * visible behind the moving photo (D074, D075). A swipe that is released short of
+     * the commit clears it only once the photo has sprung back to rest. Hiding the cell
+     * on "the flight has a frame" (what [flightVisible] means) is always one frame late.
      */
     var clearingLandingCell by mutableStateOf(false)
 

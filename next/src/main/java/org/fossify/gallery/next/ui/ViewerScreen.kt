@@ -777,7 +777,39 @@ fun ViewerScreen(
         // second surface: the details live behind the toolbar action now.
         if (dy > 0f && prefs.allowSwipeDownClose) {
             dismiss = DismissDrag(dx, dy.coerceAtLeast(0f))
+            // Same frame as the first downward sample. The matte fades with the
+            // finger, so the cell has to already be this photo's placeholder or
+            // the thumbnail shows through beside the moving photo.
+            handOff?.clearingLandingCell = true
         }
+    }
+
+    /**
+     * Puts the thumbnail back after a swipe that did not close.
+     *
+     * [commitDismiss] also zeroes the drag, but by then [closing] is true and the
+     * placeholder has to stay for the flight. Clearing it here on that path would
+     * pop the thumbnail back under the shrinking photo.
+     */
+    fun restoreDismissPlaceholder() {
+        if (!closing) handOff?.clearingLandingCell = false
+    }
+
+    suspend fun animateDismissBack(start: DismissDrag) {
+        if (start.active) {
+            animate(
+                0f,
+                1f,
+                animationSpec = motion.slowSpatialSpec<Float>(),
+            ) { t, _ ->
+                dismiss = DismissDrag(
+                    lerpUnit(start.x, 0f, t),
+                    lerpUnit(start.y, 0f, t),
+                )
+            }
+        }
+        dismiss = DismissDrag.Zero
+        restoreDismissPlaceholder()
     }
 
     fun commitDismiss(rect: ViewerRect, cornerDp: Float, scrimFraction: Float, velocityPxPerSec: Float) {
@@ -833,22 +865,8 @@ fun ViewerScreen(
     }
 
     fun settleVerticalDrag(velocityPxPerSec: Float = 0f) {
-        scope.launch {
-            val dismissStart = dismiss
-            if (dismissStart.active) {
-                animate(
-                    0f,
-                    1f,
-                    animationSpec = motion.slowSpatialSpec<Float>(),
-                ) { t, _ ->
-                    dismiss = DismissDrag(
-                        lerpUnit(dismissStart.x, 0f, t),
-                        lerpUnit(dismissStart.y, 0f, t),
-                    )
-                }
-                dismiss = DismissDrag.Zero
-            }
-        }
+        val dismissStart = dismiss
+        scope.launch { animateDismissBack(dismissStart) }
     }
 
     fun openDetailsSheet() {
@@ -1135,22 +1153,8 @@ fun ViewerScreen(
                     onCommitDismiss = ::commitDismiss,
                     onFitDragEnd = ::settleVerticalDrag,
                     onFitDragCancel = {
-                        scope.launch {
-                            val start = dismiss
-                            if (start.active) {
-                                animate(
-                                    0f,
-                                    1f,
-                                    animationSpec = motion.slowSpatialSpec<Float>(),
-                                ) { t, _ ->
-                                    dismiss = DismissDrag(
-                                        lerpUnit(start.x, 0f, t),
-                                        lerpUnit(start.y, 0f, t),
-                                    )
-                                }
-                            }
-                            dismiss = DismissDrag.Zero
-                        }
+                        val start = dismiss
+                        scope.launch { animateDismissBack(start) }
                     },
                     modifier = pageModifier,
                 )
