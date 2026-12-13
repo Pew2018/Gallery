@@ -902,9 +902,18 @@ fun ViewerScreen(
         gestureViewport[3] = dismissRangePx
         gestureViewport[4] = dismissFastPx
         gestureViewport[5] = mediaTopPx
+        // A video's picture stops above its transport band. The fit rect has to
+        // match that, or the open flight lands too low and the picture jumps up
+        // when the band takes its place (D076).
+        val liveTransportPx = if (hasVideoPage && chromeShown && !prefs.useSystemVideoPlayer) {
+            with(density) { VideoTransportHeight.toPx() }
+        } else {
+            0f
+        }
+        val pictureHeight = (mediaHeight - liveTransportPx).coerceAtLeast(1f)
         val fitNow = centeredFitRect(
             viewportWidth = viewportW,
-            viewportHeight = mediaHeight,
+            viewportHeight = pictureHeight,
             imageWidthPx = orientedSize.width,
             imageHeightPx = orientedSize.height,
         ).offsetBy(0f, mediaTopPx)
@@ -929,9 +938,24 @@ fun ViewerScreen(
             // Back pressed while waiting: the close flight owns the scrim now.
             if (closing) return@LaunchedEffect
             val viewport = ViewerRect(0f, mediaTopPx, viewportW, mediaTopPx + mediaHeight)
+            // Read after the size wait: chrome may have been hidden, and the
+            // opened page (not whichever page a swipe has reached) decides
+            // whether the landing rect leaves room for the transport band.
+            val openedId = session.ids.getOrNull(openedPage)
+            val chromeUp = if (closing) frozenChrome ?: true else chromeVisible
+            val reservePx = if (
+                itemsById[openedId]?.kind == MediaKind.Video &&
+                !prefs.useSystemVideoPlayer &&
+                chromeUp
+            ) {
+                with(density) { VideoTransportHeight.toPx() }
+            } else {
+                0f
+            }
+            val flightPictureHeight = (mediaHeight - reservePx).coerceAtLeast(1f)
             val fit = centeredFitRect(
                 viewportWidth = viewportW,
-                viewportHeight = mediaHeight,
+                viewportHeight = flightPictureHeight,
                 imageWidthPx = orientedSize.width,
                 imageHeightPx = orientedSize.height,
             ).offsetBy(0f, mediaTopPx).takeIf { it.width > 1f && it.height > 1f } ?: viewport
@@ -1010,13 +1034,17 @@ fun ViewerScreen(
             dismissProgress = dismissP,
             closeFade = liveScrim,
         )
-        // Shared with the transport band. It used to fade in on its own 120ms
-        // after the page settled, which left the slot under the video empty.
+        // Shared with the transport band, including the open scrim: the band
+        // fades in with the other bars during the flight and is already opaque
+        // when the picture lands. A fade that started after settle left an
+        // empty slot under the video.
         val chromeAlpha by animateFloatAsState(
             targetValue = if (chromeVisible) 1f else 0f,
             animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
             label = "viewer-chrome",
         )
+        val chromePaintAlpha =
+            (chromeAlpha * liveScrim * (1f - dismissP).coerceIn(0f, 1f)).coerceIn(0f, 1f)
         val chromeInteractive = chromeVisible && !closing
         Box(
             modifier = Modifier
@@ -1089,7 +1117,7 @@ fun ViewerScreen(
                     // the surface for a cover while the matte is still up (D075).
                     playback = isCurrent && transitionSettled && pagePose == null,
                     chromeVisible = chromeInteractive,
-                    chromeAlpha = chromeAlpha,
+                    chromeAlpha = chromePaintAlpha,
                     onToggleChrome = ::toggleChrome,
                     contentTopPx = mediaTopPx,
                     // Frozen while the viewer closes: growing the video at the start of
@@ -1167,8 +1195,7 @@ fun ViewerScreen(
         // transport band uses, so the three bars hide and show together.
         run {
             fun chromeFade(): Modifier = Modifier.graphicsLayer {
-                val dismissFade = (1f - dismissP).coerceIn(0f, 1f)
-                alpha = (chromeAlpha * liveScrim * dismissFade).coerceIn(0f, 1f)
+                alpha = chromePaintAlpha
             }
             // D051: a docked band, not a floating pill. Full width, a 64dp content band,
             // the status inset outside the band but inside the surface, and a hairline on
@@ -2451,6 +2478,45 @@ private fun releaseAnimatedDrawable(drawable: android.graphics.drawable.Drawable
 }
 
 @Composable
+private fun VideoTransportChrome(
+    backdrop: MediaBackdrop,
+    chromeAlpha: Float,
+    positionMs: Long,
+    durationMs: Long,
+    selectedSpeed: Float,
+    playing: Boolean,
+    ended: Boolean,
+    muted: Boolean,
+    looping: Boolean,
+    onSeek: (Long) -> Unit,
+    onSpeed: (Float) -> Unit,
+    onTogglePlay: () -> Unit,
+    onToggleMuted: () -> Unit,
+    onToggleLoop: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier.graphicsLayer { alpha = chromeAlpha }) {
+        MaterialTheme(colorScheme = backdrop.chromeScheme ?: MaterialTheme.colorScheme) {
+            VideoPlaybackBar(
+                positionMs = positionMs,
+                durationMs = durationMs,
+                selectedSpeed = selectedSpeed,
+                playing = playing,
+                ended = ended,
+                muted = muted,
+                looping = looping,
+                onSeek = onSeek,
+                onSpeed = onSpeed,
+                onTogglePlay = onTogglePlay,
+                onToggleMuted = onToggleMuted,
+                onToggleLoop = onToggleLoop,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
 private fun VideoPage(
     item: MediaItem,
     prefs: ViewerPrefs,
@@ -2460,7 +2526,11 @@ private fun VideoPage(
     isCurrent: Boolean,
     playback: Boolean,
     chromeVisible: Boolean,
-    /** Same fade as the docked top and bottom bars. Already 1 when this page settles. */
+    /**
+     * Paint alpha of the docked bars: chrome fade × open scrim × dismiss.
+     * The transport uses the same value, so it fades in with them during the
+     * open flight and is already opaque when the picture lands.
+     */
     chromeAlpha: Float,
     onToggleChrome: () -> Unit,
     /** Top of the page box inside the viewer: the docked top bar sits above it. */
@@ -2493,6 +2563,25 @@ private fun VideoPage(
     }
     Box(modifier = modifier) {
     if (!reveal) return@Box
+    // Drawn on every in-app video page, including neighbours and the open flight.
+    // Gating it on playback left an empty slot that the band then popped into
+    // (D076). While chrome is fading out the inset is already 0, but the band
+    // stays up until its alpha reaches 0 so it leaves with the other bars.
+    val showTransport = !prefs.useSystemVideoPlayer &&
+        (transportInset > 0.dp || chromeAlpha > 0.01f)
+    // Survives the player being torn down for a flight, so the band can fade out
+    // still showing the clock the user was looking at instead of snapping to 0:00.
+    var bandPosition by remember(item.id) { mutableLongStateOf(0L) }
+    var bandDuration by remember(item.id) { mutableLongStateOf(0L) }
+    var bandPlaying by remember(item.id) { mutableStateOf(false) }
+    var bandEnded by remember(item.id) { mutableStateOf(false) }
+    var bandSpeed by remember(item.id) { mutableFloatStateOf(1f) }
+    var bandMuted by remember(item.id) { mutableStateOf(prefs.videoMuted) }
+    var bandLooping by remember(item.id) { mutableStateOf(prefs.videoLoop) }
+    // Neighbour pages have no player yet. Keep their mute and loop icons on the
+    // same prefs the current page writes, so a swipe does not show a stale toggle.
+    LaunchedEffect(prefs.videoMuted) { bandMuted = prefs.videoMuted }
+    LaunchedEffect(prefs.videoLoop) { bandLooping = prefs.videoLoop }
     val frame = flightFrame?.rect
     val framed = if (frame != null && frame.width > 1f && frame.height > 1f) {
         // Viewer space → this page's space, which starts below the docked top bar.
@@ -2538,6 +2627,35 @@ private fun VideoPage(
     // of the window colour drawn on top of the cell (D068).
     val stageMatte = if (flightFrame == null) Modifier.background(backdrop.color) else Modifier
     if (!playback) {
+        // Behind the cover: a thumbnail flying through the bottom edge stays
+        // whole instead of being cut by the band.
+        if (showTransport) {
+            VideoTransportChrome(
+                backdrop = backdrop,
+                chromeAlpha = chromeAlpha,
+                positionMs = bandPosition,
+                durationMs = bandDuration,
+                selectedSpeed = bandSpeed,
+                playing = bandPlaying,
+                ended = bandEnded,
+                muted = bandMuted,
+                looping = bandLooping,
+                onSeek = {},
+                onSpeed = {},
+                onTogglePlay = {},
+                onToggleMuted = {
+                    val next = !bandMuted
+                    bandMuted = next
+                    onViewerPrefs(prefs.copy(videoMuted = next))
+                },
+                onToggleLoop = {
+                    val next = !bandLooping
+                    bandLooping = next
+                    onViewerPrefs(prefs.copy(videoLoop = next))
+                },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
         Box(
             modifier = framed.then(stageMatte),
             contentAlignment = Alignment.Center,
@@ -2721,6 +2839,15 @@ private fun VideoPage(
         player.setPlaybackSpeed(holdPlaybackSpeed(holdState.copy(baseSpeed = selectedSpeed)))
     }
 
+    SideEffect {
+        bandPosition = positionMs
+        bandDuration = durationMs
+        bandPlaying = playing
+        bandEnded = ended
+        bandSpeed = selectedSpeed
+        bandMuted = muted
+        bandLooping = looping
+    }
     // The cover is painted in the matte the user picked for playback and is laid out
     // on the clip's own aspect, so the placeholder cannot spill over the letterbox:
     // dropping it at the end of the fade is invisible now, instead of the hard
@@ -2805,59 +2932,51 @@ private fun VideoPage(
                 },
         )
     }
-        // Present the frame this page settles. A separate fade started at alpha 0
-        // and left the reserved slot empty for about a tenth of a second.
-        if (flightFrame == null && transportInset > 0.dp) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .graphicsLayer { alpha = chromeAlpha },
-            ) {
-            MaterialTheme(colorScheme = backdrop.chromeScheme ?: MaterialTheme.colorScheme) {
-                VideoPlaybackBar(
-                    positionMs = positionMs,
-                    durationMs = durationMs,
-                    selectedSpeed = selectedSpeed,
-                    playing = playing,
-                    ended = ended,
-                    muted = muted,
-                    looping = looping,
-                    onSeek = { seekVideo(it) },
-                    onSpeed = { speed ->
-                        selectedSpeed = speed
-                        if (!holdState.holding) {
-                            holdState = endHold2x(beginHold2x(speed))
+        if (showTransport && flightFrame == null) {
+            VideoTransportChrome(
+                backdrop = backdrop,
+                chromeAlpha = chromeAlpha,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                selectedSpeed = selectedSpeed,
+                playing = playing,
+                ended = ended,
+                muted = muted,
+                looping = looping,
+                onSeek = { seekVideo(it) },
+                onSpeed = { speed ->
+                    selectedSpeed = speed
+                    if (!holdState.holding) {
+                        holdState = endHold2x(beginHold2x(speed))
+                    }
+                },
+                onTogglePlay = {
+                    when (
+                        nextPlayAction(
+                            ended = player.playbackState == Player.STATE_ENDED,
+                            isPlaying = player.isPlaying,
+                        )
+                    ) {
+                        VideoPlayAction.Restart -> {
+                            seekVideo(0L)
+                            player.play()
                         }
-                    },
-                    onTogglePlay = {
-                        when (
-                            nextPlayAction(
-                                ended = player.playbackState == Player.STATE_ENDED,
-                                isPlaying = player.isPlaying,
-                            )
-                        ) {
-                            VideoPlayAction.Restart -> {
-                                seekVideo(0L)
-                                player.play()
-                            }
-                            VideoPlayAction.Pause -> player.pause()
-                            VideoPlayAction.Play -> player.play()
-                        }
-                    },
-                    onToggleMuted = {
-                        val next = !muted
-                        muted = next
-                        onViewerPrefs(prefs.copy(videoMuted = next))
-                    },
-                    onToggleLoop = {
-                        val next = !looping
-                        looping = next
-                        onViewerPrefs(prefs.copy(videoLoop = next))
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            }
+                        VideoPlayAction.Pause -> player.pause()
+                        VideoPlayAction.Play -> player.play()
+                    }
+                },
+                onToggleMuted = {
+                    val next = !muted
+                    muted = next
+                    onViewerPrefs(prefs.copy(videoMuted = next))
+                },
+                onToggleLoop = {
+                    val next = !looping
+                    looping = next
+                    onViewerPrefs(prefs.copy(videoLoop = next))
+                },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
     }
