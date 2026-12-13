@@ -1365,3 +1365,19 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 **代价**：圆角方遮罩下太阳比效果图小 6 个百分点（37% vs 42.9%），换取圆形遮罩下不过重；在把图标裁到 72dp 安全区的启动器上，太阳占可见宽 56%。
 
 **回滚**：两层 pathData 改回两段 `A16,16 0 0 0` 的写法；或把半径改回 23（`M31,54 A23,23 0 0 1 77,54 Z`）、16（`M38,54 A16,16 0 0 1 70,54 Z`）。
+
+## D079 修正拍摄时间：先选日期和时间，文件没写成就不算改过
+
+**背景**：「修正拍摄时间」这个入口从 D076 之后一直在动作表里，但点下去是 `dispatch(MediaChange.FixTakenAt(paths, System.currentTimeMillis()))`：没有选择界面（`next/` 里没有任何 `DatePicker` / `TimePicker`），把时间直接写成此刻；成功后不弹提示；`writeTakenAt` 的返回值被丢弃，写失败照样把快照里的 `takenAt` 改掉；写完也不通知 MediaStore，而索引的 `takenAt` 取的是 `MediaStore.DATE_TAKEN`，所以下一次扫描会把旧日期写回去。用户侧的表现就是「点了没动静」。
+
+**决定**：
+
+1. 新增 `FixTakenAtDialog`，两步：M3 `DatePicker`（日期，标题用 `action_fix_taken` 自己画，避免 M3 自带文案跟系统语言不一致）→ 确认进 M3 `TimePicker`（时钟比 `AlertDialog` 宽，这里自绘 `Dialog` + `Surface`，外形和 `DatePickerDialog` 一致）→ 确认才提交。初始时间取首项的 `takenAt`，没有就取 `modifiedAt`，再没有取当前时刻。
+2. 不新增「上一步」文案：那要动 10 种语言的 `translations.tsv`，代价大于收益。时间步的「取消」是放弃整次修正；要换日期就重开一次。
+3. 日期选择器按 UTC 日工作，转换集中在 `dayInUtc` / `combine` 两个纯函数里，并按东八区、纽约、UTC、UTC+14 各测一遍，保证不会因为时区偏一天。
+4. `MediaChange.fixTakenAt` 把 `writeTakenAt` 的结果计入失败：写不成、`editor` 为 null、视频，都算失败且**不进 patch**。以前是行里写着新日期、文件里还是旧日期。
+5. 成功后 `MediaScannerConnection.scanFile` 通知 MediaStore，让 `DATE_TAKEN` 跟着变，否则改完会被下一次扫描覆盖回去。
+
+**代价**：多一步操作（日期→时间）；多选会被折成同一个时刻（「这些是同一天拍的」场景成立，逐张不同时间不成立）；扫描是异步的，扫描落地前若正好有一次刷新，仍可能读到旧日期，由现有 `ContentObserver` 的去抖刷新兜住。
+
+**回滚**：`onFixTakenAt` 恢复 `(List<String>) -> Unit` 并直接 `dispatch(FixTakenAt(paths, now))`；删掉 `FixTakenAtDialog.kt` 与两个测试文件；`fixTakenAt` 恢复成忽略写入结果。

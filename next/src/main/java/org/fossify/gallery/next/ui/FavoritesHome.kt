@@ -241,5 +241,5 @@ data class ContentGridActions(
     val onRename: (String, String) -> Unit = { _, _ -> },
     val onRotate: (List<String>) -> Unit = {},
     val onResize: (List<String>, Int, Int) -> Unit = { _, _, _ -> },
-    val onFixTakenAt: (List<String>) -> Unit = {},
+    val onFixTakenAt: (List<String>, Long) -> Unit = { _, _ -> },
 )

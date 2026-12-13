@@ -262,7 +262,7 @@ fun ContentGridScreen(
     onRename: (String, String) -> Unit = { _, _ -> },
     onRotate: (List<String>) -> Unit = {},
     onResize: (List<String>, Int, Int) -> Unit = { _, _, _ -> },
-    onFixTakenAt: (List<String>) -> Unit = {},
+    onFixTakenAt: (List<String>, Long) -> Unit = { _, _ -> },
     onHide: (List<String>) -> Unit = {},
     favoriteIds: Set<String> = emptySet(),
     onToggleFavorite: (List<String>) -> Unit = {},
@@ -309,6 +309,9 @@ fun ContentGridScreen(
     var renameTarget by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
     var resizeOpen by remember { mutableStateOf(false) }
+    // The paths the date dialog is editing; null while it is closed. The selection stays
+    // until the dialog is answered, so the confirm can still name what it changes.
+    var fixTakenPaths by remember { mutableStateOf<List<String>?>(null) }
     var shortcutsOpen by remember { mutableStateOf(false) }
     var shortcutDraft by remember { mutableStateOf(prefs.shortcuts) }
     var shortcutError by remember { mutableStateOf(false) }
@@ -660,10 +663,7 @@ fun ContentGridScreen(
                 onClearSelection()
             },
             onResize = { resizeOpen = true },
-            onFixTakenAt = {
-                onFixTakenAt(ids)
-                onClearSelection()
-            },
+            onFixTakenAt = { fixTakenPaths = ids },
             onToggleFavorite = { onToggleFavorite(ids) },
         )
     }
@@ -1622,6 +1622,22 @@ fun ContentGridScreen(
             onApply = { width, height ->
                 resizeOpen = false
                 onResize(selectedList, width, height)
+                onClearSelection()
+            },
+        )
+    }
+    fixTakenPaths?.let { paths ->
+        // Seeded from the first item: its capture date if it has one, else when the file was
+        // written, so the dialog opens on a day the user only has to correct.
+        val seed = remember(paths) {
+            browse.flatItems.firstOrNull { it.id == paths.firstOrNull() }
+        }
+        FixTakenAtDialog(
+            initialEpochMs = seed?.takenAt ?: seed?.modifiedAt ?: System.currentTimeMillis(),
+            onDismiss = { fixTakenPaths = null },
+            onApply = { takenAtEpochMs ->
+                fixTakenPaths = null
+                onFixTakenAt(paths, takenAtEpochMs)
                 onClearSelection()
             },
         )

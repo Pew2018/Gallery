@@ -181,7 +181,8 @@ fun mediaItemFromFile(
 
 /**
  * Applies disk-mutating changes with java.io. Hide/Exclude are not handled here.
- * [imageEditor] is optional; when null, rotate/resize return a failure message.
+ * [imageEditor] is optional; when null, rotate, resize and fix-taken-at return a failure
+ * message instead of patching the row.
  */
 class FileMediaChangeExecutor(
     private val primaryStorage: String,
@@ -731,6 +732,14 @@ class FileMediaChangeExecutor(
         ) to DiskMutationEffect(upserted = upserted)
     }
 
+    /**
+     * Stamps one instant on every still in [paths] (D079).
+     *
+     * The instant comes from the date-and-time dialog, so a whole selection can be folded onto
+     * one moment: "these were all taken at the same party". A file whose EXIF write fails is
+     * counted as a failure and keeps its old row, because patching it would show a date the
+     * file does not have.
+     */
     private fun fixTakenAt(
         paths: List<String>,
         takenAtEpochMs: Long,
@@ -744,12 +753,16 @@ class FileMediaChangeExecutor(
         for (raw in paths) {
             val id = normalizeAbsolutePath(raw)
             val item = byId[id]
-            if (item == null) {
+            if (item == null || item.kind == MediaKind.Video) {
                 failures++
                 continue
             }
-            if (editor != null && item.kind != MediaKind.Video) {
-                editor.writeTakenAt(File(id), takenAtEpochMs)
+            // The file is the truth: a row that says "changed" while the EXIF still holds the
+            // old date is worse than a failure the user can see, so an unwritten file counts
+            // as a failure and is left out of the patch.
+            if (editor == null || !editor.writeTakenAt(File(id), takenAtEpochMs)) {
+                failures++
+                continue
             }
             upserted.add(item.copy(takenAt = takenAtEpochMs))
             affected.add(item.folderPath)

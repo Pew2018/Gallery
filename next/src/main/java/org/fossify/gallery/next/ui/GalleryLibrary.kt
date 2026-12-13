@@ -2,6 +2,7 @@ package org.fossify.gallery.next.ui
 
 import android.app.Activity
 import android.content.Intent
+import android.media.MediaScannerConnection
 import android.os.Build
 import android.util.Log
 import android.widget.Toast
@@ -422,6 +423,17 @@ internal fun GalleryLibrary(
                                 activity.getString(result.messageRes, result.messageCount),
                                 Toast.LENGTH_SHORT,
                             ).show()
+                        }
+                        if (change is MediaChange.FixTakenAt) {
+                            // The new date only lives in the file's EXIF until MediaStore
+                            // re-reads it, and the index takes its dates from MediaStore: ask
+                            // for a scan now, so the next pass does not put the old date back.
+                            MediaScannerConnection.scanFile(
+                                activity,
+                                change.paths.toTypedArray(),
+                                null,
+                                null,
+                            )
                         }
                     }
                 }
@@ -1257,8 +1269,8 @@ internal fun GalleryLibrary(
                         onResize = { paths, width, height ->
                             dispatch(MediaChange.Resize(paths, width, height))
                         },
-                        onFixTakenAt = { paths ->
-                            dispatch(MediaChange.FixTakenAt(paths, System.currentTimeMillis()))
+                        onFixTakenAt = { paths, takenAtEpochMs ->
+                            dispatch(MediaChange.FixTakenAt(paths, takenAtEpochMs))
                         },
                         onHideItems = { paths -> dispatch(MediaChange.Hide(paths)) },
                         onToggleFavoriteFolder = { album ->
