@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Themed icon silhouette (Android 13+): the dome plus a horizon bar (D082).
+
+  Only the alpha of this layer is used, so the monochrome artwork has to read at 24dp. A
+  bare dome reads as a blob there; the bar makes it a sunrise. Both sit inside the 66dp
+  keyline circle, like the foreground.
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -6,5 +13,8 @@
     android:viewportHeight="108">
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M38,54 A16,16 0 0 1 70,54 Z" />
+        android:pathData="M38.5,56 A15.5,15.5 0 0 1 69.5,56 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M30,56h48v4h-48z" />
 </vector>

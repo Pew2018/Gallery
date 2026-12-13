@@ -1,10 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Sky, sun, sea - one layer, in that order (D082).
+
+  The sun is a whole circle centred on the horizon and the sea is painted over its lower
+  half, so the visible part is always a true half disc: the reference measures width/height
+  2.01 with its base exactly on the waterline. Moving the horizon only moves the sea
+  rectangle, and the shape stays correct.
+
+  Geometry in the 72dp area a launcher actually shows (18..90 of this canvas): horizon y=56
+  is 52.8% down (reference 52.5%), radius 15.5 is 43.1% of the width (reference 43.2%), apex
+  y=40.5 is 31.3% down (reference 31.0%). Sky runs to y=0 and sea to y=108, so a few dp of
+  parallax cannot expose the background.
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
+        android:fillColor="#FF00C2D1"
+        android:pathData="M0,0h108v56h-108z" />
+    <path
         android:fillColor="#FFFFCE12"
-        android:pathData="M38,54 A16,16 0 0 1 70,54 Z" />
+        android:pathData="M38.5,56 A15.5,15.5 0 0 1 69.5,56 A15.5,15.5 0 0 1 38.5,56 Z" />
+    <path
+        android:fillColor="#FF034BA1"
+        android:pathData="M0,56h108v52h-108z" />
 </vector>
