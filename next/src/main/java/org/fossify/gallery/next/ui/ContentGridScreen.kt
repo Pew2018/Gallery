@@ -660,10 +660,9 @@ fun ContentGridScreen(
                     onClearSelection()
                 },
             ) {
-                // One popup, every action: the groups are shapes, and the only rows the menu
-                // leaves out are the two the bar already carries.
+                // One group, every action. The bar already shows the count, and favourite
+                // and delete stay on the bar.
                 SelectionOverflowMenu(
-                    header = { SelectionMenuHeader(summary = summary, count = selection.size) },
                     sections = selectionMenuSections(
                         actions = actions,
                         labels = selectionActionLabels(
