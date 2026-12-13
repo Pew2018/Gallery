@@ -13,7 +13,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -100,6 +99,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -138,8 +138,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -153,6 +151,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -373,11 +372,56 @@ fun ContentGridScreen(
     // Item order as a plain list of ids: rebuilding it from the snapshot on every painted
     // step was an allocation per pointer move on a large folder.
     val dragOrder = remember(browse) { browse.flatItems.map { it.id } }
+    val dragIds = remember(dragOrder) { dragOrder.toHashSet() }
     // Slot under the finger -> media id. Reads the snapshot of the current composition, which
     // is what the drag callbacks see because they are re-read on every event.
     fun itemIdAt(position: Offset): String? =
         slotUnderPointer(gridState, position) { flatIndexForSlot(spans, showHeaders, it) }
             ?.let { browse.flatItems.getOrNull(it)?.id }
+    // List rows share the grid's order, but headers occupy slots of their own. A key that is
+    // not a media id (a day header) is a gap in the run, not an item.
+    fun mediaIdAt(position: Offset): String? {
+        val hit = listState.layoutInfo.visibleItemsInfo.firstOrNull { item ->
+            position.y >= item.offset && position.y < item.offset + item.size
+        } ?: return null
+        val key = hit.key as? String ?: return null
+        return key.takeIf { it in dragIds }
+    }
+    // The cell's own long press may have already selected the pressed item; the anchor
+    // comes from the press, and the stroke follows the run from this moment.
+    fun beginPaint(id: String?) {
+        val anchor = id ?: dragSession.anchorId
+        if (anchor == null) {
+            dragSession.reset()
+            dragPainted = null
+        } else {
+            dragSession.anchorId = anchor
+            dragPainted = setOf(anchor)
+        }
+    }
+    fun movePaint(targetId: String?) {
+        val anchorId = dragSession.anchorId ?: return
+        if (targetId == null) return
+        val order = dragOrder
+        val previous = dragSession.applied ?: dragSession.startIds
+        val next = paintRun(
+            gestureStartIds = dragSession.startIds,
+            ordered = order,
+            anchorId = anchorId,
+            targetId = targetId,
+            select = dragSession.adds,
+        )
+        dragPainted = runBetween(order, anchorId, targetId).toSet()
+        if (next != previous) {
+            // Only the difference, so the host never has to rebuild the whole selection.
+            dragSession.applied = next
+            onApplyPaint(next - previous, previous - next)
+        }
+    }
+    fun endPaint() {
+        dragSession.reset()
+        dragPainted = null
+    }
     val keyboard = LocalSoftwareKeyboardController.current
     var searchOpen by remember(folderKey) { mutableStateOf(localSearch && nameQuery.isNotEmpty()) }
     var focusSearch by remember(folderKey) { mutableStateOf(false) }
@@ -997,7 +1041,18 @@ fun ContentGridScreen(
                     if (layout == AlbumLayout.List) {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .selectionDrag(
+                                enabled = true,
+                                listState = listState,
+                                onDown = { position ->
+                                    dragSession.prepare(mediaIdAt(position), selection.ids)
+                                },
+                                onBegin = { position -> beginPaint(mediaIdAt(position)) },
+                                onMove = { position -> movePaint(mediaIdAt(position)) },
+                                onEnd = { endPaint() },
+                            ),
                         // 同一个 §13 photos_theme_padding = 16dp；底部再让出浮动底栏
                         contentPadding = PaddingValues(
                             start = 16.dp,
@@ -1166,46 +1221,9 @@ fun ContentGridScreen(
                                     onDown = { position ->
                                         dragSession.prepare(itemIdAt(position), selection.ids)
                                     },
-                                    onBegin = { position ->
-                                        // The cell's own long press may have already selected
-                                        // the pressed item; the anchor comes from the press.
-                                        val id = itemIdAt(position) ?: dragSession.anchorId
-                                        if (id == null) {
-                                            dragSession.reset()
-                                        } else {
-                                            dragSession.anchorId = id
-                                            dragPainted = setOf(id)
-                                        }
-                                    },
-                                    onMove = { position ->
-                                        val anchorId = dragSession.anchorId
-                                            ?: return@selectionDrag
-                                        val targetId = itemIdAt(position)
-                                            ?: return@selectionDrag
-                                        val order = dragOrder
-                                        val previous = dragSession.applied
-                                            ?: dragSession.startIds
-                                        val next = paintRun(
-                                            gestureStartIds = dragSession.startIds,
-                                            ordered = order,
-                                            anchorId = anchorId,
-                                            targetId = targetId,
-                                            select = dragSession.adds,
-                                        )
-                                        // The outline covers the run being painted, so the
-                                        // user can see what the drag is about to apply.
-                                        dragPainted = runBetween(order, anchorId, targetId).toSet()
-                                        if (next != previous) {
-                                            // Only the difference, so the host never has to
-                                            // rebuild the whole selection per pointer move.
-                                            dragSession.applied = next
-                                            onApplyPaint(next - previous, previous - next)
-                                        }
-                                    },
-                                    onEnd = {
-                                        dragSession.reset()
-                                        dragPainted = null
-                                    },
+                                    onBegin = { position -> beginPaint(itemIdAt(position)) },
+                                    onMove = { position -> movePaint(itemIdAt(position)) },
+                                    onEnd = { endPaint() },
                                 )
                                 .then(
                                     if (pinchScale == 1f) {
@@ -1942,6 +1960,11 @@ private fun GroupHeader(
             Checkbox(
                 checked = groupSelected,
                 onCheckedChange = { onToggleGroup() },
+                // Same primary / onPrimary pair as the thumbnail's circular mark.
+                colors = CheckboxDefaults.colors(
+                    checkedColor = MaterialTheme.colorScheme.primary,
+                    checkmarkColor = MaterialTheme.colorScheme.onPrimary,
+                ),
                 modifier = Modifier.semantics { contentDescription = selectGroupLabel },
             )
         }
@@ -1964,13 +1987,15 @@ private fun MediaGridCell(
     thumbAlpha: Float = 1f,
     /** Set on the photo a close flight is carrying; paints its placeholder. */
     closingItemId: String? = null,
-    /** True while the drag is painting this cell (D069). */
+    /** True while the drag is painting this cell. */
     painted: Boolean = false,
     onThumbPositioned: ((androidx.compose.ui.layout.LayoutCoordinates) -> Unit)? = null,
 ) {
+    val chosen = selected
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .semantics { this.selected = chosen }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         Box(
@@ -1984,40 +2009,25 @@ private fun MediaGridCell(
                 // placeholder so the slot reads as that picture (D075).
                 .background(slotColor(item.id, closingItemId), RoundedCornerShape(THUMB_CORNER_DP.dp)),
         ) {
-            Box(
+            SelectionThumb(
+                selected = selected,
+                painted = painted,
+                selecting = selecting,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = thumbAlpha }
                     .onGloballyPositioned { coordinates ->
                         onThumbPositioned?.invoke(coordinates)
-                    }
-                    .clip(RoundedCornerShape(THUMB_CORNER_DP.dp))
-                    .then(
-                        if (selected) {
-                            Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(THUMB_CORNER_DP.dp))
-                        } else {
-                            Modifier
-                        },
-                    ),
-            ) {
+                    },
+            ) { corner ->
                 CoverThumbnail(
                     path = item.id,
                     mediaStoreId = item.mediaStoreId,
                     video = item.kind == MediaKind.Video,
+                    cornerRadius = corner,
                     modifier = Modifier.fillMaxSize(),
                 )
                 MediaBadges(item = item, modifier = Modifier.align(Alignment.BottomStart))
-                CellPaintMark(
-                    active = painted,
-                    modifier = Modifier.matchParentSize(),
-                )
-                if (selecting) {
-                    Checkbox(
-                        checked = selected,
-                        onCheckedChange = null,
-                        modifier = Modifier.align(Alignment.TopEnd),
-                    )
-                }
             }
         }
         if (showFileName) {
@@ -2043,125 +2053,69 @@ private fun MediaListRow(
     thumbAlpha: Float = 1f,
     /** Set on the photo a close flight is carrying; paints its placeholder. */
     closingItemId: String? = null,
-    /** True while the drag is painting this row (D069). */
+    /** True while the drag is painting this row. */
     painted: Boolean = false,
     onThumbPositioned: ((androidx.compose.ui.layout.LayoutCoordinates) -> Unit)? = null,
 ) {
-    // The mark covers the whole row here: a list row *is* the card. It is declared after
-    // the row so the wash lands over the thumbnail and the text, as the overlay used to.
-    Box(modifier = Modifier.fillMaxWidth()) {
-        Row(
+    val chosen = selected
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { this.selected = chosen }
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .size(64.dp)
+                // See MediaGridCell: the empty slot lives outside the alpha layer.
+                .background(slotColor(item.id, closingItemId), RoundedCornerShape(THUMB_CORNER_DP.dp)),
         ) {
-            Box(
+            SelectionThumb(
+                selected = selected,
+                painted = painted,
+                selecting = selecting,
                 modifier = Modifier
-                    .size(64.dp)
-                    // See MediaGridCell: the empty slot lives outside the alpha layer.
-                    .background(slotColor(item.id, closingItemId), RoundedCornerShape(THUMB_CORNER_DP.dp)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { alpha = thumbAlpha }
-                        .onGloballyPositioned { coordinates ->
-                            onThumbPositioned?.invoke(coordinates)
-                        }
-                        .clip(RoundedCornerShape(THUMB_CORNER_DP.dp)),
-                ) {
-                    CoverThumbnail(
-                        path = item.id,
-                        mediaStoreId = item.mediaStoreId,
-                        video = item.kind == MediaKind.Video,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    MediaBadges(item = item, modifier = Modifier.align(Alignment.BottomStart))
-                }
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = thumbAlpha }
+                    .onGloballyPositioned { coordinates ->
+                        onThumbPositioned?.invoke(coordinates)
+                    },
+            ) { corner ->
+                CoverThumbnail(
+                    path = item.id,
+                    mediaStoreId = item.mediaStoreId,
+                    video = item.kind == MediaKind.Video,
+                    cornerRadius = corner,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                MediaBadges(item = item, modifier = Modifier.align(Alignment.BottomStart))
             }
-            Spacer(modifier = Modifier.size(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                if (showFileName) {
-                    Text(
-                        text = item.displayName,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+        }
+        Spacer(modifier = Modifier.size(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            if (showFileName) {
                 Text(
-                    text = item.folderPath,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = item.displayName,
+                    style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (selecting) {
-                Checkbox(checked = selected, onCheckedChange = null)
-            }
+            Text(
+                text = item.folderPath,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        CellPaintMark(
-            active = painted,
-            modifier = Modifier.matchParentSize(),
-            cornerRadiusDp = 12f,
-        )
     }
 }
 
 /** Measured box of one lazy item, in viewport coordinates (see [revealCell]). */
 private data class ItemGeometry(val top: Float, val height: Float)
-
-/**
- * Wash and hairline for a cell the drag is currently painting (D063/D069).
- *
- * Drawn inside the card instead of by a full-screen overlay: the mark then shares the
- * card's coordinate space and corner radius, so it cannot drift from the thumbnail when
- * the grid scrolls, changes its padding, or shows file names. The fade-out keeps the
- * gesture from ending on a hard cut.
- */
-@Composable
-private fun CellPaintMark(
-    active: Boolean,
-    modifier: Modifier = Modifier,
-    cornerRadiusDp: Float = THUMB_CORNER_DP,
-    insetDp: Float = 1f,
-) {
-    val alpha by animateFloatAsState(
-        targetValue = if (active) 1f else 0f,
-        animationSpec = tween(durationMillis = if (active) 80 else 140),
-        label = "cell-paint-alpha",
-    )
-    if (alpha <= 0.01f && !active) {
-        // Nothing to draw and nothing fading: keep the layer out of the draw pass.
-        return
-    }
-    val color = MaterialTheme.colorScheme.primary
-    Spacer(
-        modifier = modifier.drawBehind {
-            val fade = alpha.coerceIn(0f, 1f)
-            if (fade <= 0.01f) return@drawBehind
-            val radius = cornerRadiusDp.dp.toPx()
-            val inset = insetDp.dp.toPx()
-            drawRoundRect(
-                color = color.copy(alpha = 0.10f * fade),
-                cornerRadius = CornerRadius(radius),
-            )
-            drawRoundRect(
-                color = color.copy(alpha = 0.55f * fade),
-                topLeft = Offset(inset, inset),
-                size = Size(
-                    (size.width - inset * 2f).coerceAtLeast(0f),
-                    (size.height - inset * 2f).coerceAtLeast(0f),
-                ),
-                cornerRadius = CornerRadius((radius - inset).coerceAtLeast(0f)),
-                style = Stroke(width = 1.5.dp.toPx()),
-            )
-        },
-    )
-}
 
 @Composable
 private fun MediaBadges(item: MediaItem, modifier: Modifier = Modifier) {

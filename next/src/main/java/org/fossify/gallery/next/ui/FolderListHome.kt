@@ -49,7 +49,6 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -69,9 +68,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.ShellInfo
@@ -83,6 +84,7 @@ import org.fossify.gallery.next.browse.SelectionState
 import org.fossify.gallery.next.browse.SelectionSummary
 import org.fossify.gallery.next.browse.folderSelectionActions
 import org.fossify.gallery.next.browse.paintRun
+import org.fossify.gallery.next.browse.runBetween
 import org.fossify.gallery.next.browse.noSelection
 import org.fossify.gallery.next.browse.AlbumSortMode
 import org.fossify.gallery.next.browse.PresentedAlbum
@@ -145,11 +147,18 @@ fun FolderListHome(
     var albumMoreOpen by remember { mutableStateOf(false) }
     // Drag-to-select over album covers, same gesture as the media grid (D057).
     val dragSession = remember { SelectionDragSession() }
+    var dragPainted by remember { mutableStateOf<Set<String>?>(null) }
     val albumOrder = remember(albums) { albums.map { it.path } }
     // Shared by the grid and the list layout: only the hit test differs, the paint does not.
     fun beginAlbumDrag(path: String?) {
         val anchor = path ?: dragSession.anchorId
-        if (anchor == null) dragSession.reset() else dragSession.anchorId = anchor
+        if (anchor == null) {
+            dragSession.reset()
+            dragPainted = null
+        } else {
+            dragSession.anchorId = anchor
+            dragPainted = setOf(anchor)
+        }
     }
     fun moveAlbumDrag(target: String?) {
         val anchor = dragSession.anchorId ?: return
@@ -162,10 +171,15 @@ fun FolderListHome(
             targetId = target,
             select = dragSession.adds,
         )
+        dragPainted = runBetween(albumOrder, anchor, target).toSet()
         if (next != previous) {
             dragSession.applied = next
             onApplyPaint(next - previous, previous - next)
         }
+    }
+    fun endAlbumDrag() {
+        dragSession.reset()
+        dragPainted = null
     }
     var albumDeleteSelected by remember { mutableStateOf<List<String>?>(null) }
     var pendingDeleteAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
@@ -453,7 +467,7 @@ fun FolderListHome(
                                                     albumUnderPointerInList(listState, position, albums),
                                                 )
                                             },
-                                            onEnd = { dragSession.reset() },
+                                            onEnd = { endAlbumDrag() },
                                         ),
                                 ) {
                                     LazyColumn(
@@ -472,6 +486,7 @@ fun FolderListHome(
                                                 album = album,
                                                 selected = album.path in selection.ids,
                                                 selecting = selection.selecting,
+                                                painted = dragPainted?.contains(album.path) == true,
                                                 onClick = {
                                                     if (selection.selecting) onToggleSelect(album.path) else onOpenFolder(album)
                                                 },
@@ -505,7 +520,7 @@ fun FolderListHome(
                                                 albumUnderPointer(gridState, position, albums),
                                             )
                                         },
-                                        onEnd = { dragSession.reset() },
+                                        onEnd = { endAlbumDrag() },
                                     ),
                               ) {
                                 LazyVerticalGrid(
@@ -526,6 +541,7 @@ fun FolderListHome(
                                             album = album,
                                             selected = album.path in selection.ids,
                                             selecting = selection.selecting,
+                                            painted = dragPainted?.contains(album.path) == true,
                                             onClick = {
                                                 if (selection.selecting) onToggleSelect(album.path) else onOpenFolder(album)
                                             },
@@ -700,35 +716,32 @@ internal fun AlbumListRow(
     selecting: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    painted: Boolean = false,
 ) {
+    val chosen = selected
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .semantics { this.selected = chosen }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (selecting) {
-            Checkbox(checked = selected, onCheckedChange = null)
-            Spacer(modifier = Modifier.width(8.dp))
-        }
-        AlbumCover(
-            album = album,
+        SelectionThumb(
+            selected = selected,
+            painted = painted,
+            selecting = selecting,
             modifier = Modifier
                 .width(56.dp)
-                .height(56.dp)
-                .then(
-                    if (selected) {
-                        Modifier.border(
-                            2.dp,
-                            MaterialTheme.colorScheme.primary,
-                            RoundedCornerShape(THUMB_CORNER_DP.dp),
-                        )
-                    } else {
-                        Modifier
-                    },
-                ),
-        )
+                .height(56.dp),
+        ) { corner ->
+            AlbumCover(
+                album = album,
+                cornerRadius = corner,
+                hairline = !selected && !painted,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -752,40 +765,31 @@ private fun AlbumGridCell(
     album: PresentedAlbum,
     selected: Boolean,
     selecting: Boolean,
+    painted: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
+    val chosen = selected
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .semantics { this.selected = chosen }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
-        Box {
+        SelectionThumb(
+            selected = selected,
+            painted = painted,
+            selecting = selecting,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f),
+        ) { corner ->
             AlbumCover(
                 album = album,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .then(
-                        if (selected) {
-                            Modifier.border(
-                                2.dp,
-                                MaterialTheme.colorScheme.primary,
-                                RoundedCornerShape(THUMB_CORNER_DP.dp),
-                            )
-                        } else {
-                            Modifier
-                        },
-                    ),
+                cornerRadius = corner,
+                hairline = !selected && !painted,
+                modifier = Modifier.fillMaxSize(),
             )
-            if (selecting) {
-                Checkbox(
-                    checked = selected,
-                    // The row owns the tap: the box is a state indicator, not a second target.
-                    onCheckedChange = null,
-                    modifier = Modifier.align(Alignment.TopEnd),
-                )
-            }
         }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
@@ -805,17 +809,30 @@ private fun AlbumGridCell(
 @Composable
 private fun AlbumCover(
     album: PresentedAlbum,
+    cornerRadius: Dp,
+    hairline: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
+    val shape = RoundedCornerShape(cornerRadius)
     if (album.count == 0) {
-        val coverShape = RoundedCornerShape(THUMB_CORNER_DP.dp)
+        // A selection stroke already frames this cover. A second hairline would sit inside it.
         Box(
             modifier = modifier
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest, coverShape)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, coverShape),
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest, shape)
+                .then(
+                    if (hairline) {
+                        Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                    } else {
+                        Modifier
+                    },
+                ),
         )
     } else {
-        CoverThumbnail(path = album.coverPath, modifier = modifier)
+        CoverThumbnail(
+            path = album.coverPath,
+            modifier = modifier,
+            cornerRadius = cornerRadius,
+        )
     }
 }
 
