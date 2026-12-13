@@ -284,6 +284,36 @@ fun pixelsAfterExifQuarterTurns(width: Int, height: Int, clockwiseQuarterTurns: 
 }
 
 /**
+ * How long the close matte takes to leave, in nanoseconds.
+ *
+ * Independent of the spatial spring. That spring is front-loaded, so driving the
+ * matte with its `t` clears the letterbox in the first ~80ms while the photo is
+ * still large (D073). A fixed linear window is long enough not to be a one-frame
+ * cut and short enough that the grid — and the closing cell's placeholder — is
+ * visible for the rest of the flight (D075).
+ */
+const val CLOSE_MATTE_FADE_NANOS = 160_000_000L
+
+/**
+ * Matte alpha while a close flight is running.
+ *
+ * [start] is whatever is already on screen when the flight takes over: 1 for a
+ * back press, the gesture's remaining veil for a swipe. [elapsedNanos] is time
+ * since that hand-off, not the spring's progress.
+ */
+fun closeMatteAlpha(
+    start: Float,
+    elapsedNanos: Long,
+    fadeNanos: Long = CLOSE_MATTE_FADE_NANOS,
+): Float {
+    val from = start.coerceIn(0f, 1f)
+    if (from == 0f || fadeNanos <= 0L || elapsedNanos >= fadeNanos) return 0f
+    if (elapsedNanos <= 0L) return from
+    val u = elapsedNanos.toFloat() / fadeNanos.toFloat()
+    return (from * (1f - u)).coerceIn(0f, 1f)
+}
+
+/**
  * Alpha for pager pages that are not current.
  * Closing continues from [closeFade] (the gesture's current fade) down to 0.
  * Predictive-back and swipe-down fade them with the gesture instead of popping

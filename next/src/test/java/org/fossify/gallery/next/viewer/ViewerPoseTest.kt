@@ -93,6 +93,31 @@ class ViewerPoseTest {
     }
 
     @Test
+    fun closeMatteLeavesOnAClockInsteadOfInOneFrame() {
+        // A back press starts fully covered. The first instant keeps that veil,
+        // so publishing the departure pose cannot flash the grid.
+        assertEquals(1f, closeMatteAlpha(start = 1f, elapsedNanos = 0L), 0.0001f)
+        assertEquals(1f, closeMatteAlpha(start = 1f, elapsedNanos = -1L), 0.0001f)
+        // Halfway through the window the letterbox is half gone, not already clear.
+        // The spatial spring would already be near 0 here (D073).
+        assertEquals(
+            0.5f,
+            closeMatteAlpha(start = 1f, elapsedNanos = CLOSE_MATTE_FADE_NANOS / 2),
+            0.0001f,
+        )
+        assertEquals(0f, closeMatteAlpha(start = 1f, elapsedNanos = CLOSE_MATTE_FADE_NANOS), 0.0001f)
+        assertEquals(0f, closeMatteAlpha(start = 1f, elapsedNanos = CLOSE_MATTE_FADE_NANOS + 1), 0.0001f)
+        // A swipe continues from the veil the finger left, and a cleared veil stays clear.
+        assertEquals(
+            0.2f,
+            closeMatteAlpha(start = 0.4f, elapsedNanos = CLOSE_MATTE_FADE_NANOS / 2),
+            0.0001f,
+        )
+        assertEquals(0f, closeMatteAlpha(start = 0f, elapsedNanos = 0L), 0.0001f)
+        assertEquals(0f, closeMatteAlpha(start = 1f, elapsedNanos = 0L, fadeNanos = 0L), 0.0001f)
+    }
+
+    @Test
     fun landscapeFitRectIsLetterboxedInsideTheViewport() {
         val fit = aspectFitRect(viewportWidth = 1000f, viewportHeight = 2000f, imageAspect = 2f)
         assertEquals(1000f, fit.width, 0.01f)

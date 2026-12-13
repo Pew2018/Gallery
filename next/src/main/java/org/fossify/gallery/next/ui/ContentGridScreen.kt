@@ -280,6 +280,13 @@ fun ContentGridScreen(
     cellBounds: CellBoundsStore? = null,
     /** Hide this thumbnail while the viewer flies over it. */
     hiddenItemId: String? = null,
+    /**
+     * The photo a close flight is carrying. Its cell keeps [imagePlaceholderColor]
+     * under the hidden bitmap, so the slot reads as this picture (D075).
+     * Distinct from [hiddenItemId]: an open flight hides the cell too, but that
+     * hand-off is pixel-matched and must not flash a pastel block (D068).
+     */
+    closingItemId: String? = null,
 ) {
     val configuration = LocalConfiguration.current
     val context = LocalContext.current
@@ -1007,7 +1014,8 @@ fun ContentGridScreen(
                                     selected = item.id in selection.ids,
                                     showFileName = prefs.showFileName,
                                     selecting = selecting,
-                                    thumbAlpha = if (item.id == hiddenItemId) 0f else 1f,
+                                    thumbAlpha = if (item.id == hiddenItemId || item.id == closingItemId) 0f else 1f,
+                                    closingItemId = closingItemId,
                                     painted = dragPainted?.contains(item.id) == true,
                                     onThumbPositioned = { coords ->
                                         cellBounds?.update(item.id, coords)
@@ -1225,7 +1233,8 @@ fun ContentGridScreen(
                                         selected = item.id in selection.ids,
                                         showFileName = prefs.showFileName,
                                         selecting = selecting,
-                                        thumbAlpha = if (item.id == hiddenItemId) 0f else 1f,
+                                        thumbAlpha = if (item.id == hiddenItemId || item.id == closingItemId) 0f else 1f,
+                                        closingItemId = closingItemId,
                                         painted = dragPainted?.contains(item.id) == true,
                                         onThumbPositioned = { coords ->
                                             cellBounds?.update(item.id, coords)
@@ -1637,13 +1646,21 @@ private fun scrubItemDayKey(item: MediaItem, sort: ContentSortMode): String =
     )
 
 /**
- * What an emptied slot shows while its media is in flight.
+ * What an emptied slot shows while its media is in flight and this is not the
+ * photo being closed.
  *
  * A real surface, not "nothing": a cell had no background at all, so blanking its thumbnail
  * exposed the page underneath — a white square that read as a rendering bug (D074).
+ * A close uses [imagePlaceholderColor] instead, so the slot is that picture's own
+ * stand-in rather than a well every cell would share (D075).
  */
 @Composable
 private fun emptySlotColor(): Color = MaterialTheme.colorScheme.surfaceContainerHighest
+
+@Composable
+private fun slotColor(itemId: String, closingItemId: String?): Color {
+    return if (itemId == closingItemId) imagePlaceholderColor(itemId) else emptySlotColor()
+}
 
 /** Visible scrub track width. Deliberately hairline: it is a track, not a bar. */
 private val ScrubTrackWidth = 3.dp
@@ -1916,6 +1933,8 @@ private fun MediaGridCell(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     thumbAlpha: Float = 1f,
+    /** Set on the photo a close flight is carrying; paints its placeholder. */
+    closingItemId: String? = null,
     /** True while the drag is painting this cell (D069). */
     painted: Boolean = false,
     onThumbPositioned: ((androidx.compose.ui.layout.LayoutCoordinates) -> Unit)? = null,
@@ -1932,8 +1951,9 @@ private fun MediaGridCell(
                 // The empty slot. It has to live *outside* the alpha layer below: that layer
                 // is what the viewer blanks while a photo is in flight, and a background
                 // inside it would be blanked with the thumbnail, leaving the page surface —
-                // a white square on a light theme (D074).
-                .background(emptySlotColor(), RoundedCornerShape(THUMB_CORNER_DP.dp)),
+                // a white square on a light theme (D074). A close paints this photo's own
+                // placeholder so the slot reads as that picture (D075).
+                .background(slotColor(item.id, closingItemId), RoundedCornerShape(THUMB_CORNER_DP.dp)),
         ) {
             Box(
                 modifier = Modifier
@@ -1992,6 +2012,8 @@ private fun MediaListRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     thumbAlpha: Float = 1f,
+    /** Set on the photo a close flight is carrying; paints its placeholder. */
+    closingItemId: String? = null,
     /** True while the drag is painting this row (D069). */
     painted: Boolean = false,
     onThumbPositioned: ((androidx.compose.ui.layout.LayoutCoordinates) -> Unit)? = null,
@@ -2010,7 +2032,7 @@ private fun MediaListRow(
                 modifier = Modifier
                     .size(64.dp)
                     // See MediaGridCell: the empty slot lives outside the alpha layer.
-                    .background(emptySlotColor(), RoundedCornerShape(THUMB_CORNER_DP.dp)),
+                    .background(slotColor(item.id, closingItemId), RoundedCornerShape(THUMB_CORNER_DP.dp)),
             ) {
                 Box(
                     modifier = Modifier

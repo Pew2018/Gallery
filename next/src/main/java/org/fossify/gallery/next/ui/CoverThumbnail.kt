@@ -172,7 +172,7 @@ fun CoverThumbnail(
             bitmap = decoded
         }
     }
-    val hashedPlaceholder = remember(path) { path?.let { placeholderColorFor(it) } }
+    val hashedPlaceholder = remember(path) { path?.let { imagePlaceholderColor(it) } }
     val placeholder = placeholderColor ?: hashedPlaceholder ?: MaterialTheme.colorScheme.surfaceVariant
     val bmp = bitmap
     // In flight this layer must never paint a matte. A missing bitmap used to fall back
@@ -413,7 +413,14 @@ private fun isVideoPath(path: String): Boolean {
     return ext in videoExtensions
 }
 
-private fun placeholderColorFor(path: String): Color {
+/**
+ * The stand-in colour for one photo, stable for its path.
+ *
+ * This is what a cell shows before its bitmap arrives, and what the closing
+ * cell keeps showing while that photo flies back, so the slot reads as this
+ * picture rather than as an anonymous empty well (D075).
+ */
+internal fun imagePlaceholderColor(path: String): Color {
     val index = Math.floorMod(path.hashCode(), placeholderTones.size)
     return Color(placeholderTones[index])
 }

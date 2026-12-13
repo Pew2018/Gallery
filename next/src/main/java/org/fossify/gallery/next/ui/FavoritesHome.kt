@@ -60,6 +60,7 @@ fun FavoritesHome(
     onNameQueryChange: (String) -> Unit = {},
     cellBounds: CellBoundsStore? = null,
     hiddenItemId: String? = null,
+    closingItemId: String? = null,
     contentActions: ContentGridActions,
 ) {
     var tab by remember { mutableIntStateOf(0) }
@@ -152,6 +153,7 @@ fun FavoritesHome(
                         arranging = arranging,
                         cellBounds = cellBounds,
                         hiddenItemId = hiddenItemId,
+                        closingItemId = closingItemId,
                     )
                 }
             }

@@ -171,6 +171,8 @@ fun AccessHome(
     indexReady: Boolean = true,
     cellBounds: CellBoundsStore? = null,
     hiddenItemId: String? = null,
+    /** Photo whose cell shows its own placeholder for the whole close flight. */
+    closingItemId: String? = null,
 ) {
     when (access.level) {
         AccessLevel.None, AccessLevel.Partial -> AccessExplanation(
@@ -262,6 +264,7 @@ fun AccessHome(
                             onNameQueryChange = onLocalNameQueryChange,
                             cellBounds = cellBounds,
                             hiddenItemId = hiddenItemId,
+                            closingItemId = closingItemId,
                             contentActions = ContentGridActions(
                                 onSetSort = onSetContentSort,
                                 onReshuffleRandom = onReshuffleContentRandom,
@@ -404,6 +407,7 @@ fun AccessHome(
                                 },
                                 cellBounds = cellBounds,
                                 hiddenItemId = hiddenItemId,
+                                closingItemId = closingItemId,
                             )
                         }
                     }

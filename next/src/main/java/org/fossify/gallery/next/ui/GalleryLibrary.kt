@@ -1013,12 +1013,17 @@ internal fun GalleryLibrary(
                         indexReady = indexReady && albumsReady,
                         cellBounds = cellBounds,
                         // Hidden only while an *open* flight is drawing over it, and from the
-                        // frame a close starts: the cell is then an empty slot, cleared
-                        // before the animation rather than a frame into it (D068, D074). The
-                        // slot is a real surface (MediaGridCell paints one under the
-                        // thumbnail), so "empty" never reads as a white hole.
+                        // frame a close starts: the cell is cleared before the animation
+                        // rather than a frame into it (D068, D074). A close also marks
+                        // that cell with the photo's own placeholder, so the slot reads
+                        // as this picture for the whole flight (D075). An open flight
+                        // does not: its hand-off is pixel-matched and a pastel block
+                        // there would be a flash.
                         hiddenItemId = viewerSession?.currentId?.takeIf {
                             viewerLanding.flightVisible || viewerLanding.clearingLandingCell
+                        },
+                        closingItemId = viewerSession?.currentId?.takeIf {
+                            viewerLanding.clearingLandingCell
                         },
                         selection = selection,
                         scanning = scanning,

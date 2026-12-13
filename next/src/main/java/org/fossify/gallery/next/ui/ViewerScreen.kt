@@ -9,6 +9,7 @@ import android.view.WindowManager
 import android.widget.ImageView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
@@ -203,6 +204,7 @@ import org.fossify.gallery.next.viewer.dismissPose
 import org.fossify.gallery.next.viewer.dismissProgress
 import org.fossify.gallery.next.viewer.dismissProgressVelocity
 import org.fossify.gallery.next.viewer.doubleTapSlopPx
+import org.fossify.gallery.next.viewer.closeMatteAlpha
 import org.fossify.gallery.next.viewer.flightFrame
 import org.fossify.gallery.next.viewer.FlightFrame
 import org.fossify.gallery.next.viewer.CropWindow
@@ -511,12 +513,41 @@ fun ViewerScreen(
         transitionSettled = true
     }
 
+    /**
+     * Shrink [from] onto [cell] and let the matte leave on a clock, not on the spring.
+     *
+     * The departure pose is published before [animate] so the first drawn frame is
+     * still the photo the user is looking at. The matte then fades by elapsed time
+     * ([closeMatteAlpha]): tying it to the spatial spring cleared the letterbox in
+     * one step while the photo was still large (D073, D075).
+     */
+    suspend fun runCloseFlight(
+        cell: ViewerRect,
+        from: ViewerRect,
+        aspect: Float,
+        startCorner: Float,
+        spec: AnimationSpec<Float>,
+    ) {
+        val scrimStart = liveScrim
+        flight = flightFrame(cell, from, aspect, 1f)
+        val started = System.nanoTime()
+        animate(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = spec,
+        ) { t, _ ->
+            flight = flightFrame(cell, from, aspect, 1f - t)
+            clipRadius = lerpUnit(startCorner, THUMB_CORNER_DP, t)
+            liveScrim = closeMatteAlpha(scrimStart, System.nanoTime() - started)
+        }
+    }
+
     fun requestClose() {
         if (closing) return
         frozenChrome = chromeVisible
         // Same frame as `closing`: the cell the photo came from empties before the flight
         // has a frame, so the thumbnail is never "still there" once the animation is
-        // running (D074).
+        // running. The emptied cell paints that photo's own placeholder (D074, D075).
         handOff?.clearingLandingCell = true
         closing = true
         dismiss = DismissDrag.Zero
@@ -527,7 +558,7 @@ fun ViewerScreen(
             try {
                 val page = closingPage()
                 // Re-centre the grid before the flight. The scrim is opaque for the whole
-                // flight, so a grid that has to move can move right now and the flight
+                // wait, so a grid that has to move can move right now and the flight
                 // lands on the cell the user will be looking at instead of on the one they
                 // left. A grid that is already in place is not asked at all (D066).
                 val landed = land(
@@ -538,24 +569,13 @@ fun ViewerScreen(
                 val fit = fitHolder[0].takeIf { it.width > 1f } ?: viewport
                 val cell = landingCell(landed)
                 val aspect = aspectOf(session.ids.getOrNull(page), fit)
-                val startCorner = clipRadius
-                // The sheet goes in one frame, here — not faded along the flight. Fading it
-                // spent the whole change in the first 80ms (the spring is front-loaded), so
-                // the screen went white → grid while the photo was still at 60% size: the
-                // "unexplained white flash". Dropped, the grid sits behind the shrinking
-                // photo for the whole flight, which is what the user sees a moment later
-                // anyway (D073).
-                liveScrim = 0f
-                animate(
-                    initialValue = 0f,
-                    targetValue = 1f,
-                    // Container transform (thumb -> full screen): default spatial spring.
-                    // The curve that was here is the same shape the token encodes.
-                    animationSpec = motion.defaultSpatialSpec<Float>(),
-                ) { t, _ ->
-                    flight = flightFrame(cell, fit, aspect, 1f - t)
-                    clipRadius = lerpUnit(startCorner, THUMB_CORNER_DP, t)
-                }
+                runCloseFlight(
+                    cell = cell,
+                    from = fit,
+                    aspect = aspect,
+                    startCorner = clipRadius,
+                    spec = motion.defaultSpatialSpec<Float>(),
+                )
             } finally {
                 // A cancelled close flight must still dismiss, or `closing` stays
                 // true and both the back handler and the overlay lock up.
@@ -563,6 +583,7 @@ fun ViewerScreen(
             }
         }
     }
+
     // Disk work waits until the confirm window has finished tearing down. See
     // [awaitDialogWindowGone]. The id is the one the tap captured, not whichever
     // page is current two frames later.
@@ -755,6 +776,15 @@ fun ViewerScreen(
         frozenChrome = chromeVisible
         handOff?.clearingLandingCell = true
         closing = true
+        // The gesture pose is cleared below (`dismiss` goes to zero, which drops
+        // `liveSwipePose`). The flight layer has to already be that rect in this
+        // same snapshot, or the photo snaps back to the fit rect for however long
+        // `land()` spends asking the grid (D075).
+        flight = FlightFrame(rect, CropWindow.Full)
+        // `dismissFade` is about to become 1. Keep the product equal to the veil
+        // the finger already revealed, instead of flashing the matte back to opaque
+        // and then cutting it off.
+        liveScrim = scrimFraction.coerceIn(0f, 1f)
         dismiss = DismissDrag.Zero
         chromeVisible = false
         // A committed swipe already shows the grid behind the shrinking photo, so
@@ -774,23 +804,19 @@ fun ViewerScreen(
                 val aspect = aspectOf(closingId, rect)
                 val dismissFastPx = gestureViewport[4]
                 val fastSettle = useFastSettle(velocityPxPerSec, dismissFastPx)
-                // The gesture's remaining veil goes in one frame, for the same reason the
-                // back gesture drops it whole: a fade over the flight is the white flash.
-                liveScrim = 0f
-                animate(
-                    initialValue = 0f,
-                    targetValue = 1f,
-                    // The original picked one of two curves by fling velocity, so it
-                    // keeps two springs for the same reason. D041.
-                    animationSpec = if (fastSettle) {
+                // The original picked one of two curves by fling velocity, so it
+                // keeps two springs for the same reason. D041.
+                runCloseFlight(
+                    cell = cell,
+                    from = rect,
+                    aspect = aspect,
+                    startCorner = cornerDp,
+                    spec = if (fastSettle) {
                         motion.fastSpatialSpec<Float>()
                     } else {
                         motion.slowSpatialSpec<Float>()
                     },
-                ) { t, _ ->
-                    flight = flightFrame(cell, rect, aspect, 1f - t)
-                    clipRadius = lerpUnit(cornerDp, THUMB_CORNER_DP, t)
-                }
+                )
             } finally {
                 finishClose()
             }
@@ -1031,7 +1057,10 @@ fun ViewerScreen(
                     onViewerPrefs = onViewerPrefs,
                     viewModel = viewModel,
                     isCurrent = isCurrent,
-                    playback = isCurrent && transitionSettled && !closing && pagePose == null,
+                    // Stay on the player until the flight frame exists. Tearing it down
+                    // when `closing` flips, and only then waiting on the grid, swaps
+                    // the surface for a cover while the matte is still up (D075).
+                    playback = isCurrent && transitionSettled && pagePose == null,
                     chromeVisible = chromeInteractive,
                     chromeAlpha = chromeAlpha,
                     onToggleChrome = ::toggleChrome,
@@ -1074,6 +1103,10 @@ fun ViewerScreen(
                     clipRadiusDp = if (isCurrent) poseCorner else 0f,
                     shadowElevationDp = if (isCurrent) closeElevation else 0f,
                     reveal = revealMedia,
+                    // A close already has the decoded photo on screen. The cover under
+                    // it is a second crop of a different bitmap; the two disagree by
+                    // a pixel as the window moves, which reads as flicker (D075).
+                    drawCover = !(closing && pagePose != null),
                     crossfadeDecoded = transitionSettled && posed == null &&
                         !pagerState.isScrollInProgress,
                     onOrientedSize = { size ->
@@ -1540,6 +1573,8 @@ private fun ImagePage(
     clipRadiusDp: Float,
     shadowElevationDp: Float,
     reveal: Boolean,
+    /** False while a close flight is drawing the decoded photo on its own. */
+    drawCover: Boolean = true,
     crossfadeDecoded: Boolean,
     onOrientedSize: (IntSize) -> Unit,
     onFitReady: () -> Unit,
@@ -2146,20 +2181,25 @@ private fun ImagePage(
                         }
                     },
             ) {
-                CoverThumbnail(
-                    path = item.id,
-                    mediaStoreId = item.mediaStoreId,
-                    video = false,
-                    // In flight the cover is drawn through the same source window as the
-                    // decoded page, so the first frame is the cell's crop, not a letterbox.
-                    contentScale = ContentScale.Crop,
-                    crop = flightFrame?.crop,
-                    cornerRadius = 0.dp,
-                    drawPlaceholder = false,
-                    // A hashed light placeholder would glare on a dark matte.
-                    placeholderColor = backdrop.color,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                // Open flights keep the cover: it is the cell's crop until the decode
+                // snaps in. A close already has that decode, so a second crop under it
+                // shimmers as the window moves (D075).
+                if (drawCover || failed) {
+                    CoverThumbnail(
+                        path = item.id,
+                        mediaStoreId = item.mediaStoreId,
+                        video = false,
+                        // In flight the cover is drawn through the same source window as the
+                        // decoded page, so the first frame is the cell's crop, not a letterbox.
+                        contentScale = ContentScale.Crop,
+                        crop = flightFrame?.crop,
+                        cornerRadius = 0.dp,
+                        drawPlaceholder = false,
+                        // A hashed light placeholder would glare on a dark matte.
+                        placeholderColor = backdrop.color,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
                 if (failed) {
                     Text(
                         text = stringResource(R.string.viewer_decode_failed),

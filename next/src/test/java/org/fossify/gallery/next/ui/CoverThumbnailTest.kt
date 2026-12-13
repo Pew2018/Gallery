@@ -1,6 +1,7 @@
 package org.fossify.gallery.next.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CoverThumbnailTest {
@@ -31,6 +32,18 @@ class CoverThumbnailTest {
         assertEquals(true, shouldPaintPlaceholder(hasBitmap = false, drawPlaceholder = false, inFlight = false))
         assertEquals(true, shouldPaintPlaceholder(hasBitmap = true, drawPlaceholder = true, inFlight = false))
         assertEquals(false, shouldPaintPlaceholder(hasBitmap = true, drawPlaceholder = false, inFlight = false))
+    }
+
+    @Test
+    fun imagePlaceholderIsStableForAPath() {
+        val path = "/storage/emulated/0/DCIM/exit.jpg"
+        val color = imagePlaceholderColor(path)
+        assertEquals(color, imagePlaceholderColor(path))
+        assertEquals(1f, color.alpha, 0.001f)
+        // A different path is allowed to share a tone — there are only eight —
+        // but the function must not collapse every path onto one colour.
+        val seen = (0 until 32).map { imagePlaceholderColor("/storage/p$it.jpg") }.toSet()
+        assertTrue(seen.size > 1)
     }
 
     @Test
