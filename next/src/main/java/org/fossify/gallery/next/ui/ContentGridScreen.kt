@@ -1076,59 +1076,6 @@ fun ContentGridScreen(
                                 val top = coordinates.positionInRoot().y
                                 if (top != gridOriginY) gridOriginY = top
                             }
-                            // Long press then drag paints a run. It runs while the grid is
-                            // idle too: a long press must start the selection and keep going
-                            // in one gesture, otherwise "drag to select 30 photos" first costs
-                            // a separate long press on another item.
-                            .then(
-                                Modifier.selectionDrag(
-                                    enabled = !scrubbing,
-                                    gridState = gridState,
-                                    onDown = { position ->
-                                        dragSession.prepare(itemIdAt(position), selection.ids)
-                                    },
-                                    onBegin = { position ->
-                                        // The cell's own long press may have already selected
-                                        // the pressed item; the anchor comes from the press.
-                                        val id = itemIdAt(position) ?: dragSession.anchorId
-                                        if (id == null) {
-                                            dragSession.reset()
-                                        } else {
-                                            dragSession.anchorId = id
-                                            dragPainted = setOf(id)
-                                        }
-                                    },
-                                    onMove = { position ->
-                                        val anchorId = dragSession.anchorId
-                                            ?: return@selectionDrag
-                                        val targetId = itemIdAt(position)
-                                            ?: return@selectionDrag
-                                        val order = dragOrder
-                                        val previous = dragSession.applied
-                                            ?: dragSession.startIds
-                                        val next = paintRun(
-                                            gestureStartIds = dragSession.startIds,
-                                            ordered = order,
-                                            anchorId = anchorId,
-                                            targetId = targetId,
-                                            select = dragSession.adds,
-                                        )
-                                        // The outline covers the run being painted, so the
-                                        // user can see what the drag is about to apply.
-                                        dragPainted = runBetween(order, anchorId, targetId).toSet()
-                                        if (next != previous) {
-                                            // Only the difference, so the host never has to
-                                            // rebuild the whole selection per pointer move.
-                                            dragSession.applied = next
-                                            onApplyPaint(next - previous, previous - next)
-                                        }
-                                    },
-                                    onEnd = {
-                                        dragSession.reset()
-                                        dragPainted = null
-                                    },
-                                ),
-                            )
                             .pointerInput(columns, isLandscape) {
                                 awaitEachGesture {
                                     awaitFirstDown(requireUnconsumed = false)
@@ -1181,8 +1128,64 @@ fun ContentGridScreen(
                             columns = GridCells.Fixed(columns),
                             state = gridState,
                             userScrollEnabled = !scrubbing,
+                            // Long press then drag paints a run, including while the grid is
+                            // idle: the press that starts the selection has to keep going in
+                            // one gesture. It stays on the grid, not the box around it. The
+                            // scrubber is a sibling drawn on top; wrapping both made this
+                            // modifier an ancestor of the thumb. Turning it off when
+                            // scrubbing started detached that ancestor and Compose cancelled
+                            // the thumb's pointer, so a drag died while the finger was still
+                            // down. The long-press timeout on this same handler (~500ms) was
+                            // the other way that press got stolen.
                             modifier = Modifier
                                 .fillMaxSize()
+                                .selectionDrag(
+                                    enabled = !scrubbing,
+                                    gridState = gridState,
+                                    onDown = { position ->
+                                        dragSession.prepare(itemIdAt(position), selection.ids)
+                                    },
+                                    onBegin = { position ->
+                                        // The cell's own long press may have already selected
+                                        // the pressed item; the anchor comes from the press.
+                                        val id = itemIdAt(position) ?: dragSession.anchorId
+                                        if (id == null) {
+                                            dragSession.reset()
+                                        } else {
+                                            dragSession.anchorId = id
+                                            dragPainted = setOf(id)
+                                        }
+                                    },
+                                    onMove = { position ->
+                                        val anchorId = dragSession.anchorId
+                                            ?: return@selectionDrag
+                                        val targetId = itemIdAt(position)
+                                            ?: return@selectionDrag
+                                        val order = dragOrder
+                                        val previous = dragSession.applied
+                                            ?: dragSession.startIds
+                                        val next = paintRun(
+                                            gestureStartIds = dragSession.startIds,
+                                            ordered = order,
+                                            anchorId = anchorId,
+                                            targetId = targetId,
+                                            select = dragSession.adds,
+                                        )
+                                        // The outline covers the run being painted, so the
+                                        // user can see what the drag is about to apply.
+                                        dragPainted = runBetween(order, anchorId, targetId).toSet()
+                                        if (next != previous) {
+                                            // Only the difference, so the host never has to
+                                            // rebuild the whole selection per pointer move.
+                                            dragSession.applied = next
+                                            onApplyPaint(next - previous, previous - next)
+                                        }
+                                    },
+                                    onEnd = {
+                                        dragSession.reset()
+                                        dragPainted = null
+                                    },
+                                )
                                 .then(
                                     if (pinchScale == 1f) {
                                         Modifier
@@ -1750,7 +1753,8 @@ private fun ContentScrubber(
     val maxExclusionPx = with(density) { ScrubExclusionMaxHeight.toPx() }
     // The platform modifier only republishes when this canvas moves. The thumb
     // slides inside it, so the exclusion is pushed from here whenever the thumb
-    // geometry changes — the down is only protected if the rect is already there.
+    // geometry changes while nothing is holding it — the down is only protected
+    // if the rect is already there. A hold freezes the rect; see the SideEffect.
     val view = LocalView.current
     val exclusionSlot = remember { ScrubExclusionSlot() }
     var canvasBounds by remember { mutableStateOf<Rect?>(null) }
@@ -1765,6 +1769,10 @@ private fun ContentScrubber(
     }
     SideEffect {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@SideEffect
+        // The system reads this rect at the down. Rewriting it while the thumb follows
+        // the finger moves the protected slice out from under the pointer, and on some
+        // builds that cancels the gesture that is already in progress.
+        if (grabbed) return@SideEffect
         val bounds = canvasBounds ?: return@SideEffect
         val local = scrubExclusion(
             trackPx = bounds.height,
