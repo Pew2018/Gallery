@@ -8,10 +8,7 @@ import android.os.SystemClock
 import android.view.WindowManager
 import android.widget.ImageView
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
@@ -960,6 +957,13 @@ fun ViewerScreen(
             dismissProgress = dismissP,
             closeFade = liveScrim,
         )
+        // Shared with the transport band. It used to fade in on its own 120ms
+        // after the page settled, which left the slot under the video empty.
+        val chromeAlpha by animateFloatAsState(
+            targetValue = if (chromeVisible) 1f else 0f,
+            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+            label = "viewer-chrome",
+        )
         val chromeInteractive = chromeVisible && !closing
         Box(
             modifier = Modifier
@@ -1029,6 +1033,7 @@ fun ViewerScreen(
                     isCurrent = isCurrent,
                     playback = isCurrent && transitionSettled && !closing && pagePose == null,
                     chromeVisible = chromeInteractive,
+                    chromeAlpha = chromeAlpha,
                     onToggleChrome = ::toggleChrome,
                     contentTopPx = mediaTopPx,
                     // Frozen while the viewer closes: growing the video at the start of
@@ -1112,12 +1117,8 @@ fun ViewerScreen(
 
         // Chrome fades instead of cutting: `chromeVisible` used to flip alpha in a single
         // frame, which read as a flash over a bright matte. The latch still keeps both
-        // bars in sync while the pager moves.
-        val chromeAlpha by animateFloatAsState(
-            targetValue = if (chromeVisible) 1f else 0f,
-            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-            label = "viewer-chrome",
-        )
+        // bars in sync while the pager moves. `chromeAlpha` is the same value the
+        // transport band uses, so the three bars hide and show together.
         run {
             fun chromeFade(): Modifier = Modifier.graphicsLayer {
                 val dismissFade = (1f - dismissP).coerceIn(0f, 1f)
@@ -2416,6 +2417,8 @@ private fun VideoPage(
     isCurrent: Boolean,
     playback: Boolean,
     chromeVisible: Boolean,
+    /** Same fade as the docked top and bottom bars. Already 1 when this page settles. */
+    chromeAlpha: Float,
     onToggleChrome: () -> Unit,
     /** Top of the page box inside the viewer: the docked top bar sits above it. */
     contentTopPx: Float,
@@ -2759,13 +2762,14 @@ private fun VideoPage(
                 },
         )
     }
+        // Present the frame this page settles. A separate fade started at alpha 0
+        // and left the reserved slot empty for about a tenth of a second.
         if (flightFrame == null && transportInset > 0.dp) {
-        AnimatedVisibility(
-            visible = chromeVisible,
-            enter = fadeIn(animationSpec = tween(120)),
-            exit = fadeOut(animationSpec = tween(90)),
-            modifier = Modifier.align(Alignment.BottomCenter),
-        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .graphicsLayer { alpha = chromeAlpha },
+            ) {
             MaterialTheme(colorScheme = backdrop.chromeScheme ?: MaterialTheme.colorScheme) {
                 VideoPlaybackBar(
                     positionMs = positionMs,
@@ -2807,11 +2811,11 @@ private fun VideoPage(
                         looping = next
                         onViewerPrefs(prefs.copy(videoLoop = next))
                     },
-                    modifier = Modifier,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
+            }
         }
-    }
     }
     }
 }
