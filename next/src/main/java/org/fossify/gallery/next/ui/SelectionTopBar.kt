@@ -2,7 +2,6 @@ package org.fossify.gallery.next.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.heightIn
@@ -223,7 +222,6 @@ fun SelectionOverflowMenu(
     DropdownMenuGroup(
         shapes = MenuDefaults.groupShape(index = 0, count = 1),
         modifier = Modifier
-            .widthIn(min = 240.dp)
             .heightIn(max = maxHeight)
             .verticalScroll(scrollState),
     ) {
