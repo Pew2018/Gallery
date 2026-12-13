@@ -18,9 +18,7 @@ import androidx.compose.animation.core.TargetBasedAnimation
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -342,15 +340,6 @@ fun ViewerScreen(
     var oneToOneTick by remember { mutableIntStateOf(0) }
     var chromeVisible by remember { mutableStateOf(true) }
     var closing by remember { mutableStateOf(false) }
-    /**
-     * Whether the docked bars were on screen when the close started.
-     *
-     * The close needs their insets *frozen*, not shown: with `closing` alone the target
-     * flipped to "shown", so a viewer closed with the chrome hidden animated both bars
-     * back in over 180ms while the photo was already shrinking, and the media viewport
-     * grew under the flight.
-     */
-    var frozenChrome by remember { mutableStateOf<Boolean?>(null) }
     var backWhileClosing by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var deleteSurface by remember { mutableStateOf(DeleteSurface.None) }
@@ -552,7 +541,6 @@ fun ViewerScreen(
 
     fun requestClose() {
         if (closing) return
-        frozenChrome = chromeVisible
         // Same frame as `closing`: the cell the photo came from empties before the flight
         // has a frame, so the thumbnail is never "still there" once the animation is
         // running. The emptied cell paints that photo's own placeholder (D074, D075).
@@ -725,33 +713,19 @@ fun ViewerScreen(
 
     // Docked chrome geometry (D051). The bars own the letterbox: the pager is inset by
     // their height and the media is fitted in what is left, so a bar never covers a pixel
-    // and no scrim is needed. Insets hold while the viewer closes — the close flight is
-    // measured against this viewport, and shrinking it mid-flight would drag the photo.
+    // and no scrim is needed. The inset belongs to the viewer, not to the bars'
+    // visibility: hiding them fades them out and leaves their slots in place, so a tap
+    // never resizes or shifts the picture (D080). That also holds through the close
+    // flight, which is measured against this same viewport.
     val insetDensity = LocalDensity.current
     val statusInset = with(insetDensity) { WindowInsets.statusBars.getTop(this).toDp() }
     val navInset = with(insetDensity) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val hasVideoPage = currentItem?.kind == MediaKind.Video
-    // Frozen at the state the bars had when the close began. `closing` alone turned the
-    // target back to "shown", so a viewer closed with its chrome hidden animated both
-    // insets in over 180ms while the photo was already shrinking (D073).
-    val chromeShown = if (closing) frozenChrome ?: true else chromeVisible
-    val topChromeTarget = if (chromeShown) ViewerTopBarHeight + statusInset else 0.dp
+    val topInset = ViewerTopBarHeight + statusInset
     // Only the action bar is reserved here. The transport band is drawn by the video page
     // at its own bottom edge and reserves itself there, so swiping to a photo does not
     // leave a video-sized hole in the chrome.
-    val bottomChromeTarget = if (chromeShown) barHeight + navInset else 0.dp
-    // A video resizes its surface, so it snaps; stills take the short effects ramp.
-    val chromeInsetSpec = if (hasVideoPage) snap<Dp>() else tween(ChromeInsetMs)
-    val topInset by animateDpAsState(
-        targetValue = topChromeTarget,
-        animationSpec = chromeInsetSpec,
-        label = "viewer-top-inset",
-    )
-    val bottomInset by animateDpAsState(
-        targetValue = bottomChromeTarget,
-        animationSpec = chromeInsetSpec,
-        label = "viewer-bottom-inset",
-    )
+    val bottomInset = barHeight + navInset
 
     LaunchedEffect(detailsOpen, currentItem?.id) {
         val item = currentItem ?: return@LaunchedEffect
@@ -814,7 +788,6 @@ fun ViewerScreen(
 
     fun commitDismiss(rect: ViewerRect, cornerDp: Float, scrimFraction: Float, velocityPxPerSec: Float) {
         if (closing) return
-        frozenChrome = chromeVisible
         handOff?.clearingLandingCell = true
         closing = true
         // The gesture pose is cleared below (`dismiss` goes to zero, which drops
@@ -904,8 +877,9 @@ fun ViewerScreen(
         gestureViewport[5] = mediaTopPx
         // A video's picture stops above its transport band. The fit rect has to
         // match that, or the open flight lands too low and the picture jumps up
-        // when the band takes its place (D076).
-        val liveTransportPx = if (hasVideoPage && chromeShown && !prefs.useSystemVideoPlayer) {
+        // when the band takes its place (D076). The band keeps its slot while the
+        // bars are hidden, so this reservation no longer follows the chrome (D080).
+        val liveTransportPx = if (hasVideoPage && !prefs.useSystemVideoPlayer) {
             with(density) { VideoTransportHeight.toPx() }
         } else {
             0f
@@ -938,15 +912,13 @@ fun ViewerScreen(
             // Back pressed while waiting: the close flight owns the scrim now.
             if (closing) return@LaunchedEffect
             val viewport = ViewerRect(0f, mediaTopPx, viewportW, mediaTopPx + mediaHeight)
-            // Read after the size wait: chrome may have been hidden, and the
-            // opened page (not whichever page a swipe has reached) decides
-            // whether the landing rect leaves room for the transport band.
+            // Read after the size wait: the opened page (not whichever page a swipe
+            // has reached) decides whether the landing rect leaves room for the
+            // transport band. That room is reserved whether or not the bars are up.
             val openedId = session.ids.getOrNull(openedPage)
-            val chromeUp = if (closing) frozenChrome ?: true else chromeVisible
             val reservePx = if (
                 itemsById[openedId]?.kind == MediaKind.Video &&
-                !prefs.useSystemVideoPlayer &&
-                chromeUp
+                !prefs.useSystemVideoPlayer
             ) {
                 with(density) { VideoTransportHeight.toPx() }
             } else {
@@ -1120,9 +1092,9 @@ fun ViewerScreen(
                     chromeAlpha = chromePaintAlpha,
                     onToggleChrome = ::toggleChrome,
                     contentTopPx = mediaTopPx,
-                    // Frozen while the viewer closes: growing the video at the start of
-                    // its close flight reads as a jump.
-                    transportInset = if (chromeShown && !prefs.useSystemVideoPlayer) {
+                    // Reserved for every in-app video page, shown or hidden: the band's
+                    // slot is part of the page's geometry, not of the chrome's (D080).
+                    transportInset = if (!prefs.useSystemVideoPlayer) {
                         VideoTransportHeight
                     } else {
                         0.dp
@@ -2565,10 +2537,11 @@ private fun VideoPage(
     if (!reveal) return@Box
     // Drawn on every in-app video page, including neighbours and the open flight.
     // Gating it on playback left an empty slot that the band then popped into
-    // (D076). While chrome is fading out the inset is already 0, but the band
-    // stays up until its alpha reaches 0 so it leaves with the other bars.
+    // (D076). The slot is permanent now, so the band follows the chrome's own alpha:
+    // it leaves with the other bars once they have faded, which also stops a hidden
+    // template from swallowing taps meant for the chrome toggle (D080).
     val showTransport = !prefs.useSystemVideoPlayer &&
-        (transportInset > 0.dp || chromeAlpha > 0.01f)
+        (chromeVisible || chromeAlpha > 0.01f)
     // Survives the player being torn down for a flight, so the band can fade out
     // still showing the clock the user was looking at instead of snapping to 0:00.
     var bandPosition by remember(item.id) { mutableLongStateOf(0L) }
@@ -2900,6 +2873,11 @@ private fun VideoPage(
                 modifier = Modifier.fillMaxSize(),
             )
         }
+    }
+        // Full page, not just the stage: the band's slot stays reserved after the bars
+        // fade, so the strip it keeps free is part of the picture's world and a tap
+        // there has to toggle the chrome like anywhere else (D080). The band is drawn
+        // after this layer, so it still owns the touches in its own area.
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -2931,7 +2909,6 @@ private fun VideoPage(
                     }
                 },
         )
-    }
         if (showTransport && flightFrame == null) {
             VideoTransportChrome(
                 backdrop = backdrop,
@@ -3006,9 +2983,6 @@ private const val LANDING_WAIT_MS = 64L
  * The bottom band follows the font tier (D059); the top one is a single line.
  */
 private val ViewerTopBarHeight = 64.dp
-
-/** Media-inset animation. Video snaps instead: its surface would resize every frame. */
-private const val ChromeInsetMs = 180
 
 private val ZoomDecelerateEasing = Easing { fraction -> decelerate(fraction) }
 

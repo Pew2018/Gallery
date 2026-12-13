@@ -876,7 +876,7 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 
 1. 采用 M3 Expressive 的 **docked** 形态（官方定位是 BottomAppBar 的替代）：满宽、无圆角、无阴影，内容带 64dp，系统 inset 在内容带**之外**但在表面**之内**（`statusBarsPadding()`/`navigationBarsPadding()` 放在 `background` 之后、`height` 之前），内侧用 1dp `outlineVariant` 发丝线代替阴影。颜色用 `surfaceContainer` + `onSurface`，深色台面时仍走 `chromeScheme`（D049）。
 2. 媒体视口 = 窗口减去两条栏。`HorizontalPager` 用 `padding(top = topInset, bottom = bottomInset)` 收进两条栏之间，`fitNow`／开合飞行／`landingCell`／dismiss 范围全部改用这个视口（`gestureViewport` 扩到 6 个槽，第 6 个存顶部偏移）。页面拿到的 `contentTopPx` 只用于把 viewer 空间的 `flightRect` 平移进页面空间（新增纯函数 `ViewerRect.offsetBy`）。
-3. 关闭飞行期间 inset 冻结（`chromeShown = chromeVisible || closing`），否则关闭动画会在移动的视口里重新测量，照片会被拖着走。视频页额外把 `transportInset` 冻结，避免关闭瞬间视频变大。
+3. 关闭飞行期间 inset 冻结（`chromeShown = chromeVisible || closing`），否则关闭动画会在移动的视口里重新测量，照片会被拖着走。视频页额外把 `transportInset` 冻结，避免关闭瞬间视频变大。（D080 起 inset 与栏体可见性无关，这条已被取代。）
 4. `VideoPlaybackBar` 去掉 `Surface(28dp)`、`tonalElevation` 与 80dp 抬升，改成 `surfaceContainer` 的三行带（时钟/静音/循环 40dp、Slider 36dp、倍速 + 播放 48dp，共 124dp），贴在视频页底部；视频页把这块高度让出来（`padding(bottom = transportInset)`），于是"媒体 / 播放带 / 动作带"三段齐平，视觉上是一条 docked 底栏。看图时视频页滑走，播放带随之离开，不会在照片页留空。
 5. 删掉上下两条 scrim 渐变：栏体不再压画面，渐变没有存在意义。
 
@@ -1272,7 +1272,7 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 1. 删除的每一步都交给"下一帧"执行：`DeleteCommit`（`None/ChoiceToPermanent/ToRecycle/Permanent`）+ 一个 beat 计数器驱动 `LaunchedEffect`，先让当前表面离开这一帧，再打开下一个表面或发起变更（`ContentGridScreen`、`ViewerScreen` 各一份）。列表/查看器共用同一个枚举。
 2. 关闭时台面**一帧撤掉**，不参与插值：先在不透明台面下把网格就位（D066 的滚动仍不可见），再 `liveScrim = 0` 并开始飞行；随后整段飞行里照片下面都是网格。手势关闭同理（手势已经把它淡掉一半，剩余部分不再补一段淡出）。
 3. `flightVisible` 只在**打开**时为真（`flight != null && !closing`），关闭全程保留落点格子的缩略图；`GalleryLibrary` 侧注释同步写明这是"落点地板"。
-4. `chromeShown` 在关闭时**冻结**为关闭前的状态（`frozenChrome`），不再把 `closing` 当成"显示 chrome"——否则关闭前隐藏了 chrome 的会话会让两条 bar 的内缩在 180ms 里回弹，把照片拖走。
+4. `chromeShown` 在关闭时**冻结**为关闭前的状态（`frozenChrome`），不再把 `closing` 当成"显示 chrome"——否则关闭前隐藏了 chrome 的会话会让两条 bar 的内缩在 180ms 里回弹，把照片拖走。（D080 起内缩恒定，`frozenChrome` 已删除。）
 5. 落点几何单源：`ViewerLandingBridge.isPending(token)` + `revealCell(isWanted)`，查看器放弃等待（超时）后网格立即停止滚动，不再"飞行已经起飞、列表还在挪"。
 6. 删除链路补三处：`deleteToRecycle` 的"已在回收站"分支也过 `isProtectedDeleteTarget`（原来只有 `DeletePermanently` 有）且路径解析不再裸抛；收藏清理改用"`removedIds` ∪ 快照中命中所删前缀的行"（原来只清目录路径，回收站删目录时子文件收藏残留）；`patchSnapshot` 为纯删除加直通路径，少两份全量副本。
 7. `dispatch` 改用 `GalleryRuntime.scope`（进程级 `SupervisorJob`）而不是 `activity.lifecycleScope`：用户已确认的删除不该因为一次返回手势被取消；并加四条 `GalleryChange` 日志（start/done/failed/crashed）作为下次排查的锚点。
@@ -1381,6 +1381,22 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 **代价**：多一步操作（日期→时间）；多选会被折成同一个时刻（「这些是同一天拍的」场景成立，逐张不同时间不成立）；扫描是异步的，扫描落地前若正好有一次刷新，仍可能读到旧日期，由现有 `ContentObserver` 的去抖刷新兜住。
 
 **回滚**：`onFixTakenAt` 恢复 `(List<String>) -> Unit` 并直接 `dispatch(FixTakenAt(paths, now))`；删掉 `FixTakenAtDialog.kt` 与两个测试文件；`fixTakenAt` 恢复成忽略写入结果。
+
+## D080 隐藏栏体只淡出：媒体视口恒定，点一下画面不再改变位置
+
+**背景**：点屏幕收起顶/底栏，图片和视频会同时变大并移动。根因是两条栏的内边距**参与布局**：`chromeVisible` 变 false 时 `topChromeTarget` / `bottomChromeTarget` 的目标变成 0，`animateDpAsState` 把 pager 的 padding 收掉（视频还走 `snap`），媒体视口从"窗口 − 两条栏"变成整窗，`centeredFitRect` 按新视口重算 → 尺寸变大、中心也移（顶 64dp + 状态栏、底动作栏 + 导航栏，上下不等高），`fitHolder` 再走 165ms 插值，读起来就是"照片一边放大一边滑"。视频页另有一次跳变：`transportInset` 在同一次点击里归零，视口又多出 124dp。
+
+**决定**：
+
+1. `topInset` / `bottomInset` 改成常量（`ViewerTopBarHeight + statusInset`、`barHeight + navInset`），不再读 `chromeVisible`；删掉 `animateDpAsState`、`chromeInsetSpec` 与 `ChromeInsetMs`。
+2. 由此 `frozenChrome`（D073）失去存在理由，一并删除：内缩恒定时，关闭飞行天然测量的是同一个视口。
+3. 视频页 `transportInset` 恒为 `VideoTransportHeight`（`useSystemVideoPlayer` 时仍为 0），开合飞行的 `reservePx` 也不再读 chrome 状态。播放带本身改为只在 `chromeVisible || chromeAlpha > 0.01f` 时组合——隐藏后它退出组合，否则一条 124dp 的隐形带会继续吃掉点击。
+4. 视频页的点击/长按 2x/音量拖动层从"舞台内部"提到"整页"：舞台被 `padding(bottom = transportInset)` 收短，栏体隐藏后这段不能变成点击黑洞。层级保持 媒体 → 手势层 → 播放带，播放带仍在上、自己的区域仍归自己。
+5. `chromeAlpha` / `chromeInteractive` 只负责透明度与可点击，不再参与任何测量。
+
+**代价**：隐藏栏体不再让画面变大，上下永远留 matte 色（这是"位置不变"的必然：想更大只能同中心裁切，会丢像素）。视频页底部 124dp 在栏体隐藏后也是黑的，观感上内容不铺满；需要"沉浸式全屏"的人会感到被限制。
+
+**回滚**：恢复 `topChromeTarget` / `bottomChromeTarget` + `animateDpAsState` + `chromeInsetSpec` / `ChromeInsetMs` / `frozenChrome`；`transportInset` 与 `liveTransportPx` 加回 `chromeShown &&`；手势层移回舞台内部；`showTransport` 恢复 `transportInset > 0.dp || chromeAlpha > 0.01f`。
 
 ## D081 启动图标太阳半径 20 → 16：按 72dp 安全区校准
 
