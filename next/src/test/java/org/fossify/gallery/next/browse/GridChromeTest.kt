@@ -1,5 +1,7 @@
 package org.fossify.gallery.next.browse
 
+import org.fossify.gallery.next.viewer.MIN_IN_PLACE_VISIBLE_FRACTION
+import org.fossify.gallery.next.viewer.shouldKeepGridScroll
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -136,6 +138,25 @@ class GridChromeTest {
         // stayed wherever the snap left it — the top of the list (D070).
         assertEquals(-850f, centeringShiftPx(itemCenterY = 350f, targetCenterY = 1200f), 0.01f)
         assertEquals(850f, centeringShiftPx(itemCenterY = 2050f, targetCenterY = 1200f), 0.01f)
+    }
+
+    @Test
+    fun verticalVisibleFractionMeasuresTheOverlapWithTheViewport() {
+        // Fully inside a 0..800 viewport.
+        assertClose(1f, verticalVisibleFraction(100f, 100f, 0f, 800f))
+        // Exactly half: the shared in-place bar. At the bar the list stays put.
+        val half = verticalVisibleFraction(0f, 100f, 50f, 800f)
+        assertClose(0.5f, half)
+        assertEquals(0.5f, MIN_IN_PLACE_VISIBLE_FRACTION, 0.0001f)
+        assertTrue(shouldKeepGridScroll(half))
+        // Just under half still recentres.
+        val under = verticalVisibleFraction(0f, 100f, 51f, 800f)
+        assertTrue(under < MIN_IN_PLACE_VISIBLE_FRACTION)
+        assertFalse(shouldKeepGridScroll(under))
+        // Completely above the viewport, and a degenerate item, are not on screen.
+        assertClose(0f, verticalVisibleFraction(-200f, 100f, 0f, 800f))
+        assertClose(0f, verticalVisibleFraction(100f, 0f, 0f, 800f))
+        assertClose(0f, verticalVisibleFraction(100f, 100f, 800f, 0f))
     }
 
     @Test

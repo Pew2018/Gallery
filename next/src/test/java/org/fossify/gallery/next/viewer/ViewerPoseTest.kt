@@ -298,5 +298,23 @@ class ViewerPoseTest {
         assertEquals(180f, sized.height, 0.05f)
         assertEquals(viewport.centerX, sized.centerX, 0.05f)
         assertEquals(viewport.centerY, sized.centerY, 0.05f)
+
+        // Exactly half the cell area uses the same bar as the grid's "leave it" check.
+        val half = ViewerRect(0f, -50f, 100f, 50f)
+        assertRect(half, heroStartRect(half, viewport))
+        val underHalf = ViewerRect(0f, -51f, 100f, 49f)
+        val replaced = heroStartRect(underHalf, viewport)
+        assertEquals(viewport.centerX, replaced.centerX, 0.05f)
+        assertEquals(viewport.centerY, replaced.centerY, 0.05f)
+    }
+
+    @Test
+    fun aCellFullyInsideTheWindowIsAlreadyOnScreen() {
+        val window = ViewerRect(0f, 0f, 400f, 800f)
+        assertTrue(ViewerRect(20f, 40f, 100f, 120f).isFullyInside(window))
+        assertTrue(ViewerRect(0f, 0f, 400f, 800f).isFullyInside(window))
+        assertFalse(ViewerRect(-1f, 40f, 100f, 120f).isFullyInside(window))
+        assertFalse(ViewerRect(20f, 40f, 100f, 801f).isFullyInside(window))
+        assertFalse(ViewerRect.Zero.isFullyInside(window))
     }
 }

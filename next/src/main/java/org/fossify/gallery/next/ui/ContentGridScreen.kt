@@ -185,6 +185,7 @@ import org.fossify.gallery.next.browse.columnsForPinch
 import org.fossify.gallery.next.browse.dateKeyForFirstVisible
 import org.fossify.gallery.next.browse.flatIndexForSlot
 import org.fossify.gallery.next.browse.centeringShiftPx
+import org.fossify.gallery.next.browse.verticalVisibleFraction
 import org.fossify.gallery.next.browse.slotOfFlatIndex
 import org.fossify.gallery.next.browse.isDateGroupMode
 import org.fossify.gallery.next.browse.isInScrubGrabBand
@@ -197,6 +198,7 @@ import org.fossify.gallery.next.browse.scrubWindow
 import org.fossify.gallery.next.browse.timeGroupKey
 import org.fossify.gallery.next.browse.lazySlots
 import org.fossify.gallery.next.viewer.ViewerRect
+import org.fossify.gallery.next.viewer.shouldKeepGridScroll
 import org.fossify.gallery.next.viewer.THUMB_CORNER_DP
 import org.fossify.gallery.next.browse.ContentSortMode
 import org.fossify.gallery.next.browse.SortDirectionDecision
@@ -421,6 +423,13 @@ fun ContentGridScreen(
             gridState.layoutInfo.viewportStartOffset.toFloat()
         }
 
+    fun viewportEnd(): Float =
+        if (prefs.layout == AlbumLayout.List) {
+            listState.layoutInfo.viewportEndOffset.toFloat()
+        } else {
+            gridState.layoutInfo.viewportEndOffset.toFloat()
+        }
+
     suspend fun scrollToIndex(index: Int) {
         if (prefs.layout == AlbumLayout.List) listState.scrollToItem(index)
         else gridState.scrollToItem(index)
@@ -445,8 +454,12 @@ fun ContentGridScreen(
      * leave for the next frame. Reading it after snapping the item to the top is what made
      * the grid stop there instead of centring (D070).
      *
-     * A thumbnail already in the viewport is moved with a single scroll — no snap-to-top
-     * step, so there is no intermediate state for a later read to pick up.
+     * A thumbnail already at least half on screen is left where it is: closing must
+     * not slide the list just to park that cell in the middle. A thinner sliver, or a
+     * cell that is not in the viewport at all, is still moved to the window centre.
+     * A cell that is in the viewport but not yet half visible is moved with a single
+     * scroll — no snap-to-top step, so there is no intermediate state for a later
+     * read to pick up.
      */
     suspend fun revealCell(
         targetId: String,
@@ -483,8 +496,17 @@ fun ContentGridScreen(
 
         val visible = geometryOf(slot)
         if (visible != null) {
-            val shift = shiftFor(visible)
             val previous = store.get(targetId)
+            val onScreen = verticalVisibleFraction(
+                itemStart = visible.top,
+                itemSize = visible.height,
+                viewportStart = viewportStart(),
+                viewportEnd = viewportEnd(),
+            )
+            // Already on screen: the flight can land on this rect. Scrolling it to the
+            // window centre would move every other thumbnail the user could already see.
+            if (shouldKeepGridScroll(onScreen)) return previous ?: settledRect(null)
+            val shift = shiftFor(visible)
             // Already centred: no scroll, so the answer is whatever the store holds. When
             // it holds nothing yet, the cell was composed this frame; wait for its bounds.
             if (shift == 0f) return previous ?: settledRect(null)

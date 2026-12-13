@@ -209,6 +209,7 @@ import org.fossify.gallery.next.viewer.flightFrame
 import org.fossify.gallery.next.viewer.FlightFrame
 import org.fossify.gallery.next.viewer.CropWindow
 import org.fossify.gallery.next.viewer.heroStartRect
+import org.fossify.gallery.next.viewer.isFullyInside
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import org.fossify.gallery.next.viewer.doubleTapTargetScale
@@ -466,11 +467,12 @@ fun ViewerScreen(
     /**
      * Ask the grid to bring [id] into view before the flight starts.
      *
-     * Returns the final cell rect when the grid scrolled, null when it could not (or was
-     * not asked). A cell that is already comfortably visible is not asked at all: the
-     * answer would be "do not move", and the round trip would cost the close a frame.
-     * The wait is bounded: a close must never be held hostage by a grid that is not
-     * there.
+     * Returns the cell rect the flight should land on. A cell already on the window
+     * centre, or fully inside the window, is not asked: it was on screen, and closing
+     * must not slide the list just to park it in the middle. A sliver or a cell the
+     * grid has not placed still goes through the hand-off. That hand-off leaves a cell
+     * at least half visible where it is, and recentres anything less. The wait is
+     * bounded: a close must never be held hostage by a grid that is not there.
      */
     suspend fun land(id: String?, scrollNow: Boolean): ViewerRect? {
         val landing = handOff ?: return null
@@ -478,8 +480,14 @@ fun ViewerScreen(
         // Already on the window centre: leave the grid untouched. Only the vertical axis
         // is testable, because a multi-column grid cannot centre a thumbnail across.
         val cell = resolveCell(id)
-        val centreY = windowBounds?.centerY
+        val window = windowBounds
+        val centreY = window?.centerY
         if (cell != null && centreY != null && centeringShiftPx(cell.centerY, centreY) == 0f) {
+            return cell
+        }
+        // Fully on screen, just not centred. The flight lands on this rect; asking the
+        // grid would scroll every other visible thumbnail to the middle.
+        if (cell != null && window != null && cell.isFullyInside(window)) {
             return cell
         }
         return withTimeoutOrNull(LANDING_WAIT_MS) {
@@ -557,10 +565,10 @@ fun ViewerScreen(
         scope.launch {
             try {
                 val page = closingPage()
-                // Re-centre the grid before the flight. The scrim is opaque for the whole
-                // wait, so a grid that has to move can move right now and the flight
-                // lands on the cell the user will be looking at instead of on the one they
-                // left. A grid that is already in place is not asked at all (D066).
+                // A cell that is off screen is recentred before the flight. The scrim is
+                // opaque for the whole wait, so that move stays invisible and the flight
+                // lands on the cell the user will be looking at. A cell already on screen
+                // is left where it is (D066).
                 val landed = land(
                     id = session.ids.getOrNull(page),
                     scrollNow = scrollNow,
@@ -621,12 +629,13 @@ fun ViewerScreen(
     }
 
     /**
-     * Keeps the grid under the photo that is on screen.
+     * Keeps an off-screen page's thumbnail under the photo.
      *
-     * Every time the pager settles, the thumbnail of the page now showing is moved to the
-     * window centre behind an opaque scrim. By the time the user closes, it is already
-     * there, so the close needs no hand-off and no wait. The page the viewer opened on is
-     * dropped: opening a photo must not move the list (D067).
+     * Every time the pager settles on a cell that is not already on screen, that
+     * thumbnail is moved to the window centre behind an opaque scrim. A cell that was
+     * already visible stays put, so closing later does not find the list already
+     * recentred. The page the viewer opened on is dropped: opening a photo must not
+     * move the list (D067).
      */
     LaunchedEffect(session.folderKey, handOff) {
         val landing = handOff ?: return@LaunchedEffect

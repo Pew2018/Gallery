@@ -65,6 +65,28 @@ fun centeringShiftPx(
 }
 
 /**
+ * How much of a lazy item's main axis lies inside the viewport.
+ *
+ * [itemStart] and [itemSize] are in the same space as [viewportStart] and [viewportEnd]
+ * (`layoutInfo` offset and the viewport offsets). 1 means the item is fully on screen,
+ * 0 means it misses the viewport. Callers compare the result with the flight's
+ * in-place threshold and leave the list alone when the cell is already visible enough
+ * to land on.
+ */
+fun verticalVisibleFraction(
+    itemStart: Float,
+    itemSize: Float,
+    viewportStart: Float,
+    viewportEnd: Float,
+): Float {
+    if (itemSize <= 0f || viewportEnd <= viewportStart) return 0f
+    val start = if (itemStart > viewportStart) itemStart else viewportStart
+    val itemEnd = itemStart + itemSize
+    val end = if (itemEnd < viewportEnd) itemEnd else viewportEnd
+    return ((end - start).coerceAtLeast(0f) / itemSize).coerceIn(0f, 1f)
+}
+
+/**
  * First lazy slot for a scrub position, in the *scrollable* range: 0 lands at
  * the top, 1 lands with the last screenful at the bottom. Mapping the fraction
  * straight onto an item index (the old behaviour) put the last item at the top

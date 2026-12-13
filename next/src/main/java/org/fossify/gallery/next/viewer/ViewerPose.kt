@@ -143,6 +143,26 @@ fun lerpRect(start: ViewerRect, end: ViewerRect, t: Float): ViewerRect {
 }
 
 /**
+ * Smallest fraction of a cell that is still "on screen".
+ *
+ * The close flight keeps a cell at or above this ([heroStartRect]) and the grid
+ * refuses to scroll it to the window centre. Below it the cell is treated as
+ * off-screen: the flight substitutes a centred square, and the list moves the
+ * real cell to the window centre.
+ */
+const val MIN_IN_PLACE_VISIBLE_FRACTION = 0.5f
+
+/** True when [visibleFraction] is high enough to leave the grid where it is. */
+fun shouldKeepGridScroll(visibleFraction: Float): Boolean =
+    visibleFraction >= MIN_IN_PLACE_VISIBLE_FRACTION
+
+/** True when this rect lies entirely inside [outer], edges included. */
+fun ViewerRect.isFullyInside(outer: ViewerRect): Boolean {
+    if (width <= 0f || height <= 0f || outer.width <= 0f || outer.height <= 0f) return false
+    return left >= outer.left && top >= outer.top && right <= outer.right && bottom <= outer.bottom
+}
+
+/**
  * Start rect for an open flight, clamped into the viewport.
  *
  * If the source cell is missing (not composed / recycled by the lazy grid) or
@@ -152,7 +172,7 @@ fun lerpRect(start: ViewerRect, end: ViewerRect, t: Float): ViewerRect {
 fun heroStartRect(
     cell: ViewerRect?,
     viewport: ViewerRect,
-    minVisibleFraction: Float = 0.5f,
+    minVisibleFraction: Float = MIN_IN_PLACE_VISIBLE_FRACTION,
     /** Side of a real thumbnail, so the fallback square matches the cells behind it. */
     fallbackSidePx: Float = 0f,
 ): ViewerRect {
