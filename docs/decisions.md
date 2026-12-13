@@ -1336,6 +1336,21 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 
 **回滚**：`VideoPlaybackBar` 恢复三行 124dp；播放带只在 `playback && flightFrame == null` 时画；fit 恢复用完整 `mediaHeight`；透明度只跟 `chromeAlpha`，不再乘打开遮罩。
 
+## D077 倍速改成手排的等宽 chip，标签和药丸用同一套宽度
+
+**背景**：D076 起倍速用 `ButtonGroup` + `toggleableItem(weight = 1f)`。在 material3 1.5.0 里，分组给每项一个等分槽位，容器（选中的药丸）和标签的排版却走了两套宽度：实测 1280px 截图，药丸 185px≈71dp、项距 220px≈84.6dp，标签墨迹中心比药丸中心右偏 15～18px（约 6dp），0.5x 与 1.5x 分别选中时偏差一致，不是取整噪声。差值约等于分组自带的 12dp 项间距的一半。`toggleableItem` 不透出 `contentPadding`，应用侧改不了。
+
+**决定**：
+
+1. 倍速行不再用 `ButtonGroup`，改成 `Row` + 4 个 `Box(weight = 1f, contentAlignment = Center)`，标签 `Text(fillMaxWidth, textAlign = Center)`，药丸就是槽位本身（`clip(CircleShape)` + 选中填 `primary`），两层都居中，不再依赖库的内边距。
+2. 项间距从分组的 12dp 收到 4dp，让 360dp 屏上四项仍各占约 49dp、14sp 的标签放得下。药丸高 40dp，和原来一致。
+3. 语义从分组的 `Role.Checkbox` 改成 `Role.RadioButton` + `selectableGroup()`，因为倍速是单选。
+4. 顺手去掉这个文件里已经没有用的 `ExperimentalMaterial3ExpressiveApi` 选择加入。
+
+**代价**：没有了 `ButtonGroup` 的溢出菜单，窄屏或大字号下四个标签会先挤再省略号，不会收进「更多」；D076 里「窄屏上四个倍速可能收进溢出菜单」不再成立。这条改动没有 JVM 单测能覆盖布局，只能靠真机截图复测。
+
+**回滚**：把 `Row` 那段换回 `ButtonGroup` + `toggleableItem(weight = 1f)`，并恢复 `Arrangement`/`Box`/`selectable` 之外的 import。
+
 ## D078 启动图标的太阳是整圆裁到地平线，半径 20
 
 **背景**：`28866897d` 的地平线图标里，太阳写成 `M38,54 A16,16 0 0 0 54,38 A16,16 0 0 0 70,54 Z`：两段弧的 sweep 都是 0，两段都向内凹，合出来是带凹边的尖角，不是半圆。目标图（1024px 效果图量到 718×726 的图标区）里太阳是正半圆，直径占图标宽 42.9%，水平居中，底边落在地平线上，顶到基线的高度等于半径；地平线在 52.6%。当前直径 32/108 = 29.6%，只有目标的 69%。

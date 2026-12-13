@@ -1,15 +1,21 @@
 package org.fossify.gallery.next.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -17,9 +23,6 @@ import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
@@ -29,9 +32,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,8 +56,12 @@ import org.fossify.gallery.next.viewer.videoTimecode
  *
  * The slider stays mounted before the duration is known. Letting it appear later
  * resized the band and pushed the video.
+ *
+ * The speeds are plain chips laid out here rather than a ButtonGroup
+ * `toggleableItem` row: the group gives every item a weighted slot but centres the
+ * label against a wider box, which left the label visibly right of the pill it was
+ * selected in. Sizing the pill and the label from the same [Box] keeps them centred.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun VideoPlaybackBar(
     positionMs: Long,
@@ -69,8 +79,6 @@ fun VideoPlaybackBar(
     modifier: Modifier = Modifier,
 ) {
     val hasDuration = durationMs > 0L
-    // ButtonGroup describes its items in a plain (non-composable) lambda, so the
-    // speed labels have to be resolved before it runs.
     val speedLabels = VIDEO_SPEED_CHOICES.map { speed ->
         speed to stringResource(R.string.viewer_video_speed, speed)
     }
@@ -155,19 +163,48 @@ fun VideoPlaybackBar(
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
-            ButtonGroup(
-                overflowIndicator = { menuState ->
-                    ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
-                },
-                modifier = Modifier.weight(1f),
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(SpeedChipHeight)
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(SpeedChipGap),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 speedLabels.forEach { (speed, label) ->
-                    toggleableItem(
-                        checked = selectedSpeed == speed,
-                        label = label,
-                        onCheckedChange = { checked -> if (checked) onSpeed(speed) },
-                        weight = 1f,
-                    )
+                    val checked = selectedSpeed == speed
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(
+                                if (checked) MaterialTheme.colorScheme.primary else Color.Transparent,
+                            )
+                            .selectable(
+                                selected = checked,
+                                role = Role.RadioButton,
+                                onClick = { onSpeed(speed) },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            // Fill the chip and centre the glyphs inside it, so the
+                            // label cannot drift off the pill by a padding's worth.
+                            modifier = Modifier.fillMaxWidth(),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (checked) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
             IconToggleButton(checked = muted, onCheckedChange = { onToggleMuted() }) {
@@ -193,6 +230,12 @@ fun VideoPlaybackBar(
 /** Scrubber row, then the play / speed / mute / loop row. */
 private val TransportScrubRow = 48.dp
 private val TransportActionsRow = 48.dp
+
+/** Height of one speed chip, matching the small toggle button. */
+private val SpeedChipHeight = 40.dp
+
+/** Chips sit closer than the 12dp a ButtonGroup inserts, so four labels fit a 360dp screen. */
+private val SpeedChipGap = 4.dp
 
 /** Height the viewer keeps free for the transport band (D076). */
 internal val VideoTransportHeight = TransportScrubRow + TransportActionsRow
