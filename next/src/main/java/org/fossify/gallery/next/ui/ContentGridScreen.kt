@@ -620,17 +620,17 @@ fun ContentGridScreen(
     )
     val showFileSearch = localSearch && searchOpen && !selecting && showTitleRow
     val toolbarShortcuts = effectiveContentShortcuts(prefs.shortcuts, isRecycleBin)
-    fun invokeSelectedAction(action: ContentShortcutAction) {
+    fun invokeSelectedAction(action: ContentShortcutAction, ids: List<String>) {
         runShortcutAction(
             action = action,
-            selectedList = selectedList,
+            selectedList = ids,
             favoriteIds = favoriteIds,
             onShare = onShare,
             onDelete = {
                 deleteSurface = if (isRecycleBin) DeleteSurface.RecycleConfirm else DeleteSurface.Choice
             },
             onRestore = {
-                onRestore(selectedList)
+                onRestore(ids)
                 onClearSelection()
             },
             onOpenWith = onOpenWith,
@@ -639,15 +639,15 @@ fun ContentGridScreen(
             // The grid no longer asks for a path: the host opens the folder picker, so the
             // sheet closes here instead of waiting for a dialog that no longer exists.
             onCopy = {
-                onCopyTo(selectedList)
+                onCopyTo(ids)
                 onClearSelection()
             },
             onMove = {
-                onMoveTo(selectedList)
+                onMoveTo(ids)
                 onClearSelection()
             },
             onRename = {
-                val first = selectedList.firstOrNull()
+                val first = ids.firstOrNull()
                 if (first != null) {
                     renameTarget = first
                     renameText = first.substringAfterLast('/')
@@ -656,15 +656,15 @@ fun ContentGridScreen(
             onPrint = onPrint,
             onShortcut = { path -> onShortcut(path) },
             onRotate = {
-                onRotate(selectedList)
+                onRotate(ids)
                 onClearSelection()
             },
             onResize = { resizeOpen = true },
             onFixTakenAt = {
-                onFixTakenAt(selectedList)
+                onFixTakenAt(ids)
                 onClearSelection()
             },
-            onToggleFavorite = { onToggleFavorite(selectedList) },
+            onToggleFavorite = { onToggleFavorite(ids) },
         )
     }
 
@@ -721,8 +721,15 @@ fun ContentGridScreen(
                             null
                         },
                         onAction = { action ->
+                            // Close the menu first and keep the selection bar as its anchor until
+                            // the popup window is gone. Clearing selection in this click frame
+                            // disposed PopupLayout while the window was still attached.
                             moreOpen = false
-                            invokeSelectedAction(action)
+                            val ids = selectedList
+                            scope.launch {
+                                awaitOverflowMenuGone()
+                                invokeSelectedAction(action, ids)
+                            }
                         },
                     ),
                 )
@@ -2417,6 +2424,21 @@ internal suspend fun awaitDialogWindowGone() {
     withFrameNanos { }
     withFrameNanos { }
 }
+
+/**
+ * After dismissing a selection overflow [androidx.compose.material3.DropdownMenuPopup].
+ *
+ * The menu keeps its window for the exit transition. Clearing the selection bar in the
+ * same click frame removes that anchor and calls `removeViewImmediate` on a window that
+ * is still mid-gesture — the same process kill as a same-frame dialog swap (D073).
+ */
+internal suspend fun awaitOverflowMenuGone() {
+    delay(OVERFLOW_MENU_EXIT_MS)
+    awaitDialogWindowGone()
+}
+
+/** Material3 fastSpatial exit for the overflow menu, with a little slack. */
+private const val OVERFLOW_MENU_EXIT_MS = 320L
 
 /**
  * Launches decoration: a scrub scroll, a thumbnail warm-up, a settle animation.

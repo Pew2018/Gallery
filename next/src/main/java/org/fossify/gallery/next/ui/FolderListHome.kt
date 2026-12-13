@@ -62,7 +62,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -145,6 +147,7 @@ fun FolderListHome(
     // The overflow of the album selection. Per-album operations are rows of it, so there is
     // no second-level menu to open from a long press (D056, D061).
     var albumMoreOpen by remember { mutableStateOf(false) }
+    val menuScope = rememberCoroutineScope()
     // Drag-to-select over album covers, same gesture as the media grid (D057).
     val dragSession = remember { SelectionDragSession() }
     var dragPainted by remember { mutableStateOf<Set<String>?>(null) }
@@ -260,7 +263,13 @@ fun FolderListHome(
                         onProperties = { propertiesAlbum = it },
                         onDeleteEmpty = onDeleteEmptyFolder,
                     ),
-                    onDone = { albumMoreOpen = false },
+                    onDone = { followUp ->
+                        albumMoreOpen = false
+                        menuScope.launch {
+                            awaitOverflowMenuGone()
+                            followUp()
+                        }
+                    },
                 )
                 SelectionOverflowMenu(
                     sections = buildList {
@@ -271,8 +280,15 @@ fun FolderListHome(
                                 labels = labels,
                                 titles = titles,
                                 onAction = { action ->
+                                    // Same as the media grid: keep the selection bar until the
+                                    // overflow popup has left, then run the action (favourite
+                                    // clears the selection and would crash the window otherwise).
                                     albumMoreOpen = false
-                                    onSelectionAction(action, selection.ids.toList())
+                                    val paths = selection.ids.toList()
+                                    menuScope.launch {
+                                        awaitOverflowMenuGone()
+                                        onSelectionAction(action, paths)
+                                    }
                                 },
                             ),
                         )
@@ -952,7 +968,8 @@ internal fun singleAlbumRows(
     customOrder: Boolean,
     recycleRoot: String?,
     actions: AlbumRowActions,
-    onDone: () -> Unit,
+    /** Closes the overflow menu, then runs [followUp] after the popup window is gone. */
+    onDone: (followUp: () -> Unit) -> Unit,
 ): List<SelectionMenuRow> {
     if (album == null) return emptyList()
     // The recycle bin is a system folder: none of these apply to it.
@@ -964,10 +981,7 @@ internal fun singleAlbumRows(
                     if (album.pinned) R.string.album_unpin else R.string.album_pin,
                 ),
                 icon = Icons.Filled.PushPin,
-                onClick = {
-                    onDone()
-                    actions.onTogglePin(album)
-                },
+                onClick = { onDone { actions.onTogglePin(album) } },
             ),
         )
         if (customOrder) {
@@ -975,20 +989,14 @@ internal fun singleAlbumRows(
                 SelectionMenuRow(
                     label = stringResource(R.string.album_move_up),
                     icon = Icons.Filled.ArrowUpward,
-                    onClick = {
-                        onDone()
-                        actions.onMoveCustom(album, -1)
-                    },
+                    onClick = { onDone { actions.onMoveCustom(album, -1) } },
                 ),
             )
             add(
                 SelectionMenuRow(
                     label = stringResource(R.string.album_move_down),
                     icon = Icons.Filled.ArrowDownward,
-                    onClick = {
-                        onDone()
-                        actions.onMoveCustom(album, 1)
-                    },
+                    onClick = { onDone { actions.onMoveCustom(album, 1) } },
                 ),
             )
         }
@@ -996,30 +1004,21 @@ internal fun singleAlbumRows(
             SelectionMenuRow(
                 label = stringResource(R.string.album_hide),
                 icon = Icons.Filled.VisibilityOff,
-                onClick = {
-                    onDone()
-                    actions.onHideAlbum(album)
-                },
+                onClick = { onDone { actions.onHideAlbum(album) } },
             ),
         )
         add(
             SelectionMenuRow(
                 label = stringResource(R.string.album_exclude),
                 icon = Icons.Filled.Block,
-                onClick = {
-                    onDone()
-                    actions.onExcludeAlbum(album)
-                },
+                onClick = { onDone { actions.onExcludeAlbum(album) } },
             ),
         )
         add(
             SelectionMenuRow(
                 label = stringResource(R.string.album_properties),
                 icon = Icons.Filled.Info,
-                onClick = {
-                    onDone()
-                    actions.onProperties(album)
-                },
+                onClick = { onDone { actions.onProperties(album) } },
             ),
         )
         // Only an empty album can lose this row. Offering it on a non-empty album was a
@@ -1029,10 +1028,7 @@ internal fun singleAlbumRows(
                 SelectionMenuRow(
                     label = stringResource(R.string.album_delete_empty),
                     icon = Icons.Filled.DeleteSweep,
-                    onClick = {
-                        onDone()
-                        actions.onDeleteEmpty(album)
-                    },
+                    onClick = { onDone { actions.onDeleteEmpty(album) } },
                 ),
             )
         }
