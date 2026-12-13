@@ -70,6 +70,7 @@ import org.fossify.gallery.next.files.printImage
 import org.fossify.gallery.next.files.requestPinMediaShortcut
 import org.fossify.gallery.next.files.setAsMedia
 import org.fossify.gallery.next.files.shareMedia
+import org.fossify.gallery.next.files.updateMediaStoreTakenAt
 import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.index.isPublished
@@ -426,8 +427,24 @@ internal fun GalleryLibrary(
                         }
                         if (change is MediaChange.FixTakenAt) {
                             // The new date only lives in the file's EXIF until MediaStore
-                            // re-reads it, and the index takes its dates from MediaStore: ask
-                            // for a scan now, so the next pass does not put the old date back.
+                            // re-reads it, and the index takes its dates from MediaStore. Write
+                            // the row directly (immediate, and it carries the modified time),
+                            // then ask for a scan so the rest of the metadata follows (D084).
+                            val wanted = change.paths.toHashSet()
+                            val rows = before.items.asSequence()
+                                .filter { it.id in wanted }
+                                .mapNotNull { it.mediaStoreId }
+                                .toList()
+                            withContext(Dispatchers.IO) {
+                                rows.forEach { storeId ->
+                                    updateMediaStoreTakenAt(
+                                        resolver = activity.contentResolver,
+                                        mediaStoreId = storeId,
+                                        takenAtEpochMs = change.takenAtEpochMs,
+                                        setModifiedTime = change.setModifiedTime,
+                                    )
+                                }
+                            }
                             MediaScannerConnection.scanFile(
                                 activity,
                                 change.paths.toTypedArray(),

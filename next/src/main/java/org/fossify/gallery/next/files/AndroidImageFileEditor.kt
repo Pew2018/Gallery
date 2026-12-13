@@ -46,12 +46,27 @@ class AndroidImageFileEditor : ImageFileEditor {
     override fun writeTakenAt(file: File, takenAtEpochMs: Long): Boolean {
         return try {
             val exif = ExifInterface(file.absolutePath)
+            val zone = TimeZone.getDefault()
             val formatter = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).apply {
-                timeZone = TimeZone.getDefault()
+                timeZone = zone
             }
             val value = formatter.format(takenAtEpochMs)
+            // All three capture stamps, because viewers disagree about which one they trust:
+            // DateTimeOriginal is the shot, DateTimeDigitized is what a scanner falls back to,
+            // and DateTime (IFD0) is the only one some older tools read at all (D084).
             exif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, value)
+            exif.setAttribute(ExifInterface.TAG_DATETIME_DIGITIZED, value)
             exif.setAttribute(ExifInterface.TAG_DATETIME, value)
+            // Without the offsets the stamp is a wall clock with no zone: a file opened in
+            // another zone (or read across a DST change) shifts by the difference.
+            val offset = exifOffsetLabel(zone, takenAtEpochMs)
+            exif.setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, offset)
+            exif.setAttribute(ExifInterface.TAG_OFFSET_TIME_DIGITIZED, offset)
+            exif.setAttribute(ExifInterface.TAG_OFFSET_TIME, offset)
+            // A leftover fraction would contradict the second just written.
+            exif.setAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL, null)
+            exif.setAttribute(ExifInterface.TAG_SUBSEC_TIME_DIGITIZED, null)
+            exif.setAttribute(ExifInterface.TAG_SUBSEC_TIME, null)
             exif.saveAttributes()
             true
         } catch (_: Exception) {

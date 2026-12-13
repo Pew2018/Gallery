@@ -1445,3 +1445,19 @@ Compose 1.13 的 `AnimatedContent` 在退出过渡到达 `PostExit` 时卸掉退
 **代价**：手动输入比 M3 的单框输入少一个"整体格式"提示（靠上方的 headline 实时回显解析结果）；固定高度让手动输入态下方留白；切换不再有淡入淡出（瞬时替换），读起来会比 M3 生硬一点，但没有任何一帧在做布局。
 
 **回滚**：恢复 `DatePickerDialog` + `DatePicker(showModeToggle = true)` 的两段式弹窗与 M3 自带输入态；删除 `TypedStep` / `typedDateUtc` 与三条新文案。
+
+## D084 拍摄时间：写全 EXIF 时间组，并直接落到 MediaStore
+
+**背景**：`AndroidImageFileEditor.writeTakenAt` 只写 `DateTimeOriginal` 与 `DateTime`，`yyyy:MM:dd HH:mm:ss`、本地时区、秒固定 0。缺的三类是：`DateTimeDigitized`（只读这个标签的扫描器仍显示旧值）、`OffsetTime*`（跨时区或跨 DST 阅读时会差一小时）、`SubSecTime*`（旧小数秒与新秒数矛盾）。另外索引的 `takenAt` 取自 `MediaStore.DATE_TAKEN`，而更新只靠 `MediaScannerConnection.scanFile` 的异步回调，存在被下一次查询抢先的竞态；网格默认按"修改时间"排序，改完拍摄时间不动，用户会以为没生效。
+
+**决定**：
+
+1. 一次写入六个标签：`DateTimeOriginal`、`DateTimeDigitized`、`DateTime` 同一串时间；`OffsetTimeOriginal`、`OffsetTimeDigitized`、`OffsetTime` 用**该时刻**的时区偏移（`exifOffsetLabel`，按 instant 取偏移，DST 前后不同）；`SubSecTime*` 置空删除。
+2. 偏移量的格式化抽成纯函数 `exifOffsetLabel(offsetMinutes)`，并按 `+05:45`（尼泊尔）、`-03:30`（纽芬兰）、纽约冬夏、柏林换季各测一遍。
+3. 修完直接 `ContentResolver.update` 该行 `DATE_TAKEN`（新增 `updateMediaStoreTakenAt`），再照旧 `scanFile` 兜底；写不动（无全盘权限、行被别人持有）不算失败——EXIF 已经写进去了。
+4. 钟表态新增开关"同时改文件时间"：打开时 `File.setLastModified` + `DATE_MODIFIED`（秒）同步，行里的 `modifiedAt` 也跟着走，这样按修改时间排序的网格会把照片挪到新日期。默认关闭，因为它是对文件的第二次改动。
+5. 视频仍然计为失败（选择层本来就把视频排除在"修正拍摄时间"之外）；改 mp4 内部时间需要 MediaMuxer 重封装，属另一个决定。
+
+**代价**：每张图多两次 `setAttribute`（几十微秒），`ContentResolver.update` 可能抛 `RecoverableSecurityException`（已 catch，回落到扫描）；打开"同时改文件时间"会让照片在默认排序里跳位，且对同步/备份工具而言是一次内容变更。
+
+**回滚**：`writeTakenAt` 回到两个标签；删掉 `updateMediaStoreTakenAt` 调用与 `setModifiedTime` 参数、开关与文案。
