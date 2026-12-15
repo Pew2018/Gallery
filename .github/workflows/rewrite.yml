@@ -3,9 +3,11 @@ name: rewrite
 on:
   push:
     branches:
+      - main
       - rewrite/material3
   pull_request:
     branches:
+      - main
       - rewrite/material3
 
 permissions:
