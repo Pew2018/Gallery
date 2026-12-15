@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material.icons.outlined.FilterFrames
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -55,6 +54,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -265,7 +265,7 @@ fun VideoPlaybackBar(
                 }
                 TransportToggle(
                     checked = frameMode,
-                    image = Icons.Outlined.FilterFrames,
+                    image = ImageVector.vectorResource(R.drawable.ic_scan_frame),
                     description = stringResource(R.string.viewer_frame_mode),
                     onCheckedChange = onToggleFrameMode,
                 )
