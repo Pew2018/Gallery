@@ -1357,7 +1357,10 @@ fun ViewerScreen(
                             if (favorited) R.string.action_unfavorite else R.string.action_favorite,
                         ),
                         enabled = chromeInteractive,
-                        contentColor = if (favorited) chromeScheme.tertiary else chromeContent,
+                        // Filled versus outline is the state. Tertiary used to recolour
+                        // the star, the label and this cell's ripple together, so the
+                        // press no longer matched the other three actions.
+                        contentColor = chromeContent,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                         onClick = {
                             val item = currentItem ?: return@ViewerAction
