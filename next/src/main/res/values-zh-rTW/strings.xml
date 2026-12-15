@@ -541,7 +541,6 @@
     <string name="viewer_frame_next">下一幀</string>
     <string name="viewer_frame_export">匯出</string>
     <string name="viewer_frame_exported">已匯出目前幀</string>
-    <string name="viewer_frame_view">檢視</string>
     <string name="viewer_frame_needs_setup">請先在設定中選擇匯出位置</string>
     <string name="viewer_frame_open_settings">設定</string>
     <string name="viewer_frame_unwritable">無法寫入這個資料夾</string>

@@ -541,7 +541,6 @@
     <string name="viewer_frame_next">فریم بعدی</string>
     <string name="viewer_frame_export">برون‌بری</string>
     <string name="viewer_frame_exported">فریم الانی برون‌بری بیه</string>
-    <string name="viewer_frame_view">نیشتن</string>
     <string name="viewer_frame_needs_setup">اول سی تنظیمات جا برون‌بری ره انتخاب کو</string>
     <string name="viewer_frame_open_settings">تنظیمات</string>
     <string name="viewer_frame_unwritable">ای پوشه ننویسه</string>

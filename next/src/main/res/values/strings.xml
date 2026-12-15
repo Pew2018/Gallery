@@ -541,7 +541,6 @@
     <string name="viewer_frame_next">下一帧</string>
     <string name="viewer_frame_export">导出</string>
     <string name="viewer_frame_exported">已导出当前帧</string>
-    <string name="viewer_frame_view">查看</string>
     <string name="viewer_frame_needs_setup">请先在设置中选择导出位置</string>
     <string name="viewer_frame_open_settings">设置</string>
     <string name="viewer_frame_unwritable">无法写入这个文件夹</string>

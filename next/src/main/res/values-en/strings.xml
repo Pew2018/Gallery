@@ -548,7 +548,6 @@
     <string name="viewer_frame_next">Next frame</string>
     <string name="viewer_frame_export">Export</string>
     <string name="viewer_frame_exported">Current frame exported</string>
-    <string name="viewer_frame_view">View</string>
     <string name="viewer_frame_needs_setup">Choose an export location in Settings first</string>
     <string name="viewer_frame_open_settings">Settings</string>
     <string name="viewer_frame_unwritable">Can\'t write to this folder</string>

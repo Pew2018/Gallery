@@ -161,9 +161,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import org.fossify.gallery.next.NextActivity
 import org.fossify.gallery.next.R
-import org.fossify.gallery.next.files.EXTRA_SHORTCUT_MEDIA_PATH
 import org.fossify.gallery.next.files.exportVideoFrame
 import org.fossify.gallery.next.files.isUnderRecycle
 import org.fossify.gallery.next.files.readVideoFrameTimestamps
@@ -299,19 +297,8 @@ fun ViewerScreen(
     fun showFrameNotice(notice: FrameNotice) {
         scope.launch {
             when (notice) {
-                is FrameNotice.Exported -> {
-                    val result = frameSnackbar.showSnackbar(
-                        message = context.getString(R.string.viewer_frame_exported),
-                        actionLabel = context.getString(R.string.viewer_frame_view),
-                    )
-                    if (result == SnackbarResult.ActionPerformed) {
-                        context.startActivity(
-                            Intent(context, NextActivity::class.java).apply {
-                                putExtra(EXTRA_SHORTCUT_MEDIA_PATH, notice.path)
-                            },
-                        )
-                    }
-                }
+                is FrameNotice.Exported ->
+                    frameSnackbar.showSnackbar(context.getString(R.string.viewer_frame_exported))
                 FrameNotice.NeedsSetup -> {
                     val result = frameSnackbar.showSnackbar(
                         message = context.getString(R.string.viewer_frame_needs_setup),
@@ -1313,7 +1300,7 @@ fun ViewerScreen(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     ViewerIconButton(
-                        painter = painterResource(R.drawable.photos_share_symbols_20dp),
+                        imageVector = Icons.Filled.Share,
                         contentDescription = stringResource(R.string.action_share),
                         enabled = chromeInteractive,
                         tint = chromeContent,

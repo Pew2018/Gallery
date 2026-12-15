@@ -576,7 +576,6 @@
     <string name="viewer_frame_next">الإطار التالي</string>
     <string name="viewer_frame_export">تصدير</string>
     <string name="viewer_frame_exported">تم تصدير الإطار الحالي</string>
-    <string name="viewer_frame_view">عرض</string>
     <string name="viewer_frame_needs_setup">اختر مكان التصدير في الإعدادات أولاً</string>
     <string name="viewer_frame_open_settings">الإعدادات</string>
     <string name="viewer_frame_unwritable">يتعذر الكتابة في هذا المجلد</string>

@@ -541,7 +541,6 @@
     <string name="viewer_frame_next">Növbəti kadr</string>
     <string name="viewer_frame_export">İxrac</string>
     <string name="viewer_frame_exported">Cari kadr ixrac olundu</string>
-    <string name="viewer_frame_view">Bax</string>
     <string name="viewer_frame_needs_setup">Əvvəlcə ayarlarda ixrac yerini seçin</string>
     <string name="viewer_frame_open_settings">Ayarlar</string>
     <string name="viewer_frame_unwritable">Bu qovluğa yazmaq olmur</string>

@@ -541,7 +541,6 @@
     <string name="viewer_frame_next">পরের ফ্রেম</string>
     <string name="viewer_frame_export">রপ্তানি</string>
     <string name="viewer_frame_exported">বর্তমান ফ্রেম রপ্তানি হয়েছে</string>
-    <string name="viewer_frame_view">দেখুন</string>
     <string name="viewer_frame_needs_setup">আগে সেটিংসে রপ্তানির জায়গা বেছে নিন</string>
     <string name="viewer_frame_open_settings">সেটিংস</string>
     <string name="viewer_frame_unwritable">এই ফোল্ডারে লেখা যায়নি</string>

@@ -562,7 +562,6 @@
     <string name="viewer_frame_next">Следующий кадр</string>
     <string name="viewer_frame_export">Экспорт</string>
     <string name="viewer_frame_exported">Текущий кадр экспортирован</string>
-    <string name="viewer_frame_view">Открыть</string>
     <string name="viewer_frame_needs_setup">Сначала выберите место экспорта в настройках</string>
     <string name="viewer_frame_open_settings">Настройки</string>
     <string name="viewer_frame_unwritable">Не удаётся записать в эту папку</string>
