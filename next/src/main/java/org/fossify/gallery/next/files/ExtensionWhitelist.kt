@@ -4,7 +4,7 @@ import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.media.extensionOf
 import org.fossify.gallery.next.media.kindFromMime
 
-/** Extensions allowed when walking the filesystem under AllFiles. From docs/contracts.md. */
+/** Extensions included when walking the filesystem with all-files access. */
 val FILESYSTEM_MEDIA_EXTENSIONS: Set<String> = setOf(
     "jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "avif", "jxl", "svg", "bmp",
     "dng", "nef", "cr2", "arw", "orf", "rw2", "raf", "pef", "srw",

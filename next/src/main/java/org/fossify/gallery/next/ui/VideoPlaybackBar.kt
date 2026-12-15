@@ -1,6 +1,7 @@
 package org.fossify.gallery.next.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -176,6 +177,11 @@ fun VideoPlaybackBar(
                     .padding(horizontal = side),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val playGlyph = when {
+                    ended -> PlayGlyph.Replay
+                    playing -> PlayGlyph.Pause
+                    else -> PlayGlyph.Play
+                }
                 FilledIconButton(
                     onClick = onTogglePlay,
                     modifier = Modifier.size(PlayButtonSize),
@@ -184,21 +190,27 @@ fun VideoPlaybackBar(
                         contentColor = scheme.onPrimary,
                     ),
                 ) {
-                    Icon(
-                        imageVector = when {
-                            ended -> Icons.Filled.Replay
-                            playing -> Icons.Filled.Pause
-                            else -> Icons.Filled.PlayArrow
-                        },
-                        contentDescription = stringResource(
-                            when {
-                                ended -> R.string.viewer_replay
-                                playing -> R.string.viewer_pause
-                                else -> R.string.viewer_play
+                    Crossfade(
+                        targetState = playGlyph,
+                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                        label = "transport-play",
+                    ) { glyph ->
+                        Icon(
+                            imageVector = when (glyph) {
+                                PlayGlyph.Replay -> Icons.Filled.Replay
+                                PlayGlyph.Pause -> Icons.Filled.Pause
+                                PlayGlyph.Play -> Icons.Filled.PlayArrow
                             },
-                        ),
-                        modifier = Modifier.size(PlayIconSize),
-                    )
+                            contentDescription = stringResource(
+                                when (glyph) {
+                                    PlayGlyph.Replay -> R.string.viewer_replay
+                                    PlayGlyph.Pause -> R.string.viewer_pause
+                                    PlayGlyph.Play -> R.string.viewer_play
+                                },
+                            ),
+                            modifier = Modifier.size(PlayIconSize),
+                        )
+                    }
                 }
                 AnimatedVisibility(
                     visible = frameMode,
@@ -407,6 +419,8 @@ private val TransportActionsRow = 56.dp
 
 /** Primary transport control. The layout size is the touch target. */
 private val PlayButtonSize = 48.dp
+
+private enum class PlayGlyph { Play, Pause, Replay }
 
 private val PlayIconSize = 24.dp
 

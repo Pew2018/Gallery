@@ -155,7 +155,6 @@ internal fun GalleryLibrary(
     onBindWidget: (String) -> Unit,
     onPickPath: (String) -> Unit,
     onApplyWallpaper: (String) -> Boolean,
-    onEdit: (MediaItem) -> Unit,
 ) {
     var destination by remember(restorePlaces) {
         mutableStateOf(
@@ -867,7 +866,7 @@ internal fun GalleryLibrary(
                             onViewerPrefs = { next ->
                                 viewerPrefsScope.launch { runtime.viewerPreferences.update { next } }
                             },
-                            onEdit = onEdit,
+                            onEditorSaved = { runtime.repository.refresh() },
                             onClose = {
                                 viewerViewModel.close()
                                 activity.finish()
@@ -1488,7 +1487,7 @@ internal fun GalleryLibrary(
                             onViewerPrefs = { next ->
                                 viewerPrefsScope.launch { runtime.viewerPreferences.update { next } }
                             },
-                            onEdit = onEdit,
+                            onEditorSaved = { runtime.repository.refresh() },
                             onClose = { viewerViewModel.close() },
                             // The viewer keeps its back callback while it closes. A press
                             // inside that flight is reported here instead of reaching the

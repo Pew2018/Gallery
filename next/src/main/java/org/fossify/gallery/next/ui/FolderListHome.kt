@@ -1,8 +1,14 @@
 package org.fossify.gallery.next.ui
 
 import android.content.res.Configuration
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -95,6 +101,8 @@ import org.fossify.gallery.next.browse.albumSortAllowsDirection
 import org.fossify.gallery.next.browse.albumSortDirectionDecision
 import org.fossify.gallery.next.userdata.AlbumHomePrefs
 import org.fossify.gallery.next.viewer.THUMB_CORNER_DP
+
+private enum class AlbumBarMode { Title, Selection }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -218,7 +226,21 @@ fun FolderListHome(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
     ) {
-            if (selection.selecting) {
+            val albumBar = if (selection.selecting) AlbumBarMode.Selection else AlbumBarMode.Title
+            val barMotion = MaterialTheme.motionScheme
+            AnimatedContent(
+                targetState = albumBar,
+                contentAlignment = Alignment.TopCenter,
+                transitionSpec = {
+                    val enterFade = barMotion.defaultEffectsSpec<Float>()
+                    val exitFade = barMotion.fastEffectsSpec<Float>()
+                    val scale = barMotion.defaultSpatialSpec<Float>()
+                    (fadeIn(enterFade) + scaleIn(initialScale = 0.92f, animationSpec = scale)) togetherWith
+                        (fadeOut(exitFade) + scaleOut(targetScale = 0.96f, animationSpec = scale))
+                },
+                label = "album-bar",
+            ) { bar ->
+            if (bar == AlbumBarMode.Selection) {
             val selectedFolders = albums.filter { it.path in selection.ids }
             val folderActions = remember(selectedFolders.size) {
                 folderSelectionActions(
@@ -296,7 +318,7 @@ fun FolderListHome(
                 )
             }
             }
-            if (!selection.selecting) TopAppBar(
+            if (bar == AlbumBarMode.Title) TopAppBar(
                 windowInsets = AlbumBarInsets,
                 title = {
                     Text(
@@ -428,6 +450,7 @@ fun FolderListHome(
                 )
                 },
             )
+            }
             LibraryScanBar(active = indexReady && (scanning || arranging))
             PullToRefreshBox(
                 isRefreshing = false,

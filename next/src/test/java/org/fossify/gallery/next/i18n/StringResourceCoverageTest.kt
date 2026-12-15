@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Guards the promise made in docs/i18n.md: every shipped locale carries the same
+ * Guards locale coverage: every shipped locale carries the same
  * keys as the Simplified Chinese base, with the same format specifiers. A locale
  * that silently loses a key falls back to Chinese at runtime, which is exactly the
  * failure this test is here to catch.

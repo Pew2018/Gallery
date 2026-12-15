@@ -2,6 +2,7 @@ package org.fossify.gallery.next.ui
 
 import android.content.res.Configuration
 import android.os.Build
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animate
@@ -10,6 +11,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -211,6 +214,8 @@ import org.fossify.gallery.next.browse.sanitizeContentShortcutsForSave
 import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.userdata.ContentViewPrefs
+
+private enum class GridBarMode { None, Title, Search, Selection }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -673,7 +678,26 @@ fun ContentGridScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
     ) {
-            if (selection.selecting) {
+            val gridBar = when {
+                selection.selecting -> GridBarMode.Selection
+                showFileSearch -> GridBarMode.Search
+                showTitleRow -> GridBarMode.Title
+                else -> GridBarMode.None
+            }
+            val barMotion = MaterialTheme.motionScheme
+            AnimatedContent(
+                targetState = gridBar,
+                contentAlignment = Alignment.TopCenter,
+                transitionSpec = {
+                    val enterFade = barMotion.defaultEffectsSpec<Float>()
+                    val exitFade = barMotion.fastEffectsSpec<Float>()
+                    val scale = barMotion.defaultSpatialSpec<Float>()
+                    (fadeIn(enterFade) + scaleIn(initialScale = 0.92f, animationSpec = scale)) togetherWith
+                        (fadeOut(exitFade) + scaleOut(targetScale = 0.96f, animationSpec = scale))
+                },
+                label = "grid-bar",
+            ) { bar ->
+            if (bar == GridBarMode.Selection) {
             val actions = remember(selection.size, summary, isRecycleBin) {
                 selectionActionsFor(
                     SelectionActionContext(
@@ -735,7 +759,7 @@ fun ContentGridScreen(
                 )
             }
             }
-            if (showFileSearch) {
+            if (bar == GridBarMode.Search) {
             FileSearchTopBar(
                 query = nameQuery,
                 onQueryChange = onNameQueryChange,
@@ -745,7 +769,7 @@ fun ContentGridScreen(
                 onClose = { closeFileSearch() },
             )
             }
-            if (!selecting && showTitleRow && !showFileSearch) {
+            if (bar == GridBarMode.Title) {
             TopAppBar(
                 windowInsets = GridBarInsets,
                 navigationIcon = {
@@ -985,6 +1009,7 @@ fun ContentGridScreen(
                 }
                 },
             )
+            }
             }
             LibraryScanBar(active = layoutReady && (scanning || arranging))
             val navInset = floatingNavBottomInset()

@@ -1,37 +1,72 @@
-# Gallery（重写）
+# Gallery
 
-Fossify Gallery 的完全重写：Compose、Material 3 Expressive、GPL-3.0。
+Gallery is an Android app for the photos and videos on your device. Browsing, organizing, and editing stay on the phone.
 
-| 分支 | 内容 |
-| --- | --- |
-| `main` | 旧应用。只作行为对照（功能、图片编辑器），不再开发。 |
-| `rewrite/material3` | 新应用。唯一在开发的分支。 |
+## Start
 
-- 新代码全部在 `next/`，包名 `org.fossify.gallery.next`。
-- debug 变体是 `org.fossify.gallery.next.debug`，可与旧应用并排安装。
-- 当前状态：**阶段 0**，可安装的空壳。没有权限、没有索引、没有相册网格、没有查看器、没有编辑器。
+On first launch, allow access to photos and videos. That shows items in the system library. Folders marked `.nomedia` stay hidden until you allow access to all files. On Android 11 and later, open **Settings → Security → App permissions** and turn on all-files access. You can change this later in the same place.
 
-## 构建
+Pull down on a library screen to scan again.
 
-需要 JDK 17，以及含 `platforms;android-37.1` 的 Android SDK（Compose 1.13 的 AAR 要求，原因见 `docs/decisions.md` D001）。
+## Find your photos
 
-```bash
-./gradlew :next:assembleDebug
-./gradlew :next:testDebugUnitTest
-```
+The bottom bar can show Albums, All, Favorites, and Photos. Search stays on the right. In **Settings → Browsing** you choose which of those four appear, and in what order.
 
-CI 是 `.github/workflows/rewrite.yml`，在 push 到 `rewrite/material3` 或以该分支为 base 的 PR 时运行上面两条任务。
+- **Albums** lists folders. Open one to see its files. Long-press an album to pin it, move it, hide it, exclude it, or delete it.
+- **All** shows every photo and video the app can see.
+- **Favorites** holds photos and albums you have marked.
+- **Photos** holds collections you build from albums or from favorites. Deleting a collection removes only the collection, not the files.
 
-## 文档
+Inside an album, All, Favorites, or a collection, the search icon in the top bar filters file names on that screen. The search button on the bottom bar finds albums by name.
 
-| 文件 | 内容 |
-| --- | --- |
-| `AGENT.md` | 在本仓库工作的规则、命令、报告格式。先读这个。 |
-| `docs/roadmap.md` | 阶段表、通过线、当前状态。 |
-| `docs/contracts.md` | 冻结的类型、字段、键与路径规则。 |
-| `docs/architecture.md` | 分层、数据流、存储位置。 |
-| `docs/decisions.md` | 与最初任务书不同的决定及其代价。 |
+Long-press a photo to select it, then drag to select more. From the selection you can share, copy, move, rename, hide, or delete.
 
-## 许可
+## View
 
-GPL-3.0，见 `LICENSE`。
+Tap a photo or video to open it full screen, then swipe between items.
+
+- Pinch or double-tap to zoom, when those gestures are on.
+- Swipe down to close, when that gesture is on.
+- **Details** shows the file name, path, size, dates, and camera information when the file has them.
+- Videos play in the app, with speed, mute, loop, and frame-by-frame export. You can also open a video in the system player.
+
+Viewer gestures, orientation, brightness, and video behavior are in **Settings → Viewing**. The full-screen background can follow the theme, stay dark, or stay black. Album lists keep the theme either way.
+
+## Edit a photo
+
+Open **Edit** on a photo to crop, rotate, flip, resize, or draw. The brush can paint a color, a mosaic, or a blur. Undo is available.
+
+Save a copy in the same folder, pick another place, or replace the original. The capture information read when the photo was opened is written back. Videos cannot be edited here.
+
+## Delete
+
+Deleting moves items to the recycle bin at the end of the album list. From there you can restore them or delete them for good. Emptying the bin cannot be undone. Replacing a file during copy or move also cannot be undone; the app asks before it overwrites.
+
+## Lock
+
+**Settings → Security** can ask for a PIN, a pattern, or biometrics before you:
+
+- open the app
+- show hidden items
+- view or change excluded folders
+- delete
+- open Favorites
+- open photo collections
+
+Biometrics always keep a PIN or pattern as a backup. An unlock lasts until you leave the app. Hidden items, once revealed, hide again after 5 minutes.
+
+## Look and language
+
+**Settings → Appearance** covers light or dark mode, theme color, color style, language, and date format. Theme color can follow the wallpaper, use a preset, or take a custom color you enter.
+
+## Home screen and other apps
+
+A home-screen widget can show one album’s cover and open that album. Other apps can ask Gallery to view a file, pick a photo or video, edit a photo, or set a wallpaper.
+
+## Your settings
+
+Favorites, locks, theme, and view options are stored on the device. **Settings → Data** can export or import them one category at a time, or as one zip file. A damaged file is skipped and does not replace what you already have. Clearing the thumbnail cache removes generated thumbnails only, not your photos.
+
+## License
+
+GPL-3.0. See [LICENSE](LICENSE).

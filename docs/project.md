@@ -1,0 +1,106 @@
+# 工程介绍
+
+Gallery 是 Android 相册。用户看到的名字是 Gallery。浏览、整理、编辑都在本机完成。
+
+源码在 `next/`，只有这一个模块。Kotlin 包是 `org.fossify.gallery.next`。正式安装包 id 是 `org.fossify.gallery`，debug 在后面加 `.debug`，便于和正式包并排安装。许可是 GPL-3.0（`LICENSE`）。
+
+当前工作是界面精修和新功能。行为以现在的代码为准。
+
+## 代码布局
+
+```
+next/
+  src/main/java/org/fossify/gallery/next/
+  src/main/res/
+  src/test/java/org/fossify/gallery/next/
+```
+
+| 包 | 职责 |
+| --- | --- |
+| `access` | 把系统授权映射成 `AccessSnapshot`。只有这里解析权限字符串 |
+| `index` | `MediaItem`、`Folder`、`IndexSnapshot`、路径规范化、`.nomedia` |
+| `media` | MediaStore 查询、mime → `MediaKind` |
+| `files` | 直读文件系统、写操作、回收站、EXIF 时间 |
+| `userdata` | 用户表与 DataStore：置顶、排序、隐藏、排除、收藏、照片配置、主题与语言 |
+| `browse` | 排序、过滤、分组、搜索、选择模型。纯函数，不查磁盘 |
+| `viewer` | 查看器会话、解码、手势数值、详情 |
+| `security` | 六把锁、本进程内的解锁 |
+| `system` | 外部意图、文件夹小部件 |
+| `backup` | 按类别导入导出、诊断包、语言包装 |
+| `editor` | 裁剪、绘制、位图变换 |
+| `ui` | Compose 界面。编辑页在 `ui/editor`，设置子页在 `ui/settings` |
+
+界面只订阅快照，只调用 `refresh()` 和 `MediaRepository.applyChange`。不直接查 MediaStore，不自己遍历磁盘，不自己解析权限字符串。
+
+## 运行时
+
+```
+ui
+  ↓ 读快照，调用 refresh / applyChange
+MediaRepository
+  ↓
+MediaStore · 文件系统          用户表 · DataStore
+  ↑
+AccessSnapshot
+```
+
+1. 授权变成 `AccessSnapshot(level, canReadMediaLocation)`。`AccessLevel` 是 `None`、`Partial`、`Media`、`AllFiles`。`None` / `Partial` 发布一份空的、但是 `complete` 的快照。
+2. `Media` 只读 MediaStore 里的图片和视频。`AllFiles` 再遍历文件系统，按规范化路径合并。两边都有时保留 MediaStore 的 id、mime 和拍摄时间，并标 `underNomedia`。
+3. 一次只跑一个扫描。`generation` 递增，完成时这一代还没过期才替换。上一份 `complete` 快照会留到新的完成。冷启动先读磁盘上的上一份，再后台全量扫描。缓存的授权高于当前授权时不用那份缓存。
+4. 写操作走 `applyChange` → 改磁盘 → `patchSnapshot` 修补内存 → 写快照缓存。路径变化同时改用户表、收藏和照片配置。不为一次删除再跑全量扫描。
+5. 排序、过滤、分组、搜索、锁都发生在快照读出来之后。它们不写进扫描结果。
+
+主键是规范化绝对路径：折叠 `.` 和 `..`，合并重复斜杠，去掉尾部斜杠（根目录除外）。同一份快照里一个路径只出现一次。
+
+`.nomedia`：任一祖先目录含这个文件，则 `underNomedia = true`，只在 `AllFiles` 时进入快照。跳过 `Android/data` 和 `Android/obb`。文件系统来源还有扩展名白名单，名单在 `files/ExtensionWhitelist.kt`。
+
+## 用户能做什么
+
+底栏最多四项：相册、全部、收藏、照片。搜索固定在右侧。设置里选 2–4 项并排列。
+
+- 相册首页记住布局、列数、排序。置顶和自定义顺序在用户表里，刷新不会冲掉。封面是该文件夹 `modifiedAt` 最新的媒体，没有自选封面。
+- 内容网格按文件夹记住排序、分组、布局、列数、文件名、过滤和最多 5 个快捷动作。键是文件夹路径，或 `__all__`、`__favorites__`、`photo:{id}`。
+- 页内搜索按当前这一屏的显示名过滤，不建搜索库。底栏搜索打开独立页面，按相册名过滤。
+- 从网格打开查看器时带上当时的 id 顺序。查看器翻页不调用 `refresh()`。
+- 选择只属于当前页面（媒体或相册），换页清空。复制和移动打开全屏选择器。目标目录必须已经存在，应用不会为了落文件去 `mkdirs`。同名时每次操作问一次：重命名、跳过或覆盖。覆盖直接替换，不进回收站。
+- 默认删除进回收站。回收站留在快照里，普通相册和「全部」里不显示，相册列表末尾合成一项。恢复、清空、永久删除都走 `applyChange`。
+- 照片配置只存名称和来源（文件夹路径，或收藏的文件），不存媒体 id 列表。打开时用当前快照过滤。来源可以标成受保护：照片配置锁开着且本进程没解锁时，这些来源不贡献媒体，配置本身还在。
+- 图片编辑器做裁剪、旋转、翻转、改尺寸、画笔、马赛克、模糊、撤销。没有滤镜。工作图最长边 2048。打开时按 EXIF `Orientation` 把像素摆正，保存时该标签写成 `1`，其余非尺寸 EXIF 写回。视频不进编辑器。
+- 六把锁：整个应用、隐藏项、排除项、删除、收藏、照片配置。方式是关、PIN、图案或生物识别。生物识别必须另存 PIN 或图案。解锁只活在当前进程。隐藏项解锁后显示 5 分钟。关着的锁等于没有这层过滤。排除锁不把已排除路径扫回快照，只拦住查看和修改排除列表。
+- 外部 `VIEW` 只打开解析出的那一个文件。`PICK` / `GET_CONTENT` 用 FileProvider 返回所选路径。`EDIT` / `CROP` 打开编辑器。可以设壁纸。没有打开系统相机的入口，也没有动态「相机」快捷方式。
+- 桌面小部件绑定一个文件夹，封面用自动封面。目录没了就显示空状态。
+- 设置分外观、浏览、查看、安全、数据。主题立即生效。语言会重建 Activity。导入导出按类别，坏文件不覆盖该类。不读、不写旧的 `gallery.db`。
+
+## 存在哪里
+
+| 数据 | 位置 |
+| --- | --- |
+| 上一份完整索引 | `filesDir/index/last_snapshot.json` |
+| 相册首页偏好 | DataStore `album_home` |
+| 内容网格偏好 | DataStore `content_view` |
+| 查看器手势与播放 | DataStore `viewer` |
+| 置顶、顺序、隐藏、排除 | `filesDir/userdata/folders.json` |
+| 收藏 | `filesDir/userdata/favorites.json` |
+| 照片配置 | `filesDir/userdata/photo_configs.json` |
+| 六把锁 | `filesDir/userdata/locks.json` |
+| 语言、日期、主题、媒体浏览背景 | `filesDir/userdata/app_settings.json` |
+| 小部件绑定 | SharedPreferences `folder_widgets` |
+| 缩略图 | `filesDir/thumbs` |
+| 回收站 | `{主存储}/Android/media/org.fossify.gallery.next/recycle` |
+
+回收站路径写死这一串，不跟 debug 的 `.debug` 后缀走。
+
+这些键不要改名：`__all__`、`__favorites__`、`photo:{id}`、`__search__`、`__external__`。FileProvider authority 是 `${applicationId}.fileprovider`。
+
+用户能导入导出的文件是：`favorite-media.txt`、`favorite-folders.json`、`settings-appearance.json`、`settings-browse.json`、`settings-content-sort.json`、`settings-viewer.json`、`settings-diagnostics.json`。zip 只是这些文件的容器。各 JSON 的 `format` 字符串已经写进用户文件，改了旧备份就读不进来。照片配置、隐藏、排除和六把锁不在这些文件里。
+
+## 构建
+
+JDK 17。Android SDK 需要 `platforms;android-37.1`。`compileSdk` 是 37.1，`targetSdk` 36，`minSdk` 26。Gradle 9.5.1，AGP 9.3.1，Kotlin 2.3.10，Compose BOM `2026.11.01`，Material 3 `1.5.0`。
+
+```bash
+./gradlew :next:testDebugUnitTest --stacktrace
+./gradlew :next:assembleRelease -PABI_SPLITS=true -PABI_TARGET=arm64-v8a --stacktrace
+```
+
+签名用根目录 `keystore.properties`，或环境变量 `SIGNING_STORE_FILE`、`SIGNING_KEY_ALIAS`、`SIGNING_KEY_PASSWORD`、`SIGNING_STORE_PASSWORD`。CI 在 `.github/workflows/rewrite.yml`，推送到 `rewrite/material3` 时跑上面两条。

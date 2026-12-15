@@ -71,12 +71,6 @@ abstract class StandaloneLibraryActivity : FragmentActivity() {
         runtime.refresh()
     }
 
-    private val editorLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        if (result.resultCode == RESULT_OK) runtime.repository.refresh()
-    }
-
     override fun attachBaseContext(newBase: Context) {
         val settings = peekAppSettings(File(newBase.filesDir, "userdata"))
         super.attachBaseContext(newBase.wrapAppLanguage(settings))
@@ -136,19 +130,6 @@ abstract class StandaloneLibraryActivity : FragmentActivity() {
                     onBindWidget = {},
                     onPickPath = {},
                     onApplyWallpaper = { false },
-                    onEdit = { item ->
-                        editorLauncher.launch(
-                            EditorActivity.intent(
-                                context = this,
-                                path = item.id,
-                                mime = if (item.kind == org.fossify.gallery.next.index.MediaKind.Video) {
-                                    "video/*"
-                                } else {
-                                    item.mime
-                                },
-                            ),
-                        )
-                    },
                 )
             }
         }

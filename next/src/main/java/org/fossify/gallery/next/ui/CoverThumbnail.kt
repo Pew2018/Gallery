@@ -98,6 +98,12 @@ private fun viewerCacheKey(path: String, target: Int): String = "$target|$path"
  * [cache] is false for the zoom-time high-resolution decode: it is both rare and
  * large enough to evict every base page if it were kept.
  */
+/** The bitmap the viewer is already showing, if this target is still in the cache. */
+internal fun peekViewerBitmap(path: String, target: Int): Bitmap? {
+    val cached = viewerBitmapCache.get(viewerCacheKey(path, target)) ?: return null
+    return cached.takeUnless { it.isRecycled }
+}
+
 internal suspend fun loadViewerBitmap(
     path: String,
     target: Int,

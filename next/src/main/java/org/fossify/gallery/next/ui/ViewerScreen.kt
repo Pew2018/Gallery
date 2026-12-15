@@ -224,6 +224,7 @@ import org.fossify.gallery.next.viewer.FlightFrame
 import org.fossify.gallery.next.viewer.CropWindow
 import org.fossify.gallery.next.viewer.heroStartRect
 import org.fossify.gallery.next.viewer.isFullyInside
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import org.fossify.gallery.next.viewer.doubleTapTargetScale
@@ -247,7 +248,9 @@ import org.fossify.gallery.next.viewer.stepScale
 import org.fossify.gallery.next.viewer.orientationFlag
 import org.fossify.gallery.next.viewer.restoreCutoutMode
 import org.fossify.gallery.next.viewer.rubberBandPanOffset
+import org.fossify.gallery.next.viewer.EditorEnterPose
 import org.fossify.gallery.next.viewer.settleZoomTarget
+import org.fossify.gallery.next.viewer.zoomedPhotoRect
 import org.fossify.gallery.next.viewer.PINCH_MAX_SCALE
 import org.fossify.gallery.next.viewer.volumeAfterVerticalDrag
 import pl.droidsonroids.gif.GifDrawable
@@ -265,7 +268,8 @@ fun ViewerScreen(
     prefs: ViewerPrefs,
     mediaBackground: MediaBackgroundMode = MediaBackgroundMode.FollowTheme,
     onViewerPrefs: (ViewerPrefs) -> Unit = {},
-    onEdit: (MediaItem) -> Unit,
+    /** A save finished. The viewer is already back on screen; refresh the file. */
+    onEditorSaved: () -> Unit = {},
     onClose: () -> Unit,
     /**
      * A back press that arrives while the close flight is running. The viewer cannot act
@@ -393,6 +397,11 @@ fun ViewerScreen(
     var playingVideoId by remember { mutableStateOf<String?>(null) }
     val videoHoldingScreen = playingVideoId != null
     var detailsOpen by remember { mutableStateOf(false) }
+    var livePhotoRect by remember { mutableStateOf(ViewerRect.Zero) }
+    var livePhotoRotation by remember { mutableFloatStateOf(0f) }
+    var editorItem by remember { mutableStateOf<MediaItem?>(null) }
+    var editorPose by remember { mutableStateOf(EditorEnterPose(ViewerRect.Zero, 0f)) }
+    var editorRevealViewer by remember { mutableStateOf(false) }
     var dismiss by remember { mutableStateOf(DismissDrag.Zero) }
     /** The page the viewer opened on: only that one may fall back to `heroCell`. */
     val openedPage = remember { session.index }
@@ -653,7 +662,7 @@ fun ViewerScreen(
     // it while `closing` left a window with no enabled back callback at all — the host's
     // destination handler is off while a session exists — so a second press finished the
     // activity and the app dropped to the home screen.
-    BackHandler(enabled = true) {
+    BackHandler(enabled = editorItem == null) {
         if (closing) {
             if (!backWhileClosing) {
                 backWhileClosing = true
@@ -1100,7 +1109,7 @@ fun ViewerScreen(
                 .fillMaxSize()
                 .padding(top = topInset, bottom = bottomInset),
             userScrollEnabled = !pageZoomed && !closing &&
-                transitionSettled && !dismiss.active,
+                transitionSettled && !dismiss.active && editorItem == null,
             key = { session.ids[it] },
             beyondViewportPageCount = 1,
         ) { page ->
@@ -1205,6 +1214,13 @@ fun ViewerScreen(
                     },
                     onCommitDismiss = ::commitDismiss,
                     onFitDragEnd = ::settleVerticalDrag,
+                    photoHidden = editorItem != null && !editorRevealViewer && isCurrent,
+                    onVisualRect = { rect, rotation ->
+                        if (isCurrent) {
+                            if (rect != livePhotoRect) livePhotoRect = rect
+                            if (rotation != livePhotoRotation) livePhotoRotation = rotation
+                        }
+                    },
                     onFitDragCancel = {
                         val start = dismiss
                         scope.launch { animateDismissBack(start) }
@@ -1429,7 +1445,15 @@ fun ViewerScreen(
                         enabled = chromeInteractive && currentItem?.kind != MediaKind.Video,
                         contentColor = chromeContent,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
-                        onClick = { if (currentItem != null) onEdit(currentItem) },
+                        onClick = {
+                            val item = currentItem ?: return@ViewerAction
+                            if (closing || livePhotoRect.width <= 1f || livePhotoRect.height <= 1f) {
+                                return@ViewerAction
+                            }
+                            editorRevealViewer = false
+                            editorPose = EditorEnterPose(livePhotoRect, livePhotoRotation)
+                            editorItem = item
+                        },
                     )
                     ViewerAction(
                         painter = rememberVectorPainter(Icons.Filled.Info),
@@ -1622,6 +1646,19 @@ fun ViewerScreen(
             text = { Text(text = stringResource(R.string.viewer_map_unavailable)) },
         )
     }
+    val editing = editorItem
+    if (editing != null) {
+        EditorEnterOverlay(
+            item = editing,
+            pose = editorPose,
+            onDismiss = {
+                editorItem = null
+                editorRevealViewer = false
+            },
+            onSaved = onEditorSaved,
+            onRevealViewer = { editorRevealViewer = true },
+        )
+    }
 }
 
 @Composable
@@ -1669,8 +1706,11 @@ private fun ImagePage(
     onCommitDismiss: (ViewerRect, Float, Float, Float) -> Unit,
     onFitDragEnd: (Float) -> Unit,
     onFitDragCancel: () -> Unit,
+    photoHidden: Boolean = false,
+    onVisualRect: (ViewerRect, Float) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
+    var layoutInRoot by remember { mutableStateOf(ViewerRect.Zero) }
     val scale = remember(item.id) { Animatable(1f) }
     val offsetX = remember(item.id) { Animatable(0f) }
     val offsetY = remember(item.id) { Animatable(0f) }
@@ -2242,6 +2282,16 @@ private fun ImagePage(
     ) {
         if (photoRect.width > 1f && photoRect.height > 1f) {
             val flying = flightFrame != null
+            val visualZoom = if (flightFrame != null) 1f else scale.value
+            val visualPanX = if (flightFrame != null) 0f else offsetX.value
+            val visualPanY = if (flightFrame != null) 0f else offsetY.value
+            SideEffect {
+                if (layoutInRoot.width <= 1f || layoutInRoot.height <= 1f) return@SideEffect
+                onVisualRect(
+                    zoomedPhotoRect(layoutInRoot, visualZoom, visualPanX, visualPanY),
+                    if (flightFrame != null) 0f else rotation.toFloat(),
+                )
+            }
             Box(
                 modifier = Modifier
                     .offset { IntOffset(photoRect.left.roundToInt(), photoRect.top.roundToInt()) }
@@ -2249,7 +2299,13 @@ private fun ImagePage(
                         width = with(density) { photoRect.width.toDp() },
                         height = with(density) { photoRect.height.toDp() },
                     )
+                    .onGloballyPositioned { coordinates ->
+                        val bounds = coordinates.boundsInRoot()
+                        val next = ViewerRect(bounds.left, bounds.top, bounds.right, bounds.bottom)
+                        if (next != layoutInRoot) layoutInRoot = next
+                    }
                     .graphicsLayer {
+                        alpha = if (photoHidden) 0f else 1f
                         val zoom = if (flying) 1f else scale.value
                         scaleX = zoom
                         scaleY = zoom

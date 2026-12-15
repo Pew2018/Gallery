@@ -16,6 +16,14 @@ class SelectionChromeTest {
     }
 
     @Test
+    fun checkShowsForASelectionAndForTheCellsUnderTheFinger() {
+        assertTrue(selectionCheckShown(selected = true, painted = false))
+        assertTrue(selectionCheckShown(selected = false, painted = true))
+        assertTrue(selectionCheckShown(selected = true, painted = true))
+        assertTrue(!selectionCheckShown(selected = false, painted = false))
+    }
+
+    @Test
     fun badgeSitsOnTheCornerArcInsideTheStroke() {
         val inset = selectionBadgeInsetDp()
         val badgeRadius = SELECTION_BADGE_DP / 2f

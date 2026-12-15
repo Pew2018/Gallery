@@ -29,7 +29,6 @@ import org.fossify.gallery.next.backup.wrapAppLanguage
 import org.fossify.gallery.next.files.EXTRA_SHORTCUT_MEDIA_PATH
 import org.fossify.gallery.next.files.fileProviderUri
 import org.fossify.gallery.next.files.mimeForExtension
-import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.index.normalizeAbsolutePath
 import org.fossify.gallery.next.media.extensionOf
 import org.fossify.gallery.next.security.BiometricAuthenticator
@@ -93,12 +92,6 @@ class NextActivity : FragmentActivity() {
         runtime.refresh()
     }
 
-    private val editorLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        if (result.resultCode == RESULT_OK) runtime.repository.refresh()
-    }
-
     override fun attachBaseContext(newBase: Context) {
         val settings = peekAppSettings(File(newBase.filesDir, "userdata"))
         super.attachBaseContext(newBase.wrapAppLanguage(settings))
@@ -153,15 +146,6 @@ class NextActivity : FragmentActivity() {
                     onBindWidget = { path -> bindWidget(path) },
                     onPickPath = { path -> returnPickedPath(path) },
                     onApplyWallpaper = { path -> applyWallpaper(path) },
-                    onEdit = { item ->
-                        editorLauncher.launch(
-                            EditorActivity.intent(
-                                context = this,
-                                path = item.id,
-                                mime = if (item.kind == MediaKind.Video) "video/*" else item.mime,
-                            ),
-                        )
-                    },
                 )
             } else {
                 LaunchedEffect(Unit) {

@@ -11,10 +11,8 @@ import kotlin.math.min
  * viewer's open/close flight rectangle so the flight's landing corner always
  * matches the cell it returns to.
  *
- * 16dp matches the documented `photos_theme_rounded_corner_radius` (§4.1/§13).
- * This is the "media" radius family; container chrome (nav pill 22/28dp, search
- * FAB circle, cards) deliberately stays on the legacy 8dp family and is NOT
- * governed by this token — see docs/decisions.md D021.
+ * Media corners use 16dp. Container chrome (nav pill, search button, cards)
+ * is separate and is not governed by this token.
  */
 const val THUMB_CORNER_DP = 16f
 
