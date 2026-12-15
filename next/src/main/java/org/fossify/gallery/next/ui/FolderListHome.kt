@@ -3,12 +3,6 @@ package org.fossify.gallery.next.ui
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -231,13 +225,7 @@ fun FolderListHome(
             AnimatedContent(
                 targetState = albumBar,
                 contentAlignment = Alignment.TopCenter,
-                transitionSpec = {
-                    val enterFade = barMotion.defaultEffectsSpec<Float>()
-                    val exitFade = barMotion.fastEffectsSpec<Float>()
-                    val scale = barMotion.defaultSpatialSpec<Float>()
-                    (fadeIn(enterFade) + scaleIn(initialScale = 0.92f, animationSpec = scale)) togetherWith
-                        (fadeOut(exitFade) + scaleOut(targetScale = 0.96f, animationSpec = scale))
-                },
+                transitionSpec = { topBarSwapTransform(barMotion) },
                 label = "album-bar",
             ) { bar ->
             if (bar == AlbumBarMode.Selection) {
@@ -320,6 +308,7 @@ fun FolderListHome(
             }
             if (bar == AlbumBarMode.Title) TopAppBar(
                 windowInsets = AlbumBarInsets,
+                colors = swappingTopBarColors(),
                 title = {
                     Text(
                         text = ShellInfo.NAME,

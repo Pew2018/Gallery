@@ -34,8 +34,20 @@ internal const val SELECTION_STROKE_DP = 2f
 /** Drag runs use the same stroke at this alpha, then settle to solid or gone over 140ms. */
 internal const val SELECTION_PAINT_ALPHA = 0.55f
 
-/** Circle diameter. With [selectionBadgeInsetDp] its center sits on the corner arc. */
-internal const val SELECTION_BADGE_DP = 16f
+/** Circle diameter. Large enough for a check, and still inside the rounded photo. */
+internal const val SELECTION_BADGE_DP = 24f
+
+/** Inset from the thumbnail's top and end edges. The disc does not sit on the corner arc. */
+internal const val SELECTION_BADGE_INSET_DP = 8f
+
+/** White rim drawn inside the disc, shared by the empty and the checked states. */
+internal const val SELECTION_BADGE_RING_DP = 2f
+
+/** Check glyph. Leaves a little of the fill showing around the icon's own padding. */
+internal const val SELECTION_CHECK_DP = 16f
+
+/** Unselected fill. Dark enough to read on a light photo; the white rim covers a dark one. */
+internal const val SELECTION_BADGE_SCRIM = 0.55f
 
 /** How strong the selection stroke is right now: a painted run wins over the committed bit. */
 internal fun selectionStrokeAlpha(selected: Boolean, painted: Boolean): Float = when {
@@ -50,14 +62,10 @@ internal fun selectionCheckShown(selected: Boolean, painted: Boolean): Boolean =
 /**
  * Inset of the check circle from the thumbnail's top and end edges.
  *
- * `inset + badge/2 == corner radius`, so the circle is centered on the corner arc and,
- * being smaller than the inner radius, sits inside the stroke instead of covering it.
+ * A fixed inset, large enough that the disc stays inside the rounded photo
+ * instead of riding the corner arc.
  */
-internal fun selectionBadgeInsetDp(
-    outerDp: Float = THUMB_CORNER_DP,
-    badgeDp: Float = SELECTION_BADGE_DP,
-    strokeDp: Float = SELECTION_STROKE_DP,
-): Float = (outerDp - badgeDp / 2f).coerceAtLeast(strokeDp)
+internal fun selectionBadgeInsetDp(): Float = SELECTION_BADGE_INSET_DP
 
 /**
  * Thumbnail plus its selection chrome.
@@ -150,9 +158,9 @@ internal fun SelectionThumb(
 /**
  * On-image selection mark.
  *
- * The empty state is a scrim disc with a light ring. A theme outline disappears
- * into the photo, so the ring stays a fixed light edge and the selected state
- * fills the same disc with primary. The check comes in on top of that fill.
+ * Unselected is a dark disc with a white rim, so it reads on paper and on a dark
+ * screen. Selected fills that same disc with primary and draws the check. The rim
+ * stays, which keeps the filled disc from disappearing into a dark photo.
  */
 @Composable
 private fun SelectionBadge(
@@ -161,14 +169,15 @@ private fun SelectionBadge(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val inset = selectionBadgeInsetDp().dp
     Box(
         modifier = modifier
-            .padding(selectionBadgeInsetDp().dp)
+            .padding(top = inset, end = inset)
             .size(SELECTION_BADGE_DP.dp)
-            .border(1.5.dp, Color.White.copy(alpha = 0.92f), CircleShape)
-            .padding(1.5.dp)
+            .border(SELECTION_BADGE_RING_DP.dp, Color.White, CircleShape)
+            .padding(SELECTION_BADGE_RING_DP.dp)
             .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.38f)),
+            .background(Color.Black.copy(alpha = SELECTION_BADGE_SCRIM)),
         contentAlignment = Alignment.Center,
     ) {
         if (checkAlpha > 0.01f) {
@@ -188,7 +197,7 @@ private fun SelectionBadge(
                     imageVector = Icons.Filled.Check,
                     contentDescription = null,
                     tint = scheme.onPrimary,
-                    modifier = Modifier.size(10.dp),
+                    modifier = Modifier.size(SELECTION_CHECK_DP.dp),
                 )
             }
         }

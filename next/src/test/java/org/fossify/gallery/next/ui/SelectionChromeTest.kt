@@ -24,10 +24,18 @@ class SelectionChromeTest {
     }
 
     @Test
-    fun badgeSitsOnTheCornerArcInsideTheStroke() {
-        val inset = selectionBadgeInsetDp()
-        val badgeRadius = SELECTION_BADGE_DP / 2f
-        assertEquals(THUMB_CORNER_DP, inset + badgeRadius, 0f)
-        assertTrue(badgeRadius < THUMB_CORNER_DP - SELECTION_STROKE_DP)
+    fun badgeDiscStaysInsideTheRoundedPhoto() {
+        assertEquals(24f, SELECTION_BADGE_DP, 0f)
+        assertEquals(16f, SELECTION_CHECK_DP, 0f)
+        assertEquals(8f, selectionBadgeInsetDp(), 0f)
+        val radius = SELECTION_BADGE_DP / 2f
+        val center = selectionBadgeInsetDp() + radius
+        // The old disc was centred on the corner arc. This one sits further in.
+        assertTrue(center > THUMB_CORNER_DP)
+        // The point on the disc nearest the sharp corner is still inside the rounded clip.
+        val nearest = center - radius / kotlin.math.sqrt(2f)
+        val delta = nearest - THUMB_CORNER_DP
+        assertTrue(nearest >= SELECTION_STROKE_DP)
+        assertTrue(delta * delta * 2f <= THUMB_CORNER_DP * THUMB_CORNER_DP)
     }
 }

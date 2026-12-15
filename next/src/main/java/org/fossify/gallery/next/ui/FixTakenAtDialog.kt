@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -65,6 +66,8 @@ import org.fossify.gallery.next.R
  * used to swap between. The surface is a fixed size, and no state animates its own size: the jank
  * came from Material's mode toggle running a size animation while the platform dialog window
  * followed it and re-centred, with the keyboard animation landing on the same span of time.
+ * The sheet is centred in the safe area. Typed entry pins it to the top and shortens it to the
+ * space above the keyboard.
  *
  * [initialEpochMs] seeds every state with what the file already carries (its capture date, else
  * its modified date), so a wrong day only needs the day corrected.
@@ -124,27 +127,27 @@ fun FixTakenAtDialog(
             onDispose {}
         }
         val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-        Box(
+        // The measuring box is the safe area, and the keyboard takes its share while a date
+        // is typed. The sheet itself is only as tall as the calendar needs, so alignment can
+        // centre it. A fillMaxSize child used to swallow that alignment and pin the sheet
+        // under the status bar.
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))
                 .padding(horizontal = 16.dp, vertical = 16.dp),
-            // Centred, like any other dialog. Only typed entry needs the keyboard, and then
-            // the top edge stays put while the keyboard takes the bottom.
-            contentAlignment = if (typing && imeOpen) Alignment.TopCenter else Alignment.Center,
         ) {
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                // One height for all three states, capped by whatever the insets leave.
-                val surfaceHeight = minOf(SheetHeight, maxHeight)
-                Surface(
-                    modifier = Modifier
-                        .widthIn(max = 400.dp)
-                        .fillMaxWidth()
-                        .height(surfaceHeight),
-                    shape = MaterialTheme.shapes.extraLarge,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    tonalElevation = 6.dp,
-                ) {
+            val surfaceHeight = minOf(SheetHeight, maxHeight)
+            Surface(
+                modifier = Modifier
+                    .align(if (typing && imeOpen) Alignment.TopCenter else Alignment.Center)
+                    .widthIn(max = 400.dp)
+                    .fillMaxWidth()
+                    .height(surfaceHeight),
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 6.dp,
+            ) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         Header(
                             pickingTime = pickingTime,
@@ -211,7 +214,6 @@ fun FixTakenAtDialog(
                 }
             }
         }
-    }
 }
 
 @Composable
