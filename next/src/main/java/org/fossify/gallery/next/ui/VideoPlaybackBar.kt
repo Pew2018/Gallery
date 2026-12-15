@@ -1,21 +1,15 @@
 package org.fossify.gallery.next.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -23,21 +17,24 @@ import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,18 +46,17 @@ import org.fossify.gallery.next.viewer.videoTimecode
  * Transport band for the in-app player.
  *
  * Two rows, docked to the page (D051, D076): the clock sits on either side of the
- * slider, and play, speed, mute and loop share the row under it. The band is full
- * width, has no corner radius and no elevation, and the viewer reserves
- * [VideoTransportHeight] under the picture so the band never covers the video.
- * A hairline on the top edge is the same separator the other docked bars use.
+ * slider, and the row under it is play, then speed, mute and loop at the trailing
+ * edge. The band is full width, has no corner radius and no elevation, and the
+ * viewer reserves [VideoTransportHeight] under the picture so the band never covers
+ * the video. A hairline on the top edge is the same separator the other docked bars use.
+ *
+ * Play is the primary control, so it is a large filled button whose touch target is
+ * the button itself. Speed is one trailing label that opens a menu: four chips across
+ * the row made a secondary choice the loudest thing on the band.
  *
  * The slider stays mounted before the duration is known. Letting it appear later
  * resized the band and pushed the video.
- *
- * The speeds are plain chips laid out here rather than a ButtonGroup
- * `toggleableItem` row: the group gives every item a weighted slot but centres the
- * label against a wider box, which left the label visibly right of the pill it was
- * selected in. Sizing the pill and the label from the same [Box] keeps them centred.
  */
 @Composable
 fun VideoPlaybackBar(
@@ -82,6 +78,7 @@ fun VideoPlaybackBar(
     val speedLabels = VIDEO_SPEED_CHOICES.map { speed ->
         speed to stringResource(R.string.viewer_video_speed, speed)
     }
+    var speedMenuOpen by remember { mutableStateOf(false) }
     val divider = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
     // Tabular figures so the slider does not shift as the clock ticks.
     val timeStyle = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
@@ -140,12 +137,12 @@ fun VideoPlaybackBar(
         Row(
             modifier = Modifier
                 .height(TransportActionsRow)
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FilledIconButton(
                 onClick = onTogglePlay,
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(PlayButtonSize),
             ) {
                 Icon(
                     imageVector = when {
@@ -160,50 +157,44 @@ fun VideoPlaybackBar(
                             else -> R.string.viewer_play
                         },
                     ),
+                    modifier = Modifier.size(PlayIconSize),
                 )
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(SpeedChipHeight)
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(SpeedChipGap),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                speedLabels.forEach { (speed, label) ->
-                    val checked = selectedSpeed == speed
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(
-                                if (checked) MaterialTheme.colorScheme.primary else Color.Transparent,
+            Spacer(modifier = Modifier.weight(1f))
+            Box {
+                TextButton(
+                    onClick = { speedMenuOpen = true },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                ) {
+                    Text(
+                        text = stringResource(R.string.viewer_video_speed, selectedSpeed),
+                        style = timeStyle,
+                    )
+                }
+                ExpressiveDropdownMenu(
+                    expanded = speedMenuOpen,
+                    onDismissRequest = { speedMenuOpen = false },
+                ) {
+                    ExpressiveMenuGroup(index = 0, count = 1) {
+                        speedLabels.forEachIndexed { index, (speed, label) ->
+                            ExpressiveActionItem(
+                                onClick = {
+                                    speedMenuOpen = false
+                                    onSpeed(speed)
+                                },
+                                text = label,
+                                icon = null,
+                                index = index,
+                                count = speedLabels.size,
+                                color = if (selectedSpeed == speed) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    null
+                                },
                             )
-                            .selectable(
-                                selected = checked,
-                                role = Role.RadioButton,
-                                onClick = { onSpeed(speed) },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = label,
-                            // Fill the chip and centre the glyphs inside it, so the
-                            // label cannot drift off the pill by a padding's worth.
-                            modifier = Modifier.fillMaxWidth(),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (checked) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        }
                     }
                 }
             }
@@ -229,13 +220,14 @@ fun VideoPlaybackBar(
 
 /** Scrubber row, then the play / speed / mute / loop row. */
 private val TransportScrubRow = 48.dp
-private val TransportActionsRow = 48.dp
 
-/** Height of one speed chip, matching the small toggle button. */
-private val SpeedChipHeight = 40.dp
+/** Tall enough for [PlayButtonSize]. The mute and loop buttons centre in it. */
+private val TransportActionsRow = 56.dp
 
-/** Chips sit closer than the 12dp a ButtonGroup inserts, so four labels fit a 360dp screen. */
-private val SpeedChipGap = 4.dp
+/** Primary transport control. The layout size is the touch target. */
+private val PlayButtonSize = 56.dp
+
+private val PlayIconSize = 28.dp
 
 /** Height the viewer keeps free for the transport band (D076). */
 internal val VideoTransportHeight = TransportScrubRow + TransportActionsRow

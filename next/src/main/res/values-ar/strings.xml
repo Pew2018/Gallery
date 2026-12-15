@@ -654,7 +654,7 @@
     <string name="edit_saved_kept_exif">تم الحفظ مع الاحتفاظ بمعلومات الالتقاط</string>
     <string name="action_fix_taken_manual">إدخال التاريخ يدويًا</string>
     <string name="action_fix_taken_invalid_date">هذا التاريخ غير موجود</string>
-    <string name="action_fix_taken_set_modified">اضبط وقت تعديل الملف أيضًا</string>
+    <string name="action_fix_taken_set_modified">اضبط تاريخ التعديل على هذا اليوم أيضًا، لتنتقل الصورة معه</string>
     <string-array name="ui_mode_night">
         <item>حسب النظام</item>
         <item>فاتح</item>

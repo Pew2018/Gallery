@@ -609,7 +609,7 @@
     <string name="edit_saved_kept_exif">সংরক্ষিত, তোলার তথ্য রাখা হয়েছে</string>
     <string name="action_fix_taken_manual">তারিখ লিখুন</string>
     <string name="action_fix_taken_invalid_date">এমন তারিখ নেই</string>
-    <string name="action_fix_taken_set_modified">ফাইলের পরিবর্তনের সময়ও সেট করুন</string>
+    <string name="action_fix_taken_set_modified">পরিবর্তনের তারিখও এই দিনে রাখুন, ছবি সেই অনুযায়ী সরে যাবে</string>
     <string-array name="ui_mode_night">
         <item>সিস্টেম অনুযায়ী</item>
         <item>হালকা</item>

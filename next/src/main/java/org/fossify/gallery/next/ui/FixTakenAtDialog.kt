@@ -1,18 +1,23 @@
 package org.fossify.gallery.next.ui
 
+import android.os.Build
 import android.text.format.DateFormat
+import android.view.WindowManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -27,9 +32,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerLayoutType
+import androidx.compose.material3.TimePickerState
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,12 +45,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import java.util.Calendar
 import java.util.TimeZone
 import org.fossify.gallery.next.R
@@ -93,18 +104,37 @@ fun FixTakenAtDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
+        val dialogView = LocalView.current
+        DisposableEffect(dialogView) {
+            val window = (dialogView.parent as? DialogWindowProvider)?.window
+            if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                // A floating dialog still shrinks to avoid insets on one side, so the sheet
+                // sits left of centre and a strip of the grid stays undimmed.
+                window.setLayout(
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                )
+                window.attributes = window.attributes.apply {
+                    fitInsetsTypes = 0
+                    fitInsetsSides = 0
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                }
+            }
+            onDispose {}
+        }
+        val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .imePadding()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 16.dp, vertical = 16.dp),
-            contentAlignment = Alignment.TopCenter,
+            // Centred, like any other dialog. Only typed entry needs the keyboard, and then
+            // the top edge stays put while the keyboard takes the bottom.
+            contentAlignment = if (typing && imeOpen) Alignment.TopCenter else Alignment.Center,
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                // One height for all three states, capped by what the keyboard leaves. The sheet
-                // is top-aligned, so the keyboard takes the bottom edge and nothing the user is
-                // looking at moves.
+                // One height for all three states, capped by whatever the insets leave.
                 val surfaceHeight = minOf(SheetHeight, maxHeight)
                 Surface(
                     modifier = Modifier
@@ -141,12 +171,7 @@ fun FixTakenAtDialog(
                         ) {
                             when {
                                 pickingTime -> ClockStep(
-                                    timePicker = {
-                                        TimePicker(
-                                            state = timeState,
-                                            modifier = Modifier.align(Alignment.Center),
-                                        )
-                                    },
+                                    timeState = timeState,
                                     setModifiedTime = setModifiedTime,
                                     onSetModifiedTime = { setModifiedTime = it },
                                 )
@@ -316,13 +341,24 @@ private fun TypedStep(
 
 @Composable
 private fun ClockStep(
-    timePicker: @Composable () -> Unit,
+    timeState: TimePickerState,
     setModifiedTime: Boolean,
     onSetModifiedTime: (Boolean) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            timePicker()
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
+            // Given the sheet's full width, the dial lays out from the start edge and the
+            // left numerals meet the corner clip. Measure it at its own width, then centre.
+            TimePicker(
+                state = timeState,
+                layoutType = TimePickerLayoutType.Vertical,
+                modifier = Modifier.wrapContentWidth(unbounded = true),
+            )
         }
         HorizontalDivider(modifier = Modifier.padding(horizontal = 24.dp))
         Row(

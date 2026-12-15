@@ -636,7 +636,7 @@
     <string name="edit_saved_kept_exif">Сохранено, информация съёмки сохранена</string>
     <string name="action_fix_taken_manual">Ввести дату</string>
     <string name="action_fix_taken_invalid_date">Такой даты не существует</string>
-    <string name="action_fix_taken_set_modified">Также изменить время изменения файла</string>
+    <string name="action_fix_taken_set_modified">Также поставить дату изменения на этот день, чтобы снимок перешёл на неё</string>
     <string-array name="ui_mode_night">
         <item>Как в системе</item>
         <item>Светлая</item>

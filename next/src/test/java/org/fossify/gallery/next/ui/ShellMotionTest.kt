@@ -293,6 +293,20 @@ class ShellMotionTest {
     }
 
     @Test
+    fun closeFlightDoesNotTravelPastTheCell() {
+        for (spec in listOf(CloseFlightSpec, CloseFlightFastSpec)) {
+            assertTrue(spec is SpringSpec<Float>)
+            spec as SpringSpec<Float>
+            assertEquals(1f, spec.dampingRatio, 0.001f)
+            assertTrue(spec.visibilityThreshold != null && spec.visibilityThreshold!! < 0.01f)
+        }
+        val slow = CloseFlightSpec as SpringSpec<Float>
+        val fast = CloseFlightFastSpec as SpringSpec<Float>
+        assertEquals(300f, slow.stiffness, 0.001f)
+        assertTrue(fast.stiffness > slow.stiffness)
+    }
+
+    @Test
     fun predictiveCommitSnapsAndSkipsDuplicateUnderlayPage() {
         val folder = GalleryDestination.Folder("/a", "A")
         assertEquals(

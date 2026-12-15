@@ -537,6 +537,20 @@ fun ViewerScreen(
             clipRadius = lerpUnit(startCorner, THUMB_CORNER_DP, t)
             liveScrim = closeMatteAlpha(scrimStart, System.nanoTime() - started)
         }
+        // The spring stops inside its threshold. Publish the cell itself before the
+        // thumbnail comes back, so the last drawn frame is the one the grid will show.
+        flight = flightFrame(cell, from, aspect, 0f)
+        clipRadius = THUMB_CORNER_DP
+        val landing = handOff
+        if (landing != null) {
+            // The cell has been this photo's placeholder for the whole flight. Restore
+            // the thumbnail while the flight still covers it, and let that frame draw,
+            // before the viewer is removed. Doing both in the frame the overlay leaves
+            // swaps the crop as the placeholder disappears.
+            landing.clearingLandingCell = false
+            withFrameNanos { }
+            withFrameNanos { }
+        }
     }
 
     fun requestClose() {
@@ -570,7 +584,7 @@ fun ViewerScreen(
                     from = fit,
                     aspect = aspect,
                     startCorner = clipRadius,
-                    spec = motion.defaultSpatialSpec<Float>(),
+                    spec = CloseFlightSpec,
                 )
             } finally {
                 // A cancelled close flight must still dismiss, or `closing` stays
@@ -818,18 +832,14 @@ fun ViewerScreen(
                 val aspect = aspectOf(closingId, rect)
                 val dismissFastPx = gestureViewport[4]
                 val fastSettle = useFastSettle(velocityPxPerSec, dismissFastPx)
-                // The original picked one of two curves by fling velocity, so it
-                // keeps two springs for the same reason. D041.
+                // A fast fling still settles on a stiffer spring. Both are critically
+                // damped, so neither one travels past the cell.
                 runCloseFlight(
                     cell = cell,
                     from = rect,
                     aspect = aspect,
                     startCorner = cornerDp,
-                    spec = if (fastSettle) {
-                        motion.fastSpatialSpec<Float>()
-                    } else {
-                        motion.slowSpatialSpec<Float>()
-                    },
+                    spec = if (fastSettle) CloseFlightFastSpec else CloseFlightSpec,
                 )
             } finally {
                 finishClose()
@@ -1197,6 +1207,10 @@ fun ViewerScreen(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = stringResource(R.string.viewer_close),
                     enabled = chromeInteractive,
+                    // The other icons pass [chromeContent]. This one used to fall through to
+                    // the app theme, so a light theme on a dark or black matte painted a
+                    // dark arrow on the dark bar.
+                    tint = chromeContent,
                     onClick = ::requestClose,
                 )
                 // The date strip is inert, but it consumes the tap: a miss between
@@ -1232,15 +1246,13 @@ fun ViewerScreen(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     ViewerIconButton(
-                        imageVector = if (favorited) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                        contentDescription = stringResource(
-                            if (favorited) R.string.action_unfavorite else R.string.action_favorite,
-                        ),
+                        painter = painterResource(R.drawable.photos_share_symbols_20dp),
+                        contentDescription = stringResource(R.string.action_share),
                         enabled = chromeInteractive,
-                        tint = if (favorited) chromeScheme.tertiary else chromeContent,
+                        tint = chromeContent,
                         onClick = {
                             val item = currentItem ?: return@ViewerIconButton
-                            onToggleFavorite(listOf(item.id))
+                            onShare(listOf(item.id))
                         },
                     )
                     Box {
@@ -1338,14 +1350,18 @@ fun ViewerScreen(
                         .fillMaxHeight(),
                 ) {
                     ViewerAction(
-                        painter = painterResource(R.drawable.photos_share_symbols_20dp),
-                        label = stringResource(R.string.action_share),
+                        painter = rememberVectorPainter(
+                            if (favorited) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                        ),
+                        label = stringResource(
+                            if (favorited) R.string.action_unfavorite else R.string.action_favorite,
+                        ),
                         enabled = chromeInteractive,
-                        contentColor = chromeContent,
+                        contentColor = if (favorited) chromeScheme.tertiary else chromeContent,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                         onClick = {
                             val item = currentItem ?: return@ViewerAction
-                            onShare(listOf(item.id))
+                            onToggleFavorite(listOf(item.id))
                         },
                     )
                     ViewerAction(
@@ -3044,6 +3060,23 @@ private fun ViewerIconButton(
     tint: Color = MaterialTheme.colorScheme.onSurface,
     onClick: () -> Unit,
 ) {
+    ViewerIconButton(
+        painter = rememberVectorPainter(imageVector),
+        contentDescription = contentDescription,
+        enabled = enabled,
+        tint = tint,
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun ViewerIconButton(
+    painter: Painter,
+    contentDescription: String,
+    enabled: Boolean,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit,
+) {
     Box(
         modifier = Modifier
             .size(48.dp)
@@ -3060,7 +3093,7 @@ private fun ViewerIconButton(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = imageVector,
+            painter = painter,
             contentDescription = contentDescription,
             tint = tint,
             modifier = Modifier.size(24.dp),

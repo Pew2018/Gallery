@@ -38,6 +38,23 @@ internal const val HIERARCHICAL_LEAVE_MARGIN_DP = 24f
 internal val HierarchicalTravelSpec: FiniteAnimationSpec<Float> =
     spring(dampingRatio = 0.9f, stiffness = 300f)
 
+/**
+ * Shrink a photo onto its thumbnail.
+ *
+ * Damping is 1, so the rect eases onto the cell and stops there. The expressive
+ * spatial tokens (damping 0.6–0.8) travel past the cell; clamping that overshoot
+ * turns the landing into a hard stop and then a kick back out. A fast fling keeps
+ * a stiffer spring of the same damping, so it still finishes sooner.
+ *
+ * The threshold is tighter than the default 0.01: one percent of a full-screen
+ * trip is still several pixels, and that last snap read as a bounce.
+ */
+internal val CloseFlightSpec: FiniteAnimationSpec<Float> =
+    spring(dampingRatio = 1f, stiffness = 300f, visibilityThreshold = 0.001f)
+
+internal val CloseFlightFastSpec: FiniteAnimationSpec<Float> =
+    spring(dampingRatio = 1f, stiffness = 800f, visibilityThreshold = 0.001f)
+
 internal fun <T> shellTween(): FiniteAnimationSpec<T> =
     tween(durationMillis = SHELL_MOTION_MS, easing = FastOutSlowInEasing)
 
