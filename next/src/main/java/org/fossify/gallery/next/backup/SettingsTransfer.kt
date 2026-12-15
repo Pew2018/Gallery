@@ -29,6 +29,8 @@ import org.fossify.gallery.next.userdata.mediaBackgroundStored
 import org.fossify.gallery.next.userdata.resolvedMediaBackground
 import org.fossify.gallery.next.userdata.ViewerOrientationMode
 import org.fossify.gallery.next.userdata.ViewerPrefs
+import org.fossify.gallery.next.userdata.frameExportLocationOf
+import org.fossify.gallery.next.viewer.FrameExportLocation
 import org.fossify.gallery.next.userdata.normalized
 
 private val UI_MODES = setOf(UI_MODE_FOLLOW_SYSTEM, UI_MODE_LIGHT, UI_MODE_DARK)
@@ -87,6 +89,9 @@ data class ViewerTransfer(
     val videoAutostart: Boolean = true,
     val videoLoop: Boolean = false,
     val videoMuted: Boolean = false,
+    val frameExportConfigured: Boolean = false,
+    val frameExportLocation: String = FrameExportLocation.CurrentFolder.name,
+    val frameExportFolder: String = "",
 )
 
 @Serializable
@@ -235,6 +240,9 @@ fun encodeViewerTransfer(prefs: ViewerPrefs): ByteArray {
         videoAutostart = prefs.videoAutostart,
         videoLoop = prefs.videoLoop,
         videoMuted = prefs.videoMuted,
+        frameExportConfigured = prefs.frameExportConfigured,
+        frameExportLocation = prefs.frameExportLocation.name,
+        frameExportFolder = prefs.frameExportFolder,
     )
     return encode(payload, ViewerTransfer.serializer())
 }
@@ -263,6 +271,9 @@ fun decodeViewerTransfer(bytes: ByteArray): ViewerPrefs {
         videoAutostart = decoded.videoAutostart,
         videoLoop = decoded.videoLoop,
         videoMuted = decoded.videoMuted,
+        frameExportConfigured = decoded.frameExportConfigured,
+        frameExportLocation = frameExportLocationOf(decoded.frameExportLocation),
+        frameExportFolder = decoded.frameExportFolder,
     )
 }
 

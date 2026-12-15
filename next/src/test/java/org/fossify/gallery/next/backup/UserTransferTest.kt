@@ -15,6 +15,7 @@ import org.fossify.gallery.next.userdata.FavoriteFolderAdded
 import org.fossify.gallery.next.userdata.FileFavoriteStore
 import org.fossify.gallery.next.userdata.UI_MODE_DARK
 import org.fossify.gallery.next.userdata.ViewerPrefs
+import org.fossify.gallery.next.viewer.FrameExportLocation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -278,6 +279,31 @@ class UserTransferTest {
         assertEquals("hello", entries.getValue("logs/app.txt").toString(Charsets.UTF_8))
         assertTrue(entries.getValue("versions.txt").toString(Charsets.UTF_8).contains("versionName=0.1.0"))
         assertTrue(entries.values.none { it.contentEquals(byteArrayOf(7, 7, 7)) })
+    }
+
+    @Test
+    fun viewerFrameExportRoundTrips() {
+        val prefs = ViewerPrefs(
+            frameExportConfigured = true,
+            frameExportLocation = FrameExportLocation.ChosenFolder,
+            frameExportFolder = "/sdcard/Frames",
+        )
+        val decoded = decodeViewerTransfer(encodeViewerTransfer(prefs))
+        assertTrue(decoded.frameExportConfigured)
+        assertEquals(FrameExportLocation.ChosenFolder, decoded.frameExportLocation)
+        assertEquals("/sdcard/Frames", decoded.frameExportFolder)
+    }
+
+    @Test
+    fun viewerTransferWithoutFrameExportKeepsTheUnsetDefault() {
+        val legacy = """
+            {"format":"$FORMAT_SETTINGS_VIEWER","version":$TRANSFER_VERSION,"videoMuted":true}
+        """.trimIndent()
+        val decoded = decodeViewerTransfer(legacy.toByteArray())
+        assertTrue(decoded.videoMuted)
+        assertFalse(decoded.frameExportConfigured)
+        assertEquals(FrameExportLocation.CurrentFolder, decoded.frameExportLocation)
+        assertEquals("", decoded.frameExportFolder)
     }
 
     private fun readZip(bytes: ByteArray): Map<String, ByteArray> {

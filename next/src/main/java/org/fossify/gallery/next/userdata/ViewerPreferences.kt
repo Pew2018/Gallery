@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import org.fossify.gallery.next.viewer.FrameExportLocation
 
 enum class ViewerOrientationMode {
     FollowSystem,
@@ -31,6 +32,14 @@ data class ViewerPrefs(
     val videoAutostart: Boolean = true,
     val videoLoop: Boolean = false,
     val videoMuted: Boolean = false,
+    /**
+     * False until the user confirms an export location in settings. The default
+     * choice shown there is [FrameExportLocation.CurrentFolder], but export stays
+     * blocked until that confirmation.
+     */
+    val frameExportConfigured: Boolean = false,
+    val frameExportLocation: FrameExportLocation = FrameExportLocation.CurrentFolder,
+    val frameExportFolder: String = "",
     /**
      * Legacy storage for the matte. The setting moved to [AppSettingsFile.mediaBackground];
      * this field is read once to seed it and is no longer written.
@@ -60,6 +69,9 @@ class ViewerPreferences(
             prefs[KEY_VIDEO_AUTOSTART] = next.videoAutostart
             prefs[KEY_VIDEO_LOOP] = next.videoLoop
             prefs[KEY_VIDEO_MUTED] = next.videoMuted
+            prefs[KEY_FRAME_EXPORT_CONFIGURED] = next.frameExportConfigured
+            prefs[KEY_FRAME_EXPORT_LOCATION] = next.frameExportLocation.name
+            prefs[KEY_FRAME_EXPORT_FOLDER] = next.frameExportFolder
         }
     }
 
@@ -79,8 +91,15 @@ class ViewerPreferences(
         val KEY_VIDEO_LOOP = booleanPreferencesKey("video_loop")
         val KEY_VIDEO_MUTED = booleanPreferencesKey("video_muted")
         val KEY_VIDEO_BACKGROUND = stringPreferencesKey("video_background")
+        val KEY_FRAME_EXPORT_CONFIGURED = booleanPreferencesKey("frame_export_configured")
+        val KEY_FRAME_EXPORT_LOCATION = stringPreferencesKey("frame_export_location")
+        val KEY_FRAME_EXPORT_FOLDER = stringPreferencesKey("frame_export_folder")
     }
 }
+
+fun frameExportLocationOf(name: String?): FrameExportLocation =
+    runCatching { FrameExportLocation.valueOf(name ?: FrameExportLocation.CurrentFolder.name) }
+        .getOrDefault(FrameExportLocation.CurrentFolder)
 
 fun Preferences.toViewerPrefs(): ViewerPrefs {
     val orientation = runCatching {
@@ -103,5 +122,8 @@ fun Preferences.toViewerPrefs(): ViewerPrefs {
         videoLoop = this[ViewerPreferences.KEY_VIDEO_LOOP] ?: false,
         videoMuted = this[ViewerPreferences.KEY_VIDEO_MUTED] ?: false,
         videoBackground = mediaBackgroundModeOf(this[ViewerPreferences.KEY_VIDEO_BACKGROUND]),
+        frameExportConfigured = this[ViewerPreferences.KEY_FRAME_EXPORT_CONFIGURED] ?: false,
+        frameExportLocation = frameExportLocationOf(this[ViewerPreferences.KEY_FRAME_EXPORT_LOCATION]),
+        frameExportFolder = this[ViewerPreferences.KEY_FRAME_EXPORT_FOLDER].orEmpty(),
     )
 }

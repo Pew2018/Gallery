@@ -87,6 +87,7 @@ import org.fossify.gallery.next.ui.settings.NavigationBarsSpacer
 import org.fossify.gallery.next.ui.settings.PreferenceGroupHeader
 import org.fossify.gallery.next.ui.settings.SettingsListItem
 import org.fossify.gallery.next.ui.settings.SettingsMenuItem
+import org.fossify.gallery.next.ui.settings.SelectListDialog
 import org.fossify.gallery.next.ui.settings.SettingsSwitchItem
 import org.fossify.gallery.next.ui.settings.ThemeColorsPage
 import org.fossify.gallery.next.userdata.AppLanguage
@@ -94,6 +95,7 @@ import org.fossify.gallery.next.userdata.DateFormatStyle
 import org.fossify.gallery.next.userdata.MediaBackgroundMode
 import org.fossify.gallery.next.userdata.ViewerOrientationMode
 import org.fossify.gallery.next.userdata.ViewerPrefs
+import org.fossify.gallery.next.viewer.FrameExportLocation
 
 enum class SettingsPage {
     Home,
@@ -146,6 +148,7 @@ fun SettingsScreen(
     onDateFormat: (DateFormatStyle) -> Unit,
     onMediaBackground: (MediaBackgroundMode) -> Unit,
     onViewerPrefs: (ViewerPrefs) -> Unit,
+    onPickFrameExportFolder: () -> Unit,
     onDiagnosticsEnabled: (Boolean) -> Unit,
     onClearThumbs: () -> Unit,
     onExportDiagnostics: () -> Unit,
@@ -199,7 +202,12 @@ fun SettingsScreen(
                 )
                 SettingsPage.ThemeColors -> ThemeColorsPage(contentModifier)
                 SettingsPage.Browse -> BrowseSettingsPage(contentModifier, navSlots, onNavSlots)
-                SettingsPage.View -> ViewSettingsPage(contentModifier, viewerPrefs, onViewerPrefs)
+                SettingsPage.View -> ViewSettingsPage(
+                    contentModifier,
+                    viewerPrefs,
+                    onViewerPrefs,
+                    onPickFrameExportFolder,
+                )
                 SettingsPage.Security -> SecuritySettingsContent(
                     modifier = contentModifier,
                     credential = credential,
@@ -434,6 +442,7 @@ private fun ViewSettingsPage(
     modifier: Modifier,
     viewerPrefs: ViewerPrefs,
     onViewerPrefs: (ViewerPrefs) -> Unit,
+    onPickFrameExportFolder: () -> Unit,
 ) {
     val scrollState = rememberLazyListState()
     LazyColumn(modifier = modifier, state = scrollState) {
@@ -514,9 +523,70 @@ private fun ViewSettingsPage(
                     checked = viewerPrefs.videoMuted,
                     onCheckedChange = { onViewerPrefs(viewerPrefs.copy(videoMuted = it)) },
                 )
+                FrameExportLocationRow(
+                    prefs = viewerPrefs,
+                    onViewerPrefs = onViewerPrefs,
+                    onPickFolder = onPickFrameExportFolder,
+                )
             }
         }
         item(key = "view-spacer") { NavigationBarsSpacer() }
+    }
+}
+
+@Composable
+private fun FrameExportLocationRow(
+    prefs: ViewerPrefs,
+    onViewerPrefs: (ViewerPrefs) -> Unit,
+    onPickFolder: () -> Unit,
+) {
+    var dialogOpen by remember { mutableStateOf(false) }
+    val currentLabel = stringResource(R.string.settings_frame_export_current)
+    val chosenLabel = stringResource(R.string.settings_frame_export_chosen)
+    val summary = when {
+        !prefs.frameExportConfigured -> stringResource(R.string.settings_frame_export_unset)
+        prefs.frameExportLocation == FrameExportLocation.ChosenFolder ->
+            prefs.frameExportFolder.ifBlank { stringResource(R.string.settings_frame_export_unset) }
+        else -> currentLabel
+    }
+    SettingsMenuItem(
+        title = stringResource(R.string.settings_frame_export_location),
+        subtitle = summary,
+        onClick = { dialogOpen = true },
+    )
+    val folderChosen = prefs.frameExportLocation == FrameExportLocation.ChosenFolder &&
+        prefs.frameExportFolder.isNotBlank()
+    if (folderChosen) {
+        SettingsMenuItem(
+            title = stringResource(R.string.settings_frame_export_pick),
+            subtitle = prefs.frameExportFolder,
+            onClick = onPickFolder,
+        )
+    }
+    if (dialogOpen) {
+        val options = listOf(FrameExportLocation.CurrentFolder, FrameExportLocation.ChosenFolder)
+        SelectListDialog(
+            title = stringResource(R.string.settings_frame_export_location),
+            options = options,
+            optionText = { location ->
+                if (location == FrameExportLocation.CurrentFolder) currentLabel else chosenLabel
+            },
+            selectedOption = if (prefs.frameExportConfigured) prefs.frameExportLocation else null,
+            showRadio = true,
+            onSelected = { location ->
+                dialogOpen = false
+                when (location) {
+                    FrameExportLocation.CurrentFolder -> onViewerPrefs(
+                        prefs.copy(
+                            frameExportConfigured = true,
+                            frameExportLocation = FrameExportLocation.CurrentFolder,
+                        ),
+                    )
+                    FrameExportLocation.ChosenFolder -> onPickFolder()
+                }
+            },
+            onDismiss = { dialogOpen = false },
+        )
     }
 }
 

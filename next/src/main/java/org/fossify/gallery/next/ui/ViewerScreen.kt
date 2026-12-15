@@ -67,6 +67,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -135,7 +136,11 @@ import androidx.media3.common.MediaItem as ExoMediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.ui.PlayerView
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import com.caverock.androidsvg.SVG
 import com.github.penfeizhou.animation.apng.APNGDrawable
 import com.github.penfeizhou.animation.avif.AVIFDrawable
@@ -156,8 +161,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.fossify.gallery.next.NextActivity
 import org.fossify.gallery.next.R
+import org.fossify.gallery.next.files.EXTRA_SHORTCUT_MEDIA_PATH
+import org.fossify.gallery.next.files.exportVideoFrame
 import org.fossify.gallery.next.files.isUnderRecycle
+import org.fossify.gallery.next.files.readVideoFrameTimestamps
+import org.fossify.gallery.next.launchSettings
 import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.ui.settings.LocalDarkTheme
@@ -165,6 +175,14 @@ import org.fossify.gallery.next.userdata.MediaBackgroundMode
 import org.fossify.gallery.next.userdata.ViewerOrientationMode
 import org.fossify.gallery.next.userdata.ViewerPrefs
 import org.fossify.gallery.next.viewer.DecodeKind
+import org.fossify.gallery.next.viewer.FrameNotice
+import org.fossify.gallery.next.viewer.PinnedFrameClock
+import org.fossify.gallery.next.viewer.canStepToNextFrame
+import org.fossify.gallery.next.viewer.canStepToPreviousFrame
+import org.fossify.gallery.next.viewer.frameActionsEnabled
+import org.fossify.gallery.next.viewer.frameIndexAtOrBefore
+import org.fossify.gallery.next.viewer.frameSeekPositionMs
+import org.fossify.gallery.next.viewer.nearestFrameIndex
 import org.fossify.gallery.next.viewer.MediaDetails
 import org.fossify.gallery.next.viewer.ViewerOffset
 import org.fossify.gallery.next.viewer.ViewerSession
@@ -277,6 +295,43 @@ fun ViewerScreen(
     val context = LocalContext.current
     val activity = context as? android.app.Activity
     val scope = rememberCoroutineScope()
+    val frameSnackbar = remember { SnackbarHostState() }
+    fun showFrameNotice(notice: FrameNotice) {
+        scope.launch {
+            when (notice) {
+                is FrameNotice.Exported -> {
+                    val result = frameSnackbar.showSnackbar(
+                        message = context.getString(R.string.viewer_frame_exported),
+                        actionLabel = context.getString(R.string.viewer_frame_view),
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        context.startActivity(
+                            Intent(context, NextActivity::class.java).apply {
+                                putExtra(EXTRA_SHORTCUT_MEDIA_PATH, notice.path)
+                            },
+                        )
+                    }
+                }
+                FrameNotice.NeedsSetup -> {
+                    val result = frameSnackbar.showSnackbar(
+                        message = context.getString(R.string.viewer_frame_needs_setup),
+                        actionLabel = context.getString(R.string.viewer_frame_open_settings),
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        context.launchSettings(SettingsPage.View)
+                    }
+                }
+                FrameNotice.Unwritable ->
+                    frameSnackbar.showSnackbar(context.getString(R.string.viewer_frame_unwritable))
+                FrameNotice.Failed ->
+                    frameSnackbar.showSnackbar(context.getString(R.string.viewer_frame_failed))
+                FrameNotice.WrongSize ->
+                    frameSnackbar.showSnackbar(context.getString(R.string.viewer_frame_wrong_size))
+                FrameNotice.IndexFailed ->
+                    frameSnackbar.showSnackbar(context.getString(R.string.viewer_frame_index_failed))
+            }
+        }
+    }
     // Motion tokens for every flight in this screen. Read once here: the animation
     // lambdas are launched coroutines, not composition, so they cannot read the
     // theme themselves. D041.
@@ -1123,6 +1178,7 @@ fun ViewerScreen(
                     onHoldingScreen = { id, holding ->
                         playingVideoId = if (holding) id else playingVideoId.takeIf { it != id }
                     },
+                    onFrameNotice = ::showFrameNotice,
                     modifier = pageModifier,
                 )
             } else {
@@ -1170,6 +1226,17 @@ fun ViewerScreen(
                 )
             }
         }
+
+        SnackbarHost(
+            hostState = frameSnackbar,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(
+                    bottom = bottomBarHeight +
+                        (if (hasVideoPage && !prefs.useSystemVideoPlayer) VideoTransportHeight else 0.dp) +
+                        8.dp,
+                ),
+        )
 
         // Chrome fades instead of cutting: `chromeVisible` used to flip alpha in a single
         // frame, which read as a flash over a bright matte. The latch still keeps both
@@ -1357,10 +1424,10 @@ fun ViewerScreen(
                             if (favorited) R.string.action_unfavorite else R.string.action_favorite,
                         ),
                         enabled = chromeInteractive,
-                        // Filled versus outline is the state. Tertiary used to recolour
-                        // the star, the label and this cell's ripple together, so the
-                        // press no longer matched the other three actions.
+                        // The filled star carries the accent. The label stays with the
+                        // other actions so the row still reads as one bar.
                         contentColor = chromeContent,
+                        iconTint = if (favorited) chromeScheme.primary else chromeContent,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                         onClick = {
                             val item = currentItem ?: return@ViewerAction
@@ -1386,10 +1453,10 @@ fun ViewerScreen(
                         onClick = { openDetailsSheet() },
                     )
                     ViewerAction(
-                        painter = rememberVectorPainter(Icons.Filled.Delete),
+                        painter = rememberVectorPainter(Icons.Outlined.Delete),
                         label = stringResource(R.string.action_delete),
                         enabled = chromeInteractive,
-                        contentColor = chromeContent,
+                        contentColor = chromeScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                         onClick = {
                             val item = currentItem ?: return@ViewerAction
@@ -2479,11 +2546,20 @@ private fun VideoTransportChrome(
     ended: Boolean,
     muted: Boolean,
     looping: Boolean,
+    frameMode: Boolean,
+    previousEnabled: Boolean,
+    nextEnabled: Boolean,
+    exportEnabled: Boolean,
     onSeek: (Long) -> Unit,
+    onSeekFinished: () -> Unit,
     onSpeed: (Float) -> Unit,
     onTogglePlay: () -> Unit,
     onToggleMuted: () -> Unit,
     onToggleLoop: () -> Unit,
+    onToggleFrameMode: () -> Unit,
+    onPreviousFrame: () -> Unit,
+    onNextFrame: () -> Unit,
+    onExportFrame: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.graphicsLayer { alpha = chromeAlpha }) {
@@ -2496,11 +2572,20 @@ private fun VideoTransportChrome(
                 ended = ended,
                 muted = muted,
                 looping = looping,
+                frameMode = frameMode,
+                previousEnabled = previousEnabled,
+                nextEnabled = nextEnabled,
+                exportEnabled = exportEnabled,
                 onSeek = onSeek,
+                onSeekFinished = onSeekFinished,
                 onSpeed = onSpeed,
                 onTogglePlay = onTogglePlay,
                 onToggleMuted = onToggleMuted,
                 onToggleLoop = onToggleLoop,
+                onToggleFrameMode = onToggleFrameMode,
+                onPreviousFrame = onPreviousFrame,
+                onNextFrame = onNextFrame,
+                onExportFrame = onExportFrame,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -2536,6 +2621,7 @@ private fun VideoPage(
     onFitReady: () -> Unit,
     /** Current page only. [holding] is true while this page's player is actually playing. */
     onHoldingScreen: (pageId: String, holding: Boolean) -> Unit,
+    onFrameNotice: (FrameNotice) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -2632,9 +2718,18 @@ private fun VideoPage(
                 ended = bandEnded,
                 muted = bandMuted,
                 looping = bandLooping,
+                frameMode = false,
+                previousEnabled = false,
+                nextEnabled = false,
+                exportEnabled = false,
                 onSeek = {},
+                onSeekFinished = {},
                 onSpeed = {},
                 onTogglePlay = {},
+                onToggleFrameMode = {},
+                onPreviousFrame = {},
+                onNextFrame = {},
+                onExportFrame = {},
                 onToggleMuted = {
                     val next = !bandMuted
                     bandMuted = next
@@ -2782,14 +2877,77 @@ private fun VideoPage(
     // cleared on seek: the player keeps the frame it already rendered, so a
     // replay does not fall back to the cover while the new frame decodes.
     var hasFrame by remember(item.id) { mutableStateOf(false) }
+    var frameMode by remember(item.id) { mutableStateOf(false) }
+    var frameTimestamps by remember(item.id) { mutableStateOf<LongArray?>(null) }
+    var frameIndexFailed by remember(item.id) { mutableStateOf(false) }
+    var frameCursor by remember(item.id) { mutableIntStateOf(-1) }
+    var exporting by remember(item.id) { mutableStateOf(false) }
+    val frameClock = remember(item.id) { PinnedFrameClock() }
+    val frameScope = rememberCoroutineScope()
     fun seekVideo(position: Long) {
+        frameClock.pinnedMs = null
         positionMs = position
         player.seekTo(position)
+    }
+    fun seekExactFrame(position: Long) {
+        player.setSeekParameters(SeekParameters.EXACT)
+        positionMs = position
+        frameClock.pinnedMs = position
+        player.seekTo(position)
+        player.setSeekParameters(SeekParameters.DEFAULT)
+    }
+    fun currentFrameIndex(): Int {
+        val stamps = frameTimestamps ?: return -1
+        if (frameCursor in stamps.indices) return frameCursor
+        return frameIndexAtOrBefore(stamps, player.currentPosition.coerceAtLeast(0L) * 1000L)
+    }
+    fun stepFrame(delta: Int) {
+        val stamps = frameTimestamps ?: return
+        if (!frameActionsEnabled(frameMode, player.isPlaying, indexReady = true)) return
+        val current = currentFrameIndex()
+        if (current < 0) return
+        val next = if (delta < 0) {
+            if (!canStepToPreviousFrame(current)) return
+            current - 1
+        } else {
+            if (!canStepToNextFrame(current, stamps.size)) return
+            current + 1
+        }
+        frameCursor = next
+        seekExactFrame(frameSeekPositionMs(stamps[next]))
+    }
+    fun exportCurrentFrame() {
+        if (exporting) return
+        val stamps = frameTimestamps ?: return
+        if (!frameActionsEnabled(frameMode, player.isPlaying, indexReady = true)) return
+        val index = currentFrameIndex()
+        if (index !in stamps.indices) return
+        val positionUs = stamps[index]
+        val width = videoSize.width
+        val height = videoSize.height
+        exporting = true
+        frameScope.launch {
+            val notice = withContext(Dispatchers.IO) {
+                exportVideoFrame(
+                    context = context,
+                    item = item,
+                    positionUs = positionUs,
+                    displayWidth = width,
+                    displayHeight = height,
+                    configured = prefs.frameExportConfigured,
+                    location = prefs.frameExportLocation,
+                    chosenFolder = prefs.frameExportFolder,
+                )
+            }
+            exporting = false
+            onFrameNotice(notice)
+        }
     }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
+                if (isPlaying) frameClock.pinnedMs = null
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -2819,11 +2977,49 @@ private fun VideoPage(
         player.volume = if (muted) 0f else volume
     }
 
-    LaunchedEffect(player, isCurrent) {
+    LaunchedEffect(player, isCurrent, frameMode) {
         while (isCurrent) {
-            positionMs = player.currentPosition.coerceAtLeast(0L)
+            val polled = player.currentPosition.coerceAtLeast(0L)
+            val pinned = frameClock.pinnedMs
+            positionMs = if (frameMode && !player.isPlaying && pinned != null) pinned else polled
             durationMs = player.duration.coerceAtLeast(0L)
             delay(250)
+        }
+    }
+
+    LaunchedEffect(frameMode, item.id) {
+        if (!frameMode) {
+            frameClock.pinnedMs = null
+            return@LaunchedEffect
+        }
+        if (frameTimestamps != null || frameIndexFailed) return@LaunchedEffect
+        val stamps = withContext(Dispatchers.IO) { readVideoFrameTimestamps(context, item) }
+        if (stamps.isEmpty()) {
+            frameIndexFailed = true
+            onFrameNotice(FrameNotice.IndexFailed)
+        } else {
+            frameTimestamps = stamps
+        }
+    }
+
+    LaunchedEffect(playing, frameMode, frameTimestamps, ended) {
+        if (!frameMode || playing) return@LaunchedEffect
+        val stamps = frameTimestamps ?: return@LaunchedEffect
+        val index = if (ended) {
+            stamps.lastIndex
+        } else {
+            frameIndexAtOrBefore(stamps, player.currentPosition.coerceAtLeast(0L) * 1000L)
+        }
+        if (index !in stamps.indices) return@LaunchedEffect
+        frameCursor = index
+        val target = frameSeekPositionMs(stamps[index])
+        // Seeking away from ENDED would replace the replay button with play. Keep the
+        // last frame pinned instead, and only seek while the player is still paused
+        // in the middle of the clip.
+        if (ended || target == player.currentPosition.coerceAtLeast(0L)) {
+            frameClock.pinnedMs = target
+        } else {
+            seekExactFrame(target)
         }
     }
 
@@ -2939,7 +3135,27 @@ private fun VideoPage(
                 ended = ended,
                 muted = muted,
                 looping = looping,
+                frameMode = frameMode,
+                previousEnabled = frameActionsEnabled(frameMode, playing, frameTimestamps != null) &&
+                    canStepToPreviousFrame(frameCursor) &&
+                    !exporting,
+                nextEnabled = frameActionsEnabled(frameMode, playing, frameTimestamps != null) &&
+                    canStepToNextFrame(frameCursor, frameTimestamps?.size ?: 0) &&
+                    !exporting,
+                exportEnabled = frameActionsEnabled(frameMode, playing, frameTimestamps != null) &&
+                    frameCursor >= 0 &&
+                    !exporting,
                 onSeek = { seekVideo(it) },
+                onSeekFinished = {
+                    val stamps = frameTimestamps
+                    if (frameMode && !playing && stamps != null) {
+                        val index = nearestFrameIndex(stamps, positionMs * 1000L)
+                        if (index in stamps.indices) {
+                            frameCursor = index
+                            seekExactFrame(frameSeekPositionMs(stamps[index]))
+                        }
+                    }
+                },
                 onSpeed = { speed ->
                     selectedSpeed = speed
                     if (!holdState.holding) {
@@ -2971,6 +3187,10 @@ private fun VideoPage(
                     looping = next
                     onViewerPrefs(prefs.copy(videoLoop = next))
                 },
+                onToggleFrameMode = { frameMode = !frameMode },
+                onPreviousFrame = { stepFrame(-1) },
+                onNextFrame = { stepFrame(1) },
+                onExportFrame = { exportCurrentFrame() },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
@@ -3013,10 +3233,12 @@ private fun ViewerAction(
     label: String,
     enabled: Boolean = true,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    iconTint: Color = contentColor,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val tint = if (enabled) contentColor else contentColor.copy(alpha = 0.38f)
+    val labelTint = if (enabled) contentColor else contentColor.copy(alpha = 0.38f)
+    val glyphTint = if (enabled) iconTint else iconTint.copy(alpha = 0.38f)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -3027,7 +3249,7 @@ private fun ViewerAction(
             .clickable(
                 enabled = enabled,
                 role = Role.Button,
-                indication = ripple(color = contentColor),
+                indication = ripple(color = labelTint),
                 interactionSource = remember { MutableInteractionSource() },
                 onClick = onClick,
             )
@@ -3038,12 +3260,12 @@ private fun ViewerAction(
             // The label below is the accessible name; a description here would
             // make TalkBack read the action twice.
             contentDescription = null,
-            tint = tint,
+            tint = glyphTint,
             modifier = Modifier.size(24.dp),
         )
         Text(
             text = label,
-            color = tint,
+            color = labelTint,
             style = MaterialTheme.typography.labelSmall,
             // At the largest tier a single line clips "详情" to "详…"; two lines still fit
             // inside the taller cell.

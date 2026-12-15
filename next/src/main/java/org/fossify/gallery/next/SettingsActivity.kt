@@ -71,7 +71,11 @@ import org.fossify.gallery.next.userdata.resolvedDateFormat
 import org.fossify.gallery.next.userdata.resolvedLanguage
 import org.fossify.gallery.next.userdata.resolvedMediaBackground
 import org.fossify.gallery.next.userdata.AlbumHomePrefs
+import org.fossify.gallery.next.ui.PickerMode
+import org.fossify.gallery.next.ui.PickerRequest
+import org.fossify.gallery.next.ui.pickerResultFrom
 import org.fossify.gallery.next.userdata.ViewerPrefs
+import org.fossify.gallery.next.viewer.FrameExportLocation
 
 /**
  * One settings page per activity. Back is not intercepted while the page is idle,
@@ -130,6 +134,22 @@ class SettingsActivity : FragmentActivity() {
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip"),
     ) { uri ->
         if (uri != null) writeDiagnostics(uri)
+    }
+
+    private val frameExportFolderLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val folder = pickerResultFrom(result.resultCode, result.data)?.folders?.firstOrNull()
+            ?: return@registerForActivityResult
+        lifecycleScope.launch {
+            runtime.viewerPreferences.update {
+                it.copy(
+                    frameExportConfigured = true,
+                    frameExportLocation = FrameExportLocation.ChosenFolder,
+                    frameExportFolder = folder,
+                )
+            }
+        }
     }
 
     override fun attachBaseContext(newBase: Context) {
@@ -224,6 +244,15 @@ class SettingsActivity : FragmentActivity() {
                             },
                             onViewerPrefs = { next ->
                                 lifecycleScope.launch { runtime.viewerPreferences.update { next } }
+                            },
+                            onPickFrameExportFolder = {
+                                frameExportFolderLauncher.launch(
+                                    PickerRequest(
+                                        mode = PickerMode.Destination,
+                                        startPath = "",
+                                        title = getString(R.string.settings_frame_export_pick),
+                                    ).toIntent(this@SettingsActivity),
+                                )
                             },
                             onDiagnosticsEnabled = { enabled ->
                                 runtime.appSettingsStore.setDiagnosticsEnabled(enabled)
