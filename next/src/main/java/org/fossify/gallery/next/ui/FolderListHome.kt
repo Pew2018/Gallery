@@ -440,10 +440,14 @@ fun FolderListHome(
                 },
             )
             }
-            LibraryScanBar(active = indexReady && (scanning || arranging))
+            val pull = rememberPullRefresh(onRefresh)
+            LibraryScanBar(
+                active = indexReady && (scanning || arranging),
+                yield = pull.showing,
+            )
             PullToRefreshBox(
-                isRefreshing = false,
-                onRefresh = onRefresh,
+                isRefreshing = pull.showing,
+                onRefresh = pull.onRefresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
                 LibraryLoadGate(

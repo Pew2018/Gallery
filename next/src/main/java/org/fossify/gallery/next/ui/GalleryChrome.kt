@@ -54,9 +54,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -476,6 +478,43 @@ private fun LibraryLoadSlow(onRetry: (() -> Unit)?) {
 /** Longest the scan bar holds after a short refresh, so cached scans cannot blink. */
 private const val ScanBarMinVisibleMs = 300L
 
+/** How long the pull indicator stays and spins after the finger lets go. */
+internal const val PullRefreshVisibleMs = 1_000L
+
+/**
+ * One pull, one spin.
+ *
+ * [onRefresh] runs immediately. The indicator is raised in that same call, holds for
+ * [PullRefreshVisibleMs], then drops so the circle retracts. A second pull restarts
+ * the second. The lambda is stable: the pull box restarts its settle whenever the
+ * callback identity changes, which would cut the spin short.
+ */
+@Composable
+internal fun rememberPullRefresh(onRefresh: () -> Unit): PullRefresh {
+    val beat = remember { mutableIntStateOf(0) }
+    val showing = remember { mutableStateOf(false) }
+    val current = rememberUpdatedState(onRefresh)
+    val action = remember<() -> Unit> {
+        {
+            beat.intValue += 1
+            showing.value = true
+            current.value()
+        }
+    }
+    LaunchedEffect(beat.intValue) {
+        if (beat.intValue == 0) return@LaunchedEffect
+        delay(PullRefreshVisibleMs)
+        showing.value = false
+    }
+    return PullRefresh(showing = showing.value, onRefresh = action)
+}
+
+/** [showing] is the pull circle; [onRefresh] is the stable callback for the pull box. */
+internal class PullRefresh(
+    val showing: Boolean,
+    val onRefresh: () -> Unit,
+)
+
 /**
  * Reserved height of the bar slot, matching the indicator so it never clips.
  *
@@ -488,11 +527,12 @@ private val ScanBarSlotHeight = 4.dp
 /**
  * "A scan is running" bar for a library page.
  *
- * The pull-to-refresh circle is a pull affordance only (D038), so while a scan
- * runs this bar is the single progress signal and the two never show together.
- * Call it with a `ready` gate — `layoutReady && (scanning || arranging)` — so the
- * first load keeps the centred [LibraryLoading] spinner instead of stacking two
- * loading states.
+ * A pull keeps its own circle up for [PullRefreshVisibleMs]. Pass [yield] while
+ * that circle is showing: the bar drops at once, without the short hold below,
+ * so the circle and the bar never show together. A scan the user did not pull
+ * still uses the bar. Call it with a `ready` gate — `layoutReady && (scanning ||
+ * arranging)` — so the first load keeps the centred [LibraryLoading] spinner
+ * instead of stacking two loading states.
  *
  * The bar holds for [ScanBarMinVisibleMs] after [active] drops, because a refresh
  * that resolves from cache can finish in a frame or two, and a four-frame flash of
@@ -503,10 +543,18 @@ private val ScanBarSlotHeight = 4.dp
  * fade in step with the rest of the product's motion. D040.
  */
 @Composable
-internal fun LibraryScanBar(active: Boolean, modifier: Modifier = Modifier) {
+internal fun LibraryScanBar(
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    yield: Boolean = false,
+) {
     var hold by remember { mutableStateOf(false) }
     var shownAt by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(active) {
+    LaunchedEffect(active, yield) {
+        if (yield) {
+            hold = false
+            return@LaunchedEffect
+        }
         if (active) {
             hold = true
             shownAt = SystemClock.uptimeMillis()
@@ -518,8 +566,8 @@ internal fun LibraryScanBar(active: Boolean, modifier: Modifier = Modifier) {
     }
     val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     val alpha = remember { Animatable(0f) }
-    LaunchedEffect(active, hold) {
-        alpha.animateTo(if (active || hold) 1f else 0f, fade)
+    LaunchedEffect(active, hold, yield) {
+        alpha.animateTo(if (!yield && (active || hold)) 1f else 0f, fade)
     }
     // Composed only while it can be seen: an indeterminate indicator keeps an
     // infinite transition running, which is wasted frames on an idle page.
