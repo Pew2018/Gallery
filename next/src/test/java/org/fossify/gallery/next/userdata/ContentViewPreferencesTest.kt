@@ -30,7 +30,7 @@ class ContentViewPreferencesTest {
 
         assertFalse(folderView.showCount)
         assertTrue(allView.showCount)
-        assertEquals(ContentGroupGranularity.Day, folderView.groupGranularity)
+        assertEquals(ContentGroupGranularity.None, folderView.groupGranularity)
     }
 
     @Test
@@ -38,7 +38,7 @@ class ContentViewPreferencesTest {
         val key = encodeFolderKey("/sdcard/Empty")
         val view = mutablePreferencesOf().toContentViewPrefs(key)
         assertTrue(view.showCount)
-        assertEquals(ContentGroupGranularity.Day, view.groupGranularity)
+        assertEquals(ContentGroupGranularity.None, view.groupGranularity)
         assertFalse(view.showFileName)
     }
 

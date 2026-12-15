@@ -53,15 +53,16 @@ fun effectiveGroupGranularity(
 
 /**
  * Current names plus the previous combined modes.
- * A missing value stays [ContentGroupGranularity.Day], the old ModifiedDay default.
+ * A missing value stays [ContentGroupGranularity.None]. Explicit day, month, and year
+ * names are kept, including the old ModifiedDay and TakenDay tokens.
  */
 fun parseContentGroupGranularity(raw: String?): ContentGroupGranularity = when (raw) {
-    null -> ContentGroupGranularity.Day
+    null -> ContentGroupGranularity.None
     "Day", "ModifiedDay", "TakenDay" -> ContentGroupGranularity.Day
     "Month", "ModifiedMonth", "TakenMonth" -> ContentGroupGranularity.Month
     "Year" -> ContentGroupGranularity.Year
     "None", "Type", "Extension", "Folder", "DirectSubfolder" -> ContentGroupGranularity.None
-    else -> ContentGroupGranularity.Day
+    else -> ContentGroupGranularity.None
 }
 
 data class ContentGroup(

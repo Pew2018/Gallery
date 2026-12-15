@@ -30,7 +30,7 @@ data class ContentViewPrefs(
     val sort: ContentSortMode = ContentSortMode.DateModified,
     val sortDescending: Boolean = true,
     val randomSeed: Long = 0L,
-    val groupGranularity: ContentGroupGranularity = ContentGroupGranularity.Day,
+    val groupGranularity: ContentGroupGranularity = ContentGroupGranularity.None,
     val showCount: Boolean = true,
     val layout: AlbumLayout = AlbumLayout.Grid,
     val columnsPortrait: Int = 3,
