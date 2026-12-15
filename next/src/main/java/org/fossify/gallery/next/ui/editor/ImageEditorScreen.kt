@@ -39,7 +39,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
@@ -49,8 +53,9 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import org.fossify.gallery.next.ui.ExpressiveActionItem
+import org.fossify.gallery.next.ui.ExpressiveDropdownMenu
+import org.fossify.gallery.next.ui.ExpressiveMenuGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -628,39 +633,33 @@ fun ImageEditorScreen(
                             contentDescription = moreLabel,
                         )
                     }
-                    DropdownMenu(
+                    val saveRows = buildList {
+                        add(Triple(overwriteLabel, Icons.Filled.Save, startOverwrite))
+                        add(Triple(saveCopyLabel, Icons.Filled.Folder, { saveToFolder() }))
+                        add(Triple(savePickLabel, Icons.AutoMirrored.Filled.DriveFileMove, {
+                            createDocument.launch(pickerJpegName(File(path).name))
+                        }))
+                        if (outputUri != null) {
+                            add(Triple(saveOutputLabel, Icons.Filled.Download, saveToOutput))
+                        }
+                    }
+                    ExpressiveDropdownMenu(
                         expanded = saveMenuOpen,
                         onDismissRequest = { saveMenuOpen = false },
                     ) {
-                        DropdownMenuItem(
-                            text = { Text(text = overwriteLabel) },
-                            onClick = {
-                                saveMenuOpen = false
-                                startOverwrite()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(text = saveCopyLabel) },
-                            onClick = {
-                                saveMenuOpen = false
-                                saveToFolder()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(text = savePickLabel) },
-                            onClick = {
-                                saveMenuOpen = false
-                                createDocument.launch(pickerJpegName(File(path).name))
-                            },
-                        )
-                        if (outputUri != null) {
-                            DropdownMenuItem(
-                                text = { Text(text = saveOutputLabel) },
-                                onClick = {
-                                    saveMenuOpen = false
-                                    saveToOutput()
-                                },
-                            )
+                        ExpressiveMenuGroup(index = 0, count = 1) {
+                            saveRows.forEachIndexed { index, (label, icon, action) ->
+                                ExpressiveActionItem(
+                                    onClick = {
+                                        saveMenuOpen = false
+                                        action()
+                                    },
+                                    text = label,
+                                    icon = icon,
+                                    index = index,
+                                    count = saveRows.size,
+                                )
+                            }
                         }
                     }
                 }
