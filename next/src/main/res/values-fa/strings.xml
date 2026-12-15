@@ -625,7 +625,7 @@
     <string name="edit_saved_kept_exif">ذخیره شد، اطلاعات عکاسی حفظ شد</string>
     <string name="action_fix_taken_manual">ورود دستی تاریخ</string>
     <string name="action_fix_taken_invalid_date">چنین تاریخی وجود ندارد</string>
-    <string name="action_fix_taken_set_modified">تاریخ تغییر هم همین روز شود تا عکس جابه‌جا شود</string>
+    <string name="action_fix_taken_set_modified">تاریخ تغییر هم همین روز شود</string>
     <string-array name="ui_mode_night">
         <item>مثل سیستم</item>
         <item>روشن</item>

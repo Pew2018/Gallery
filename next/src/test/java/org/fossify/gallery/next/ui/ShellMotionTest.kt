@@ -4,11 +4,9 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.SpringSpec
-import androidx.compose.material3.MotionScheme
 import org.fossify.gallery.next.browse.DEFAULT_NAV_SLOTS
 import org.fossify.gallery.next.browse.HomeNavSlot
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -390,13 +388,6 @@ class ShellMotionTest {
                 exitState = EnterExitState.Visible,
             ),
         )
-    }
-
-    @Test
-    fun topBarSwapSpringsTheHeight() {
-        val transform = topBarSwapTransform(MotionScheme.expressive())
-        // Height is part of the transform. A scale on the bar itself is not.
-        assertNotNull(transform.sizeTransform)
     }
 
 }

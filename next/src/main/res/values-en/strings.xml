@@ -634,7 +634,7 @@
     <string name="edit_saved_kept_exif">Saved with the capture info kept</string>
     <string name="action_fix_taken_manual">Type the date</string>
     <string name="action_fix_taken_invalid_date">That date does not exist</string>
-    <string name="action_fix_taken_set_modified">Also set the date modified to this day, so the photo moves with it</string>
+    <string name="action_fix_taken_set_modified">Also set the modified date to this day</string>
     <string-array name="ui_mode_night">
         <item>Follow system</item>
         <item>Light</item>

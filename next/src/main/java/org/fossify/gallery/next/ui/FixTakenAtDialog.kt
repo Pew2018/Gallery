@@ -1,8 +1,10 @@
 package org.fossify.gallery.next.ui
 
+import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.text.format.DateFormat
 import android.view.WindowManager
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -58,6 +60,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import java.util.Calendar
 import java.util.TimeZone
 import org.fossify.gallery.next.R
+import org.fossify.gallery.next.ui.settings.LocalDarkTheme
 
 /**
  * Date and time for "fix capture date" (D079, D083).
@@ -108,20 +111,40 @@ fun FixTakenAtDialog(
         ),
     ) {
         val dialogView = LocalView.current
-        DisposableEffect(dialogView) {
+        val lightBars = !LocalDarkTheme.current
+        DisposableEffect(dialogView, lightBars) {
             val window = (dialogView.parent as? DialogWindowProvider)?.window
-            if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                // A floating dialog still shrinks to avoid insets on one side, so the sheet
-                // sits left of centre and a strip of the grid stays undimmed.
-                window.setLayout(
-                    WindowManager.LayoutParams.MATCH_PARENT,
-                    WindowManager.LayoutParams.MATCH_PARENT,
-                )
-                window.attributes = window.attributes.apply {
-                    fitInsetsTypes = 0
-                    fitInsetsSides = 0
-                    layoutInDisplayCutoutMode =
-                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            if (window != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    // A floating dialog still shrinks to avoid insets on one side, so the sheet
+                    // sits left of centre and a strip of the grid stays undimmed.
+                    window.setLayout(
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                    )
+                    window.attributes = window.attributes.apply {
+                        fitInsetsTypes = 0
+                        fitInsetsSides = 0
+                        layoutInDisplayCutoutMode =
+                            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    }
+                }
+                // This window is edge-to-edge, so it paints the status and navigation bars.
+                // Transparent, with the contrast scrim off, lets the dialog dim show through
+                // them the way a normal alert does. Icon colour follows the app theme.
+                @Suppress("DEPRECATION")
+                window.statusBarColor = AndroidColor.TRANSPARENT
+                @Suppress("DEPRECATION")
+                window.navigationBarColor = AndroidColor.TRANSPARENT
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    @Suppress("DEPRECATION")
+                    window.isStatusBarContrastEnforced = false
+                    @Suppress("DEPRECATION")
+                    window.isNavigationBarContrastEnforced = false
+                }
+                WindowCompat.getInsetsController(window, dialogView).apply {
+                    isAppearanceLightStatusBars = lightBars
+                    isAppearanceLightNavigationBars = lightBars
                 }
             }
             onDispose {}

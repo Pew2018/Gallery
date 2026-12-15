@@ -625,7 +625,7 @@
     <string name="edit_saved_kept_exif">Đã lưu, giữ thông tin chụp</string>
     <string name="action_fix_taken_manual">Nhập ngày</string>
     <string name="action_fix_taken_invalid_date">Ngày này không tồn tại</string>
-    <string name="action_fix_taken_set_modified">Đặt ngày sửa thành ngày này, để ảnh xếp sang ngày mới</string>
+    <string name="action_fix_taken_set_modified">Đặt ngày sửa thành ngày này</string>
     <string-array name="ui_mode_night">
         <item>Theo hệ thống</item>
         <item>Sáng</item>

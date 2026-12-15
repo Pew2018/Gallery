@@ -625,7 +625,7 @@
     <string name="edit_saved_kept_exif">ذخیره بوی، اطلاعات عکاسی حفظ بوی</string>
     <string name="action_fix_taken_manual">تاریخ ره دسّی بنویس</string>
     <string name="action_fix_taken_invalid_date">چنین تاریخی نیسه</string>
-    <string name="action_fix_taken_set_modified">تاریخ تغییر هم ای روز ببوو تا عکس جابجا بوو</string>
+    <string name="action_fix_taken_set_modified">تاریخ تغییر هم ای روز ببوو</string>
     <string-array name="ui_mode_night">
         <item>مثل سیستم</item>
         <item>روشن</item>

@@ -625,5 +625,5 @@
     <string name="edit_saved_kept_exif">已保存，拍摄信息已保留</string>
     <string name="action_fix_taken_manual">手动输入</string>
     <string name="action_fix_taken_invalid_date">没有这个日期</string>
-    <string name="action_fix_taken_set_modified">把修改时间也改成这一天，照片会跟着排过去</string>
+    <string name="action_fix_taken_set_modified">把修改日期也改为这一天</string>
 </resources>

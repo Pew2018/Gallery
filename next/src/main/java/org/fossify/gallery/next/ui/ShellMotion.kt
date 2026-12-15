@@ -3,7 +3,6 @@ package org.fossify.gallery.next.ui
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
@@ -13,12 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import org.fossify.gallery.next.browse.HomeNavSlot
 
 /** Shared clock for the bottom bar, tab pages, and overlay enter. */
@@ -63,30 +57,6 @@ internal val CloseFlightFastSpec: FiniteAnimationSpec<Float> =
 
 internal fun <T> shellTween(): FiniteAnimationSpec<T> =
     tween(durationMillis = SHELL_MOTION_MS, easing = FastOutSlowInEasing)
-
-/**
- * Swap the title, search, and selection bars.
- *
- * The page surface is the bar. [swappingTopBarColors] paints nothing, so this
- * crossfade only touches the title and the icons. The height difference uses the
- * one spatial spring; scaling the whole bar made a wide strip breathe.
- */
-internal fun topBarSwapTransform(motion: MotionScheme): ContentTransform {
-    val fade = motion.defaultEffectsSpec<Float>()
-    val height = motion.defaultSpatialSpec<IntSize>()
-    return ContentTransform(
-        targetContentEnter = fadeIn(fade),
-        initialContentExit = fadeOut(fade),
-        sizeTransform = SizeTransform(clip = true) { _, _ -> height },
-    )
-}
-
-/** No bar surface of its own: the page behind the swapping bars is the surface. */
-@Composable
-internal fun swappingTopBarColors() = TopAppBarDefaults.topAppBarColors(
-    containerColor = Color.Transparent,
-    scrolledContainerColor = Color.Transparent,
-)
 
 internal enum class ShellDestinationMotion {
     Snap,

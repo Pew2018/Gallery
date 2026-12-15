@@ -11,6 +11,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -686,7 +688,13 @@ fun ContentGridScreen(
             AnimatedContent(
                 targetState = gridBar,
                 contentAlignment = Alignment.TopCenter,
-                transitionSpec = { topBarSwapTransform(barMotion) },
+                transitionSpec = {
+                    val enterFade = barMotion.defaultEffectsSpec<Float>()
+                    val exitFade = barMotion.fastEffectsSpec<Float>()
+                    val scale = barMotion.defaultSpatialSpec<Float>()
+                    (fadeIn(enterFade) + scaleIn(initialScale = 0.92f, animationSpec = scale)) togetherWith
+                        (fadeOut(exitFade) + scaleOut(targetScale = 0.96f, animationSpec = scale))
+                },
                 label = "grid-bar",
             ) { bar ->
             if (bar == GridBarMode.Selection) {
@@ -764,7 +772,6 @@ fun ContentGridScreen(
             if (bar == GridBarMode.Title) {
             TopAppBar(
                 windowInsets = GridBarInsets,
-                colors = swappingTopBarColors(),
                 navigationIcon = {
                     if (onNavigateUp != null) {
                         ToolIconButton(
@@ -2218,7 +2225,6 @@ private fun FileSearchTopBar(
     }
     TopAppBar(
         windowInsets = GridBarInsets,
-        colors = swappingTopBarColors(),
         navigationIcon = {
             ToolIconButton(
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
