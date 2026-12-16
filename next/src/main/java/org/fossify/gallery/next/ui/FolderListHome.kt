@@ -126,6 +126,9 @@ fun FolderListHome(
     recycleRoot: String? = null,
     onHideAlbum: (PresentedAlbum) -> Unit = {},
     onExcludeAlbum: (PresentedAlbum) -> Unit = {},
+    /** Hide or exclude every selected album in one step. The recycle bin is never included. */
+    onHideAlbums: (List<String>) -> Unit = {},
+    onExcludeAlbums: (List<String>) -> Unit = {},
     onDeleteAlbum: (PresentedAlbum) -> Unit = {},
     onDeleteEmptyFolder: (PresentedAlbum) -> Unit = {},
     onCopyAlbum: (PresentedAlbum, String) -> Unit = { _, _ -> },
@@ -274,6 +277,13 @@ fun FolderListHome(
                 // cluster now, so nothing here is two levels deep (D061).
                 val labels = selectionActionLabels(allFavorite = false)
                 val titles = selectionGroupTitles()
+                val closeMenu: (followUp: () -> Unit) -> Unit = { followUp ->
+                    albumMoreOpen = false
+                    menuScope.launch {
+                        awaitOverflowMenuGone()
+                        followUp()
+                    }
+                }
                 val albumRows = singleAlbumRows(
                     album = selectedFolders.singleOrNull(),
                     customOrder = prefs.sort == AlbumSortMode.Custom,
@@ -286,13 +296,13 @@ fun FolderListHome(
                         onProperties = { propertiesAlbum = it },
                         onDeleteEmpty = onDeleteEmptyFolder,
                     ),
-                    onDone = { followUp ->
-                        albumMoreOpen = false
-                        menuScope.launch {
-                            awaitOverflowMenuGone()
-                            followUp()
-                        }
-                    },
+                    onDone = closeMenu,
+                ) + multiAlbumRows(
+                    albums = selectedFolders,
+                    recycleRoot = recycleRoot,
+                    onHide = onHideAlbums,
+                    onExclude = onExcludeAlbums,
+                    onDone = closeMenu,
                 )
                 SelectionOverflowMenu(
                     sections = buildList {
@@ -1063,4 +1073,35 @@ internal fun singleAlbumRows(
             )
         }
     }
+}
+
+/**
+ * Hide and exclude for a multi-folder selection.
+ *
+ * One folder already gets these from [singleAlbumRows]. The recycle bin is a system
+ * folder and is left out; if it was the only remaining path, the rows are omitted.
+ */
+@Composable
+internal fun multiAlbumRows(
+    albums: List<PresentedAlbum>,
+    recycleRoot: String?,
+    onHide: (List<String>) -> Unit,
+    onExclude: (List<String>) -> Unit,
+    onDone: (followUp: () -> Unit) -> Unit,
+): List<SelectionMenuRow> {
+    if (albums.size < 2) return emptyList()
+    val paths = albums.map { it.path }.filter { recycleRoot == null || it != recycleRoot }
+    if (paths.isEmpty()) return emptyList()
+    return listOf(
+        SelectionMenuRow(
+            label = stringResource(R.string.album_hide),
+            icon = Icons.Filled.VisibilityOff,
+            onClick = { onDone { onHide(paths) } },
+        ),
+        SelectionMenuRow(
+            label = stringResource(R.string.album_exclude),
+            icon = Icons.Filled.Block,
+            onClick = { onDone { onExclude(paths) } },
+        ),
+    )
 }

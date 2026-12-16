@@ -1255,6 +1255,12 @@ internal fun GalleryLibrary(
                         },
                         onHideAlbum = { album -> dispatch(MediaChange.Hide(listOf(album.path))) },
                         onExcludeAlbum = { album -> requestChange(MediaChange.Exclude(listOf(album.path))) },
+                        onHideAlbums = { paths ->
+                            if (paths.isNotEmpty()) dispatch(MediaChange.Hide(paths))
+                        },
+                        onExcludeAlbums = { paths ->
+                            if (paths.isNotEmpty()) requestChange(MediaChange.Exclude(paths))
+                        },
                         onDeleteAlbum = { album ->
                             requestChange(MediaChange.DeleteFoldersToRecycle(listOf(album.path)))
                         },
