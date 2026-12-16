@@ -1,36 +1,21 @@
 package org.fossify.gallery.next.ui
 
-import android.graphics.Color as AndroidColor
-import android.os.Build
 import android.text.format.DateFormat
-import android.view.WindowManager
-import androidx.core.view.WindowCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DisplayMode
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,7 +25,6 @@ import androidx.compose.material3.TimePickerState
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,29 +32,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import java.util.Calendar
 import java.util.TimeZone
 import org.fossify.gallery.next.R
-import org.fossify.gallery.next.ui.settings.LocalDarkTheme
 
 /**
  * Date and time for "fix capture date" (D079, D083).
  *
- * One window with three states - calendar, typed date, clock - instead of the two dialogs this
- * used to swap between. The surface is a fixed size, and no state animates its own size: the jank
- * came from Material's mode toggle running a size animation while the platform dialog window
- * followed it and re-centred, with the keyboard animation landing on the same span of time.
- * The sheet is centred in the safe area. Typed entry pins it to the top and shortens it to the
- * space above the keyboard.
+ * [DatePickerDialog] is the same window family as an alert: the dim sits behind it, so the
+ * status and navigation bars stay the activity's edge-to-edge bars, and the platform pans the
+ * card with the keyboard. A fullscreen window that painted its own bars left those bands
+ * undimmed, and snapping alignment off a boolean IME inset dropped the pan animation.
+ *
+ * Calendar, typed date, and clock stay in this one dialog. Nothing here animates its own size;
+ * the window wraps the current step, and the keyboard motion belongs to the platform.
  *
  * [initialEpochMs] seeds every state with what the file already carries (its capture date, else
  * its modified date), so a wrong day only needs the day corrected.
@@ -100,143 +79,73 @@ fun FixTakenAtDialog(
     val typedDay = typed.toUtcDay()
     val pickedDay = if (typing) typedDay else dateState.selectedDateMillis
 
-    Dialog(
+    DatePickerDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            // The window is the whole screen and the surface is ours to place. A platform-width
-            // window would resize itself around the content, which is what made the old toggle
-            // look like it was sliding.
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
-    ) {
-        val dialogView = LocalView.current
-        val lightBars = !LocalDarkTheme.current
-        DisposableEffect(dialogView, lightBars) {
-            val window = (dialogView.parent as? DialogWindowProvider)?.window
-            if (window != null) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    // A floating dialog still shrinks to avoid insets on one side, so the sheet
-                    // sits left of centre and a strip of the grid stays undimmed.
-                    window.setLayout(
-                        WindowManager.LayoutParams.MATCH_PARENT,
-                        WindowManager.LayoutParams.MATCH_PARENT,
-                    )
-                    window.attributes = window.attributes.apply {
-                        fitInsetsTypes = 0
-                        fitInsetsSides = 0
-                        layoutInDisplayCutoutMode =
-                            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                    }
-                }
-                // This window is edge-to-edge, so it paints the status and navigation bars.
-                // Transparent, with the contrast scrim off, lets the dialog dim show through
-                // them the way a normal alert does. Icon colour follows the app theme.
-                @Suppress("DEPRECATION")
-                window.statusBarColor = AndroidColor.TRANSPARENT
-                @Suppress("DEPRECATION")
-                window.navigationBarColor = AndroidColor.TRANSPARENT
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    @Suppress("DEPRECATION")
-                    window.isStatusBarContrastEnforced = false
-                    @Suppress("DEPRECATION")
-                    window.isNavigationBarContrastEnforced = false
-                }
-                WindowCompat.getInsetsController(window, dialogView).apply {
-                    isAppearanceLightStatusBars = lightBars
-                    isAppearanceLightNavigationBars = lightBars
-                }
-            }
-            onDispose {}
-        }
-        val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-        // The measuring box is the safe area, and the keyboard takes its share while a date
-        // is typed. The sheet itself is only as tall as the calendar needs, so alignment can
-        // centre it. A fillMaxSize child used to swallow that alignment and pin the sheet
-        // under the status bar.
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))
-                .padding(horizontal = 16.dp, vertical = 16.dp),
-        ) {
-            val surfaceHeight = minOf(SheetHeight, maxHeight)
-            Surface(
-                modifier = Modifier
-                    .align(if (typing && imeOpen) Alignment.TopCenter else Alignment.Center)
-                    .widthIn(max = 400.dp)
-                    .fillMaxWidth()
-                    .height(surfaceHeight),
-                shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 6.dp,
-            ) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        Header(
-                            pickingTime = pickingTime,
-                            typing = typing,
-                            onToggleTyping = {
-                                if (typing) {
-                                    // Leaving typed input: carry the typed day, if it is a real
-                                    // one, so the calendar opens on it.
-                                    typedDay?.let { dateState.selectedDateMillis = it }
-                                } else {
-                                    // Entering it: start from whatever the calendar is showing.
-                                    dateState.selectedDateMillis?.let {
-                                        typed = TypedDate.fromUtcDay(it)
-                                    }
-                                }
-                                typing = !typing
-                            },
-                            onBackToCalendar = { pickingTime = false },
-                        )
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                        ) {
-                            when {
-                                pickingTime -> ClockStep(
-                                    timeState = timeState,
-                                    setModifiedTime = setModifiedTime,
-                                    onSetModifiedTime = { setModifiedTime = it },
-                                )
-                                typing -> TypedStep(
-                                    typed = typed,
-                                    typedDay = typedDay,
-                                    onChange = { typed = it },
-                                )
-                                // No built-in title (ours is above) and no mode toggle: the
-                                // calendar is the only thing this state shows.
-                                else -> DatePicker(
-                                    state = dateState,
-                                    showModeToggle = false,
-                                    title = null,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
+        confirmButton = {
+            TextButton(
+                enabled = pickedDay != null,
+                onClick = {
+                    if (!pickingTime) {
+                        pickingTime = true
+                    } else {
+                        val day = pickedDay
+                        if (day != null) {
+                            onApply(
+                                combine(day, timeState.hour, timeState.minute, zone),
+                                setModifiedTime,
+                            )
                         }
-                        Actions(
-                            confirmEnabled = pickedDay != null,
-                            onCancel = onDismiss,
-                            onConfirm = {
-                                if (!pickingTime) {
-                                    pickingTime = true
-                                } else {
-                                    val day = pickedDay
-                                    if (day != null) {
-                                        onApply(
-                                            combine(day, timeState.hour, timeState.minute, zone),
-                                            setModifiedTime,
-                                        )
-                                    }
-                                }
-                            },
-                        )
+                    }
+                },
+            ) {
+                Text(text = stringResource(R.string.action_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.album_cancel))
+            }
+        },
+    ) {
+        Header(
+            pickingTime = pickingTime,
+            typing = typing,
+            onToggleTyping = {
+                if (typing) {
+                    // Leaving typed input: carry the typed day, if it is a real
+                    // one, so the calendar opens on it.
+                    typedDay?.let { dateState.selectedDateMillis = it }
+                } else {
+                    // Entering it: start from whatever the calendar is showing.
+                    dateState.selectedDateMillis?.let {
+                        typed = TypedDate.fromUtcDay(it)
                     }
                 }
-            }
+                typing = !typing
+            },
+            onBackToCalendar = { pickingTime = false },
+        )
+        when {
+            pickingTime -> ClockStep(
+                timeState = timeState,
+                setModifiedTime = setModifiedTime,
+                onSetModifiedTime = { setModifiedTime = it },
+            )
+            typing -> TypedStep(
+                typed = typed,
+                typedDay = typedDay,
+                onChange = { typed = it },
+            )
+            // No built-in title (ours is above) and no mode toggle: the
+            // calendar is the only thing this state shows.
+            else -> DatePicker(
+                state = dateState,
+                showModeToggle = false,
+                title = null,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
+    }
 }
 
 @Composable
@@ -274,14 +183,6 @@ private fun Header(
     }
 }
 
-/**
- * One height for all three states (D083).
- *
- * Sized so the calendar is not cut off; the keyboard shrinks the sheet instead of the sheet
- * resizing itself between states.
- */
-private val SheetHeight = 540.dp
-
 private data class TypedDate(val year: String, val month: String, val day: String) {
     fun toUtcDay(): Long? = typedDateUtc(
         year = year.toIntOrNull(),
@@ -317,7 +218,6 @@ private fun TypedStep(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -370,11 +270,11 @@ private fun ClockStep(
     setModifiedTime: Boolean,
     onSetModifiedTime: (Boolean) -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
             contentAlignment = Alignment.Center,
         ) {
             // Given the sheet's full width, the dial lays out from the start edge and the
@@ -398,28 +298,6 @@ private fun ClockStep(
                 modifier = Modifier.weight(1f),
             )
             Switch(checked = setModifiedTime, onCheckedChange = onSetModifiedTime)
-        }
-    }
-}
-
-@Composable
-private fun Actions(
-    confirmEnabled: Boolean,
-    onCancel: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.End,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TextButton(onClick = onCancel) {
-            Text(text = stringResource(R.string.album_cancel))
-        }
-        TextButton(enabled = confirmEnabled, onClick = onConfirm) {
-            Text(text = stringResource(R.string.action_confirm))
         }
     }
 }

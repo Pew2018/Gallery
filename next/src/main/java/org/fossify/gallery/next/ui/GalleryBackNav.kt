@@ -109,15 +109,17 @@ fun photosTabNavigation(
  * When that history is empty, [hostTab] is the bottom-bar item that opened a
  * folder. A folder must not assume Albums.
  *
- * Already on a bottom-bar sibling: a non-leftmost item moves to [leftmostTab];
- * the leftmost item returns null. The empty photos list is that sibling when
- * nothing is remembered. A config grid is the photos root, so it does the same.
+ * Already on a bottom-bar sibling: a non-leftmost item moves to [home];
+ * the leftmost item returns null. [home] is the page that slot actually shows.
+ * For the photos slot that is the browsed config ([startupDestination]), not the
+ * config list. The list is the home only when nothing is saved.
  */
 fun resolveNavigateUp(
     current: GalleryDestination,
     history: List<GalleryDestination>,
     navSlots: List<HomeNavSlot> = DEFAULT_NAV_SLOTS,
     hostTab: GalleryDestination? = null,
+    home: GalleryDestination = leftmostTab(navSlots),
 ): Pair<GalleryDestination, List<GalleryDestination>>? {
     if (current == GalleryDestination.Search || current is GalleryDestination.PhotoConfigEdit) {
         return null
@@ -127,13 +129,12 @@ fun resolveNavigateUp(
     }
     if (current.isBarSibling(history)) {
         if (current.isLeftmostTab(navSlots)) return null
-        val home = leftmostTab(navSlots)
         if (home == current) return null
         return home to emptyList()
     }
     val parent = when (current) {
         is GalleryDestination.Folder ->
-            hostTab?.takeIf { it.isBarSibling(emptyList()) } ?: leftmostTab(navSlots)
+            hostTab?.takeIf { it.isBarSibling(emptyList()) } ?: home
         else -> null
     } ?: return null
     return parent to emptyList()
@@ -165,4 +166,5 @@ fun canNavigateUp(
     history: List<GalleryDestination>,
     navSlots: List<HomeNavSlot> = DEFAULT_NAV_SLOTS,
     hostTab: GalleryDestination? = null,
-): Boolean = resolveNavigateUp(current, history, navSlots, hostTab) != null
+    home: GalleryDestination = leftmostTab(navSlots),
+): Boolean = resolveNavigateUp(current, history, navSlots, hostTab, home) != null

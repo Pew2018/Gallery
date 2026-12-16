@@ -234,10 +234,10 @@ internal fun GalleryLibrary(
         }
         syncHostTab()
     }
-    fun navigateUpFromDestination(navSlots: List<HomeNavSlot>): Boolean {
-        // The edge gesture reveals leftmostTab(navSlots). Committing against the
-        // default order (Albums first) plays that animation, then jumps to Albums.
-        val resolved = resolveNavigateUp(destination, destinationHistory, navSlots, hostTab) ?: return false
+    fun navigateUpFromDestination(navSlots: List<HomeNavSlot>, home: GalleryDestination): Boolean {
+        // The edge gesture reveals [home] (the browsed photo config when that slot
+        // is leftmost). Committing lands on the same page the preview showed.
+        val resolved = resolveNavigateUp(destination, destinationHistory, navSlots, hostTab, home) ?: return false
         destination = resolved.first
         destinationHistory = resolved.second
         selection = noSelection(selectionScopeFor(resolved.first))
@@ -602,6 +602,11 @@ internal fun GalleryLibrary(
         }
     }
     val albumPrefs by runtime.albumHomePreferences.prefs.collectAsState(initial = AlbumHomePrefs())
+    val homeDestination = startupDestination(
+        navSlots = albumPrefs.navSlots,
+        photoConfigs = photoConfigs,
+        lastOpenedPhotoConfigId = lastOpenedPhotoConfigId,
+    )
     val contentPrefsCache = remember { HashMap<String, ContentViewPrefs>() }
     val indexReady = library.isPublished()
     val derivesAlbums = libraryDerivesAlbums(mode, surface)
@@ -1113,7 +1118,7 @@ internal fun GalleryLibrary(
                             if (mode !is LibraryMode.Tabs) {
                                 activity.performSystemBack()
                             } else if (cardDismiss?.dismiss() != true) {
-                                navigateUpFromDestination(albumPrefs.navSlots)
+                                navigateUpFromDestination(albumPrefs.navSlots, homeDestination)
                             }
                         },
                         onToggleSelect = { id ->
@@ -1358,7 +1363,7 @@ internal fun GalleryLibrary(
                         onCancelPhotoEdit = {
                             if (mode is LibraryMode.PhotoConfigEditor) {
                                 activity.performSystemBack()
-                            } else if (!navigateUpFromDestination(albumPrefs.navSlots)) {
+                            } else if (!navigateUpFromDestination(albumPrefs.navSlots, homeDestination)) {
                                 resetToDestination(GalleryDestination.Photos)
                             }
                         },
@@ -1379,8 +1384,8 @@ internal fun GalleryLibrary(
                         onCloseSearch = {
                             if (mode is LibraryMode.Search) {
                                 activity.performSystemBack()
-                            } else if (!navigateUpFromDestination(albumPrefs.navSlots)) {
-                                resetToDestination(leftmostTab(albumPrefs.navSlots))
+                            } else if (!navigateUpFromDestination(albumPrefs.navSlots, homeDestination)) {
+                                resetToDestination(homeDestination)
                             }
                         },
                         localNameQuery = nameQuery,
@@ -1421,8 +1426,15 @@ internal fun GalleryLibrary(
                             hostTab = hostTab,
                             enabled = selectedIds.isEmpty() &&
                                 session == null &&
-                                canNavigateUp(destination, destinationHistory, albumPrefs.navSlots, hostTab),
-                            onNavigateUp = { navigateUpFromDestination(albumPrefs.navSlots) },
+                                canNavigateUp(
+                                    destination,
+                                    destinationHistory,
+                                    albumPrefs.navSlots,
+                                    hostTab,
+                                    homeDestination,
+                                ),
+                            onNavigateUp = { navigateUpFromDestination(albumPrefs.navSlots, homeDestination) },
+                            home = homeDestination,
                             bottomBar = { chromeDestination ->
                                 if (access.level == AccessLevel.Media || access.level == AccessLevel.AllFiles) {
                                     GalleryBottomBar(
@@ -1512,8 +1524,8 @@ internal fun GalleryLibrary(
                         if (session != null || !popAfterViewerBack) return@LaunchedEffect
                         popAfterViewerBack = false
                         if (mode is LibraryMode.Tabs) {
-                            if (!navigateUpFromDestination(albumPrefs.navSlots)) {
-                                resetToDestination(leftmostTab(albumPrefs.navSlots))
+                            if (!navigateUpFromDestination(albumPrefs.navSlots, homeDestination)) {
+                                resetToDestination(homeDestination)
                             }
                         } else {
                             activity.performSystemBack()

@@ -3,11 +3,14 @@ package org.fossify.gallery.next.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Tab
@@ -17,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -62,14 +66,28 @@ fun FavoritesHome(
     hiddenItemId: String? = null,
     closingItemId: String? = null,
     contentActions: ContentGridActions,
+    /** Non-null when favorites is the leftmost slot. The gear leads the tab row. */
+    onOpenSettings: (() -> Unit)? = null,
 ) {
     var tab by remember { mutableIntStateOf(0) }
     Column(modifier = Modifier.fillMaxSize()) {
-        SecondaryTabRow(
-            selectedTabIndex = tab,
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (onOpenSettings != null) {
+                ToolIconButton(
+                    icon = Icons.Filled.Settings,
+                    description = stringResource(R.string.settings_open),
+                    onClick = onOpenSettings,
+                )
+            }
+            SecondaryTabRow(
+                selectedTabIndex = tab,
+                modifier = if (onOpenSettings != null) Modifier.weight(1f) else Modifier.fillMaxWidth(),
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ) {
             Tab(
                 selected = tab == 0,
                 onClick = { tab = 0 },
@@ -80,6 +98,7 @@ fun FavoritesHome(
                 onClick = { tab = 1 },
                 text = { Text(text = stringResource(R.string.favorites_folders)) },
             )
+            }
         }
         when (tab) {
             0 -> {
@@ -154,6 +173,8 @@ fun FavoritesHome(
                         cellBounds = cellBounds,
                         hiddenItemId = hiddenItemId,
                         closingItemId = closingItemId,
+                        onOpenSettings = onOpenSettings,
+                        settingsInMenu = onOpenSettings != null,
                     )
                 }
             }

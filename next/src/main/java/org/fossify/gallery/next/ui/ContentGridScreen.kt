@@ -88,6 +88,7 @@ import androidx.compose.material.icons.filled.Portrait
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.RawOn
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SortByAlpha
@@ -283,6 +284,13 @@ fun ContentGridScreen(
     /** True while a new sort, group, or filter is applied over the current rows. */
     arranging: Boolean = false,
     onShowPhotoConfigs: (() -> Unit)? = null,
+    /**
+     * Settings for this grid. Shown at the start of the title bar.
+     * Favorites keeps that control on its own tab row and passes [settingsInMenu]
+     * so the item is also a row of the view menu.
+     */
+    onOpenSettings: (() -> Unit)? = null,
+    settingsInMenu: Boolean = false,
     cellBounds: CellBoundsStore? = null,
     /** Hide this thumbnail while the viewer flies over it. */
     hiddenItemId: String? = null,
@@ -779,6 +787,12 @@ fun ContentGridScreen(
                             description = stringResource(R.string.search_back),
                             onClick = onNavigateUp,
                         )
+                    } else if (onOpenSettings != null && !settingsInMenu) {
+                        ToolIconButton(
+                            icon = Icons.Filled.Settings,
+                            description = stringResource(R.string.settings_open),
+                            onClick = onOpenSettings,
+                        )
                     }
                 },
                 title = {
@@ -926,7 +940,9 @@ fun ContentGridScreen(
                         expanded = viewOpen,
                         onDismissRequest = { viewOpen = false },
                     ) {
-                        ExpressiveMenuGroup(index = 0, count = 2) {
+                        val showSettingsMenu = settingsInMenu && onOpenSettings != null
+                        val menuGroupCount = if (showSettingsMenu) 3 else 2
+                        ExpressiveMenuGroup(index = 0, count = menuGroupCount) {
                             ExpressiveSelectableItem(
                                 selected = prefs.layout == AlbumLayout.Grid,
                                 onClick = {
@@ -951,7 +967,7 @@ fun ContentGridScreen(
                             )
                         }
                         ExpressiveMenuGroupGap()
-                        ExpressiveMenuGroup(index = 1, count = 2) {
+                        ExpressiveMenuGroup(index = 1, count = menuGroupCount) {
                             ExpressiveCheckableItem(
                                 checked = prefs.showFileName,
                                 onCheckedChange = { onToggleShowFileName() },
@@ -976,6 +992,22 @@ fun ContentGridScreen(
                                 index = 1,
                                 count = 2,
                             )
+                        }
+                        if (showSettingsMenu) {
+                            val openSettings = onOpenSettings
+                            ExpressiveMenuGroupGap()
+                            ExpressiveMenuGroup(index = 2, count = menuGroupCount) {
+                                ExpressiveActionItem(
+                                    onClick = {
+                                        viewOpen = false
+                                        openSettings?.invoke()
+                                    },
+                                    text = stringResource(R.string.settings_open),
+                                    icon = Icons.Filled.Settings,
+                                    index = 0,
+                                    count = 1,
+                                )
+                            }
                         }
                     }
                 }

@@ -622,6 +622,11 @@ fun PredictiveBackDestinationLayers(
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
     navOrder: List<HomeNavSlot> = DEFAULT_NAV_SLOTS,
+    /**
+     * Page the leftmost slot shows. Photos passes the browsed config, so the
+     * gesture reveals that grid instead of the config list.
+     */
+    home: GalleryDestination = leftmostTab(navOrder),
     /** Bottom-bar item that opened this branch, used when [history] is empty. */
     hostTab: GalleryDestination? = null,
     bottomBar: (@Composable (chromeDestination: GalleryDestination) -> Unit)? = null,
@@ -638,8 +643,8 @@ fun PredictiveBackDestinationLayers(
     val snapEnds = remember { arrayOfNulls<GalleryDestination>(2) }
     var recentDestinations by remember { mutableStateOf(listOf(destination)) }
     var previousDestination by remember { mutableStateOf(destination) }
-    val parent = remember(destination, history, navOrder, hostTab) {
-        resolveNavigateUp(destination, history, navOrder, hostTab)?.first
+    val parent = remember(destination, history, navOrder, hostTab, home) {
+        resolveNavigateUp(destination, history, navOrder, hostTab, home)?.first
     }
     val cardExit = destination.usesCardExit(history)
     val openedForward = previousDestination != destination && cardExit && parent == previousDestination

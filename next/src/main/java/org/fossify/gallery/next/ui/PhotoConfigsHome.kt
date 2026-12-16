@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.PaddingValues
@@ -45,6 +46,8 @@ fun PhotoConfigsHome(
     onEdit: (PhotoConfig?) -> Unit,
     onDelete: (String) -> Unit,
     onNavigateUp: (() -> Unit)? = null,
+    /** Gear at the start of this header, when the list itself is the leftmost root. */
+    onOpenSettings: (() -> Unit)? = null,
 ) {
     var pendingDelete by remember { mutableStateOf<String?>(null) }
     val navInset = floatingNavBottomInset()
@@ -64,6 +67,12 @@ fun PhotoConfigsHome(
                         contentDescription = stringResource(R.string.search_back),
                     )
                 }
+            } else if (onOpenSettings != null) {
+                ToolIconButton(
+                    icon = Icons.Filled.Settings,
+                    description = stringResource(R.string.settings_open),
+                    onClick = onOpenSettings,
+                )
             }
             Text(
                 text = stringResource(R.string.nav_photos),

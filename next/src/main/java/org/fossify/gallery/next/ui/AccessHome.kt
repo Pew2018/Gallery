@@ -187,6 +187,11 @@ fun AccessHome(
         )
         AccessLevel.Media, AccessLevel.AllFiles -> {
             val homeContent: @Composable (Modifier) -> Unit = { contentModifier ->
+                // The gear belongs to whichever slot is visually first. The config list
+                // activity is not that page; the browsed grid is.
+                val showSettings = destination.isLeftmostTab(albumPrefs.navSlots) &&
+                    !(photoListShowUp && destination == GalleryDestination.Photos)
+                val openSettings = if (showSettings) onOpenSettings else null
                 Column(modifier = contentModifier) {
                     if (selectionHint != null) {
                         Text(
@@ -228,6 +233,7 @@ fun AccessHome(
                             isFolderFavorite = isFolderFavorite,
                             onToggleFavoriteFolder = onToggleFavoriteFolder,
                             onOpenSettings = onOpenSettings,
+                            showSettings = showSettings,
                             arranging = albumsArranging,
                             selection = selection,
                             onToggleSelect = onToggleSelect,
@@ -265,6 +271,7 @@ fun AccessHome(
                             cellBounds = cellBounds,
                             hiddenItemId = hiddenItemId,
                             closingItemId = closingItemId,
+                            onOpenSettings = openSettings,
                             contentActions = ContentGridActions(
                                 onSetSort = onSetContentSort,
                                 onReshuffleRandom = onReshuffleContentRandom,
@@ -302,6 +309,7 @@ fun AccessHome(
                             onEdit = onEditPhotoConfig,
                             onDelete = onDeletePhotoConfig,
                             onNavigateUp = if (photoListShowUp) onNavigateUp else null,
+                            onOpenSettings = openSettings,
                         )
                         is GalleryDestination.PhotoConfigEdit -> {
                             val existing = destination.id?.let { id ->
@@ -408,6 +416,7 @@ fun AccessHome(
                                 cellBounds = cellBounds,
                                 hiddenItemId = hiddenItemId,
                                 closingItemId = closingItemId,
+                                onOpenSettings = openSettings,
                             )
                         }
                     }

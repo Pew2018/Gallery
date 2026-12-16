@@ -308,6 +308,51 @@ class GalleryBackNavTest {
     }
 
     @Test
+    fun predictiveBackToPhotosOpensTheBrowsedConfig() {
+        val photosFirst = listOf(HomeNavSlot.Photos, HomeNavSlot.All)
+        val trip = PhotoConfig(id = "1", name = "Trip", sources = emptyList())
+        val home = startupDestination(photosFirst, listOf(trip), lastOpenedPhotoConfigId = "1")
+        assertEquals(GalleryDestination.PhotoConfigView("1", "Trip"), home)
+        assertEquals(
+            GalleryDestination.PhotoConfigView("1", "Trip") to emptyList<GalleryDestination>(),
+            resolveNavigateUp(
+                GalleryDestination.AllContent,
+                emptyList(),
+                photosFirst,
+                home = home,
+            ),
+        )
+        assertEquals(
+            GalleryDestination.PhotoConfigView("1", "Trip") to emptyList<GalleryDestination>(),
+            resolveNavigateUp(
+                GalleryDestination.Favorites,
+                emptyList(),
+                photosFirst,
+                home = home,
+            ),
+        )
+        // The grid is the leftmost root, so the gesture leaves the app.
+        assertNull(
+            resolveNavigateUp(
+                GalleryDestination.PhotoConfigView("1", "Trip"),
+                emptyList(),
+                photosFirst,
+                home = home,
+            ),
+        )
+        // Nothing saved: the list is the home, same as a tap on the slot.
+        assertEquals(
+            GalleryDestination.Photos to emptyList<GalleryDestination>(),
+            resolveNavigateUp(
+                GalleryDestination.AllContent,
+                emptyList(),
+                photosFirst,
+                home = GalleryDestination.Photos,
+            ),
+        )
+    }
+
+    @Test
     fun photosTabOpensTheGridWithNothingUnderIt() {
         val trip = PhotoConfig(id = "1", name = "Trip")
         val grid = GalleryDestination.PhotoConfigView("1", "Trip") to emptyList<GalleryDestination>()
