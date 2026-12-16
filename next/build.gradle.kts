@@ -38,7 +38,7 @@ val baseVersionCode = (rootProject.findProperty("VERSION_CODE") as String).toInt
 val releaseVersionName = rootProject.findProperty("VERSION_NAME") as String
 
 android {
-    // Kotlin/Java package stays under .next; shipping applicationId is the classic id (phase 13).
+    // Kotlin package and the installed application id.
     namespace = "org.fossify.gallery.next"
 
     // Compose 1.13 / material3 1.5.0 declare minCompileSdk=37 with minor API level 1.

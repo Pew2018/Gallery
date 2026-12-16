@@ -2,7 +2,7 @@
 
 Gallery 是 Android 相册。用户看到的名字是 Gallery。浏览、整理、编辑都在本机完成。
 
-源码在 `next/`，只有这一个模块。Kotlin 包是 `org.fossify.gallery.next`。正式安装包 id 是 `org.fossify.gallery`，debug 在后面加 `.debug`，便于和正式包并排安装。许可是 GPL-3.0（`LICENSE`）。
+源码在 `next/`，只有这一个模块。Kotlin 包和正式安装包 id 都是 `org.fossify.gallery.next`，版本 `1.0.0`。debug 在包名后面加 `.debug`，便于和正式包并排安装。许可是 GPL-3.0（`LICENSE`）。
 
 当前工作是界面精修和新功能。行为以现在的代码为准。
 
