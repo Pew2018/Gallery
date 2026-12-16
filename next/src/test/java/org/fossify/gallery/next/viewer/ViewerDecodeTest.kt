@@ -41,4 +41,21 @@ class ViewerDecodeTest {
         assertTrue(VIEWER_HIRES_ZOOM_SCALE > 1f)
         assertTrue(VIEWER_HIRES_ZOOM_SCALE < 2f)
     }
+
+    @Test
+    fun viewerSampleHalvesWhenTheCoverSamplerWouldNot() {
+        // 4032 asked for 2048: the cover sampler stays at 1 because half would
+        // land under the target. The viewer still halves.
+        assertEquals(2, viewerSampleSize(4032, 3024, 2048))
+        assertEquals(4, viewerSampleSize(8000, 6000, 2048))
+        assertEquals(1, viewerSampleSize(100, 80, 2048))
+        assertEquals(1, viewerSampleSize(0, 3024, 2048))
+    }
+
+    @Test
+    fun hiResTargetFollowsTheCommittedScaleAndTheFile() {
+        assertEquals(3840, viewerHiResDecodeTarget(1080, 2400, 1.6f, 4032))
+        assertEquals(4032, viewerHiResDecodeTarget(1080, 2400, 3f, 4032))
+        assertEquals(VIEWER_HIRES_DECODE_MAX, viewerHiResDecodeTarget(1080, 2400, 4f, 12000))
+    }
 }

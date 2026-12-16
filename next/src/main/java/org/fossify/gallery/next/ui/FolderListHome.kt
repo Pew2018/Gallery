@@ -886,6 +886,9 @@ private fun AlbumCover(
     } else {
         CoverThumbnail(
             path = album.coverPath,
+            mediaStoreId = album.coverMediaStoreId,
+            video = album.coverIsVideo,
+            modifiedAt = album.modifiedAt,
             modifier = modifier,
             cornerRadius = cornerRadius,
         )

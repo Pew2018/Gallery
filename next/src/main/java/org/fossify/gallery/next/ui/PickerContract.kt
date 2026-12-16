@@ -74,6 +74,8 @@ data class TransferPending(
     val destination: String = "",
     /** Number of incoming names that already exist in [destination]. */
     val conflicts: Int = 0,
+    /** Source paths that collide, in incoming order. Empty until the check runs. */
+    val colliding: List<String> = emptyList(),
 )
 
 /** An album copy/move waiting for the picker's answer. */

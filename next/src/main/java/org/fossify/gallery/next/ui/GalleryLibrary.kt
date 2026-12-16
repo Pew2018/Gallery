@@ -426,6 +426,15 @@ internal fun GalleryLibrary(
                                 Toast.LENGTH_SHORT,
                             ).show()
                         }
+                        if (change is MediaChange.Rotate || change is MediaChange.Resize) {
+                            val touched = when (change) {
+                                is MediaChange.Rotate -> change.paths
+                                is MediaChange.Resize -> change.paths
+                                else -> emptyList()
+                            }
+                            touched.forEach { evictViewerBitmaps(it) }
+                            clearCoverThumbnailCache()
+                        }
                         if (change is MediaChange.FixTakenAt) {
                             // The new date only lives in the file's EXIF until MediaStore
                             // re-reads it, and the index takes its dates from MediaStore. Write
@@ -485,12 +494,18 @@ internal fun GalleryLibrary(
      * sheet offers one decision plus "apply to all".
      */
     fun startTransfer(paths: List<String>, destination: String, move: Boolean) {
-        val collisions = collisionNames(paths, File(destination))
-        if (collisions.isEmpty()) {
+        val colliding = collisionPaths(paths, File(destination))
+        if (colliding.isEmpty()) {
             dispatch(if (move) MediaChange.Move(paths, destination) else MediaChange.Copy(paths, destination))
             return
         }
-        pendingConflict = TransferPending(paths, move).copy(destination = destination, conflicts = collisions.size)
+        pendingConflict = TransferPending(
+            paths = paths,
+            move = move,
+            destination = destination,
+            conflicts = colliding.size,
+            colliding = colliding,
+        )
     }
 
     val pickerLauncher = rememberLauncherForActivityResult(
@@ -532,6 +547,7 @@ internal fun GalleryLibrary(
                 sources = paths,
                 move = move,
                 recycleRoot = runtime.recycleRootPath,
+                title = activity.getString(if (move) R.string.picker_title_move else R.string.picker_title_copy),
             ).toIntent(activity),
         )
     }
@@ -546,6 +562,7 @@ internal fun GalleryLibrary(
                 sources = paths,
                 move = false,
                 recycleRoot = runtime.recycleRootPath,
+                title = activity.getString(R.string.picker_title_copy),
             ).toIntent(activity),
         )
     }
@@ -559,6 +576,7 @@ internal fun GalleryLibrary(
                 sources = paths,
                 move = true,
                 recycleRoot = runtime.recycleRootPath,
+                title = activity.getString(R.string.picker_title_move),
             ).toIntent(activity),
         )
     }
@@ -874,7 +892,11 @@ internal fun GalleryLibrary(
                             onViewerPrefs = { next ->
                                 viewerPrefsScope.launch { runtime.viewerPreferences.update { next } }
                             },
-                            onEditorSaved = { runtime.repository.refresh() },
+                            onEditorSaved = {
+                                clearCoverThumbnailCache()
+                                clearViewerBitmapCache()
+                                runtime.repository.refresh()
+                            },
                             onClose = {
                                 viewerViewModel.close()
                                 activity.finish()
@@ -1488,18 +1510,26 @@ internal fun GalleryLibrary(
                         ConflictSheet(
                             count = transfer.conflicts,
                             onDismiss = { pendingConflict = null },
-                            onDecide = { policy, _ ->
-                                pendingConflict = null
-                                dispatch(
-                                    if (transfer.move) {
-                                        MediaChange.Move(transfer.paths, transfer.destination, policy)
-                                    } else {
-                                        MediaChange.Copy(transfer.paths, transfer.destination, policy)
-                                    },
-                                )
+                            onDecide = { policy, applyAll ->
+                                val (batch, rest) = conflictBatch(transfer.paths, transfer.colliding, applyAll)
+                                pendingConflict = if (rest.isEmpty()) {
+                                    null
+                                } else {
+                                    transfer.copy(paths = rest, conflicts = rest.size, colliding = rest)
+                                }
+                                if (batch.isNotEmpty()) {
+                                    dispatch(
+                                        if (transfer.move) {
+                                            MediaChange.Move(batch, transfer.destination, policy)
+                                        } else {
+                                            MediaChange.Copy(batch, transfer.destination, policy)
+                                        },
+                                    )
+                                }
                                 // The grid closes its own selection after a transfer; this path
-                                // only fires for the album list and the "more" sheet.
-                                selection = noSelection(selection.scope)
+                                // only fires for the album list and the "more" sheet. A per-file
+                                // walk keeps the selection until the last collision is decided.
+                                if (rest.isEmpty()) selection = noSelection(selection.scope)
                             },
                         )
                     }
@@ -1513,7 +1543,11 @@ internal fun GalleryLibrary(
                             onViewerPrefs = { next ->
                                 viewerPrefsScope.launch { runtime.viewerPreferences.update { next } }
                             },
-                            onEditorSaved = { runtime.repository.refresh() },
+                            onEditorSaved = {
+                                clearCoverThumbnailCache()
+                                clearViewerBitmapCache()
+                                runtime.repository.refresh()
+                            },
                             onClose = { viewerViewModel.close() },
                             // The viewer keeps its back callback while it closes. A press
                             // inside that flight is reported here instead of reaching the

@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -104,6 +105,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -189,7 +191,10 @@ import org.fossify.gallery.next.viewer.VideoPlayAction
 import org.fossify.gallery.next.viewer.nextPlayAction
 import org.fossify.gallery.next.viewer.VIDEO_SPEED_CHOICES
 import org.fossify.gallery.next.viewer.applyCutoutPreference
+import org.fossify.gallery.next.viewer.HOLD_2X_MS
 import org.fossify.gallery.next.viewer.beginHold2x
+import org.fossify.gallery.next.viewer.hold2xStarts
+import org.fossify.gallery.next.viewer.scrubbedPosition
 import org.fossify.gallery.next.viewer.ZOOM_ANIM_MS
 import org.fossify.gallery.next.viewer.ZOOM_SETTLE_SCALE
 import org.fossify.gallery.next.viewer.DISMISS_FAST_VELOCITY_DP
@@ -419,6 +424,7 @@ fun ViewerScreen(
     // stays a separate animation: the gesture path starts it from the finger's radius,
     // while the button path starts it from the cell's.
     var flight by remember { mutableStateOf<FlightFrame?>(null) }
+    val flightClock = remember { FlightClock() }
     var orientedSize by remember { mutableStateOf(IntSize.Zero) }
     var photoAlpha by remember { mutableFloatStateOf(1f) }
     var heroFit by remember { mutableStateOf<ViewerRect?>(null) }
@@ -577,21 +583,39 @@ fun ViewerScreen(
         spec: AnimationSpec<Float>,
     ) {
         val scrimStart = liveScrim
-        flight = flightFrame(cell, from, aspect, 1f)
+        flightClock.cell = cell
+        flightClock.fit = from
+        flightClock.aspect = aspect
+        flightClock.scrimFromProgress = false
+        flightClock.progress.snapTo(1f)
+        flightClock.scrim.snapTo(scrimStart)
+        flightClock.corner.snapTo(startCorner)
+        flight = null
+        flightClock.driving = true
         val started = System.nanoTime()
-        animate(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = spec,
-        ) { t, _ ->
-            flight = flightFrame(cell, from, aspect, 1f - t)
-            clipRadius = lerpUnit(startCorner, cellCornerDp, t)
-            liveScrim = closeMatteAlpha(scrimStart, System.nanoTime() - started)
+        try {
+            coroutineScope {
+                launch {
+                    flightClock.progress.animateTo(0f, spec)
+                }
+                launch {
+                    while (flightClock.progress.value > 0.001f) {
+                        val t = (1f - flightClock.progress.value).coerceIn(0f, 1f)
+                        flightClock.corner.snapTo(lerpUnit(startCorner, cellCornerDp, t))
+                        flightClock.scrim.snapTo(closeMatteAlpha(scrimStart, System.nanoTime() - started))
+                        withFrameNanos { }
+                    }
+                }
+            }
+        } finally {
+            flightClock.progress.snapTo(0f)
+            flightClock.corner.snapTo(cellCornerDp)
+            flightClock.scrim.snapTo(0f)
+            liveScrim = 0f
+            clipRadius = cellCornerDp
         }
-        // The spring stops inside its threshold. Publish the cell itself before the
-        // thumbnail comes back, so the last drawn frame is the one the grid will show.
-        flight = flightFrame(cell, from, aspect, 0f)
-        clipRadius = cellCornerDp
+        // The spring stops inside its threshold. The last drawn frame is the cell
+        // the grid will show.
         val landing = handOff
         if (landing != null) {
             // The cell has been this photo's placeholder for the whole flight. Restore
@@ -707,8 +731,8 @@ fun ViewerScreen(
     // Opening only. A close clears the cell through `clearingLandingCell` instead, which
     // lands in the same frame the close starts: this flag is driven by a rendered frame, so
     // it is always one frame late and the thumbnail would linger into the animation (D074).
-    LaunchedEffect(flight != null, closing) {
-        handOff?.flightVisible = flight != null && !closing
+    LaunchedEffect(flight != null, flightClock.driving, closing) {
+        handOff?.flightVisible = (flight != null || flightClock.driving) && !closing
     }
     DisposableEffect(Unit) {
         onDispose { handOff?.flightVisible = false }
@@ -966,6 +990,15 @@ fun ViewerScreen(
                 return@LaunchedEffect
             }
             val hero = session.heroCell
+            if (orientedSize.width <= 0) {
+                val openedItem = session.ids.getOrNull(openedPage)?.let { itemsById[it] }
+                if (openedItem != null && openedItem.kind != MediaKind.Video) {
+                    val seeded = withContext(Dispatchers.IO) { readOrientedImageSize(openedItem.id) }
+                    if (seeded != null && orientedSize.width <= 0 && !closing) {
+                        orientedSize = IntSize(seeded.first, seeded.second)
+                    }
+                }
+            }
             // Small bounded wait: the page reports its oriented size from disk.
             val ready = withTimeoutOrNull(OPEN_FLIGHT_WAIT_MS) {
                 snapshotFlow { fitReady || orientedSize.width > 0 }.first { it }
@@ -1005,24 +1038,29 @@ fun ViewerScreen(
                 fallbackSidePx = fallbackCellSide(),
             )
             val aspect = photoAspect(orientedSize, fit)
+            flightClock.cell = cell
+            flightClock.fit = fit
+            flightClock.aspect = aspect
+            flightClock.scrimFromProgress = true
+            flightClock.openCornerStart = cellCornerDp
             try {
-                animate(
-                    initialValue = 0f,
-                    targetValue = 1f,
-                    // Container transform (thumb -> full screen): default spatial spring.
-                    // The curve that was here is the same shape the token encodes.
-                    animationSpec = motion.defaultSpatialSpec<Float>(),
-                ) { t, _ ->
-                    if (!closing) {
-                        flight = flightFrame(cell, fit, aspect, t)
-                        liveScrim = t
-                        clipRadius = lerpUnit(cellCornerDp, 0f, t)
-                    }
+                flightClock.progress.snapTo(0f)
+                flightClock.driving = true
+                // Critically damped, same family as the close. The expressive spatial
+                // spring travels past 1, and clamping that overshoot kicks the photo.
+                flightClock.progress.animateTo(1f, CloseFlightSpec) {
+                    if (closing) throw CancellationException()
                 }
+            } catch (_: CancellationException) {
+                if (!closing) throw CancellationException()
             } finally {
                 // Reached on completion AND on cancellation. Skipped when a close
                 // flight already took over, so it cannot force the scrim back to 1.
-                if (!closing) settleOpenFlight()
+                if (!closing) {
+                    flightClock.driving = false
+                    flightClock.scrimFromProgress = false
+                    settleOpenFlight()
+                }
             }
         }
         // 尺寸/内边距变化时，fit 从旧值 165ms 过渡到新值（文档 §6.2），避免瞬间跳位。
@@ -1034,7 +1072,7 @@ fun ViewerScreen(
                 fitHolder[0] = target
                 return@LaunchedEffect
             }
-            if (flight != null || closing) {
+            if (flight != null || closing || flightClock.driving) {
                 fitHolder[0] = target
                 return@LaunchedEffect
             }
@@ -1065,7 +1103,7 @@ fun ViewerScreen(
             closing = closing,
             predictiveProgress = 0f,
             dismissProgress = dismissP,
-            closeFade = liveScrim,
+            closeFade = if (flightClock.driving) 1f else liveScrim,
         )
         // Shared with the transport band, including the open scrim: the band
         // fades in with the other bars during the flight and is already opaque
@@ -1076,15 +1114,17 @@ fun ViewerScreen(
             animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
             label = "viewer-chrome",
         )
+        val chromeScrim = if (flightClock.driving) 1f else liveScrim
         val chromePaintAlpha =
-            (chromeAlpha * liveScrim * (1f - dismissP).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+            (chromeAlpha * chromeScrim * (1f - dismissP).coerceIn(0f, 1f)).coerceIn(0f, 1f)
         val chromeInteractive = chromeVisible && !closing
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
                     val dismissFade = (1f - dismissP).coerceIn(0f, 1f)
-                    alpha = (liveScrim * dismissFade).coerceIn(0f, 1f)
+                    val scrim = flightClock.drawnScrim(liveScrim)
+                    alpha = (scrim * dismissFade).coerceIn(0f, 1f)
                 }
                 .background(mediaBackdrop.color),
         )
@@ -1099,6 +1139,7 @@ fun ViewerScreen(
                     path = item.id,
                     mediaStoreId = item.mediaStoreId,
                     video = item.kind == MediaKind.Video,
+                    modifiedAt = item.modifiedAt,
                 )
             }
         }
@@ -1121,17 +1162,21 @@ fun ViewerScreen(
             val item = liveItem ?: lastShownItems[id]
             val isCurrent = page == pagerState.currentPage
             val pageAlpha = if (isCurrent) photoAlpha else neighborAlpha
+            val pageFollowsClock = !isCurrent && closing && flightClock.driving
             val pageModifier = Modifier
                 .fillMaxSize()
                 .then(
-                    if (pageAlpha < 0.999f) {
-                        Modifier.graphicsLayer { alpha = pageAlpha }
+                    if (pageAlpha < 0.999f || pageFollowsClock) {
+                        Modifier.graphicsLayer {
+                            val scrim = if (pageFollowsClock) flightClock.drawnScrim(liveScrim) else 1f
+                            alpha = pageAlpha * scrim
+                        }
                     } else {
                         Modifier
                     },
                 )
             val pagePose = if (isCurrent) posedFrame else null
-            val revealMedia = pagePose != null || transitionSettled
+            val revealMedia = pagePose != null || transitionSettled || (isCurrent && flightClock.driving)
             if (item == null) {
                 MissingPage(
                     modifier = pageModifier,
@@ -1148,7 +1193,7 @@ fun ViewerScreen(
                     // Stay on the player until the flight frame exists. Tearing it down
                     // when `closing` flips, and only then waiting on the grid, swaps
                     // the surface for a cover while the matte is still up (D075).
-                    playback = isCurrent && transitionSettled && pagePose == null,
+                    playback = isCurrent && transitionSettled && pagePose == null && !flightClock.driving,
                     chromeVisible = chromeInteractive,
                     chromeAlpha = chromePaintAlpha,
                     onToggleChrome = ::toggleChrome,
@@ -1161,6 +1206,7 @@ fun ViewerScreen(
                         0.dp
                     },
                     flightFrame = pagePose,
+                    flightClock = if (isCurrent) flightClock else null,
                     clipRadiusDp = if (isCurrent) poseCorner else 0f,
                     shadowElevationDp = if (isCurrent) closeElevation else 0f,
                     reveal = revealMedia,
@@ -1189,15 +1235,16 @@ fun ViewerScreen(
                     dismissRangePx = dismissRangePx,
                     contentTopPx = mediaTopPx,
                     flightFrame = pagePose,
+                    flightClock = if (isCurrent) flightClock else null,
                     clipRadiusDp = if (isCurrent) poseCorner else 0f,
                     shadowElevationDp = if (isCurrent) closeElevation else 0f,
                     reveal = revealMedia,
                     // A close already has the decoded photo on screen. The cover under
                     // it is a second crop of a different bitmap; the two disagree by
                     // a pixel as the window moves, which reads as flicker (D075).
-                    drawCover = !(closing && pagePose != null),
+                    drawCover = !(closing && (pagePose != null || flightClock.driving)),
                     crossfadeDecoded = transitionSettled && posed == null &&
-                        !pagerState.isScrollInProgress,
+                        !flightClock.driving && !pagerState.isScrollInProgress,
                     onOrientedSize = { size ->
                         pageSizes[id] = size
                         if (isCurrent) orientedSize = size
@@ -1247,7 +1294,8 @@ fun ViewerScreen(
         // transport band uses, so the three bars hide and show together.
         run {
             fun chromeFade(): Modifier = Modifier.graphicsLayer {
-                alpha = chromePaintAlpha
+                val scrim = flightClock.drawnScrim(liveScrim)
+                alpha = (chromeAlpha * scrim * (1f - dismissP).coerceIn(0f, 1f)).coerceIn(0f, 1f)
             }
             // D051: a docked band, not a floating pill. Full width, a 64dp content band,
             // the status inset outside the band but inside the surface, and a hairline on
@@ -1692,6 +1740,7 @@ private fun ImagePage(
     /** Top of the page box inside the viewer: the docked top bar sits above it. */
     contentTopPx: Float,
     flightFrame: FlightFrame?,
+    flightClock: FlightClock? = null,
     clipRadiusDp: Float,
     shadowElevationDp: Float,
     reveal: Boolean,
@@ -1719,9 +1768,9 @@ private fun ImagePage(
     // swaps in the high-resolution copy. Latched: zooming back out keeps it, so
     // a pinch in and out does not decode the same file twice.
     var hiRes by remember(item.id) { mutableStateOf(false) }
-    // Decode starts when a zoom is committed. The page still shows the base bitmap
-    // until [VIEWER_HIRES_ZOOM_SCALE]; the swap itself waits for the next frame.
+    // Decode starts when a zoom is committed, not while the pinch is still moving.
     var hiResRequested by remember(item.id) { mutableStateOf(false) }
+    var hiResScale by remember(item.id) { mutableFloatStateOf(VIEWER_HIRES_ZOOM_SCALE) }
     var hiResBitmap by remember(item.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var viewSize by remember(item.id) { mutableStateOf(IntSize.Zero) }
     var imageSize by remember(item.id) { mutableStateOf(IntSize.Zero) }
@@ -1745,9 +1794,11 @@ private fun ImagePage(
     } else {
         ViewerRect.Zero
     }
+    val clockFlying = flightClock?.driving == true && flightFrame == null
     val photoRect = when {
         // The flight is computed in viewer space; this page starts below the docked bar.
         flightFrame != null -> flightFrame.rect.offsetBy(0f, -contentTopPx)
+        clockFlying -> flightClock?.layoutRect(contentTopPx) ?: ViewerRect.Zero
         reveal -> fitted
         else -> ViewerRect.Zero
     }
@@ -1837,14 +1888,21 @@ private fun ImagePage(
 
     LaunchedEffect(item.id, isCurrent) {
         if (!isCurrent) return@LaunchedEffect
+        var seenZoom = false
         snapshotFlow { scale.value >= VIEWER_HIRES_ZOOM_SCALE }.collect { zoomed ->
-            if (zoomed) hiRes = true
+            if (zoomed) seenZoom = true
+            hiRes = zoomed
+            if (!zoomed && seenZoom) {
+                seenZoom = false
+                hiResBitmap = null
+                hiResRequested = false
+            }
         }
     }
 
-    LaunchedEffect(item.id, isCurrent, rotation, flightFrame != null) {
+    LaunchedEffect(item.id, isCurrent, rotation, flightFrame != null, clockFlying) {
         if (!isCurrent) return@LaunchedEffect
-        val flying = flightFrame != null
+        val flying = flightFrame != null || clockFlying
         // Scale and pan are read here, not during composition, so a pinch sample
         // updates the editor rect without recomposing the page.
         snapshotFlow {
@@ -1867,14 +1925,21 @@ private fun ImagePage(
     }
 
     val context = LocalContext.current
-    LaunchedEffect(item.id, hiResRequested) {
-        if (!hiResRequested || hiResBitmap != null) return@LaunchedEffect
+    LaunchedEffect(item.id, hiResRequested, hiResScale) {
+        if (!hiResRequested) return@LaunchedEffect
         val metrics = context.resources.displayMetrics
-        val target = viewerHiResDecodeTarget(metrics.widthPixels, metrics.heightPixels)
+        val file = withContext(Dispatchers.IO) { readOrientedImageSize(item.id) }
+        val fileLong = if (file == null) 0 else maxOf(file.first, file.second)
+        val target = viewerHiResDecodeTarget(
+            metrics.widthPixels,
+            metrics.heightPixels,
+            hiResScale,
+            fileLong,
+        )
         val decoded = loadViewerBitmap(item.id, target, cache = false) ?: return@LaunchedEffect
         val ready = withContext(Dispatchers.IO) { promoteViewerBitmap(decoded) }
         withFrameNanos { }
-        hiResBitmap = ready
+        if (hiResRequested) hiResBitmap = ready
     }
 
     LaunchedEffect(oneToOneTick, isCurrent, imageSize, viewSize) {
@@ -1886,7 +1951,10 @@ private fun ImagePage(
             viewWidthPx = photoRect.width,
             viewHeightPx = photoRect.height,
         ).coerceIn(1f, PINCH_MAX_SCALE)
-        if (target >= VIEWER_HIRES_ZOOM_SCALE) hiResRequested = true
+        if (target >= VIEWER_HIRES_ZOOM_SCALE) {
+            hiResScale = target
+            hiResRequested = true
+        }
         val zoomed = offsetAfterZoomAbout(
             currentScale = scale.value.coerceAtLeast(0.01f),
             targetScale = target,
@@ -2057,7 +2125,6 @@ private fun ImagePage(
                             val centroid = event.calculateCentroid()
                             if (classified == ViewerGestureMode.Zoom) {
                                 zooming = true
-                                if (!hiResRequested) hiResRequested = true
                                 val next = stepScale(liveScale, zoomChange)
                                 applyPinchScale(next, centroid, box)
                                 val pan = event.calculatePan()
@@ -2170,7 +2237,6 @@ private fun ImagePage(
                                     ZoomRelease.ZoomAbout -> {
                                         pendingTap?.cancel()
                                         pendingTap = null
-                                        hiResRequested = true
                                         val focal = pageFocal(origin, box, liveScale, liveX, liveY)
                                         val target = doubleTapTargetScale(
                                             computeOneToOneScale(
@@ -2198,6 +2264,10 @@ private fun ImagePage(
                                             viewWidthPx = viewportWidth(box.width),
                                             viewHeightPx = viewportHeight(box.height),
                                         )
+                                        if (target >= VIEWER_HIRES_ZOOM_SCALE) {
+                                            hiResScale = target
+                                            hiResRequested = true
+                                        }
                                         animateSettledPose(target, clamped)
                                     }
                                     ZoomRelease.ArmTap -> {
@@ -2226,6 +2296,10 @@ private fun ImagePage(
                                 gesturePose.dismiss.y,
                                 gesturePose.rangePx,
                             )
+                            if (liveScale >= VIEWER_HIRES_ZOOM_SCALE) {
+                                hiResScale = liveScale
+                                hiResRequested = true
+                            }
                             when (
                                 classifyViewerRelease(
                                     scale = liveScale,
@@ -2323,7 +2397,12 @@ private fun ImagePage(
             },
     ) {
         if (photoRect.width > 1f && photoRect.height > 1f) {
-            val flying = flightFrame != null
+            val flying = flightFrame != null || clockFlying
+            val cropSource: (() -> CropWindow)? = if (clockFlying && flightClock != null) {
+                { flightClock.drawnCrop() }
+            } else {
+                null
+            }
             Box(
                 modifier = Modifier
                     .offset { IntOffset(photoRect.left.roundToInt(), photoRect.top.roundToInt()) }
@@ -2338,13 +2417,15 @@ private fun ImagePage(
                     }
                     .graphicsLayer {
                         alpha = if (photoHidden) 0f else 1f
+                        transformOrigin = TransformOrigin.Center
+                        val pose = if (clockFlying && flightClock != null) flightClock.drawPose(contentTopPx) else null
                         val zoom = if (flying) 1f else scale.value
-                        scaleX = zoom
-                        scaleY = zoom
-                        translationX = if (flying) 0f else offsetX.value
-                        translationY = if (flying) 0f else offsetY.value
+                        scaleX = (pose?.scaleX ?: 1f) * zoom
+                        scaleY = (pose?.scaleY ?: 1f) * zoom
+                        translationX = pose?.translationX ?: if (flying) 0f else offsetX.value
+                        translationY = pose?.translationY ?: if (flying) 0f else offsetY.value
                         rotationZ = rotation.toFloat()
-                        val radius = clipRadiusDp
+                        val radius = pose?.cornerDp ?: clipRadiusDp
                         if (radius > 0.5f) {
                             shape = RoundedCornerShape(radius.dp)
                             clip = true
@@ -2365,7 +2446,8 @@ private fun ImagePage(
                         // In flight the cover is drawn through the same source window as the
                         // decoded page, so the first frame is the cell's crop, not a letterbox.
                         contentScale = ContentScale.Crop,
-                        crop = flightFrame?.crop,
+                        crop = if (cropSource == null) flightFrame?.crop else null,
+                        cropSource = cropSource,
                         cornerRadius = 0.dp,
                         drawPlaceholder = false,
                         // A hashed light placeholder would glare on a dark matte.
@@ -2387,7 +2469,8 @@ private fun ImagePage(
                         crossfade = crossfadeDecoded,
                         hiRes = hiRes,
                         hiResBitmap = hiResBitmap,
-                        crop = if (flying) flightFrame?.crop else null,
+                        crop = if (flying && cropSource == null) flightFrame?.crop else null,
+                        cropSource = if (flying) cropSource else null,
                         modifier = Modifier.fillMaxSize(),
                         onFailed = { failed = true },
                     )
@@ -2407,6 +2490,7 @@ private fun DecodedMedia(
     hiResBitmap: android.graphics.Bitmap? = null,
     /** Source window while the page is flying; null when it is settled. */
     crop: CropWindow?,
+    cropSource: (() -> CropWindow)? = null,
     modifier: Modifier = Modifier,
     onFailed: () -> Unit,
 ) {
@@ -2425,6 +2509,7 @@ private fun DecodedMedia(
                 displayed = if (hiRes) hiResBitmap else null,
                 crossfade = crossfade,
                 crop = crop,
+                cropSource = cropSource,
                 modifier = modifier,
                 onFailed = onFailed,
             )
@@ -2442,7 +2527,7 @@ private fun DecodedMedia(
             // A platform ImageView can only fit or fill, not take a source window, so
             // during a flight the (cropped) cover carries the motion and the animated
             // page snaps in on landing.
-            if (crop == null) {
+            if (crop == null && cropSource == null) {
                 AndroidView(
                     factory = { ctx ->
                         ImageView(ctx).apply {
@@ -2472,6 +2557,7 @@ private fun DecodedMedia(
                 displayed = if (hiRes) hiResBitmap else null,
                 crossfade = crossfade,
                 crop = crop,
+                cropSource = cropSource,
                 modifier = modifier,
                 onFailed = onFailed,
             )
@@ -2495,6 +2581,7 @@ private fun ViewerBitmapMedia(
     displayed: android.graphics.Bitmap?,
     crossfade: Boolean,
     crop: CropWindow?,
+    cropSource: (() -> CropWindow)? = null,
     modifier: Modifier,
     onFailed: () -> Unit,
 ) {
@@ -2508,12 +2595,23 @@ private fun ViewerBitmapMedia(
         }
     }
     RevealedCropBitmap(
-        bitmap = displayed ?: bitmap,
+        bitmap = bitmap,
         contentDescription = item.displayName,
         crossfade = crossfade,
         crop = crop,
+        cropSource = cropSource,
         modifier = modifier,
     )
+    if (displayed != null) {
+        RevealedCropBitmap(
+            bitmap = displayed,
+            contentDescription = item.displayName,
+            crossfade = true,
+            crop = crop,
+            cropSource = cropSource,
+            modifier = modifier,
+        )
+    }
 }
 
 @Composable
@@ -2522,6 +2620,7 @@ private fun RevealedCropBitmap(
     contentDescription: String,
     crossfade: Boolean,
     crop: CropWindow?,
+    cropSource: (() -> CropWindow)? = null,
     modifier: Modifier,
 ) {
     val image = remember(bitmap) { bitmap?.asImageBitmap() }
@@ -2541,6 +2640,7 @@ private fun RevealedCropBitmap(
             contentDescription = contentDescription,
             alpha = reveal.value,
             crop = crop,
+            cropSource = cropSource,
             modifier = modifier,
         )
     }
@@ -2553,6 +2653,7 @@ private fun ContainImage(
     alpha: Float,
     /** Source window, or null to fit the whole photo inside the box. */
     crop: CropWindow?,
+    cropSource: (() -> CropWindow)? = null,
     modifier: Modifier,
 ) {
     Canvas(
@@ -2561,10 +2662,11 @@ private fun ContainImage(
             .semantics { this.contentDescription = contentDescription },
     ) {
         if (size.width <= 1f || size.height <= 1f || bitmap.width <= 0 || bitmap.height <= 0) return@Canvas
-        if (crop != null) {
+        val window = cropSource?.invoke() ?: crop
+        if (window != null) {
             // A crop always fills the box, so the letterbox is what moves during a
             // flight instead of the photo being squeezed (D065).
-            drawImageCropped(bitmap, crop)
+            drawImageCropped(bitmap, window)
             return@Canvas
         }
         val imageAspect = bitmap.width.toFloat() / bitmap.height.toFloat()
@@ -2638,9 +2740,13 @@ private fun VideoTransportChrome(
     onPreviousFrame: () -> Unit,
     onNextFrame: () -> Unit,
     onExportFrame: () -> Unit,
+    flightClock: FlightClock? = null,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier.graphicsLayer { alpha = chromeAlpha }) {
+    Box(modifier = modifier.graphicsLayer {
+        val scrim = flightClock?.drawnScrim(1f) ?: 1f
+        alpha = chromeAlpha * if (flightClock?.driving == true) scrim else 1f
+    }) {
         MaterialTheme(colorScheme = backdrop.chromeScheme ?: MaterialTheme.colorScheme) {
             VideoPlaybackBar(
                 positionMs = positionMs,
@@ -2692,6 +2798,7 @@ private fun VideoPage(
     /** Height kept free at the bottom for the transport band. */
     transportInset: Dp,
     flightFrame: FlightFrame?,
+    flightClock: FlightClock? = null,
     clipRadiusDp: Float,
     shadowElevationDp: Float,
     reveal: Boolean,
@@ -2738,10 +2845,12 @@ private fun VideoPage(
     // same prefs the current page writes, so a swipe does not show a stale toggle.
     LaunchedEffect(prefs.videoMuted) { bandMuted = prefs.videoMuted }
     LaunchedEffect(prefs.videoLoop) { bandLooping = prefs.videoLoop }
-    val frame = flightFrame?.rect
+    val clockFlying = flightClock?.driving == true && flightFrame == null
+    val frame = flightFrame?.rect ?: if (clockFlying) flightClock?.layoutRect(contentTopPx) else null
     val framed = if (frame != null && frame.width > 1f && frame.height > 1f) {
         // Viewer space → this page's space, which starts below the docked top bar.
-        val rect = frame.offsetBy(0f, -contentTopPx)
+        // A clock flight lays the stage out at the fit rect and moves it in draw.
+        val rect = if (clockFlying) frame else frame.offsetBy(0f, -contentTopPx)
         Modifier
             .offset { IntOffset(rect.left.roundToInt(), rect.top.roundToInt()) }
             .size(
@@ -2749,8 +2858,17 @@ private fun VideoPage(
                 height = with(density) { rect.height.toDp() },
             )
             .graphicsLayer {
-                if (clipRadiusDp > 0.5f) {
-                    shape = RoundedCornerShape(clipRadiusDp.dp)
+                transformOrigin = TransformOrigin.Center
+                val pose = if (clockFlying) flightClock?.drawPose(contentTopPx) else null
+                if (pose != null) {
+                    scaleX = pose.scaleX
+                    scaleY = pose.scaleY
+                    translationX = pose.translationX
+                    translationY = pose.translationY
+                }
+                val radius = pose?.cornerDp ?: clipRadiusDp
+                if (radius > 0.5f) {
+                    shape = RoundedCornerShape(radius.dp)
                     clip = true
                 }
                 if (shadowElevationDp > 0f) {
@@ -2775,13 +2893,18 @@ private fun VideoPage(
     // fitting a video-aspect box inside the frame would letterbox it inside the
     // thumbnail, which is the jump this change removes (D065).
     val mediaRect = when {
-        flightFrame != null -> Modifier.fillMaxSize()
+        flightFrame != null || clockFlying -> Modifier.fillMaxSize()
         mediaAspect > 0f -> Modifier.aspectRatio(mediaAspect)
         else -> Modifier.fillMaxSize()
     }
     // The matte belongs to the settled stage; in flight it would be a growing rectangle
     // of the window colour drawn on top of the cell (D068).
-    val stageMatte = if (flightFrame == null) Modifier.background(backdrop.color) else Modifier
+    val stageMatte = if (flightFrame == null && !clockFlying) Modifier.background(backdrop.color) else Modifier
+    val videoCropSource: (() -> CropWindow)? = if (clockFlying && flightClock != null) {
+        { flightClock.drawnCrop() }
+    } else {
+        null
+    }
     if (!playback) {
         // Behind the cover: a thumbnail flying through the bottom edge stays
         // whole instead of being cut by the band.
@@ -2818,6 +2941,7 @@ private fun VideoPage(
                     bandLooping = next
                     onViewerPrefs(prefs.copy(videoLoop = next))
                 },
+                flightClock = flightClock,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
@@ -2830,7 +2954,8 @@ private fun VideoPage(
                 mediaStoreId = item.mediaStoreId,
                 video = true,
                 contentScale = ContentScale.Fit,
-                crop = flightFrame?.crop,
+                crop = if (videoCropSource == null) flightFrame?.crop else null,
+                cropSource = videoCropSource,
                 cornerRadius = 0.dp,
                 drawPlaceholder = false,
                 placeholderColor = backdrop.color,
@@ -2853,7 +2978,8 @@ private fun VideoPage(
                 mediaStoreId = item.mediaStoreId,
                 video = true,
                 contentScale = ContentScale.Fit,
-                crop = flightFrame?.crop,
+                crop = if (videoCropSource == null) flightFrame?.crop else null,
+                cropSource = videoCropSource,
                 cornerRadius = 0.dp,
                 drawPlaceholder = false,
                 placeholderColor = backdrop.color,
@@ -2962,9 +3088,14 @@ private fun VideoPage(
     var exporting by remember(item.id) { mutableStateOf(false) }
     val frameClock = remember(item.id) { PinnedFrameClock() }
     val frameScope = rememberCoroutineScope()
-    fun seekVideo(position: Long) {
+    var scrubbing by remember(item.id) { mutableStateOf(false) }
+    fun seekVideo(position: Long, scrub: Boolean = false) {
         frameClock.pinnedMs = null
         positionMs = position
+        if (scrub) {
+            scrubbing = true
+            player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+        }
         player.seekTo(position)
     }
     fun seekExactFrame(position: Long) {
@@ -3059,7 +3190,8 @@ private fun VideoPage(
         while (isCurrent) {
             val polled = player.currentPosition.coerceAtLeast(0L)
             val pinned = frameClock.pinnedMs
-            positionMs = if (frameMode && !player.isPlaying && pinned != null) pinned else polled
+            val playerMs = if (frameMode && !player.isPlaying && pinned != null) pinned else polled
+            positionMs = scrubbedPosition(positionMs, playerMs, scrubbing)
             durationMs = player.duration.coerceAtLeast(0L)
             delay(250)
         }
@@ -3180,15 +3312,32 @@ private fun VideoPage(
                     )
                 }
                 .pointerInput(item.id) {
+                    val slop = viewConfiguration.touchSlop
                     awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
-                        val timedOut = withTimeoutOrNull(500) {
-                            waitForUpOrCancellation()
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val origin = down.position
+                        val started = down.uptimeMillis
+                        var moved = false
+                        var holding = false
+                        while (true) {
+                            val elapsed = SystemClock.uptimeMillis() - started
+                            val budget = if (holding) 60_000L else (HOLD_2X_MS - elapsed).coerceAtLeast(1L)
+                            val event = withTimeoutOrNull(budget) { awaitPointerEvent() }
+                            if (event == null) {
+                                if (!holding && hold2xStarts(SystemClock.uptimeMillis() - started, moved)) {
+                                    holding = true
+                                    holdState = beginHold2x(selectedSpeed)
+                                    player.setPlaybackSpeed(holdPlaybackSpeed(holdState))
+                                    continue
+                                }
+                                break
+                            }
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null || !change.pressed) break
+                            if ((change.position - origin).getDistance() > slop) moved = true
+                            if (holding) change.consume()
                         }
-                        if (timedOut == null) {
-                            holdState = beginHold2x(selectedSpeed)
-                            player.setPlaybackSpeed(holdPlaybackSpeed(holdState))
-                            waitForUpOrCancellation()
+                        if (holding) {
                             holdState = endHold2x(holdState)
                             player.setPlaybackSpeed(holdPlaybackSpeed(holdState))
                         }
@@ -3223,8 +3372,9 @@ private fun VideoPage(
                 exportEnabled = frameActionsEnabled(frameMode, playing, frameTimestamps != null) &&
                     frameCursor >= 0 &&
                     !exporting,
-                onSeek = { seekVideo(it) },
+                onSeek = { seekVideo(it, scrub = true) },
                 onSeekFinished = {
+                    scrubbing = false
                     val stamps = frameTimestamps
                     if (frameMode && !playing && stamps != null) {
                         val index = nearestFrameIndex(stamps, positionMs * 1000L)
@@ -3232,6 +3382,10 @@ private fun VideoPage(
                             frameCursor = index
                             seekExactFrame(frameSeekPositionMs(stamps[index]))
                         }
+                    } else {
+                        player.setSeekParameters(SeekParameters.EXACT)
+                        player.seekTo(positionMs)
+                        player.setSeekParameters(SeekParameters.DEFAULT)
                     }
                 },
                 onSpeed = { speed ->
@@ -3269,6 +3423,7 @@ private fun VideoPage(
                 onPreviousFrame = { stepFrame(-1) },
                 onNextFrame = { stepFrame(1) },
                 onExportFrame = { exportCurrentFrame() },
+                flightClock = flightClock,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }

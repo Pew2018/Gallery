@@ -1,6 +1,7 @@
 package org.fossify.gallery.next.browse
 
 import org.fossify.gallery.next.index.IndexSnapshot
+import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.userdata.FolderUserRecord
 import java.util.Random
 import kotlin.math.sign
@@ -30,6 +31,9 @@ data class PresentedAlbum(
     val takenAt: Long?,
     val pinned: Boolean,
     val customOrder: Int?,
+    /** MediaStore id of [coverPath], so the cover can use the system thumbnail. */
+    val coverMediaStoreId: Long? = null,
+    val coverIsVideo: Boolean = false,
 )
 
 fun presentAlbums(
@@ -63,12 +67,15 @@ fun presentAlbums(
     }
 
     val visibleFolders = org.fossify.gallery.next.index.aggregateFolders(visibleItems)
+    val coverByPath = HashMap<String, org.fossify.gallery.next.index.MediaItem>(visibleItems.size)
+    for (item in visibleItems) coverByPath[item.id] = item
     val presented = visibleFolders.mapNotNull { folder ->
         if (recycle != null && org.fossify.gallery.next.files.isUnderRecycle(folder.path, recycle)) {
             return@mapNotNull null
         }
         if (isPathHidden(folder.path, hiddenPaths)) return@mapNotNull null
         val record = records[folder.path] ?: FolderUserRecord()
+        val cover = folder.coverPath?.let { coverByPath[it] }
         PresentedAlbum(
             path = folder.path,
             name = folder.name,
@@ -79,6 +86,8 @@ fun presentAlbums(
             takenAt = takenByFolder[folder.path],
             pinned = record.pinned,
             customOrder = record.customOrder,
+            coverMediaStoreId = cover?.mediaStoreId,
+            coverIsVideo = cover?.kind == MediaKind.Video,
         )
     }
 
@@ -87,17 +96,19 @@ fun presentAlbums(
     val binItems = snapshot.items.filter {
         org.fossify.gallery.next.files.isUnderRecycle(it.id, recycle)
     }
-    val binCover = binItems.maxByOrNull { it.modifiedAt }?.id
+    val binCoverItem = binItems.maxByOrNull { it.modifiedAt }
     val binAlbum = PresentedAlbum(
         path = recycle,
         name = recycleLabel,
         count = binItems.size,
-        coverPath = binCover,
-        modifiedAt = binItems.maxOfOrNull { it.modifiedAt } ?: 0L,
+        coverPath = binCoverItem?.id,
+        modifiedAt = binCoverItem?.modifiedAt ?: 0L,
         sizeBytes = binItems.sumOf { it.sizeBytes },
         takenAt = binItems.mapNotNull { it.takenAt }.maxOrNull(),
         pinned = false,
         customOrder = null,
+        coverMediaStoreId = binCoverItem?.mediaStoreId,
+        coverIsVideo = binCoverItem?.kind == MediaKind.Video,
     )
     return sorted + binAlbum
 }

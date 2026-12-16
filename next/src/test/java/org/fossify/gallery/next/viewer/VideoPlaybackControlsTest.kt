@@ -52,6 +52,19 @@ class VideoPlaybackControlsTest {
     }
 
     @Test
+    fun holdStartsOnlyAfterAStillHalfSecond() {
+        assertFalse(hold2xStarts(elapsedMs = 499L, movedPastSlop = false))
+        assertTrue(hold2xStarts(elapsedMs = HOLD_2X_MS, movedPastSlop = false))
+        assertFalse(hold2xStarts(elapsedMs = 800L, movedPastSlop = true))
+    }
+
+    @Test
+    fun scrubKeepsTheFingerUntilRelease() {
+        assertEquals(4_000L, scrubbedPosition(fingerMs = 4_000L, playerMs = 1_000L, scrubbing = true))
+        assertEquals(1_250L, scrubbedPosition(fingerMs = 4_000L, playerMs = 1_250L, scrubbing = false))
+    }
+
+    @Test
     fun timecodeClampsUnknownPositions() {
         // media3 reports TIME_UNSET (-9223372036854775807) before prepare; the strip
         // must not show a negative clock.

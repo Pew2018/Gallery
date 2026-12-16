@@ -14,8 +14,10 @@ import org.fossify.gallery.next.editor.BrushPoint
 import org.fossify.gallery.next.editor.BrushStroke
 import org.fossify.gallery.next.editor.CropAspect
 import org.fossify.gallery.next.editor.EDITOR_HISTORY_LIMIT
+import org.fossify.gallery.next.editor.EditorOp
 import org.fossify.gallery.next.editor.NormalizedCrop
 import org.fossify.gallery.next.editor.TAG_ORIENTATION
+import org.fossify.gallery.next.editor.appendStroke
 import org.fossify.gallery.next.editor.boundedSize
 import org.fossify.gallery.next.editor.cropAspectRatio
 import org.fossify.gallery.next.editor.cropForAspect
@@ -23,9 +25,14 @@ import org.fossify.gallery.next.editor.cropBitmap
 import org.fossify.gallery.next.editor.cropPixelRect
 import org.fossify.gallery.next.editor.decodeEditorBitmap
 import org.fossify.gallery.next.editor.dropLastStroke
+import org.fossify.gallery.next.editor.editorReplaySize
+import org.fossify.gallery.next.editor.editorSaveEdge
 import org.fossify.gallery.next.editor.flipBitmap
 import org.fossify.gallery.next.editor.flatten
+import org.fossify.gallery.next.editor.orientedFileSize
+import org.fossify.gallery.next.editor.pendingSaveOps
 import org.fossify.gallery.next.editor.readExifAttributeMap
+import org.fossify.gallery.next.editor.replayEditorOps
 import org.fossify.gallery.next.editor.resizeBitmap
 import org.fossify.gallery.next.editor.rotateBitmap
 
@@ -59,9 +66,15 @@ class ImageEditorViewModel : ViewModel() {
     var saving by mutableStateOf(false)
 
     private var loadedPath: String? = null
+    private var sourceOrientation: String? = null
+    private var sourceWidth = 0
+    private var sourceHeight = 0
     private var loadGeneration = 0
     private var released = false
     private val history = ArrayDeque<Bitmap>()
+    private val historyOps = ArrayDeque<List<EditorOp>>()
+    private var saveOps: List<EditorOp> = emptyList()
+    private var strokeEpoch = 0
     private var retire: Bitmap? = null
 
     fun prepare(path: String) {
@@ -72,6 +85,12 @@ class ImageEditorViewModel : ViewModel() {
             if (bitmap !== keep && !bitmap.isRecycled) bitmap.recycle()
         }
         history.clear()
+        historyOps.clear()
+        saveOps = emptyList()
+        strokeEpoch = 0
+        sourceWidth = 0
+        sourceHeight = 0
+        sourceOrientation = null
         retire?.let { bitmap ->
             if (bitmap !== keep && !bitmap.isRecycled) bitmap.recycle()
         }
@@ -86,8 +105,10 @@ class ImageEditorViewModel : ViewModel() {
         viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 val exif = readExifAttributeMap(path)
-                val bitmap = decodeEditorBitmap(path, exif[TAG_ORIENTATION])
-                exif to bitmap
+                val orientation = exif[TAG_ORIENTATION]
+                val bitmap = decodeEditorBitmap(path, orientation)
+                val oriented = orientedFileSize(path, orientation)
+                Triple(exif, bitmap, oriented)
             }
             if (generation != loadGeneration) {
                 loaded.second?.let { if (!it.isRecycled) it.recycle() }
@@ -104,6 +125,9 @@ class ImageEditorViewModel : ViewModel() {
             preview = bitmap
             capturedExif = loaded.first
             loadedPath = path
+            sourceOrientation = loaded.first[TAG_ORIENTATION]
+            sourceWidth = loaded.third?.first ?: bitmap.width
+            sourceHeight = loaded.third?.second ?: bitmap.height
             strokes = emptyList()
             if (previous != null && previous !== bitmap && !previous.isRecycled) previous.recycle()
             touchUndo()
@@ -111,7 +135,12 @@ class ImageEditorViewModel : ViewModel() {
     }
 
     fun rotateClockwise() {
-        commit { rotateBitmap(it, 90) }
+        val pending = strokes.toList()
+        val spaceW = base?.width ?: 0
+        val spaceH = base?.height ?: 0
+        if (commit { rotateBitmap(it, 90) }) {
+            noteCommit(pending, spaceW, spaceH, EditorOp.Rotate(90))
+        }
     }
 
     /**
@@ -130,7 +159,12 @@ class ImageEditorViewModel : ViewModel() {
     }
 
     fun flip(horizontal: Boolean) {
-        commit { flipBitmap(it, horizontal) }
+        val pending = strokes.toList()
+        val spaceW = base?.width ?: 0
+        val spaceH = base?.height ?: 0
+        if (commit { flipBitmap(it, horizontal) }) {
+            noteCommit(pending, spaceW, spaceH, EditorOp.Flip(horizontal))
+        }
     }
 
     fun applyCrop() {
@@ -144,7 +178,13 @@ class ImageEditorViewModel : ViewModel() {
             cropAspect = CropAspect.Free
             return
         }
-        commit { cropBitmap(it, crop) }
+        val pending = strokes.toList()
+        val spaceW = current.width
+        val spaceH = current.height
+        val applied = crop
+        if (commit { cropBitmap(it, applied) }) {
+            noteCommit(pending, spaceW, spaceH, EditorOp.Crop(applied))
+        }
     }
 
     fun applyResize(width: Int, height: Int): Boolean {
@@ -155,8 +195,14 @@ class ImageEditorViewModel : ViewModel() {
         ) {
             return true
         }
-        commit { resizeBitmap(it, size.first, size.second) }
-        return true
+        val pending = strokes.toList()
+        val spaceW = current.width
+        val spaceH = current.height
+        val applied = commit { resizeBitmap(it, size.first, size.second) }
+        if (applied) {
+            noteCommit(pending, spaceW, spaceH, EditorOp.Resize(size.first, size.second))
+        }
+        return applied
     }
 
     fun addStroke(points: List<BrushPoint>) {
@@ -181,6 +227,8 @@ class ImageEditorViewModel : ViewModel() {
         }
         if (history.isEmpty()) return
         val previous = history.removeLast()
+        saveOps = if (historyOps.isNotEmpty()) historyOps.removeLast() else emptyList()
+        strokeEpoch = 0
         val old = base
         val oldPreview = preview
         base = previous
@@ -192,10 +240,33 @@ class ImageEditorViewModel : ViewModel() {
         touchUndo()
     }
 
+    fun outputLongEdge(): Int {
+        val current = base ?: return 0
+        val plan = saveOps + pendingSaveOps(strokes, crop, current.width, current.height)
+        if (plan.isEmpty()) return maxOf(current.width, current.height)
+        val replayed = editorReplaySize(sourceWidth, sourceHeight, plan)
+        val edge = maxOf(replayed.first, replayed.second)
+        return if (edge > 0) edge else maxOf(current.width, current.height)
+    }
+
     fun copyForSave(): Bitmap? {
         val current = base ?: return null
+        val plan = saveOps + pendingSaveOps(strokes, crop, current.width, current.height)
+        if (plan.isEmpty()) {
+            val flat = flatten(current, strokes)
+            return if (flat === current) current.copy(Bitmap.Config.ARGB_8888, false) else flat
+        }
+        val path = loadedPath
+        if (path != null) {
+            val edge = editorSaveEdge(sourceWidth, sourceHeight)
+            val replayed = runCatching {
+                replayEditorOps(path, sourceOrientation, edge, plan)
+            }.getOrNull()
+            if (replayed != null) return replayed
+        }
         val flat = flatten(current, strokes)
-        return if (flat === current) current.copy(Bitmap.Config.ARGB_8888, false) else flat
+        val cropped = if (crop == NormalizedCrop.Full) flat else cropBitmap(flat, crop)
+        return if (cropped === current) current.copy(Bitmap.Config.ARGB_8888, false) else cropped
     }
 
     fun release() {
@@ -211,6 +282,9 @@ class ImageEditorViewModel : ViewModel() {
         preview = null
         retire = null
         history.clear()
+        historyOps.clear()
+        saveOps = emptyList()
+        strokeEpoch = 0
         strokes = emptyList()
         crop = NormalizedCrop.Full
         cropAspect = CropAspect.Free
@@ -223,35 +297,36 @@ class ImageEditorViewModel : ViewModel() {
         super.onCleared()
     }
 
-    private fun commit(transform: (Bitmap) -> Bitmap) {
-        val current = base ?: return
-        if (saving || released) return
+    private fun commit(transform: (Bitmap) -> Bitmap): Boolean {
+        val current = base ?: return false
+        if (saving || released) return false
         val flat = flatten(current, strokes)
         val snapshot = flat.copy(Bitmap.Config.ARGB_8888, false)
         if (snapshot == null) {
             if (flat !== current) flat.recycle()
-            return
+            return false
         }
         val next = try {
             transform(flat)
         } catch (_: Exception) {
             snapshot.recycle()
             if (flat !== current) flat.recycle()
-            return
+            return false
         } catch (_: OutOfMemoryError) {
             snapshot.recycle()
             if (flat !== current) flat.recycle()
-            return
+            return false
         }
         if (next === flat && flat === current) {
             snapshot.recycle()
-            return
+            return false
         }
         pushHistory(snapshot)
         val oldPreview = preview
         base = next
         preview = next
         strokes = emptyList()
+        strokeEpoch = 0
         // The rect is in the old bitmap's coordinates; a rotate, flip, resize or
         // crop invalidates it. Keep the tool, drop the selection.
         crop = NormalizedCrop.Full
@@ -262,6 +337,26 @@ class ImageEditorViewModel : ViewModel() {
         )
         retire = null
         touchUndo()
+        return true
+    }
+
+    private fun noteCommit(
+        pending: List<BrushStroke>,
+        spaceWidth: Int,
+        spaceHeight: Int,
+        transform: EditorOp,
+    ) {
+        val draw = if (pending.isNotEmpty() && spaceWidth > 0 && spaceHeight > 0) {
+            listOf(EditorOp.Draw(pending, spaceWidth, spaceHeight))
+        } else {
+            emptyList()
+        }
+        val snapshotOps = saveOps + draw
+        historyOps.addLast(snapshotOps)
+        saveOps = snapshotOps + transform
+        while (historyOps.size > history.size && historyOps.isNotEmpty()) {
+            historyOps.removeFirst()
+        }
     }
 
     private fun refreshPreview() {
@@ -273,9 +368,16 @@ class ImageEditorViewModel : ViewModel() {
         retire = null
         if (activeStrokes.isEmpty()) {
             preview = current
+            strokeEpoch = 0
             return
         }
-        val rendered = flatten(current, activeStrokes)
+        val previousFlat = preview?.takeIf { it !== current && !it.isRecycled }
+        val rendered = if (previousFlat != null && strokeEpoch == activeStrokes.size - 1) {
+            appendStroke(previousFlat, activeStrokes.last())
+        } else {
+            flatten(current, activeStrokes)
+        }
+        strokeEpoch = activeStrokes.size
         if (released || base !== current) {
             if (rendered !== current && !rendered.isRecycled) rendered.recycle()
             return
@@ -291,6 +393,7 @@ class ImageEditorViewModel : ViewModel() {
         history.addLast(bitmap)
         while (history.size > EDITOR_HISTORY_LIMIT) {
             val removed = history.removeFirst()
+            if (historyOps.isNotEmpty()) historyOps.removeFirst()
             if (removed !== base && removed !== preview && !removed.isRecycled) removed.recycle()
         }
     }

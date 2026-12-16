@@ -26,8 +26,23 @@ data class HoldSpeedState(
     val holding: Boolean,
 )
 
+const val HOLD_2X_MS = 500L
+
 fun beginHold2x(currentSpeed: Float): HoldSpeedState =
     HoldSpeedState(baseSpeed = currentSpeed.coerceIn(0.25f, 4f), holding = true)
+
+/**
+ * A 2× hold is a finger that stayed down without sliding.
+ *
+ * [elapsedMs] alone is not enough: a cancelled pointer used to look the same as
+ * a timeout, so a volume drag or a pager swipe jumped to 2×.
+ */
+fun hold2xStarts(elapsedMs: Long, movedPastSlop: Boolean): Boolean =
+    elapsedMs >= HOLD_2X_MS && !movedPastSlop
+
+/** While the finger is on the scrubber, the clock shows the finger, not the player. */
+fun scrubbedPosition(fingerMs: Long, playerMs: Long, scrubbing: Boolean): Long =
+    if (scrubbing) fingerMs.coerceAtLeast(0L) else playerMs.coerceAtLeast(0L)
 
 fun holdPlaybackSpeed(state: HoldSpeedState): Float =
     if (state.holding) 2f else state.baseSpeed

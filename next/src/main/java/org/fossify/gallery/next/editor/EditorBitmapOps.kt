@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -32,6 +33,15 @@ data class BrushStroke(
     val colorArgb: Int,
     val points: List<BrushPoint>,
 )
+
+/** Edits recorded so a save can replay them on a larger decode than the 2048 preview. */
+sealed class EditorOp {
+    data class Draw(val strokes: List<BrushStroke>, val spaceWidth: Int, val spaceHeight: Int) : EditorOp()
+    data class Rotate(val degrees: Int) : EditorOp()
+    data class Flip(val horizontal: Boolean) : EditorOp()
+    data class Crop(val crop: NormalizedCrop) : EditorOp()
+    data class Resize(val width: Int, val height: Int) : EditorOp()
+}
 
 data class NormalizedCrop(
     val left: Float,
@@ -518,15 +528,25 @@ fun resizeBitmap(source: Bitmap, width: Int, height: Int): Bitmap {
 
 fun renderStrokes(source: Bitmap, strokes: List<BrushStroke>): Bitmap {
     if (strokes.isEmpty()) return source
-    val result = source.copy(Bitmap.Config.ARGB_8888, true) ?: return source
-    val canvas = Canvas(result)
+    var current = source
     for (stroke in strokes) {
         if (stroke.points.isEmpty()) continue
-        when (stroke.mode) {
-            BrushMode.Color -> canvas.drawPath(pathOf(stroke), colorPaint(stroke))
-            BrushMode.Mosaic -> drawShaderStroke(canvas, stroke, pixelate(result, mosaicBlockSize(stroke.widthPx)))
-            BrushMode.Blur -> drawShaderStroke(canvas, stroke, blurForBrush(result, stroke.widthPx))
-        }
+        val next = appendStroke(current, stroke)
+        if (current !== source && current !== next && !current.isRecycled) current.recycle()
+        current = next
+    }
+    return current
+}
+
+/** One stroke on a copy of [flat]. Mosaic and blur sample [flat] before the stroke is drawn. */
+fun appendStroke(flat: Bitmap, stroke: BrushStroke): Bitmap {
+    if (stroke.points.isEmpty() || flat.isRecycled || flat.width <= 0 || flat.height <= 0) return flat
+    val result = flat.copy(Bitmap.Config.ARGB_8888, true) ?: return flat
+    val canvas = Canvas(result)
+    when (stroke.mode) {
+        BrushMode.Color -> canvas.drawPath(pathOf(stroke), colorPaint(stroke))
+        BrushMode.Mosaic -> drawShaderStroke(canvas, stroke, pixelate(result, mosaicBlockSize(stroke.widthPx)))
+        BrushMode.Blur -> drawShaderStroke(canvas, stroke, blurForBrush(result, stroke.widthPx))
     }
     return result
 }
@@ -687,6 +707,97 @@ private fun blurVertical(src: IntArray, dst: IntArray, w: Int, h: Int, radius: I
             b += (add and 0xff) - (remove and 0xff)
         }
     }
+}
+
+fun editorSaveEdge(orientedWidth: Int, orientedHeight: Int): Int {
+    val longEdge = max(orientedWidth, orientedHeight)
+    if (longEdge <= 0) return EDITOR_MAX_EDGE
+    return longEdge.coerceAtMost(EDITOR_MAX_OUTPUT_EDGE)
+}
+
+fun orientedFileSize(path: String, orientation: String?): Pair<Int, Int>? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    return sizeAfterRotation(bounds.outWidth, bounds.outHeight, orientationDegrees(orientation))
+}
+
+fun pendingSaveOps(
+    strokes: List<BrushStroke>,
+    crop: NormalizedCrop,
+    spaceWidth: Int,
+    spaceHeight: Int,
+): List<EditorOp> {
+    val ops = ArrayList<EditorOp>(2)
+    if (strokes.isNotEmpty() && spaceWidth > 0 && spaceHeight > 0) {
+        ops += EditorOp.Draw(strokes, spaceWidth, spaceHeight)
+    }
+    if (crop != NormalizedCrop.Full) ops += EditorOp.Crop(crop)
+    return ops
+}
+
+fun scaleStroke(stroke: BrushStroke, fromW: Int, fromH: Int, toW: Int, toH: Int): BrushStroke {
+    if (fromW <= 0 || fromH <= 0 || (fromW == toW && fromH == toH)) return stroke
+    val sx = toW.toFloat() / fromW
+    val sy = toH.toFloat() / fromH
+    val widthScale = max(sx, sy)
+    return stroke.copy(
+        widthPx = stroke.widthPx * widthScale,
+        points = stroke.points.map { BrushPoint(it.x * sx, it.y * sy) },
+    )
+}
+
+/** Pixel size of replaying [ops] onto a file of [sourceWidth] x [sourceHeight]. */
+fun editorReplaySize(sourceWidth: Int, sourceHeight: Int, ops: List<EditorOp>): Pair<Int, Int> {
+    if (sourceWidth <= 0 || sourceHeight <= 0) return 0 to 0
+    val edge = editorSaveEdge(sourceWidth, sourceHeight)
+    val sample = sampleSizeFor(sourceWidth, sourceHeight, edge)
+    var width = (sourceWidth / sample).coerceAtLeast(1)
+    var height = (sourceHeight / sample).coerceAtLeast(1)
+    for (op in ops) {
+        when (op) {
+            is EditorOp.Rotate -> {
+                val next = sizeAfterRotation(width, height, op.degrees)
+                width = next.first
+                height = next.second
+            }
+            is EditorOp.Crop -> {
+                val rect = cropPixelRect(width, height, op.crop)
+                width = rect.width
+                height = rect.height
+            }
+            is EditorOp.Resize -> {
+                width = op.width
+                height = op.height
+            }
+            is EditorOp.Draw, is EditorOp.Flip -> Unit
+        }
+    }
+    return width to height
+}
+
+fun replayEditorOps(path: String, orientation: String?, maxEdge: Int, ops: List<EditorOp>): Bitmap? {
+    var bitmap = decodeEditorBitmap(path, orientation, maxEdge) ?: return null
+    for (op in ops) {
+        val next = try {
+            when (op) {
+                is EditorOp.Draw -> {
+                    val scaled = op.strokes.map { scaleStroke(it, op.spaceWidth, op.spaceHeight, bitmap.width, bitmap.height) }
+                    renderStrokes(bitmap, scaled)
+                }
+                is EditorOp.Rotate -> rotateBitmap(bitmap, op.degrees)
+                is EditorOp.Flip -> flipBitmap(bitmap, op.horizontal)
+                is EditorOp.Crop -> cropBitmap(bitmap, op.crop)
+                is EditorOp.Resize -> resizeBitmap(bitmap, op.width, op.height)
+            }
+        } catch (_: OutOfMemoryError) {
+            if (!bitmap.isRecycled) bitmap.recycle()
+            return null
+        }
+        if (next !== bitmap && !bitmap.isRecycled) bitmap.recycle()
+        bitmap = next
+    }
+    return bitmap
 }
 
 private fun packAverage(a: Int, r: Int, g: Int, b: Int, span: Int): Int {

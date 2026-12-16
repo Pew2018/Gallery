@@ -192,6 +192,10 @@ private fun PickerScreen(
     var newFolderError by remember { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
     val confirm = state.confirmState(recycleRoot = recycleRoot, move = move, sources = sources)
+    val resolvedPickerTitle = title ?: when (state.mode) {
+        PickerMode.Destination -> stringResource(R.string.picker_title_move)
+        PickerMode.Sources -> stringResource(R.string.picker_title_files)
+    }
 
     LaunchedEffect(state.cursor) {
         loading = true
@@ -217,17 +221,14 @@ private fun PickerScreen(
                 },
                 title = {
                     Text(
-                        text = title ?: when (state.mode) {
-                            PickerMode.Destination -> stringResource(R.string.picker_title_move)
-                            PickerMode.Sources -> stringResource(R.string.picker_title_files)
-                        },
+                        text = resolvedPickerTitle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
             )
             BreadcrumbBar(
-                moveLabel = stringResource(R.string.picker_title_move),
+                moveLabel = resolvedPickerTitle,
                 crumbs = crumbsOf(state.cursor, root),
                 root = root,
                 onGo = { path -> state = state.copy(cursor = path, error = null) },

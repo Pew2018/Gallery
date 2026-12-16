@@ -62,6 +62,7 @@ import org.fossify.gallery.next.security.lockOf
 import org.fossify.gallery.next.ui.LocalDateFormatStyle
 import org.fossify.gallery.next.ui.LockPromptScreen
 import org.fossify.gallery.next.ui.NextTheme
+import org.fossify.gallery.next.ui.clearCoverThumbnailCache
 import org.fossify.gallery.next.ui.clearViewerBitmapCache
 import org.fossify.gallery.next.ui.SettingsPage
 import org.fossify.gallery.next.ui.SettingsScreen
@@ -263,6 +264,7 @@ class SettingsActivity : FragmentActivity() {
                             },
                             onClearThumbs = {
                                 clearViewerBitmapCache()
+                                clearCoverThumbnailCache()
                                 val cleared = clearThumbnailCache(filesDir)
                                 cacheMessage = if (cleared.removedFiles == 0) {
                                     getString(R.string.settings_thumbs_empty)

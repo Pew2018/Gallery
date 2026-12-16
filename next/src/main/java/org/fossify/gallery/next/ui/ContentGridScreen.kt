@@ -24,6 +24,7 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -46,6 +47,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -1160,11 +1162,6 @@ fun ContentGridScreen(
                             ?.let { scrubItemDayKey(it, prefs.sort) }
                             ?.takeIf { it.isNotEmpty() }
                     }
-                    val chipKey = if (scrubbing) {
-                        scrubKey?.takeIf { it.isNotEmpty() }
-                    } else {
-                        dayKeyAt(gridState.firstVisibleItemIndex)
-                    }
                     // Jump first, warm second. The old order decoded up to four rows
                     // of thumbnails *before* scrolling, and since every drag event
                     // cancelled the previous job, the scroll never ran: dragging only
@@ -1180,6 +1177,7 @@ fun ContentGridScreen(
                                     path = item.id,
                                     mediaStoreId = item.mediaStoreId,
                                     video = item.kind == MediaKind.Video,
+                                    modifiedAt = item.modifiedAt,
                                 )
                             }
                         }
@@ -1337,75 +1335,20 @@ fun ContentGridScreen(
                                 }
                             }
                         }
-                        val gridOverflow = gridState.canScrollForward || gridState.canScrollBackward
-                        val scrubThumb by remember(gridState) {
-                            derivedStateOf {
-                                val layout = gridState.layoutInfo
-                                scrubWindow(
-                                    firstVisibleIndex = layout.visibleItemsInfo.firstOrNull()?.index ?: 0,
-                                    visibleSlotCount = layout.visibleItemsInfo.size,
-                                    totalSlotCount = layout.totalItemsCount,
-                                )
-                            }
-                        }
-                        if (gridOverflow || scrubbing) {
-                            ContentScrubber(
-                                thumbTop = scrubThumb.top,
-                                thumbLength = scrubThumb.length,
-                                active = scrubbing || gridState.isScrollInProgress,
-                                onScrub = { fraction ->
-                                    scrubbing = true
-                                    val layout = gridState.layoutInfo
-                                    val target = scrubTargetIndex(
-                                        fraction = fraction,
-                                        totalSlotCount = layout.totalItemsCount,
-                                        visibleSlotCount = layout.visibleItemsInfo.size,
-                                    )
-                                    scrubKey = dayKeyAt(target)
-                                    if (target == lastScrubIndex) return@ContentScrubber
-                                    lastScrubIndex = target
-                                    val flat = flatIndexForSlot(spans, showHeaders, target)
-                                        ?: flatIndexForSlot(spans, showHeaders, target + 1)
-                                        ?: 0
-                                    launchScrub(
-                                        lazyIndex = target,
-                                        warm = browse.flatItems
-                                            .drop(flat)
-                                            .take(scrubPrefetchLimit(columns)),
-                                    )
-                                },
-                                onScrubEnd = {
-                                    scrubbing = false
-                                    scrubKey = null
-                                    lastScrubIndex = null
-                                },
-                                modifier = Modifier.align(Alignment.CenterEnd),
-                            )
-                        }
-                        val heldChip = remember { mutableStateOf(chipKey) }
-                        if (chipKey != null) heldChip.value = chipKey
-                        val chipLabel = heldChip.value
-                        val dateChipActive = chipKey != null &&
-                            (gridState.isScrollInProgress || scrubbing)
-                        var dateChipVisible by remember { mutableStateOf(false) }
-                        LaunchedEffect(dateChipActive, chipKey) {
-                            if (chipKey == null) {
-                                dateChipVisible = false
-                                return@LaunchedEffect
-                            }
-                            if (dateChipActive) {
-                                dateChipVisible = true
-                            } else {
-                                delay(450)
-                                dateChipVisible = false
-                            }
-                        }
-                        FloatingDateChip(
-                            visible = dateChipVisible && chipLabel != null,
-                            keyText = chipLabel,
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = 12.dp),
+                        GridScrollChrome(
+                            gridState = gridState,
+                            scrubbing = scrubbing,
+                            scrubKey = scrubKey,
+                            spans = spans,
+                            showHeaders = showHeaders,
+                            columns = columns,
+                            flatItems = browse.flatItems,
+                            dayKeyAt = ::dayKeyAt,
+                            onScrubbing = { scrubbing = it },
+                            onScrubKey = { scrubKey = it },
+                            lastScrubIndex = lastScrubIndex,
+                            onLastScrubIndex = { lastScrubIndex = it },
+                            onLaunchScrub = ::launchScrub,
                         )
                         // The mark for the run being painted lives inside each cell now:
                         // a full-screen overlay had to convert layout offsets into its own
@@ -1694,6 +1637,95 @@ private object DateIndicatorStyle {
 }
 
 /** File-level host so AnimatedVisibility is not resolved as ColumnScope's overload. */
+@Composable
+private fun BoxScope.GridScrollChrome(
+    gridState: LazyGridState,
+    scrubbing: Boolean,
+    scrubKey: String?,
+    spans: List<GroupSpan>,
+    showHeaders: Boolean,
+    columns: Int,
+    flatItems: List<MediaItem>,
+    dayKeyAt: (Int) -> String?,
+    onScrubbing: (Boolean) -> Unit,
+    onScrubKey: (String?) -> Unit,
+    lastScrubIndex: Int?,
+    onLastScrubIndex: (Int?) -> Unit,
+    onLaunchScrub: (Int, List<MediaItem>) -> Unit,
+) {
+    val gridOverflow = gridState.canScrollForward || gridState.canScrollBackward
+    val scrubThumb by remember(gridState) {
+        derivedStateOf {
+            val layout = gridState.layoutInfo
+            scrubWindow(
+                firstVisibleIndex = layout.visibleItemsInfo.firstOrNull()?.index ?: 0,
+                visibleSlotCount = layout.visibleItemsInfo.size,
+                totalSlotCount = layout.totalItemsCount,
+            )
+        }
+    }
+    if (gridOverflow || scrubbing) {
+        ContentScrubber(
+            thumbTop = scrubThumb.top,
+            thumbLength = scrubThumb.length,
+            active = scrubbing || gridState.isScrollInProgress,
+            onScrub = { fraction ->
+                onScrubbing(true)
+                val layout = gridState.layoutInfo
+                val target = scrubTargetIndex(
+                    fraction = fraction,
+                    totalSlotCount = layout.totalItemsCount,
+                    visibleSlotCount = layout.visibleItemsInfo.size,
+                )
+                onScrubKey(dayKeyAt(target))
+                if (target == lastScrubIndex) return@ContentScrubber
+                onLastScrubIndex(target)
+                val flat = flatIndexForSlot(spans, showHeaders, target)
+                    ?: flatIndexForSlot(spans, showHeaders, target + 1)
+                    ?: 0
+                onLaunchScrub(
+                    target,
+                    flatItems.drop(flat).take(scrubPrefetchLimit(columns)),
+                )
+            },
+            onScrubEnd = {
+                onScrubbing(false)
+                onScrubKey(null)
+                onLastScrubIndex(null)
+            },
+            modifier = Modifier.align(Alignment.CenterEnd),
+        )
+    }
+    val chipKey = if (scrubbing) {
+        scrubKey?.takeIf { it.isNotEmpty() }
+    } else {
+        dayKeyAt(gridState.firstVisibleItemIndex)
+    }
+    val heldChip = remember { mutableStateOf(chipKey) }
+    if (chipKey != null) heldChip.value = chipKey
+    val chipLabel = heldChip.value
+    val dateChipActive = chipKey != null && (gridState.isScrollInProgress || scrubbing)
+    var dateChipVisible by remember { mutableStateOf(false) }
+    val shownKey = chipLabel
+    LaunchedEffect(dateChipActive, shownKey) {
+        if (shownKey == null) {
+            dateChipVisible = false
+            return@LaunchedEffect
+        }
+        if (dateChipActive) dateChipVisible = true else {
+            delay(450)
+            dateChipVisible = false
+        }
+    }
+    FloatingDateChip(
+        visible = dateChipVisible && shownKey != null,
+        keyText = shownKey,
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .padding(top = 12.dp),
+    )
+}
+
 @Composable
 private fun FloatingDateChip(
     visible: Boolean,
@@ -2092,6 +2124,7 @@ private fun MediaGridCell(
                     path = item.id,
                     mediaStoreId = item.mediaStoreId,
                     video = item.kind == MediaKind.Video,
+                    modifiedAt = item.modifiedAt,
                     cornerRadius = corner,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -2156,6 +2189,7 @@ private fun MediaListRow(
                     path = item.id,
                     mediaStoreId = item.mediaStoreId,
                     video = item.kind == MediaKind.Video,
+                    modifiedAt = item.modifiedAt,
                     cornerRadius = corner,
                     modifier = Modifier.fillMaxSize(),
                 )

@@ -37,10 +37,13 @@ import androidx.compose.ui.unit.dp
 import android.net.Uri
 import java.io.File
 import kotlin.math.roundToInt
+import com.awxkee.jxlcoder.JxlCoder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import org.fossify.gallery.next.viewer.viewerSampleSize
 import org.fossify.gallery.next.editor.applyOrientation
 import org.fossify.gallery.next.editor.orientationDegrees
 import org.fossify.gallery.next.viewer.CropWindow
@@ -73,6 +76,10 @@ private val thumbnailCache = object : LruCache<String, Bitmap>(CACHE_KB) {
 }
 
 private val viewerDecodeGate = Semaphore(VIEWER_DECODE_PARALLELISM)
+private val coverDecodeGate = Semaphore(3)
+
+internal fun coverCacheKey(path: String, modifiedAt: Long): String =
+    if (modifiedAt > 0L) "$modifiedAt|$path" else path
 
 /**
  * Viewer bitmaps, keyed by path + decode target. The page itself keeps a strong
@@ -141,6 +148,18 @@ internal fun clearViewerBitmapCache() {
     viewerBitmapCache.evictAll()
 }
 
+/** Drops grid and album covers. The viewer cache is separate. */
+internal fun clearCoverThumbnailCache() {
+    thumbnailCache.evictAll()
+}
+
+/** Drops viewer decodes of one file so an in-place edit is not shown from the old bitmap. */
+internal fun evictViewerBitmaps(path: String) {
+    val suffix = "|$path"
+    val keys = viewerBitmapCache.snapshot().keys.filter { it.endsWith(suffix) }
+    keys.forEach { viewerBitmapCache.remove(it) }
+}
+
 private val placeholderTones = intArrayOf(
     0xFFC9D4C8.toInt(),
     0xFFC9D0DC.toInt(),
@@ -158,6 +177,7 @@ fun CoverThumbnail(
     modifier: Modifier = Modifier,
     mediaStoreId: Long? = null,
     video: Boolean = false,
+    modifiedAt: Long = 0L,
     contentScale: ContentScale = ContentScale.Crop,
     /**
      * Source window, in 0..1 of the decoded bitmap, stretched to fill the box. Takes
@@ -165,6 +185,11 @@ fun CoverThumbnail(
      * was showing, and the window is the only thing that changes as the box grows (D065).
      */
     crop: CropWindow? = null,
+    /**
+     * Draw-phase crop. Used by the viewer flight so the window can change every
+     * frame without recomposing the page. Takes precedence over [crop].
+     */
+    cropSource: (() -> CropWindow)? = null,
     cornerRadius: Dp = THUMB_CORNER_DP.dp,
     drawPlaceholder: Boolean = true,
     /**
@@ -174,23 +199,26 @@ fun CoverThumbnail(
     placeholderColor: Color? = null,
 ) {
     val context = LocalContext.current
-    val cachedOnCompose = remember(path) { path?.let { thumbnailCache.get(it) } }
-    var bitmap by remember(path) { mutableStateOf(cachedOnCompose) }
-    LaunchedEffect(path, mediaStoreId, video) {
-        if (path == null) {
+    val cacheKey = path?.let { coverCacheKey(it, modifiedAt) }
+    val cachedOnCompose = remember(cacheKey) { cacheKey?.let { thumbnailCache.get(it) } }
+    var bitmap by remember(cacheKey) { mutableStateOf(cachedOnCompose) }
+    LaunchedEffect(cacheKey, mediaStoreId, video) {
+        if (path == null || cacheKey == null) {
             bitmap = null
             return@LaunchedEffect
         }
-        val cached = thumbnailCache.get(path)
+        val cached = thumbnailCache.get(cacheKey)
         if (cached != null) {
             bitmap = cached
             return@LaunchedEffect
         }
-        val decoded = withContext(Dispatchers.IO) {
-            decodeCover(context.contentResolver, path, mediaStoreId, video)
+        val decoded = coverDecodeGate.withPermit {
+            withContext(Dispatchers.IO) {
+                decodeCover(context.contentResolver, path, mediaStoreId, video)
+            }
         }
         if (decoded != null) {
-            thumbnailCache.put(path, decoded)
+            withContext(NonCancellable) { thumbnailCache.put(cacheKey, decoded) }
             bitmap = decoded
         }
     }
@@ -204,7 +232,7 @@ fun CoverThumbnail(
     val paintPlaceholder = shouldPaintPlaceholder(
         hasBitmap = bmp != null,
         drawPlaceholder = drawPlaceholder,
-        inFlight = crop != null,
+        inFlight = crop != null || cropSource != null,
     )
     Box(
         modifier = modifier
@@ -217,14 +245,16 @@ fun CoverThumbnail(
             )
             .background(if (paintPlaceholder) placeholder else Color.Transparent),
     ) {
-        if (bmp != null) {
-            if (crop != null) {
+        val image = remember(bmp) { bmp?.asImageBitmap() }
+        if (image != null) {
+            if (crop != null || cropSource != null) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawImageCropped(bmp.asImageBitmap(), crop)
+                    val window = cropSource?.invoke() ?: crop
+                    if (window != null) drawImageCropped(image, window)
                 }
             } else {
                 Image(
-                    bitmap = bmp.asImageBitmap(),
+                    bitmap = image,
                     contentDescription = null,
                     contentScale = contentScale,
                     modifier = Modifier.fillMaxSize(),
@@ -277,7 +307,29 @@ internal fun DrawScope.drawImageCropped(image: ImageBitmap, crop: CropWindow) {
 }
 
 internal fun decodeViewerBitmap(path: String, maxPx: Int): Bitmap? {
-    return decodeSampled(path, maxPx.coerceIn(DECODE_TARGET_PX, 4096))
+    val target = maxPx.coerceIn(DECODE_TARGET_PX, 4096)
+    if (isJpegXlPath(path)) return decodeJpegXl(path, target)
+    return decodeSampled(path, target, ::viewerSampleSize)
+}
+
+private fun isJpegXlPath(path: String): Boolean =
+    path.substringAfterLast('.', "").equals("jxl", ignoreCase = true)
+
+private fun decodeJpegXl(path: String, maxPx: Int): Bitmap? {
+    val file = File(path)
+    if (!file.isFile) return null
+    return try {
+        val bytes = file.readBytes()
+        val size = JxlCoder.getSize(bytes) ?: return null
+        val sample = viewerSampleSize(size.width, size.height, maxPx)
+        val width = (size.width / sample).coerceAtLeast(1)
+        val height = (size.height / sample).coerceAtLeast(1)
+        if (sample <= 1) JxlCoder.decode(bytes) else JxlCoder.decodeSampled(bytes, width, height)
+    } catch (_: Exception) {
+        null
+    } catch (_: OutOfMemoryError) {
+        null
+    }
 }
 
 internal fun readOrientedVideoSize(path: String): Pair<Int, Int>? {
@@ -319,12 +371,16 @@ internal suspend fun prefetchCoverThumbnail(
     path: String,
     mediaStoreId: Long?,
     video: Boolean,
+    modifiedAt: Long = 0L,
 ) {
-    if (thumbnailCache.get(path) != null) return
-    val decoded = withContext(Dispatchers.IO) {
-        decodeCover(resolver, path, mediaStoreId, video)
+    val key = coverCacheKey(path, modifiedAt)
+    if (thumbnailCache.get(key) != null) return
+    val decoded = coverDecodeGate.withPermit {
+        withContext(Dispatchers.IO) {
+            decodeCover(resolver, path, mediaStoreId, video)
+        }
     }
-    if (decoded != null) thumbnailCache.put(path, decoded)
+    if (decoded != null) withContext(NonCancellable) { thumbnailCache.put(key, decoded) }
 }
 
 private fun decodeCover(
@@ -344,6 +400,7 @@ private fun decodeCover(
         val loaded = loadStoreThumbnail(resolver, uri)
         if (loaded != null) return loaded
     }
+    if (isJpegXlPath(path)) return decodeJpegXl(path, DECODE_TARGET_PX)
     if (treatAsVideo) {
         return decodeVideoFrame(path)
     }
@@ -382,14 +439,18 @@ private fun decodeVideoFrame(path: String): Bitmap? {
     }
 }
 
-private fun decodeSampled(path: String, target: Int): Bitmap? {
+private fun decodeSampled(
+    path: String,
+    target: Int,
+    chooseSample: (Int, Int, Int) -> Int = ::sampleSize,
+): Bitmap? {
     val file = File(path)
     if (!file.isFile) return null
     return try {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        val sample = sampleSize(bounds.outWidth, bounds.outHeight, target)
+        val sample = chooseSample(bounds.outWidth, bounds.outHeight, target)
         val opts = BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888

@@ -68,7 +68,7 @@ fun ConflictSheet(
                 maxLines = 2,
             )
             Text(
-                text = stringResource(R.string.conflict_replace_hint),
+                text = stringResource(R.string.conflict_choose_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
@@ -95,17 +95,19 @@ fun ConflictSheet(
                 destructive = true,
                 onSelect = { policy = ConflictPolicy.Replace },
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(checked = applyAll, onCheckedChange = { applyAll = it })
-                Text(
-                    text = stringResource(R.string.conflict_apply_all, count),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+            if (count > 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = applyAll, onCheckedChange = { applyAll = it })
+                    Text(
+                        text = stringResource(R.string.conflict_apply_all, count),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
             }
             Row(
                 modifier = Modifier
@@ -173,3 +175,29 @@ fun collisionNames(incoming: List<String>, destination: java.io.File): List<Stri
         val name = path.substringAfterLast('/')
         if (java.io.File(destination, name).exists()) name else null
     }
+
+/** Source paths whose file name already exists in [destination], in incoming order. */
+fun collisionPaths(incoming: List<String>, destination: java.io.File): List<String> =
+    incoming.filter { path ->
+        val name = path.substringAfterLast('/')
+        name.isNotEmpty() && java.io.File(destination, name).exists()
+    }
+
+/**
+ * Which paths to write this round, and which collisions are still to ask about.
+ *
+ * [applyAll] keeps today's one-decision batch. Otherwise only the first colliding
+ * path is included with the files that do not collide; [resolveTarget] treats a
+ * missing file the same under every policy, so those can share this round's policy.
+ */
+fun conflictBatch(
+    paths: List<String>,
+    colliding: List<String>,
+    applyAll: Boolean,
+): Pair<List<String>, List<String>> {
+    if (applyAll || colliding.isEmpty()) return paths to emptyList()
+    val collidingSet = colliding.toSet()
+    val first = colliding.first()
+    val batch = paths.filter { it == first || it !in collidingSet }
+    return batch to colliding.drop(1)
+}

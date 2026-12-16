@@ -73,6 +73,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -173,9 +174,10 @@ fun ImageEditorScreen(
     val model = viewModel<ImageEditorViewModel>(key = "image-editor")
     val scope = rememberCoroutineScope()
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
-    var draft by remember { mutableStateOf<List<BrushPoint>>(emptyList()) }
+    val draft = remember { mutableStateListOf<BrushPoint>() }
     var coverage by remember { mutableStateOf<Bitmap?>(null) }
     val coverageRef = remember { arrayOf<Bitmap?>(null) }
+    val coverageGeneration = remember { intArrayOf(0) }
     fun replaceCoverage(next: Bitmap?) {
         val old = coverageRef[0]
         coverageRef[0] = next
@@ -243,7 +245,7 @@ fun ImageEditorScreen(
         AlertDialog(
             onDismissRequest = { confirmOverwrite = false },
             title = { Text(text = stringResource(R.string.edit_overwrite)) },
-            text = { Text(text = stringResource(R.string.edit_overwrite_confirm)) },
+            text = { Text(text = stringResource(R.string.edit_overwrite_confirm, model.outputLongEdge())) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmOverwrite = false
@@ -440,15 +442,20 @@ fun ImageEditorScreen(
                                                     shown.width,
                                                     shown.height,
                                                 )
-                                                draft = listOfNotNull(point)
+                                                draft.clear()
+                                                if (point != null) draft.add(point)
                                                 if (!brushDraftUsesColor(model.brushMode) && !shown.isRecycled) {
-                                                    replaceCoverage(
-                                                        brushCoverageBitmap(
-                                                            shown,
-                                                            model.brushMode,
-                                                            model.brushWidth,
-                                                        ),
-                                                    )
+                                                    val mode = model.brushMode
+                                                    val width = model.brushWidth
+                                                    val source = shown
+                                                    val generation = ++coverageGeneration[0]
+                                                    scope.launch(Dispatchers.Default) {
+                                                        val next = brushCoverageBitmap(source, mode, width)
+                                                        withContext(Dispatchers.Main.immediate) {
+                                                            if (generation == coverageGeneration[0]) replaceCoverage(next)
+                                                            else if (next != null && !next.isRecycled) next.recycle()
+                                                        }
+                                                    }
                                                 }
                                             },
                                             onDrag = { change, _ ->
@@ -459,17 +466,19 @@ fun ImageEditorScreen(
                                                     shown.width,
                                                     shown.height,
                                                 )
-                                                if (point != null) draft = draft + point
+                                                if (point != null) draft.add(point)
                                                 change.consume()
                                             },
                                             onDragEnd = {
-                                                val points = draft
-                                                draft = emptyList()
+                                                val points = draft.toList()
+                                                draft.clear()
+                                                coverageGeneration[0]++
                                                 replaceCoverage(null)
                                                 if (points.isNotEmpty()) model.addStroke(points)
                                             },
                                             onDragCancel = {
-                                                draft = emptyList()
+                                                draft.clear()
+                                                coverageGeneration[0]++
                                                 replaceCoverage(null)
                                             },
                                         )

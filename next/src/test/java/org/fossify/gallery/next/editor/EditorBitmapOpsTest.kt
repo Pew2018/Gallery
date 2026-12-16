@@ -88,4 +88,32 @@ class EditorBitmapOpsTest {
         assertEquals(BrushMode.Color, dropLastStroke(strokes).single().mode)
         assertTrue(dropLastStroke(emptyList()).isEmpty())
     }
+
+    @Test
+    fun saveEdgeCapsTheReplayAndScalesStrokes() {
+        assertEquals(EDITOR_MAX_EDGE, editorSaveEdge(0, 0))
+        assertEquals(1600, editorSaveEdge(1200, 1600))
+        assertEquals(EDITOR_MAX_OUTPUT_EDGE, editorSaveEdge(12000, 9000))
+        val stroke = BrushStroke(BrushMode.Color, 10f, 0, listOf(BrushPoint(10f, 20f)))
+        val scaled = scaleStroke(stroke, 100, 200, 300, 400)
+        assertEquals(30f, scaled.points.single().x, 0.01f)
+        assertEquals(40f, scaled.points.single().y, 0.01f)
+        assertEquals(30f, scaled.widthPx, 0.01f)
+    }
+
+    @Test
+    fun replaySizeIncludesThePendingCrop() {
+        val full = editorReplaySize(4000, 3000, emptyList())
+        assertEquals(4000, full.first)
+        assertEquals(3000, full.second)
+        val cropped = editorReplaySize(
+            4000,
+            3000,
+            listOf(EditorOp.Crop(NormalizedCrop(0f, 0f, 0.5f, 1f))),
+        )
+        assertEquals(2000, cropped.first)
+        assertEquals(3000, cropped.second)
+        val resized = editorReplaySize(4000, 3000, listOf(EditorOp.Resize(800, 600)))
+        assertEquals(800 to 600, resized)
+    }
 }
