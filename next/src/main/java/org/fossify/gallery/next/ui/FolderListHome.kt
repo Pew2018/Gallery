@@ -136,7 +136,7 @@ fun FolderListHome(
     isFolderFavorite: (String) -> Boolean = { false },
     onToggleFavoriteFolder: (PresentedAlbum) -> Unit = {},
     onOpenSettings: () -> Unit = {},
-    /** Gear sits at the start of this bar, and only when albums is the leftmost slot. */
+    /** Gear sits just before the overflow, and only when albums is the leftmost slot. */
     showSettings: Boolean = false,
     /** True while a new album order is applied over the current list. */
     arranging: Boolean = false,
@@ -321,15 +321,6 @@ fun FolderListHome(
             }
             if (bar == AlbumBarMode.Title) TopAppBar(
                 windowInsets = AlbumBarInsets,
-                navigationIcon = {
-                    if (showSettings) {
-                        ToolIconButton(
-                            icon = Icons.Filled.Settings,
-                            description = stringResource(R.string.settings_open),
-                            onClick = onOpenSettings,
-                        )
-                    }
-                },
                 title = {
                     Text(
                         text = ShellInfo.NAME,
@@ -428,6 +419,13 @@ fun FolderListHome(
                             )
                         }
                     }
+                }
+                if (showSettings) {
+                    ToolIconButton(
+                        icon = Icons.Filled.Settings,
+                        description = stringResource(R.string.settings_open),
+                        onClick = onOpenSettings,
+                    )
                 }
                 Box {
                     ToolIconButton(

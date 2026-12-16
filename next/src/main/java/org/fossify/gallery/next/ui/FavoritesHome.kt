@@ -66,7 +66,7 @@ fun FavoritesHome(
     hiddenItemId: String? = null,
     closingItemId: String? = null,
     contentActions: ContentGridActions,
-    /** Non-null when favorites is the leftmost slot. The gear leads the tab row. */
+    /** Non-null when favorites is the leftmost slot. The gear sits with the grid actions. */
     onOpenSettings: (() -> Unit)? = null,
 ) {
     var tab by remember { mutableIntStateOf(0) }
@@ -75,16 +75,9 @@ fun FavoritesHome(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (onOpenSettings != null) {
-                ToolIconButton(
-                    icon = Icons.Filled.Settings,
-                    description = stringResource(R.string.settings_open),
-                    onClick = onOpenSettings,
-                )
-            }
             SecondaryTabRow(
                 selectedTabIndex = tab,
-                modifier = if (onOpenSettings != null) Modifier.weight(1f) else Modifier.fillMaxWidth(),
+                modifier = if (onOpenSettings != null && tab != 0) Modifier.weight(1f) else Modifier.fillMaxWidth(),
                 containerColor = MaterialTheme.colorScheme.surface,
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
@@ -98,6 +91,13 @@ fun FavoritesHome(
                 onClick = { tab = 1 },
                 text = { Text(text = stringResource(R.string.favorites_folders)) },
             )
+            }
+            if (onOpenSettings != null && tab != 0) {
+                ToolIconButton(
+                    icon = Icons.Filled.Settings,
+                    description = stringResource(R.string.settings_open),
+                    onClick = onOpenSettings,
+                )
             }
         }
         when (tab) {
@@ -174,7 +174,6 @@ fun FavoritesHome(
                         hiddenItemId = hiddenItemId,
                         closingItemId = closingItemId,
                         onOpenSettings = onOpenSettings,
-                        settingsInMenu = onOpenSettings != null,
                     )
                 }
             }

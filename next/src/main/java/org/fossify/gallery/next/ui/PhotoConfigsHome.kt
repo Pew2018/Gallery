@@ -46,7 +46,7 @@ fun PhotoConfigsHome(
     onEdit: (PhotoConfig?) -> Unit,
     onDelete: (String) -> Unit,
     onNavigateUp: (() -> Unit)? = null,
-    /** Gear at the start of this header, when the list itself is the leftmost root. */
+    /** Gear at the end of this header, before the create action, when this list is the leftmost root. */
     onOpenSettings: (() -> Unit)? = null,
 ) {
     var pendingDelete by remember { mutableStateOf<String?>(null) }
@@ -67,18 +67,19 @@ fun PhotoConfigsHome(
                         contentDescription = stringResource(R.string.search_back),
                     )
                 }
-            } else if (onOpenSettings != null) {
-                ToolIconButton(
-                    icon = Icons.Filled.Settings,
-                    description = stringResource(R.string.settings_open),
-                    onClick = onOpenSettings,
-                )
             }
             Text(
                 text = stringResource(R.string.nav_photos),
                 style = MaterialTheme.typography.headlineMedium,
                 modifier = Modifier.weight(1f),
             )
+            if (onOpenSettings != null) {
+                ToolIconButton(
+                    icon = Icons.Filled.Settings,
+                    description = stringResource(R.string.settings_open),
+                    onClick = onOpenSettings,
+                )
+            }
             TextButton(onClick = { onEdit(null) }) {
                 Text(text = stringResource(R.string.photo_new))
             }

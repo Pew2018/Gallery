@@ -285,12 +285,10 @@ fun ContentGridScreen(
     arranging: Boolean = false,
     onShowPhotoConfigs: (() -> Unit)? = null,
     /**
-     * Settings for this grid. Shown at the start of the title bar.
-     * Favorites keeps that control on its own tab row and passes [settingsInMenu]
-     * so the item is also a row of the view menu.
+     * Settings for this grid, when it is the leftmost tab.
+     * Sits in the action row, immediately before search, using the same icon button as the other actions.
      */
     onOpenSettings: (() -> Unit)? = null,
-    settingsInMenu: Boolean = false,
     cellBounds: CellBoundsStore? = null,
     /** Hide this thumbnail while the viewer flies over it. */
     hiddenItemId: String? = null,
@@ -787,12 +785,6 @@ fun ContentGridScreen(
                             description = stringResource(R.string.search_back),
                             onClick = onNavigateUp,
                         )
-                    } else if (onOpenSettings != null && !settingsInMenu) {
-                        ToolIconButton(
-                            icon = Icons.Filled.Settings,
-                            description = stringResource(R.string.settings_open),
-                            onClick = onOpenSettings,
-                        )
                     }
                 },
                 title = {
@@ -940,9 +932,7 @@ fun ContentGridScreen(
                         expanded = viewOpen,
                         onDismissRequest = { viewOpen = false },
                     ) {
-                        val showSettingsMenu = settingsInMenu && onOpenSettings != null
-                        val menuGroupCount = if (showSettingsMenu) 3 else 2
-                        ExpressiveMenuGroup(index = 0, count = menuGroupCount) {
+                        ExpressiveMenuGroup(index = 0, count = 2) {
                             ExpressiveSelectableItem(
                                 selected = prefs.layout == AlbumLayout.Grid,
                                 onClick = {
@@ -967,7 +957,7 @@ fun ContentGridScreen(
                             )
                         }
                         ExpressiveMenuGroupGap()
-                        ExpressiveMenuGroup(index = 1, count = menuGroupCount) {
+                        ExpressiveMenuGroup(index = 1, count = 2) {
                             ExpressiveCheckableItem(
                                 checked = prefs.showFileName,
                                 onCheckedChange = { onToggleShowFileName() },
@@ -993,22 +983,6 @@ fun ContentGridScreen(
                                 count = 2,
                             )
                         }
-                        if (showSettingsMenu) {
-                            val openSettings = onOpenSettings
-                            ExpressiveMenuGroupGap()
-                            ExpressiveMenuGroup(index = 2, count = menuGroupCount) {
-                                ExpressiveActionItem(
-                                    onClick = {
-                                        viewOpen = false
-                                        openSettings?.invoke()
-                                    },
-                                    text = stringResource(R.string.settings_open),
-                                    icon = Icons.Filled.Settings,
-                                    index = 0,
-                                    count = 1,
-                                )
-                            }
-                        }
                     }
                 }
                 if (isRecycleBin) {
@@ -1027,6 +1001,13 @@ fun ContentGridScreen(
                         onClick = { confirmEmpty = true },
                         enabled = hasItems,
                         tint = if (hasItems) MaterialTheme.colorScheme.error else null,
+                    )
+                }
+                if (onOpenSettings != null) {
+                    ToolIconButton(
+                        icon = Icons.Filled.Settings,
+                        description = stringResource(R.string.settings_open),
+                        onClick = onOpenSettings,
                     )
                 }
                 if (localSearch) {
