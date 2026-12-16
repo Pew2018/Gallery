@@ -409,7 +409,7 @@
     <string name="action_ok">OK</string>
     <string name="action_cancel">Cancel</string>
     <string name="title_appearance_settings">Appearance</string>
-    <string name="summary_appearance_settings">Theme color, dark mode, language, and date format</string>
+    <string name="summary_appearance_settings">Theme color, dark mode, language, date format, and scan progress</string>
     <string name="title_browse_settings">Browsing</string>
     <string name="summary_browse_settings">Which tabs the bottom bar shows, and their order</string>
     <string name="title_view_settings">Viewing</string>
@@ -560,6 +560,8 @@
     <string name="settings_frame_export_unset">Not chosen yet</string>
     <string name="settings_frame_export_pick">Choose folder</string>
     <string name="settings_media_background_hint">Dark backgrounds apply to full-screen photos and videos; albums and lists keep the theme.</string>
+    <string name="settings_scan_bar">Scan progress bar</string>
+    <string name="settings_scan_bar_summary">Shown at the top while the library scans or arranges. Turning this off does not stop the scan.</string>
     <string name="selection_scope_media">Selected %1$d</string>
     <string name="selection_scope_folder">Selected %1$d folders</string>
     <string name="selection_summary_mixed">%1$d photos · %2$d videos</string>

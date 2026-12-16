@@ -47,6 +47,8 @@ data class AppearanceTransfer(
     val language: String = LANGUAGE_AUTO,
     val dateFormat: String = DATE_FORMAT_SYSTEM,
     val mediaBackground: String = MediaBackgroundMode.FollowTheme.name,
+    /** Same default as [org.fossify.gallery.next.userdata.AppSettingsFile.showScanBar]. */
+    val showScanBar: Boolean = true,
 )
 
 @Serializable
@@ -111,6 +113,7 @@ fun encodeAppearanceTransfer(settings: AppSettingsFile): ByteArray {
         language = n.language,
         dateFormat = n.dateFormat,
         mediaBackground = n.resolvedMediaBackground().name,
+        showScanBar = n.showScanBar,
     )
     return encode(payload, AppearanceTransfer.serializer())
 }
@@ -157,6 +160,7 @@ fun appearanceToAppSettings(transfer: AppearanceTransfer, base: AppSettingsFile)
         language = transfer.language,
         dateFormat = transfer.dateFormat,
         mediaBackground = mediaBackgroundStored(mediaBackgroundModeOf(transfer.mediaBackground)),
+        showScanBar = transfer.showScanBar,
         diagnosticsEnabled = base.diagnosticsEnabled,
         loadPriority = base.loadPriority,
     ).normalized()

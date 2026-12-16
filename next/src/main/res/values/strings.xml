@@ -409,7 +409,7 @@
     <string name="action_ok">确定</string>
     <string name="action_cancel">取消</string>
     <string name="title_appearance_settings">外观</string>
-    <string name="summary_appearance_settings">主题颜色、深色模式、语言和日期格式</string>
+    <string name="summary_appearance_settings">主题颜色、深色模式、语言、日期和扫描进度条</string>
     <string name="title_browse_settings">浏览</string>
     <string name="summary_browse_settings">底栏显示哪些页面，以及它们的顺序</string>
     <string name="title_view_settings">查看</string>
@@ -553,6 +553,8 @@
     <string name="settings_frame_export_unset">尚未选择</string>
     <string name="settings_frame_export_pick">选择文件夹</string>
     <string name="settings_media_background_hint">深色背景用于全屏查看照片和视频；相册与列表仍跟随主题</string>
+    <string name="settings_scan_bar">扫描进度条</string>
+    <string name="settings_scan_bar_summary">扫描或整理图库时显示在页面顶部。关闭后扫描照常进行。</string>
     <string name="selection_scope_media">已选 %1$d 项</string>
     <string name="selection_scope_folder">已选 %1$d 个文件夹</string>
     <string name="selection_summary_mixed">%1$d 张图片 · %2$d 个视频</string>

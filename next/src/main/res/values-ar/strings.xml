@@ -409,7 +409,7 @@
     <string name="action_ok">حسنًا</string>
     <string name="action_cancel">إلغاء</string>
     <string name="title_appearance_settings">المظهر</string>
-    <string name="summary_appearance_settings">لون السمة والوضع الداكن واللغة وتنسيق التاريخ</string>
+    <string name="summary_appearance_settings">لون السمة والوضع الداكن واللغة وتنسيق التاريخ وشريط الفحص</string>
     <string name="title_browse_settings">التصفح</string>
     <string name="summary_browse_settings">أي علامات تبويب تعرضها الشريط السفلي وبأي ترتيب</string>
     <string name="title_view_settings">العرض</string>
@@ -588,6 +588,8 @@
     <string name="settings_frame_export_unset">لم يتم الاختيار بعد</string>
     <string name="settings_frame_export_pick">اختيار مجلد</string>
     <string name="settings_media_background_hint">تُطبَّق الخلفية الداكنة على عرض الصور والفيديو بملء الشاشة فقط؛ تبقى الألبومات والقوائم حسب السمة.</string>
+    <string name="settings_scan_bar">شريط تقدم الفحص</string>
+    <string name="settings_scan_bar_summary">يظهر أعلى الصفحة أثناء فحص المكتبة أو ترتيبها. إيقافه لا يوقف الفحص.</string>
     <string name="selection_scope_media">%1$d محدَّد</string>
     <string name="selection_scope_folder">%1$d مجلد محدَّد</string>
     <string name="selection_summary_mixed">%1$d صورة · %2$d فيديو</string>

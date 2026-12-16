@@ -409,7 +409,7 @@
     <string name="action_ok">باشه</string>
     <string name="action_cancel">لغو</string>
     <string name="title_appearance_settings">ظاهر</string>
-    <string name="summary_appearance_settings">رنگ زمینه، حالت تیره، زوون و تاریخ قالب</string>
+    <string name="summary_appearance_settings">رنگ زمینه، حالت تیره، زوون، تاریخ قالب و نوار اسکن</string>
     <string name="title_browse_settings">مرور</string>
     <string name="summary_browse_settings">کدوم صفحه‌ها نوار پایین دله و چه ترتیبی</string>
     <string name="title_view_settings">نمایش</string>
@@ -553,6 +553,8 @@
     <string name="settings_frame_export_unset">هنو انتخاب نبیه</string>
     <string name="settings_frame_export_pick">پوشه انتخاب کو</string>
     <string name="settings_media_background_hint">پرمایهٔ تیره فقط وختی عکس و ویدیو تمام‌صفحه چیده بونه کار می‌گیره؛ آلبوم‌ها و فهرست‌ها همرنگ پوسته می‌مونن</string>
+    <string name="settings_scan_bar">نوار پیشرفت اسکن</string>
+    <string name="settings_scan_bar_summary">وختی کتابخونه اسکن یا مرتب بونه، بالای صفحه دیده بونه. خاموش هم که بکنی، اسکن قطع نبونه.</string>
     <string name="selection_scope_media">%1$d انتخاب بوی</string>
     <string name="selection_scope_folder">%1$d پوشه انتخاب بوی</string>
     <string name="selection_summary_mixed">%1$d عکس · %2$d ویدیو</string>

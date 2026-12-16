@@ -409,7 +409,7 @@
     <string name="action_ok">ОК</string>
     <string name="action_cancel">Отмена</string>
     <string name="title_appearance_settings">Оформление</string>
-    <string name="summary_appearance_settings">Цвет темы, тёмный режим, язык и формат даты</string>
+    <string name="summary_appearance_settings">Цвет темы, тёмный режим, язык, формат даты и полоса сканирования</string>
     <string name="title_browse_settings">Просмотр</string>
     <string name="summary_browse_settings">Какие вкладки и в каком порядке в нижней панели</string>
     <string name="title_view_settings">Просмотр</string>
@@ -574,6 +574,8 @@
     <string name="settings_frame_export_unset">Ещё не выбрано</string>
     <string name="settings_frame_export_pick">Выбрать папку</string>
     <string name="settings_media_background_hint">Тёмный фон применяется при полноэкранном просмотре фото и видео; альбомы и списки следуют теме.</string>
+    <string name="settings_scan_bar">Полоса сканирования</string>
+    <string name="settings_scan_bar_summary">Показывается сверху, пока библиотека сканируется или раскладывается. Выключение не останавливает сканирование.</string>
     <string name="selection_scope_media">Выбрано %1$d</string>
     <string name="selection_scope_folder">Выбрано папок: %1$d</string>
     <string name="selection_summary_mixed">Фото: %1$d · Видео: %2$d</string>

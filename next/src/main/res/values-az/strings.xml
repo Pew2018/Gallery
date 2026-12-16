@@ -409,7 +409,7 @@
     <string name="action_ok">Oldu</string>
     <string name="action_cancel">Ləğv et</string>
     <string name="title_appearance_settings">Görünüş</string>
-    <string name="summary_appearance_settings">Mövzu rəngi, qaranlıq rejim, dil və tarix formatı</string>
+    <string name="summary_appearance_settings">Mövzu rəngi, qaranlıq rejim, dil, tarix formatı və skan zolağı</string>
     <string name="title_browse_settings">Gəzinti</string>
     <string name="summary_browse_settings">Alt paneldə hansı tablar və hansı sıra ilə</string>
     <string name="title_view_settings">Görüntüləmə</string>
@@ -553,6 +553,8 @@
     <string name="settings_frame_export_unset">Hələ seçilməyib</string>
     <string name="settings_frame_export_pick">Qovluq seç</string>
     <string name="settings_media_background_hint">Tünd fon yalnız tam ekran foto və video baxışına tətbiq olunur; albomlar və siyahılar temaya uyğun qalır.</string>
+    <string name="settings_scan_bar">Skan zolağı</string>
+    <string name="settings_scan_bar_summary">Kitabxana skan olunarkən və ya düzülərkən səhifənin yuxarısında görünür. Söndürmək skanı dayandırmır.</string>
     <string name="selection_scope_media">%1$d seçildi</string>
     <string name="selection_scope_folder">%1$d qovluq seçildi</string>
     <string name="selection_summary_mixed">%1$d foto · %2$d video</string>

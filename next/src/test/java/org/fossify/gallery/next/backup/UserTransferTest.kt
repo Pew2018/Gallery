@@ -91,6 +91,7 @@ class UserTransferTest {
                 uiModeNight = UI_MODE_DARK,
                 language = "zh-rCN",
                 mediaBackground = MediaBackgroundMode.Dark.name,
+                showScanBar = false,
             ),
             navSlots = listOf(HomeNavSlot.Albums, HomeNavSlot.Favorites),
             albumSort = AlbumSortMode.DateModified,
@@ -107,10 +108,9 @@ class UserTransferTest {
         assertEquals(snapshot.favoriteMedia, decodeFavoriteMedia(entries.getValue(ENTRY_FAVORITE_MEDIA)))
         assertEquals(1, decodeFavoriteFolders(entries.getValue(ENTRY_FAVORITE_FOLDERS)).size)
         assertEquals(UI_MODE_DARK, decodeAppearanceTransfer(entries.getValue(ENTRY_SETTINGS_APPEARANCE)).uiModeNight)
-        assertEquals(
-            MediaBackgroundMode.Dark.name,
-            decodeAppearanceTransfer(entries.getValue(ENTRY_SETTINGS_APPEARANCE)).mediaBackground,
-        )
+        val appearance = decodeAppearanceTransfer(entries.getValue(ENTRY_SETTINGS_APPEARANCE))
+        assertEquals(MediaBackgroundMode.Dark.name, appearance.mediaBackground)
+        assertFalse(appearance.showScanBar)
         assertEquals(
             listOf(HomeNavSlot.Albums, HomeNavSlot.Favorites),
             browseNavSlots(decodeBrowseTransfer(entries.getValue(ENTRY_SETTINGS_BROWSE))),
@@ -304,6 +304,27 @@ class UserTransferTest {
         assertFalse(decoded.frameExportConfigured)
         assertEquals(FrameExportLocation.CurrentFolder, decoded.frameExportLocation)
         assertEquals("", decoded.frameExportFolder)
+    }
+
+    @Test
+    fun scanBarRoundTripsWithAppearanceAndOldBackupsStayOn() {
+        val off = encodeAppearanceTransfer(AppSettingsFile(showScanBar = false, diagnosticsEnabled = false))
+        val decoded = decodeAppearanceTransfer(off)
+        assertFalse(decoded.showScanBar)
+        val applied = appearanceToAppSettings(
+            decoded,
+            AppSettingsFile(showScanBar = true, diagnosticsEnabled = false),
+        )
+        assertFalse(applied.showScanBar)
+        assertFalse(applied.diagnosticsEnabled)
+
+        val legacy = off.toString(Charsets.UTF_8).replace(",\"showScanBar\":false", "")
+        assertFalse(legacy.contains("showScanBar"))
+        val restored = appearanceToAppSettings(
+            decodeAppearanceTransfer(legacy.toByteArray()),
+            AppSettingsFile(showScanBar = false),
+        )
+        assertTrue(restored.showScanBar)
     }
 
     private fun readZip(bytes: ByteArray): Map<String, ByteArray> {

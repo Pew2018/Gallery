@@ -409,7 +409,7 @@
     <string name="action_ok">OK</string>
     <string name="action_cancel">Hủy</string>
     <string name="title_appearance_settings">Giao diện</string>
-    <string name="summary_appearance_settings">Màu chủ đề, chế độ tối, ngôn ngữ và định dạng ngày</string>
+    <string name="summary_appearance_settings">Màu chủ đề, chế độ tối, ngôn ngữ, định dạng ngày và thanh quét</string>
     <string name="title_browse_settings">Duyệt</string>
     <string name="summary_browse_settings">Thanh dưới hiện trang nào và theo thứ tự nào</string>
     <string name="title_view_settings">Xem</string>
@@ -553,6 +553,8 @@
     <string name="settings_frame_export_unset">Chưa chọn</string>
     <string name="settings_frame_export_pick">Chọn thư mục</string>
     <string name="settings_media_background_hint">Nền tối chỉ áp dụng khi xem ảnh và video toàn màn hình; album và danh sách vẫn theo chủ đề.</string>
+    <string name="settings_scan_bar">Thanh tiến trình quét</string>
+    <string name="settings_scan_bar_summary">Hiện ở đầu trang khi thư viện đang quét hoặc sắp xếp. Tắt đi không dừng việc quét.</string>
     <string name="selection_scope_media">Đã chọn %1$d</string>
     <string name="selection_scope_folder">Đã chọn %1$d thư mục</string>
     <string name="selection_summary_mixed">%1$d ảnh · %2$d video</string>

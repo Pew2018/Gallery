@@ -409,7 +409,7 @@
     <string name="action_ok">ঠিক আছে</string>
     <string name="action_cancel">বাতিল</string>
     <string name="title_appearance_settings">চেহারা</string>
-    <string name="summary_appearance_settings">থিম রং, ডার্ক মোড, ভাষা ও তারিখের বিন্যাস</string>
+    <string name="summary_appearance_settings">থিম রং, ডার্ক মোড, ভাষা, তারিখের বিন্যাস ও স্ক্যান বার</string>
     <string name="title_browse_settings">ব্রাউজিং</string>
     <string name="summary_browse_settings">Gোলাপাতায় কোন ট্যাব ও কোন ক্রমে</string>
     <string name="title_view_settings">দেখা</string>
@@ -553,6 +553,8 @@
     <string name="settings_frame_export_unset">এখনও বেছে নেওয়া হয়নি</string>
     <string name="settings_frame_export_pick">ফোল্ডার বেছে নিন</string>
     <string name="settings_media_background_hint">গাঢ় পটভূমি শুধু পূর্ণ পর্দায় ছবি ও ভিডিও দেখার সময় প্রযোজ্য; অ্যালবাম ও তালিকা থিম অনুসরণ করে।</string>
+    <string name="settings_scan_bar">স্ক্যানের অগ্রগতি বার</string>
+    <string name="settings_scan_bar_summary">লাইব্রেরি স্ক্যান বা সাজানোর সময় পাতার উপরে দেখায়। বন্ধ করলেও স্ক্যান চলতে থাকে।</string>
     <string name="selection_scope_media">%1$dটি নির্বাচিত</string>
     <string name="selection_scope_folder">%1$dটি ফোল্ডার নির্বাচিত</string>
     <string name="selection_summary_mixed">%1$dটি ছবি · %2$dটি ভিডিও</string>

@@ -83,6 +83,11 @@ data class AppSettingsFile(
     val customAccentHex: String = THEME_ACCENT_DEFAULT,
     val diagnosticsEnabled: Boolean = true,
     /**
+     * Library scan bar. Off hides the indicator only; scanning still runs.
+     * Missing keys stay on, which is how every existing file behaved.
+     */
+    val showScanBar: Boolean = true,
+    /**
      * [MEDIA_BACKGROUND_UNSET] until the user (or the legacy viewer key) chooses a
      * matte; the viewer resolves it to follow-theme meanwhile.
      */
@@ -124,6 +129,7 @@ fun AppSettingsFile.normalized(): AppSettingsFile = copy(
         ?: ThemeColorUtils.DEFAULT_STYLE,
     customAccentHex = ThemeColorUtils.normalizeAccentHex(customAccentHex) ?: THEME_ACCENT_DEFAULT,
     diagnosticsEnabled = diagnosticsEnabled,
+    showScanBar = showScanBar,
     mediaBackground = if (mediaBackground.isBlank()) {
         MEDIA_BACKGROUND_UNSET
     } else {
@@ -173,6 +179,10 @@ class FileAppSettingsStore(
 
     fun setDiagnosticsEnabled(enabled: Boolean) {
         update { it.copy(diagnosticsEnabled = enabled) }
+    }
+
+    fun setShowScanBar(shown: Boolean) {
+        update { it.copy(showScanBar = shown) }
     }
 
     fun setMediaBackground(mode: MediaBackgroundMode) {

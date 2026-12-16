@@ -195,4 +195,17 @@ class AppSettingsTest {
         assertFalse(store.setCustomAccentHex("not-a-color"))
         assertEquals("#ABC123", store.state.value.customAccentHex)
     }
+
+    @Test
+    fun scanBarDefaultsOnAndPersists() {
+        val dir = temp.newFolder("userdata-scan-bar")
+        File(dir, APP_SETTINGS_FILE_NAME).writeText("""{"schemaVersion":1}""")
+        val store = FileAppSettingsStore(dir)
+        assertTrue(store.state.value.showScanBar)
+        store.setShowScanBar(false)
+        assertFalse(FileAppSettingsStore(dir).state.value.showScanBar)
+        store.setShowScanBar(true)
+        assertTrue(File(dir, APP_SETTINGS_FILE_NAME).readText().contains("\"showScanBar\":true"))
+        assertTrue(FileAppSettingsStore(dir).state.value.showScanBar)
+    }
 }

@@ -208,6 +208,7 @@ class SettingsActivity : FragmentActivity() {
                             language = appSettings.resolvedLanguage(),
                             dateFormat = appSettings.resolvedDateFormat(),
                             mediaBackground = appSettings.resolvedMediaBackground(),
+                            showScanBar = appSettings.showScanBar,
                             viewerPrefs = viewerPrefs,
                             preview = importPreview,
                             message = settingsMessage,
@@ -241,6 +242,9 @@ class SettingsActivity : FragmentActivity() {
                             onDateFormat = { style -> runtime.appSettingsStore.setDateFormat(style) },
                             onMediaBackground = { mode ->
                                 runtime.appSettingsStore.setMediaBackground(mode)
+                            },
+                            onShowScanBar = { shown ->
+                                runtime.appSettingsStore.setShowScanBar(shown)
                             },
                             onViewerPrefs = { next ->
                                 lifecycleScope.launch { runtime.viewerPreferences.update { next } }

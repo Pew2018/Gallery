@@ -409,7 +409,7 @@
     <string name="action_ok">باشه</string>
     <string name="action_cancel">لغو</string>
     <string name="title_appearance_settings">ظاهر</string>
-    <string name="summary_appearance_settings">رنگ زمینه، حالت تیره، زبان و قالب تاریخ</string>
+    <string name="summary_appearance_settings">رنگ زمینه، حالت تیره، زبان، قالب تاریخ و نوار اسکن</string>
     <string name="title_browse_settings">مرور</string>
     <string name="summary_browse_settings">کدام صفحه‌ها در نوار پایین و به چه ترتیبی</string>
     <string name="title_view_settings">نمایش</string>
@@ -553,6 +553,8 @@
     <string name="settings_frame_export_unset">هنوز انتخاب نشده</string>
     <string name="settings_frame_export_pick">انتخاب پوشه</string>
     <string name="settings_media_background_hint">پس‌زمینهٔ تیره فقط در نمایش تمام‌صفحهٔ عکس و ویدیو اعمال می‌شود؛ آلبوم‌ها و فهرست‌ها مطابق پوسته می‌مانند.</string>
+    <string name="settings_scan_bar">نوار پیشرفت اسکن</string>
+    <string name="settings_scan_bar_summary">هنگام اسکن یا مرتب‌سازی کتابخانه بالای صفحه دیده می‌شود. خاموش کردنش اسکن را متوقف نمی‌کند.</string>
     <string name="selection_scope_media">%1$d انتخاب‌شده</string>
     <string name="selection_scope_folder">%1$d پوشه انتخاب‌شده</string>
     <string name="selection_summary_mixed">%1$d عکس · %2$d ویدیو</string>

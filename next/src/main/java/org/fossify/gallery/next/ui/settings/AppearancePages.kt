@@ -64,9 +64,11 @@ fun AppearanceSettingsPage(
     language: AppLanguage,
     dateFormat: DateFormatStyle,
     mediaBackground: MediaBackgroundMode,
+    showScanBar: Boolean,
     onLanguage: (AppLanguage) -> Unit,
     onDateFormat: (DateFormatStyle) -> Unit,
     onMediaBackground: (MediaBackgroundMode) -> Unit,
+    onShowScanBar: (Boolean) -> Unit,
     onOpenColors: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -169,6 +171,12 @@ fun AppearanceSettingsPage(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                SettingsSwitchItem(
+                    title = stringResource(R.string.settings_scan_bar),
+                    summary = stringResource(R.string.settings_scan_bar_summary),
+                    checked = showScanBar,
+                    onCheckedChange = onShowScanBar,
                 )
                 Spacer(Modifier.height(8.dp))
             }

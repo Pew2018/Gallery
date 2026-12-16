@@ -53,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -525,6 +526,13 @@ internal class PullRefresh(
 private val ScanBarSlotHeight = 4.dp
 
 /**
+ * Whether [LibraryScanBar] is drawn. Default on, so a caller that never
+ * provides it keeps the bar. Off removes the bar and its slot; the scan itself
+ * is unchanged.
+ */
+internal val LocalShowScanBar = staticCompositionLocalOf { true }
+
+/**
  * "A scan is running" bar for a library page.
  *
  * A pull keeps its own circle up for [PullRefreshVisibleMs]. Pass [yield] while
@@ -548,6 +556,7 @@ internal fun LibraryScanBar(
     modifier: Modifier = Modifier,
     yield: Boolean = false,
 ) {
+    if (!LocalShowScanBar.current) return
     var hold by remember { mutableStateOf(false) }
     var shownAt by remember { mutableLongStateOf(0L) }
     LaunchedEffect(active, yield) {
