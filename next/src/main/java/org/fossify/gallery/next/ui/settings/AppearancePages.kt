@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -108,6 +109,7 @@ fun AppearanceSettingsPage(
                 PreferenceGroupHeader(title = stringResource(R.string.theme_style_heading))
                 ThemeStyleGrid(
                     selectedId = paletteStyleId,
+                    enabled = themeColorSource != ThemeManager.COLOR_SOURCE_MONET,
                     onSelect = ThemeManager::setPaletteStyle,
                 )
                 if (themeColorSource == ThemeManager.COLOR_SOURCE_MONET) {
@@ -511,7 +513,11 @@ private fun ThemeModeGrid(
 }
 
 @Composable
-private fun ThemeStyleGrid(selectedId: String, onSelect: (String) -> Unit) {
+private fun ThemeStyleGrid(
+    selectedId: String,
+    enabled: Boolean,
+    onSelect: (String) -> Unit,
+) {
     val items = ThemeColorUtils.paletteOptions
     BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         val columns = if (maxWidth < 360.dp || LocalDensity.current.fontScale >= 1.3f) 2 else 3
@@ -527,6 +533,7 @@ private fun ThemeStyleGrid(selectedId: String, onSelect: (String) -> Unit) {
                             modifier = Modifier
                                 .weight(1f)
                                 .height(56.dp)
+                                .alpha(if (enabled) 1f else 0.38f)
                                 .clip(MaterialTheme.shapes.large)
                                 .background(
                                     if (chosen) {
@@ -537,6 +544,7 @@ private fun ThemeStyleGrid(selectedId: String, onSelect: (String) -> Unit) {
                                 )
                                 .selectable(
                                     selected = chosen,
+                                    enabled = enabled,
                                     role = Role.RadioButton,
                                     onClick = { onSelect(option.id) },
                                 )
@@ -566,7 +574,9 @@ private fun ThemeStyleGrid(selectedId: String, onSelect: (String) -> Unit) {
                 Text(
                     text = stringResource(selectedOption.descriptionRes),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                        alpha = if (enabled) 1f else 0.38f,
+                    ),
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
                 )
             }
