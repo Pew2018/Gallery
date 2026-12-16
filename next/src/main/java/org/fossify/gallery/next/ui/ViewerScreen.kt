@@ -1719,6 +1719,10 @@ private fun ImagePage(
     // swaps in the high-resolution copy. Latched: zooming back out keeps it, so
     // a pinch in and out does not decode the same file twice.
     var hiRes by remember(item.id) { mutableStateOf(false) }
+    // Decode starts when a zoom is committed. The page still shows the base bitmap
+    // until [VIEWER_HIRES_ZOOM_SCALE]; the swap itself waits for the next frame.
+    var hiResRequested by remember(item.id) { mutableStateOf(false) }
+    var hiResBitmap by remember(item.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var viewSize by remember(item.id) { mutableStateOf(IntSize.Zero) }
     var imageSize by remember(item.id) { mutableStateOf(IntSize.Zero) }
     val scope = rememberCoroutineScope()
@@ -1838,6 +1842,41 @@ private fun ImagePage(
         }
     }
 
+    LaunchedEffect(item.id, isCurrent, rotation, flightFrame != null) {
+        if (!isCurrent) return@LaunchedEffect
+        val flying = flightFrame != null
+        // Scale and pan are read here, not during composition, so a pinch sample
+        // updates the editor rect without recomposing the page.
+        snapshotFlow {
+            val layout = layoutInRoot
+            if (layout.width <= 1f || layout.height <= 1f) {
+                null
+            } else {
+                zoomedPhotoRect(
+                    fit = layout,
+                    scale = if (flying) 1f else scale.value,
+                    panX = if (flying) 0f else offsetX.value,
+                    panY = if (flying) 0f else offsetY.value,
+                )
+            }
+        }.collect { rect ->
+            if (rect != null) {
+                onVisualRect(rect, if (flying) 0f else rotation.toFloat())
+            }
+        }
+    }
+
+    val context = LocalContext.current
+    LaunchedEffect(item.id, hiResRequested) {
+        if (!hiResRequested || hiResBitmap != null) return@LaunchedEffect
+        val metrics = context.resources.displayMetrics
+        val target = viewerHiResDecodeTarget(metrics.widthPixels, metrics.heightPixels)
+        val decoded = loadViewerBitmap(item.id, target, cache = false) ?: return@LaunchedEffect
+        val ready = withContext(Dispatchers.IO) { promoteViewerBitmap(decoded) }
+        withFrameNanos { }
+        hiResBitmap = ready
+    }
+
     LaunchedEffect(oneToOneTick, isCurrent, imageSize, viewSize) {
         if (!isCurrent || oneToOneTick == 0 || !prefs.allowOneToOne) return@LaunchedEffect
         if (photoRect.width <= 0f || photoRect.height <= 0f) return@LaunchedEffect
@@ -1847,6 +1886,7 @@ private fun ImagePage(
             viewWidthPx = photoRect.width,
             viewHeightPx = photoRect.height,
         ).coerceIn(1f, PINCH_MAX_SCALE)
+        if (target >= VIEWER_HIRES_ZOOM_SCALE) hiResRequested = true
         val zoomed = offsetAfterZoomAbout(
             currentScale = scale.value.coerceAtLeast(0.01f),
             targetScale = target,
@@ -2017,6 +2057,7 @@ private fun ImagePage(
                             val centroid = event.calculateCentroid()
                             if (classified == ViewerGestureMode.Zoom) {
                                 zooming = true
+                                if (!hiResRequested) hiResRequested = true
                                 val next = stepScale(liveScale, zoomChange)
                                 applyPinchScale(next, centroid, box)
                                 val pan = event.calculatePan()
@@ -2129,6 +2170,7 @@ private fun ImagePage(
                                     ZoomRelease.ZoomAbout -> {
                                         pendingTap?.cancel()
                                         pendingTap = null
+                                        hiResRequested = true
                                         val focal = pageFocal(origin, box, liveScale, liveX, liveY)
                                         val target = doubleTapTargetScale(
                                             computeOneToOneScale(
@@ -2282,16 +2324,6 @@ private fun ImagePage(
     ) {
         if (photoRect.width > 1f && photoRect.height > 1f) {
             val flying = flightFrame != null
-            val visualZoom = if (flightFrame != null) 1f else scale.value
-            val visualPanX = if (flightFrame != null) 0f else offsetX.value
-            val visualPanY = if (flightFrame != null) 0f else offsetY.value
-            SideEffect {
-                if (layoutInRoot.width <= 1f || layoutInRoot.height <= 1f) return@SideEffect
-                onVisualRect(
-                    zoomedPhotoRect(layoutInRoot, visualZoom, visualPanX, visualPanY),
-                    if (flightFrame != null) 0f else rotation.toFloat(),
-                )
-            }
             Box(
                 modifier = Modifier
                     .offset { IntOffset(photoRect.left.roundToInt(), photoRect.top.roundToInt()) }
@@ -2354,6 +2386,7 @@ private fun ImagePage(
                         isCurrent = isCurrent,
                         crossfade = crossfadeDecoded,
                         hiRes = hiRes,
+                        hiResBitmap = hiResBitmap,
                         crop = if (flying) flightFrame?.crop else null,
                         modifier = Modifier.fillMaxSize(),
                         onFailed = { failed = true },
@@ -2370,6 +2403,8 @@ private fun DecodedMedia(
     isCurrent: Boolean,
     crossfade: Boolean,
     hiRes: Boolean,
+    /** High-resolution decode, published on a frame boundary after a zoom starts. */
+    hiResBitmap: android.graphics.Bitmap? = null,
     /** Source window while the page is flying; null when it is settled. */
     crop: CropWindow?,
     modifier: Modifier = Modifier,
@@ -2381,16 +2416,13 @@ private fun DecodedMedia(
     val baseTarget = remember(metrics) {
         viewerDecodeTarget(metrics.widthPixels, metrics.heightPixels)
     }
-    val hiResTarget = remember(metrics) {
-        viewerHiResDecodeTarget(metrics.widthPixels, metrics.heightPixels)
-    }
-    val target = if (hiRes) hiResTarget else baseTarget
     when (kind) {
         DecodeKind.PlatformBitmap, DecodeKind.RawPlatform -> {
             ViewerBitmapMedia(
                 item = item,
-                target = target,
-                cache = !hiRes,
+                target = baseTarget,
+                cache = true,
+                displayed = if (hiRes) hiResBitmap else null,
                 crossfade = crossfade,
                 crop = crop,
                 modifier = modifier,
@@ -2435,8 +2467,9 @@ private fun DecodedMedia(
         DecodeKind.JpegXl -> {
             ViewerBitmapMedia(
                 item = item,
-                target = target,
-                cache = !hiRes,
+                target = baseTarget,
+                cache = true,
+                displayed = if (hiRes) hiResBitmap else null,
                 crossfade = crossfade,
                 crop = crop,
                 modifier = modifier,
@@ -2450,14 +2483,16 @@ private fun DecodedMedia(
 }
 
 /**
- * One decoded page. The bitmap is kept across a target change, so the zoom-time
- * high-resolution decode swaps in without blanking the page first.
+ * One decoded page. The base bitmap stays put while a zoom is in progress.
+ * [displayed] is the high-resolution decode, already on the GPU, and replaces
+ * the base only after the page has crossed the zoom threshold.
  */
 @Composable
 private fun ViewerBitmapMedia(
     item: MediaItem,
     target: Int,
     cache: Boolean,
+    displayed: android.graphics.Bitmap?,
     crossfade: Boolean,
     crop: CropWindow?,
     modifier: Modifier,
@@ -2473,7 +2508,7 @@ private fun ViewerBitmapMedia(
         }
     }
     RevealedCropBitmap(
-        bitmap = bitmap,
+        bitmap = displayed ?: bitmap,
         contentDescription = item.displayName,
         crossfade = crossfade,
         crop = crop,

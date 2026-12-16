@@ -120,6 +120,22 @@ internal suspend fun loadViewerBitmap(
     return decoded
 }
 
+/**
+ * Moves a finished decode onto the GPU.
+ *
+ * The copy happens before the bitmap is published to composition, so the zoom
+ * frame that first draws it does not upload an ARGB buffer. Below API 28 the
+ * software bitmap is kept: hardware copies are unreliable there.
+ */
+internal fun promoteViewerBitmap(bitmap: Bitmap): Bitmap {
+    if (Build.VERSION.SDK_INT < 28) return bitmap
+    if (bitmap.isRecycled || bitmap.config == Bitmap.Config.HARDWARE) return bitmap
+    val hardware = runCatching { bitmap.copy(Bitmap.Config.HARDWARE, false) }.getOrNull()
+        ?: return bitmap
+    if (hardware !== bitmap && !bitmap.isRecycled) bitmap.recycle()
+    return hardware
+}
+
 /** Drops every decoded viewer bitmap. Used by the settings "clear thumbnails" action. */
 internal fun clearViewerBitmapCache() {
     viewerBitmapCache.evictAll()
