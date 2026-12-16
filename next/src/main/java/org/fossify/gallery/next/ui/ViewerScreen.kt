@@ -197,7 +197,6 @@ import org.fossify.gallery.next.viewer.DISMISS_RANGE_DP
 import org.fossify.gallery.next.viewer.DISMISS_SETTLE_MS
 import org.fossify.gallery.next.viewer.DismissDrag
 import org.fossify.gallery.next.viewer.PAN_CLAMP_MS
-import org.fossify.gallery.next.viewer.THUMB_CORNER_DP
 import org.fossify.gallery.next.viewer.ViewerGestureMode
 import org.fossify.gallery.next.viewer.ViewerRect
 import org.fossify.gallery.next.viewer.ViewerReleaseAction
@@ -410,10 +409,11 @@ fun ViewerScreen(
     // The window in root space: what "the middle of the screen" means for the close (D067).
     val windowBounds = LocalWindowBounds.current
     val openWithHero = session.heroCell != null
+    val cellCornerDp = session.heroCornerDp
     var transitionSettled by remember { mutableStateOf(!openWithHero) }
     var fitReady by remember { mutableStateOf(false) }
     var liveScrim by remember { mutableFloatStateOf(if (openWithHero) 0f else 1f) }
-    var clipRadius by remember { mutableFloatStateOf(if (openWithHero) THUMB_CORNER_DP else 0f) }
+    var clipRadius by remember { mutableFloatStateOf(if (openWithHero) cellCornerDp else 0f) }
     var closeElevation by remember { mutableFloatStateOf(0f) }
     // The flight is a rect plus the source window that fills it (D065). The corner radius
     // stays a separate animation: the gesture path starts it from the finger's radius,
@@ -585,13 +585,13 @@ fun ViewerScreen(
             animationSpec = spec,
         ) { t, _ ->
             flight = flightFrame(cell, from, aspect, 1f - t)
-            clipRadius = lerpUnit(startCorner, THUMB_CORNER_DP, t)
+            clipRadius = lerpUnit(startCorner, cellCornerDp, t)
             liveScrim = closeMatteAlpha(scrimStart, System.nanoTime() - started)
         }
         // The spring stops inside its threshold. Publish the cell itself before the
         // thumbnail comes back, so the last drawn frame is the one the grid will show.
         flight = flightFrame(cell, from, aspect, 0f)
-        clipRadius = THUMB_CORNER_DP
+        clipRadius = cellCornerDp
         val landing = handOff
         if (landing != null) {
             // The cell has been this photo's placeholder for the whole flight. Restore
@@ -1016,7 +1016,7 @@ fun ViewerScreen(
                     if (!closing) {
                         flight = flightFrame(cell, fit, aspect, t)
                         liveScrim = t
-                        clipRadius = lerpUnit(THUMB_CORNER_DP, 0f, t)
+                        clipRadius = lerpUnit(cellCornerDp, 0f, t)
                     }
                 }
             } finally {
@@ -1051,7 +1051,7 @@ fun ViewerScreen(
         val gestureFit = fitNow.takeIf { it.width > 1f && it.height > 1f }
         val dismissP = if (closing) 0f else dismissProgress(dismiss.x, dismiss.y, dismissRangePx)
         val liveSwipePose = if (!closing && dismiss.active && gestureFit != null) {
-            dismissPose(gestureFit, dismiss.x, dismiss.y, dismissRangePx)
+            dismissPose(gestureFit, dismiss.x, dismiss.y, dismissRangePx, cellCornerDp = cellCornerDp)
         } else {
             null
         }

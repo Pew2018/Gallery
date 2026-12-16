@@ -38,4 +38,46 @@ class SelectionChromeTest {
         assertTrue(nearest >= SELECTION_STROKE_DP)
         assertTrue(delta * delta * 2f <= THUMB_CORNER_DP * THUMB_CORNER_DP)
     }
+
+    @Test
+    fun gridMarkIsAFixedSquareBadgeWithoutAPhotoStroke() {
+        assertEquals(0f, GRID_THUMB_CORNER_DP, 0f)
+        assertEquals(20f, GRID_BADGE_DP, 0f)
+        assertEquals(5f, GRID_BADGE_INSET_DP, 0f)
+        assertEquals(14f, GRID_CHECK_ICON_DP, 0f)
+        assertTrue(selectionDrawsPhotoStroke(SelectionMark.Rimmed))
+        assertTrue(!selectionDrawsPhotoStroke(SelectionMark.GridCheck))
+        assertTrue(
+            selectionBadgeVisible(
+                mark = SelectionMark.GridCheck,
+                selecting = false,
+                selected = false,
+                painted = true,
+            ),
+        )
+        assertTrue(
+            !selectionBadgeVisible(
+                mark = SelectionMark.Rimmed,
+                selecting = false,
+                selected = false,
+                painted = true,
+            ),
+        )
+        assertTrue(
+            selectionBadgeVisible(
+                mark = SelectionMark.GridCheck,
+                selecting = true,
+                selected = false,
+                painted = false,
+            ),
+        )
+        assertTrue(
+            !selectionBadgeVisible(
+                mark = SelectionMark.GridCheck,
+                selecting = false,
+                selected = false,
+                painted = false,
+            ),
+        )
+    }
 }

@@ -156,6 +156,21 @@ class ViewerPoseTest {
     }
 
     @Test
+    fun squareCellSwipeKeepsASquareCorner() {
+        val fit = aspectFitRect(1000f, 2000f, 1.5f)
+        val pose = dismissPose(
+            fit,
+            translationX = 40f,
+            translationY = 30f,
+            rangePx = 60f,
+            cellCornerDp = 0f,
+        )
+        assertEquals(0f, pose.cornerRadiusDp, 0f)
+        val full = dismissPose(fit, translationX = 0f, translationY = 60f, rangePx = 60f, cellCornerDp = 0f)
+        assertEquals(0f, full.cornerRadiusDp, 0f)
+    }
+
+    @Test
     fun predictiveCommitRectIsNotFullscreenOrRestingFit() {
         val viewport = ViewerRect(0f, 0f, 1000f, 2000f)
         val fit = aspectFitRect(viewport.width, viewport.height, 2f)

@@ -6,6 +6,11 @@ data class ViewerSession(
     val index: Int,
     /** Grid/list cell in root space when the viewer opened; null skips the open flight. */
     val heroCell: ViewerRect? = null,
+    /**
+     * Corner of the cell the flight returns to, in dp.
+     * Square media-grid cells pass 0. List rows keep [THUMB_CORNER_DP].
+     */
+    val heroCornerDp: Float = THUMB_CORNER_DP,
 ) {
     init {
         require(ids.isNotEmpty()) { "viewer session needs at least one id" }

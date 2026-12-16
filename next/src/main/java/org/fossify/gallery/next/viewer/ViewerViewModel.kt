@@ -28,6 +28,7 @@ class ViewerViewModel : ViewModel() {
         ids: List<String>,
         currentId: String,
         heroCell: ViewerRect? = null,
+        heroCornerDp: Float = THUMB_CORNER_DP,
     ) {
         if (ids.isEmpty()) return
         val index = ids.indexOf(currentId).coerceAtLeast(0)
@@ -36,6 +37,7 @@ class ViewerViewModel : ViewModel() {
             ids = ids,
             index = index,
             heroCell = heroCell,
+            heroCornerDp = heroCornerDp,
         )
     }
 

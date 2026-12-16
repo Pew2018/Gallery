@@ -49,6 +49,7 @@ import org.fossify.gallery.next.access.AccessSnapshot
 import org.fossify.gallery.next.access.canReadOrdinaryMedia
 import org.fossify.gallery.next.access.openAllFilesSettings
 import org.fossify.gallery.next.access.openApplicationSettings
+import org.fossify.gallery.next.browse.AlbumLayout
 import org.fossify.gallery.next.browse.AlbumSortMode
 import java.io.File
 import org.fossify.gallery.next.browse.ContentBrowseResult
@@ -98,6 +99,7 @@ import org.fossify.gallery.next.userdata.PhotoConfig
 import org.fossify.gallery.next.userdata.ViewerPrefs
 import org.fossify.gallery.next.userdata.resolvedMediaBackground
 import org.fossify.gallery.next.userdata.resolvedDateFormat
+import org.fossify.gallery.next.viewer.THUMB_CORNER_DP
 import org.fossify.gallery.next.viewer.ViewerRect
 import org.fossify.gallery.next.viewer.ViewerViewModel
 
@@ -1242,6 +1244,11 @@ internal fun GalleryLibrary(
                                         ids = layerBrowse.flatItems.map { it.id },
                                         currentId = item.id,
                                         heroCell = cellBounds.get(item.id),
+                                        heroCornerDp = if (layerPrefs.layout == AlbumLayout.Grid) {
+                                            0f
+                                        } else {
+                                            THUMB_CORNER_DP
+                                        },
                                     )
                                 }
                             }

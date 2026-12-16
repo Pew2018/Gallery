@@ -1293,19 +1293,22 @@ fun ContentGridScreen(
                                         }
                                     },
                                 ),
-                            // 文档 §13：photos_theme_padding = 16dp。间距文档无独立 token，保持 6dp。
-                            // 底部叠加浮动底栏高度，让缩略图能滚到药丸下方透出。
+                            // 方格贴齐内容区左右边缘。上下仍留出页面边距和浮动底栏。
+                            // 图片间距 2dp。日期标题自己补回原来的 16dp 侧边距和 6dp 行距。
                             contentPadding = PaddingValues(
-                                start = 16.dp,
+                                start = 0.dp,
                                 top = 16.dp,
-                                end = 16.dp,
+                                end = 0.dp,
                                 bottom = 16.dp + navInset,
                             ),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(GridThumbGap),
+                            verticalArrangement = Arrangement.spacedBy(GridThumbGap),
                         ) {
+                            var headerEmitted = false
                             browse.groups.forEach { group ->
                                 if (showHeaders && group.key.isNotEmpty()) {
+                                    val padTop = if (headerEmitted) GridHeaderGapRestore else 0.dp
+                                    headerEmitted = true
                                     item(
                                         key = "h-${group.key}",
                                         span = { GridItemSpan(columns) },
@@ -1320,6 +1323,12 @@ fun ContentGridScreen(
                                             onToggleGroup = {
                                                 onApplyGroup(group.items.map { it.id })
                                             },
+                                            outerPadding = PaddingValues(
+                                                start = GridHeaderSideInset,
+                                                top = padTop,
+                                                end = GridHeaderSideInset,
+                                                bottom = GridHeaderGapRestore,
+                                            ),
                                         )
                                     }
                                 }
@@ -2009,6 +2018,7 @@ private fun GroupHeader(
     selecting: Boolean,
     groupSelected: Boolean,
     onToggleGroup: () -> Unit,
+    outerPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val label = when (key) {
         "" -> ""
@@ -2017,6 +2027,7 @@ private fun GroupHeader(
     }
     Row(
         modifier = Modifier
+            .padding(outerPadding)
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
@@ -2081,12 +2092,14 @@ private fun MediaGridCell(
                 // inside it would be blanked with the thumbnail, leaving the page surface —
                 // a white square on a light theme (D074). A close paints this photo's own
                 // placeholder so the slot reads as that picture (D075).
-                .background(slotColor(item.id, closingItemId), RoundedCornerShape(THUMB_CORNER_DP.dp)),
+                .background(slotColor(item.id, closingItemId)),
         ) {
             SelectionThumb(
                 selected = selected,
                 painted = painted,
                 selecting = selecting,
+                cornerRadius = GRID_THUMB_CORNER_DP.dp,
+                mark = SelectionMark.GridCheck,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = thumbAlpha }
@@ -2110,6 +2123,7 @@ private fun MediaGridCell(
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
     }
@@ -2224,6 +2238,15 @@ private fun BadgeChip(text: String) {
         Text(text = text, style = MaterialTheme.typography.labelSmall)
     }
 }
+
+/** Gap between square thumbnails. Date headers add [GridHeaderGapRestore] back onto this. */
+private val GridThumbGap = 2.dp
+
+/** Side inset the date header keeps after the grid itself goes edge to edge. */
+private val GridHeaderSideInset = 16.dp
+
+/** Restores the previous 6dp gap between a date header and the photo rows (6 − [GridThumbGap]). */
+private val GridHeaderGapRestore = 4.dp
 
 private val GridBarInsets = WindowInsets(0, 0, 0, 0)
 
