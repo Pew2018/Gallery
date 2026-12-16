@@ -30,6 +30,9 @@ import org.fossify.gallery.next.index.DefaultMediaRepository
 import org.fossify.gallery.next.index.FileSnapshotCache
 import org.fossify.gallery.next.index.normalizeAbsolutePath
 import org.fossify.gallery.next.media.AndroidMediaStoreQuery
+import org.fossify.gallery.next.media.ExternalMediaNotice
+import org.fossify.gallery.next.media.mergeNotices
+import org.fossify.gallery.next.media.parseMediaStoreNotice
 import org.fossify.gallery.next.security.FileLockStore
 import org.fossify.gallery.next.ui.settings.ThemeManager
 import org.fossify.gallery.next.userdata.AlbumHomePreferences
@@ -93,7 +96,14 @@ class GalleryRuntime private constructor(val app: Application) {
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val pendingNotices = ArrayList<ExternalMediaNotice>()
     private val debouncedRefresh = Runnable { repository.refresh() }
+    private val debouncedCapture = Runnable {
+        if (pendingNotices.isEmpty()) return@Runnable
+        val notice = mergeNotices(pendingNotices.toList())
+        pendingNotices.clear()
+        repository.noteExternalChange(notice)
+    }
 
     /**
      * The on-disk snapshot is read once per process. MediaStore notifies us on every
@@ -107,6 +117,9 @@ class GalleryRuntime private constructor(val app: Application) {
         }
 
         override fun onChange(selfChange: Boolean, uri: Uri?) {
+            pendingNotices.add(parseMediaStoreNotice(uri?.toString()))
+            mainHandler.removeCallbacks(debouncedCapture)
+            mainHandler.postDelayed(debouncedCapture, CAPTURE_DEBOUNCE_MS)
             mainHandler.removeCallbacks(debouncedRefresh)
             mainHandler.postDelayed(debouncedRefresh, MEDIASTORE_DEBOUNCE_MS)
         }
@@ -140,6 +153,7 @@ class GalleryRuntime private constructor(val app: Application) {
             initialAccessLevel = app.readAccessSnapshot().level,
             changeExecutor = changeExecutor,
             folderUserStore = folderUserStore,
+            changeQuery = query,
         )
         val images = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val videos = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
@@ -169,6 +183,7 @@ class GalleryRuntime private constructor(val app: Application) {
 
     private fun shutdown() {
         mainHandler.removeCallbacks(debouncedRefresh)
+        mainHandler.removeCallbacks(debouncedCapture)
         app.contentResolver.unregisterContentObserver(mediaObserver)
         repository.cancel()
         scope.cancel()
@@ -176,6 +191,7 @@ class GalleryRuntime private constructor(val app: Application) {
 
     companion object {
         private const val MEDIASTORE_DEBOUNCE_MS = 1000L
+        private const val CAPTURE_DEBOUNCE_MS = 200L
         private val gate = Any()
         private var instance: GalleryRuntime? = null
         private val refs = AtomicInteger(0)

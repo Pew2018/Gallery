@@ -8,6 +8,7 @@ import org.fossify.gallery.next.access.AccessLevel
 import org.fossify.gallery.next.access.AccessSnapshot
 import org.fossify.gallery.next.files.MediaChange
 import org.fossify.gallery.next.files.MediaChangeResult
+import org.fossify.gallery.next.media.ExternalMediaNotice
 
 interface MediaRepository {
     val snapshot: StateFlow<IndexSnapshot>
@@ -15,6 +16,11 @@ interface MediaRepository {
     suspend fun hydrate(currentAccess: AccessSnapshot)
     fun refresh()
     fun cancel()
+    /**
+     * Overlays MediaStore rows from [notice] onto the visible snapshot.
+     * Does not bump the scan generation, cancel a running scan, or write the cache.
+     */
+    fun noteExternalChange(notice: ExternalMediaNotice)
     /** Single write entry for file ops. Patches the current complete snapshot; does not full-scan. */
     suspend fun applyChange(change: MediaChange): MediaChangeResult
 }
@@ -44,6 +50,8 @@ class EmptyMediaRepository(
     override fun refresh() = Unit
 
     override fun cancel() = Unit
+
+    override fun noteExternalChange(notice: ExternalMediaNotice) = Unit
 
     override suspend fun applyChange(change: MediaChange): MediaChangeResult {
         return MediaChangeResult(ok = false, messageRes = R.string.error_not_ready)

@@ -9,6 +9,10 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.fossify.gallery.next.access.AccessLevel
 import org.fossify.gallery.next.access.AccessSnapshot
+import org.fossify.gallery.next.media.ExternalMediaNotice
+import org.fossify.gallery.next.media.MediaStoreChangeQuery
+import org.fossify.gallery.next.media.MediaStoreRow
+import org.fossify.gallery.next.userdata.FileFolderUserStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -324,6 +328,238 @@ class DefaultMediaRepositoryTest {
         assertFalse(repository.isScanning.value)
     }
 
+    @Test
+    fun externalChangeDuringScanShowsTheRowWithoutTouchingGenerationOrCache() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(dispatcher)
+        val access = AccessSnapshot(AccessLevel.Media, canReadMediaLocation = false)
+        val cache = MemorySnapshotCache()
+        val gate = Channel<Unit>(capacity = 1)
+        val query = FakeMediaStoreChangeQuery()
+        query.images = listOf(mediaRow("/sdcard/Camera/new.jpg", id = 9L, modifiedAt = 5_000L, takenAt = 5L))
+        var calls = 0
+
+        val repository = DefaultMediaRepository(
+            accessReader = { access },
+            scanner = { _, generation ->
+                calls += 1
+                if (calls > 1) gate.receive()
+                snapshot(generation, folderName = "kept", access = access.level)
+            },
+            scope = scope,
+            dispatcher = dispatcher,
+            cache = cache,
+            changeQuery = query,
+        )
+
+        repository.refresh()
+        scope.advanceUntilIdle()
+        val generation = repository.snapshot.value.generation
+        repository.refresh()
+        scope.advanceUntilIdle()
+        assertTrue(repository.isScanning.value)
+        assertEquals(2, calls)
+
+        repository.noteExternalChange(ExternalMediaNotice(imageIds = listOf(9L)))
+        scope.advanceUntilIdle()
+
+        assertEquals(generation, repository.snapshot.value.generation)
+        assertEquals(2, calls)
+        assertTrue(repository.isScanning.value)
+        assertTrue(repository.snapshot.value.items.any { it.id == "/sdcard/Camera/new.jpg" })
+        assertTrue(cache.read()!!.items.none { it.id == "/sdcard/Camera/new.jpg" })
+
+        gate.trySend(Unit)
+        scope.advanceUntilIdle()
+        assertTrue(repository.snapshot.value.items.any { it.id == "/sdcard/Camera/new.jpg" })
+        assertEquals(5L, repository.snapshot.value.items.single { it.id == "/sdcard/Camera/new.jpg" }.takenAt)
+        assertTrue(cache.read()!!.items.none { it.id == "/sdcard/Camera/new.jpg" })
+    }
+
+    @Test
+    fun laterScanReplacesTheCapturedRowWithItsOwn() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(dispatcher)
+        val access = AccessSnapshot(AccessLevel.Media, canReadMediaLocation = false)
+        val cache = MemorySnapshotCache()
+        val query = FakeMediaStoreChangeQuery()
+        query.images = listOf(mediaRow("/sdcard/Camera/new.jpg", id = 9L, modifiedAt = 5_000L, takenAt = 5L))
+        var calls = 0
+
+        val repository = DefaultMediaRepository(
+            accessReader = { access },
+            scanner = { _, generation ->
+                calls += 1
+                if (calls == 1) {
+                    snapshot(generation, folderName = "kept", access = access.level)
+                } else {
+                    val base = snapshot(generation, folderName = "kept", access = access.level)
+                    val confirmed = base.items.single().copy(
+                        id = "/sdcard/Camera/new.jpg",
+                        displayName = "new.jpg",
+                        folderPath = "/sdcard/Camera",
+                        takenAt = 99L,
+                        modifiedAt = 9_000L,
+                        mediaStoreId = 9L,
+                    )
+                    val items = base.items + confirmed
+                    base.copy(items = items, folders = aggregateFolders(items))
+                }
+            },
+            scope = scope,
+            dispatcher = dispatcher,
+            cache = cache,
+            changeQuery = query,
+        )
+
+        repository.refresh()
+        scope.advanceUntilIdle()
+        repository.noteExternalChange(ExternalMediaNotice(imageIds = listOf(9L)))
+        scope.advanceUntilIdle()
+        assertEquals(5L, repository.snapshot.value.items.single { it.id == "/sdcard/Camera/new.jpg" }.takenAt)
+
+        repository.refresh()
+        scope.advanceUntilIdle()
+        assertEquals(99L, repository.snapshot.value.items.single { it.id == "/sdcard/Camera/new.jpg" }.takenAt)
+        assertEquals(99L, cache.read()!!.items.single { it.id == "/sdcard/Camera/new.jpg" }.takenAt)
+    }
+
+    @Test
+    fun scanStartedAfterCaptureDropsARowItDoesNotContain() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(dispatcher)
+        val access = AccessSnapshot(AccessLevel.Media, canReadMediaLocation = false)
+        val query = FakeMediaStoreChangeQuery()
+        query.images = listOf(mediaRow("/sdcard/Camera/gone.jpg", id = 4L))
+        var calls = 0
+
+        val repository = DefaultMediaRepository(
+            accessReader = { access },
+            scanner = { _, generation ->
+                calls += 1
+                snapshot(generation, folderName = "kept", access = access.level)
+            },
+            scope = scope,
+            dispatcher = dispatcher,
+            changeQuery = query,
+        )
+
+        repository.refresh()
+        scope.advanceUntilIdle()
+        repository.noteExternalChange(ExternalMediaNotice(imageIds = listOf(4L)))
+        scope.advanceUntilIdle()
+        assertTrue(repository.snapshot.value.items.any { it.id == "/sdcard/Camera/gone.jpg" })
+
+        repository.refresh()
+        scope.advanceUntilIdle()
+        assertEquals(2, calls)
+        assertTrue(repository.snapshot.value.items.none { it.id == "/sdcard/Camera/gone.jpg" })
+    }
+
+    @Test
+    fun patchPersistsWithoutAnUnrelatedCapturedRow() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(dispatcher)
+        val access = AccessSnapshot(AccessLevel.AllFiles, canReadMediaLocation = false)
+        val primary = temporaryPrimary()
+        val dcim = java.io.File(primary, "DCIM").also { it.mkdirs() }
+        val file = java.io.File(dcim, "a.jpg").also { it.writeText("img") }
+        val item = MediaItem(
+            id = normalizeAbsolutePath(file.absolutePath),
+            displayName = "a.jpg",
+            folderPath = normalizeAbsolutePath(dcim.absolutePath),
+            mime = "image/jpeg",
+            kind = MediaKind.Image,
+            sizeBytes = file.length(),
+            modifiedAt = 1L,
+            takenAt = null,
+            durationMs = null,
+            mediaStoreId = null,
+            underNomedia = false,
+        )
+        val initial = IndexSnapshot(
+            generation = 1L,
+            folders = aggregateFolders(listOf(item)),
+            items = listOf(item),
+            accessLevel = AccessLevel.AllFiles,
+            complete = true,
+            scannedAt = 1L,
+        )
+        val cache = MemorySnapshotCache()
+        cache.write(initial)
+        val query = FakeMediaStoreChangeQuery()
+        query.images = listOf(mediaRow("/sdcard/Camera/new.jpg", id = 9L, modifiedAt = 8_000L))
+        val repository = DefaultMediaRepository(
+            accessReader = { access },
+            scanner = { _, generation -> initial.copy(generation = generation) },
+            scope = scope,
+            dispatcher = dispatcher,
+            cache = cache,
+            changeExecutor = org.fossify.gallery.next.files.FileMediaChangeExecutor(
+                primaryStorage = normalizeAbsolutePath(primary.absolutePath),
+            ),
+            changeQuery = query,
+        )
+        repository.hydrate(access)
+        repository.noteExternalChange(ExternalMediaNotice(imageIds = listOf(9L)))
+        scope.advanceUntilIdle()
+
+        val result = repository.applyChange(
+            org.fossify.gallery.next.files.MediaChange.DeleteToRecycle(listOf(item.id)),
+        )
+        assertTrue(result.ok)
+        assertTrue(repository.snapshot.value.items.any { it.id == "/sdcard/Camera/new.jpg" })
+        assertTrue(repository.snapshot.value.items.none { it.id == item.id })
+        assertTrue(cache.read()!!.items.none { it.id == "/sdcard/Camera/new.jpg" })
+    }
+
+    @Test
+    fun excludedPrefixIsNotInserted() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(dispatcher)
+        val access = AccessSnapshot(AccessLevel.Media, canReadMediaLocation = false)
+        val users = FileFolderUserStore(temporaryFolder.newFolder("user"))
+        users.setExcluded(listOf("/sdcard/Private"), excluded = true)
+        val query = FakeMediaStoreChangeQuery()
+        query.images = listOf(
+            mediaRow("/sdcard/Private/secret.jpg", id = 1L),
+            mediaRow("/sdcard/DCIM/new.jpg", id = 2L, modifiedAt = 50L),
+        )
+        val repository = DefaultMediaRepository(
+            accessReader = { access },
+            scanner = { _, generation -> snapshot(generation, folderName = "kept", access = access.level) },
+            scope = scope,
+            dispatcher = dispatcher,
+            changeQuery = query,
+            folderUserStore = users,
+        )
+
+        repository.refresh()
+        scope.advanceUntilIdle()
+        repository.noteExternalChange(ExternalMediaNotice(imageIds = listOf(1L, 2L)))
+        scope.advanceUntilIdle()
+
+        val ids = repository.snapshot.value.items.map { it.id }
+        assertTrue("/sdcard/DCIM/new.jpg" in ids)
+        assertTrue(ids.none { it.startsWith("/sdcard/Private") })
+    }
+
+    private fun mediaRow(
+        path: String,
+        id: Long,
+        modifiedAt: Long = 5_000L,
+        takenAt: Long? = null,
+    ) = MediaStoreRow(
+        absolutePath = path,
+        displayName = path.substringAfterLast('/'),
+        mime = "image/jpeg",
+        sizeBytes = 10L,
+        modifiedAt = modifiedAt,
+        takenAt = takenAt,
+        durationMs = null,
+        mediaStoreId = id,
+    )
+
     private fun snapshot(generation: Long, folderName: String, access: AccessLevel): IndexSnapshot {
         val folderPath = "/sdcard/$folderName"
         val item = MediaItem(
@@ -348,4 +584,17 @@ class DefaultMediaRepositoryTest {
             scannedAt = 1L,
         )
     }
+}
+
+private class FakeMediaStoreChangeQuery : MediaStoreChangeQuery {
+    var images: List<MediaStoreRow> = emptyList()
+
+    override fun queryImagesByIds(ids: List<Long>): List<MediaStoreRow> =
+        images.filter { it.mediaStoreId in ids }
+
+    override fun queryVideosByIds(ids: List<Long>): List<MediaStoreRow> = emptyList()
+
+    override fun queryImagesAddedSince(addedSinceSec: Long, limit: Int): List<MediaStoreRow> = emptyList()
+
+    override fun queryVideosAddedSince(addedSinceSec: Long, limit: Int): List<MediaStoreRow> = emptyList()
 }

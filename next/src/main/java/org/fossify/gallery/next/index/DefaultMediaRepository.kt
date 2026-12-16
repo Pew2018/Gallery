@@ -20,7 +20,12 @@ import org.fossify.gallery.next.files.DiskMutationEffect
 import org.fossify.gallery.next.files.FileMediaChangeExecutor
 import org.fossify.gallery.next.files.MediaChange
 import org.fossify.gallery.next.files.MediaChangeResult
+import org.fossify.gallery.next.files.isUnderAnyPrefix
 import org.fossify.gallery.next.files.patchSnapshot
+import org.fossify.gallery.next.media.ExternalMediaNotice
+import org.fossify.gallery.next.media.MediaStoreChangeQuery
+import org.fossify.gallery.next.media.MediaStoreRow
+import org.fossify.gallery.next.media.toMediaItem
 import org.fossify.gallery.next.userdata.FolderUserStore
 
 /**
@@ -28,6 +33,11 @@ import org.fossify.gallery.next.userdata.FolderUserStore
  * The previous complete snapshot stays visible until a newer successful scan replaces it.
  * [hydrate] restores the last complete snapshot from [cache] for cold start.
  * [applyChange] is the single write entry: mutates disk, patches the snapshot, remaps user keys.
+ *
+ * [noteExternalChange] overlays newly notified MediaStore rows onto the visible snapshot while a
+ * scan is still running. The overlay is memory-only: it does not bump [generation], cancel the
+ * scan, or get written to [cache]. A later scan that already contains the path replaces the
+ * overlay row. A scan that started after the row was seen, and still lacks the path, drops it.
  *
  * A refresh never cancels the scan that is already running. It bumps the generation and
  * arms one follow-up pass for when that scan returns. Cancelling instead was a starvation
@@ -45,25 +55,25 @@ class DefaultMediaRepository(
     initialAccessLevel: AccessLevel = AccessLevel.None,
     private val changeExecutor: FileMediaChangeExecutor? = null,
     private val folderUserStore: FolderUserStore? = null,
+    private val changeQuery: MediaStoreChangeQuery? = null,
 ) : MediaRepository {
-    private val state = MutableStateFlow(
-        IndexSnapshot(
-            generation = 0L,
-            folders = emptyList(),
-            items = emptyList(),
-            accessLevel = initialAccessLevel,
-            complete = true,
-            scannedAt = 0L,
-        ),
-    )
+    private var baseSnapshot = emptySnapshot(initialAccessLevel)
+    private val captured = LinkedHashMap<String, CapturedMedia>()
+    private val display = MutableStateFlow(baseSnapshot)
     private val scanning = MutableStateFlow(false)
     private var currentGeneration = 0L
+    /** Generation of the pass inside [scanner], or [NO_PASS] when none is. */
+    private var runningPassGeneration = NO_PASS
     /** The single scan worker. Null while idle. */
     private var job: Job? = null
     /** A refresh arrived while a scan was running: run one more pass after it. */
+    @Volatile
     private var scanRequested = false
     /** Identifies the current worker so a superseded one cannot reset the shared flags. */
+    @Volatile
     private var workerToken = 0
+    /** Guards [baseSnapshot], [captured], [display], and the generation fields. Not held across IO. */
+    private val lock = Any()
     private val changeMutex = Mutex()
     /**
      * Serialises cache writes. A scan and a delete patch can publish within the same
@@ -72,7 +82,7 @@ class DefaultMediaRepository(
      */
     private val persistMutex = Mutex()
 
-    override val snapshot: StateFlow<IndexSnapshot> = state.asStateFlow()
+    override val snapshot: StateFlow<IndexSnapshot> = display.asStateFlow()
     override val isScanning: StateFlow<Boolean> = scanning.asStateFlow()
 
     override suspend fun hydrate(currentAccess: AccessSnapshot) {
@@ -88,16 +98,19 @@ class DefaultMediaRepository(
             // than any cached snapshot, and overwriting it would drop rows the user is
             // looking at (the cache is read once per process, but the guard keeps a
             // late hydrate from racing the first publish).
-            if (state.value.isPublished()) return@withContext
-            state.value = cached
-            if (cached.generation > currentGeneration) {
-                currentGeneration = cached.generation
+            synchronized(lock) {
+                if (baseSnapshot.isPublished()) return@synchronized
+                baseSnapshot = cached
+                if (cached.generation > currentGeneration) {
+                    currentGeneration = cached.generation
+                }
+                emitDisplayLocked(scanGeneration = null)
             }
         }
     }
 
     override fun refresh() {
-        currentGeneration += 1L
+        synchronized(lock) { currentGeneration += 1L }
         scanRequested = true
         if (job?.isActive == true) return
         scanning.value = true
@@ -116,24 +129,25 @@ class DefaultMediaRepository(
         try {
             while (scanRequested) {
                 scanRequested = false
-                val generation = currentGeneration
+                val generation = beginPass()
                 val access = accessReader()
                 val result = try {
                     scanner(access, generation)
                 } catch (cancelled: CancellationException) {
+                    endPass(generation)
                     throw cancelled
                 } catch (_: Throwable) {
                     // Keep the last good snapshot and let the next refresh retry. A failed
                     // scan used to escape this scope and take the process down.
+                    endPass(generation)
                     continue
                 }
-                if (generation != currentGeneration) continue
-                val published = result.copy(generation = generation, complete = true)
-                state.value = published
+                val published = publishScan(generation, result) ?: continue
                 persistSerialized(published, access)
             }
         } finally {
             if (workerToken == token) {
+                endPass(generation = null)
                 job = null
                 scanRequested = false
                 scanning.value = false
@@ -142,12 +156,46 @@ class DefaultMediaRepository(
     }
 
     override fun cancel() {
-        currentGeneration += 1L
-        scanRequested = false
-        workerToken += 1
+        synchronized(lock) {
+            currentGeneration += 1L
+            runningPassGeneration = NO_PASS
+            scanRequested = false
+            workerToken += 1
+        }
         job?.cancel()
         job = null
         scanning.value = false
+    }
+
+    override fun noteExternalChange(notice: ExternalMediaNotice) {
+        if (changeQuery == null || notice.isEmpty()) return
+        scope.launch(dispatcher) {
+            if (!accessReader().level.canReadOrdinaryMedia) return@launch
+            val base = synchronized(lock) { baseSnapshot }
+            val rows = try {
+                loadChangedRows(notice, base)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                return@launch
+            }
+            if (rows.isEmpty()) return@launch
+            synchronized(lock) {
+                if (!accessReader().level.canReadOrdinaryMedia) return@synchronized
+                val excluded = excludedPrefixes()
+                val baseIds = HashSet<String>(baseSnapshot.items.size)
+                for (item in baseSnapshot.items) baseIds.add(item.id)
+                var added = false
+                for (row in rows) {
+                    val item = row.toMediaItem() ?: continue
+                    if (isExcludedMediaPath(item.id, excluded)) continue
+                    if (item.id in baseIds || item.id in captured) continue
+                    captured[item.id] = CapturedMedia(item, dismissibleByNow())
+                    added = true
+                }
+                if (added) emitDisplayLocked(scanGeneration = null)
+            }
+        }
     }
 
     override suspend fun applyChange(change: MediaChange): MediaChangeResult {
@@ -206,7 +254,7 @@ class DefaultMediaRepository(
 
         val executor = changeExecutor
             ?: return MediaChangeResult(ok = false, messageRes = R.string.error_file_op_failed)
-        val current = state.value
+        val current = synchronized(lock) { display.value }
         val (result, effect) = executor.apply(change, current)
         if (!result.ok) return result
         if (effect != null) {
@@ -222,25 +270,41 @@ class DefaultMediaRepository(
         effect: DiskMutationEffect,
         pathRemap: Map<String, String>,
     ) {
-        currentGeneration += 1L
-        val myGen = currentGeneration
+        val myGen = synchronized(lock) {
+            currentGeneration += 1L
+            runningPassGeneration = NO_PASS
+            scanRequested = false
+            workerToken += 1
+            currentGeneration
+        }
         // A patch is newer than the scan that is running, so that scan must not publish
         // afterwards. This is the one place where cancelling is still correct: the patch
         // already carries every row the user just changed.
-        scanRequested = false
-        workerToken += 1
         job?.cancel()
         job = null
         scanning.value = false
-        val published = patchSnapshot(
+        val patched = patchSnapshot(
             snapshot = current,
             effect = effect,
             generation = myGen,
             scannedAt = System.currentTimeMillis(),
         )
-        state.value = published
+        val toPersist = synchronized(lock) {
+            dropCapturedForEffect(effect, pathRemap)
+            val upsertedIds = HashSet<String>(effect.upserted.size)
+            for (item in effect.upserted) upsertedIds.add(item.id)
+            val baseItems = patched.items.filter { item ->
+                item.id !in captured || item.id in upsertedIds
+            }
+            baseSnapshot = patched.copy(
+                items = baseItems,
+                folders = aggregateFolders(baseItems),
+            )
+            emitDisplayLocked(scanGeneration = null)
+            baseSnapshot
+        }
         val access = accessReader()
-        persistSerialized(published, access)
+        persistSerialized(toPersist, access)
         val remap = if (pathRemap.isNotEmpty()) pathRemap else effect.pathRemap
         if (remap.isNotEmpty()) {
             folderUserStore?.remapPaths(remap)
@@ -249,7 +313,13 @@ class DefaultMediaRepository(
 
     /** One cache writer at a time; the scan worker and a delete patch can both get here. */
     private suspend fun persistSerialized(snapshot: IndexSnapshot, access: AccessSnapshot) {
-        persistMutex.withLock { persist(snapshot, access) }
+        persistMutex.withLock {
+            // A patch can land after this scan decided to publish. The patch already
+            // wrote the newer base; don't let the older scan clobber that file.
+            val stale = synchronized(lock) { snapshot.generation < baseSnapshot.generation }
+            if (stale) return@withLock
+            persist(snapshot, access)
+        }
     }
 
     private fun persist(snapshot: IndexSnapshot, access: AccessSnapshot) {
@@ -258,5 +328,106 @@ class DefaultMediaRepository(
             return
         }
         cache.write(snapshot)
+    }
+
+    private fun beginPass(): Long = synchronized(lock) {
+        val generation = currentGeneration
+        runningPassGeneration = generation
+        generation
+    }
+
+    /** [generation] null clears whatever pass is recorded. Caller may already hold [lock]. */
+    private fun endPass(generation: Long?) {
+        synchronized(lock) {
+            if (generation == null || runningPassGeneration == generation) {
+                runningPassGeneration = NO_PASS
+            }
+        }
+    }
+
+    /**
+     * Adopts [result] when [generation] is still current. Returns the base to persist,
+     * which does not include rows that only exist in the overlay.
+     */
+    private fun publishScan(generation: Long, result: IndexSnapshot): IndexSnapshot? = synchronized(lock) {
+        if (generation != currentGeneration) {
+            if (runningPassGeneration == generation) runningPassGeneration = NO_PASS
+            return null
+        }
+        val published = result.copy(generation = generation, complete = true)
+        baseSnapshot = published
+        emitDisplayLocked(scanGeneration = generation)
+        if (runningPassGeneration == generation) runningPassGeneration = NO_PASS
+        published
+    }
+
+    /** Caller holds [lock]. */
+    private fun dismissibleByNow(): Long {
+        val generation = currentGeneration
+        return if (runningPassGeneration == generation) generation + 1 else generation
+    }
+
+    /** Caller holds [lock]. */
+    private fun emitDisplayLocked(scanGeneration: Long?) {
+        val merged = mergeCaptured(
+            base = baseSnapshot,
+            captured = captured.values.toList(),
+            excludedPrefixes = excludedPrefixes(),
+            scanGeneration = scanGeneration,
+        )
+        captured.clear()
+        for (row in merged.remaining) captured[row.item.id] = row
+        display.value = merged.display
+    }
+
+    private fun excludedPrefixes(): List<String> =
+        folderUserStore?.state?.value?.excludedPrefixes.orEmpty()
+
+    private fun dropCapturedForEffect(effect: DiskMutationEffect, pathRemap: Map<String, String>) {
+        val remove = HashSet<String>()
+        remove.addAll(effect.removedIds)
+        remove.addAll(effect.pathRemap.keys)
+        remove.addAll(pathRemap.keys)
+        val prefixes = effect.removedPrefixes
+        val iterator = captured.entries.iterator()
+        while (iterator.hasNext()) {
+            val id = iterator.next().key
+            if (id in remove || isUnderAnyPrefix(id, prefixes)) iterator.remove()
+        }
+    }
+
+    private fun loadChangedRows(notice: ExternalMediaNotice, base: IndexSnapshot): List<MediaStoreRow> {
+        val query = changeQuery ?: return emptyList()
+        val rows = ArrayList<MediaStoreRow>()
+        val imageIds = notice.imageIds.take(CAPTURE_QUERY_LIMIT)
+        val videoIds = notice.videoIds.take(CAPTURE_QUERY_LIMIT)
+        if (imageIds.isNotEmpty()) rows.addAll(query.queryImagesByIds(imageIds))
+        if (videoIds.isNotEmpty()) rows.addAll(query.queryVideosByIds(videoIds))
+        val since = addedSinceSec(base)
+        if (since != null) {
+            if (notice.imagesCollection) rows.addAll(query.queryImagesAddedSince(since, CAPTURE_QUERY_LIMIT))
+            if (notice.videosCollection) rows.addAll(query.queryVideosAddedSince(since, CAPTURE_QUERY_LIMIT))
+        }
+        return rows
+    }
+
+    private fun addedSinceSec(base: IndexSnapshot): Long? {
+        if (!base.isPublished()) return null
+        return (base.scannedAt / 1000L - CAPTURE_ADDED_LOOKBACK_SEC).coerceAtLeast(0L)
+    }
+
+    private companion object {
+        const val NO_PASS = -1L
+        const val CAPTURE_QUERY_LIMIT = 40
+        const val CAPTURE_ADDED_LOOKBACK_SEC = 2L
+
+        fun emptySnapshot(accessLevel: AccessLevel) = IndexSnapshot(
+            generation = 0L,
+            folders = emptyList(),
+            items = emptyList(),
+            accessLevel = accessLevel,
+            complete = true,
+            scannedAt = 0L,
+        )
     }
 }
