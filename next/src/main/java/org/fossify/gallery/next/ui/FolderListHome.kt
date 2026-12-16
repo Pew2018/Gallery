@@ -616,31 +616,46 @@ fun FolderListHome(
 
     albumDeleteSelected?.let { paths ->
         val count = paths.size
+        val unlock = deleteUnlockSession()
         AlertDialog(
             onDismissRequest = { albumDeleteSelected = null },
             title = { Text(text = stringResource(R.string.action_delete_confirm_title)) },
             text = {
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.action_delete_permanent_warning,
-                        count,
-                        count,
-                    ),
-                )
+                Column {
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.action_delete_permanent_warning,
+                            count,
+                            count,
+                        ),
+                    )
+                    if (unlock != null) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        UnlockCredential(unlock)
+                    }
+                }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        albumDeleteSelected = null
-                        // Same window teardown as a file delete: start the move only
-                        // after this dialog is gone, or the process dies first.
-                        folderDeleteAlbum = null
-                        folderDeletePaths = paths
-                        folderDeleteBeat += 1
+                        val run = {
+                            albumDeleteSelected = null
+                            // Same window teardown as a file delete: start the move only
+                            // after this dialog is gone, or the process dies first.
+                            folderDeleteAlbum = null
+                            folderDeletePaths = paths
+                            folderDeleteBeat += 1
+                        }
+                        if (unlock == null) run() else unlock.primary(run)
                     },
+                    enabled = unlock?.buttonEnabled != false,
                 ) {
                     Text(
-                        text = stringResource(R.string.action_delete),
+                        text = if (unlock == null) {
+                            stringResource(R.string.action_delete)
+                        } else {
+                            unlock.buttonLabel
+                        },
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
@@ -654,23 +669,45 @@ fun FolderListHome(
     }
 
     pendingDeleteAlbum?.let { album ->
+        val unlock = deleteUnlockSession()
         AlertDialog(
             onDismissRequest = { pendingDeleteAlbum = null },
             title = { Text(text = stringResource(R.string.album_delete_confirm_title)) },
             text = {
-                Text(text = stringResource(R.string.album_delete_confirm_message, album.name))
+                Column {
+                    Text(text = stringResource(R.string.album_delete_confirm_message, album.name))
+                    if (unlock != null) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        UnlockCredential(unlock)
+                    }
+                }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val target = album
-                        pendingDeleteAlbum = null
-                        folderDeletePaths = emptyList()
-                        folderDeleteAlbum = target
-                        folderDeleteBeat += 1
+                        val run = {
+                            val target = album
+                            pendingDeleteAlbum = null
+                            folderDeletePaths = emptyList()
+                            folderDeleteAlbum = target
+                            folderDeleteBeat += 1
+                        }
+                        if (unlock == null) run() else unlock.primary(run)
                     },
+                    enabled = unlock?.buttonEnabled != false,
                 ) {
-                    Text(text = stringResource(R.string.action_confirm))
+                    Text(
+                        text = if (unlock == null) {
+                            stringResource(R.string.action_confirm)
+                        } else {
+                            unlock.buttonLabel
+                        },
+                        color = if (unlock == null) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                    )
                 }
             },
             dismissButton = {

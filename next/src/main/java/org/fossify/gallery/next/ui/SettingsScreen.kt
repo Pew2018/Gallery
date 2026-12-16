@@ -247,10 +247,10 @@ fun SettingsScreen(
         }
         val prompting = unlockKind
         if (prompting != null) {
-            LockPromptScreen(
+            UnlockDialog(
                 kind = prompting,
                 config = locks.lockOf(prompting),
-                allowCancel = true,
+                danger = false,
                 onCancel = { unlockKind = null },
                 onUnlocked = {
                     onGrantLock(prompting)

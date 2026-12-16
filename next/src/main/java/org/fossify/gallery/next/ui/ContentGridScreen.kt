@@ -1365,6 +1365,17 @@ fun ContentGridScreen(
         val count = selection.size
         val permanentStep = deleteSurface == DeleteSurface.Permanent
         val recycleOnly = deleteSurface == DeleteSurface.RecycleConfirm
+        val unlock = deleteUnlockSession()
+        val singleConfirm = permanentStep || recycleOnly
+        fun commit(step: DeleteCommit) {
+            val run = {
+                deleteIds = selection.ids.toList()
+                deleteStep = step
+                deleteBeat += 1
+                deleteSurface = DeleteSurface.None
+            }
+            if (unlock == null) run() else unlock.primary(run)
+        }
         AlertDialog(
             onDismissRequest = { deleteSurface = DeleteSurface.None },
             title = {
@@ -1378,39 +1389,67 @@ fun ContentGridScreen(
                     ),
                 )
             },
-            text = if (recycleOnly) {
+            text = if (recycleOnly && unlock == null) {
                 null
             } else {
                 {
-                    Text(
-                        text = if (permanentStep) {
-                            pluralStringResource(
-                                R.plurals.action_delete_permanent_warning,
-                                count,
-                                count,
+                    Column {
+                        if (!recycleOnly) {
+                            Text(
+                                text = if (permanentStep) {
+                                    pluralStringResource(
+                                        R.plurals.action_delete_permanent_warning,
+                                        count,
+                                        count,
+                                    )
+                                } else {
+                                    stringResource(R.string.action_delete_choice_message)
+                                },
                             )
-                        } else {
-                            stringResource(R.string.action_delete_choice_message)
-                        },
-                    )
+                        }
+                        if (unlock != null) {
+                            if (!recycleOnly) Spacer(modifier = Modifier.height(12.dp))
+                            UnlockCredential(unlock)
+                        }
+                    }
                 }
             },
             // Choice has no cancel button: the scrim and back dismiss it.
             // The recoverable action holds the trailing edge.
             confirmButton = {
-                if (permanentStep || recycleOnly) {
+                if (singleConfirm) {
                     TextButton(
                         onClick = {
-                            deleteIds = selection.ids.toList()
-                            deleteStep = if (recycleOnly) DeleteCommit.ToRecycle else DeleteCommit.Permanent
-                            deleteBeat += 1
-                            deleteSurface = DeleteSurface.None
+                            commit(if (recycleOnly) DeleteCommit.ToRecycle else DeleteCommit.Permanent)
                         },
+                        enabled = unlock?.buttonEnabled != false,
                     ) {
                         Text(
-                            text = stringResource(R.string.action_delete_permanent_action),
+                            text = if (unlock == null) {
+                                stringResource(R.string.action_delete_permanent_action)
+                            } else {
+                                unlock.buttonLabel
+                            },
                             color = MaterialTheme.colorScheme.error,
                         )
+                    }
+                } else if (unlock != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = { commit(DeleteCommit.Permanent) },
+                            enabled = unlock.buttonEnabled,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.action_delete_permanent),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        TextButton(
+                            onClick = { commit(DeleteCommit.ToRecycle) },
+                            enabled = unlock.buttonEnabled,
+                        ) {
+                            Text(text = stringResource(R.string.action_delete_to_recycle))
+                        }
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1423,12 +1462,7 @@ fun ContentGridScreen(
                             )
                         }
                         TextButton(
-                            onClick = {
-                                deleteIds = selection.ids.toList()
-                                deleteStep = DeleteCommit.ToRecycle
-                                deleteBeat += 1
-                                deleteSurface = DeleteSurface.None
-                            },
+                            onClick = { commit(DeleteCommit.ToRecycle) },
                         ) {
                             Text(text = stringResource(R.string.action_delete_to_recycle))
                         }
@@ -1447,18 +1481,32 @@ fun ContentGridScreen(
         )
     }
     if (confirmEmpty) {
+        val unlock = deleteUnlockSession()
         AlertDialog(
             onDismissRequest = { confirmEmpty = false },
             title = { Text(text = stringResource(R.string.action_empty_recycle_title)) },
+            text = if (unlock == null) {
+                null
+            } else {
+                { UnlockCredential(unlock) }
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        confirmEmpty = false
-                        emptyBeat += 1
+                        val run = {
+                            confirmEmpty = false
+                            emptyBeat += 1
+                        }
+                        if (unlock == null) run() else unlock.primary(run)
                     },
+                    enabled = unlock?.buttonEnabled != false,
                 ) {
                     Text(
-                        text = stringResource(R.string.action_empty_recycle_action),
+                        text = if (unlock == null) {
+                            stringResource(R.string.action_empty_recycle_action)
+                        } else {
+                            unlock.buttonLabel
+                        },
                         color = MaterialTheme.colorScheme.error,
                     )
                 }

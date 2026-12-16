@@ -330,7 +330,12 @@ internal fun GalleryLibrary(
         securityViewModel.grant(kind, now)
         nowMs = now
     }
-    fun requestBiometric(onSuccess: () -> Unit, onNegative: () -> Unit, onError: (String) -> Unit) {
+    fun requestBiometric(
+        onSuccess: () -> Unit,
+        onNegative: () -> Unit,
+        onDismiss: () -> Unit,
+        onError: (String) -> Unit,
+    ) {
         if (!biometric.canAuthenticate()) {
             onError(activity.getString(R.string.security_biometric_unavailable))
             return
@@ -341,6 +346,7 @@ internal fun GalleryLibrary(
             negativeButton = activity.getString(R.string.security_biometric_negative),
             onSuccess = onSuccess,
             onNegative = onNegative,
+            onDismiss = onDismiss,
             onError = onError,
         )
     }
@@ -596,9 +602,6 @@ internal fun GalleryLibrary(
         lockState.lockOf(LockKind.App),
         securityViewModel.isUnlocked(LockKind.App, nowMs),
     )
-    val pageGate = destination.protectingLock()?.takeIf { kind ->
-        accessBlocked(lockState.lockOf(kind), securityViewModel.isUnlocked(kind, nowMs))
-    }
     val favoriteState by runtime.favoriteStore.state.collectAsState()
     val photoConfigs by runtime.photoConfigStore.configs.collectAsState()
     val lastOpenedPhotoConfigId by runtime.photoConfigStore.lastOpenedId.collectAsState()
@@ -848,8 +851,7 @@ internal fun GalleryLibrary(
                     if (index.complete) FolderWidgetProvider.refreshAll(activity)
                 }
                 if (appBlocked) {
-                    LockPromptScreen(
-                        kind = LockKind.App,
+                    AppUnlockPage(
                         config = lockState.lockOf(LockKind.App),
                         allowCancel = false,
                         onCancel = { activity.finish() },
@@ -858,6 +860,20 @@ internal fun GalleryLibrary(
                         onCancelBiometric = { biometric.cancel() },
                     )
                     return@Box
+                }
+                val deleteLocked = accessBlocked(
+                    lockState.lockOf(LockKind.Delete),
+                    unlockGen >= 0 && securityViewModel.isUnlocked(LockKind.Delete, nowMs),
+                )
+                val deleteUnlock = if (deleteLocked) {
+                    DeleteUnlockHost(
+                        config = lockState.lockOf(LockKind.Delete),
+                        onGrant = { grant(LockKind.Delete) },
+                        onRequestBiometric = ::requestBiometric,
+                        onCancelBiometric = { biometric.cancel() },
+                    )
+                } else {
+                    null
                 }
                 if (surface == SystemSurface.ViewUnresolved) {
                     ExternalViewFailedScreen(onClose = { activity.finish() })
@@ -883,6 +899,7 @@ internal fun GalleryLibrary(
                 val session = viewerSession
                 if (surface == SystemSurface.ViewFile) {
                     if (session != null) {
+                        CompositionLocalProvider(LocalDeleteUnlock provides deleteUnlock) {
                         ViewerScreen(
                             viewModel = viewerViewModel,
                             session = session,
@@ -910,43 +927,8 @@ internal fun GalleryLibrary(
                             onToggleFavorite = { paths -> toggleFavoriteFiles(runtime, paths) },
                             favoriteIds = favoriteState.files,
                         )
+                        }
                     }
-                    return@Box
-                }
-                val pendingGate = actionGate
-                if (pendingGate != null) {
-                    LockPromptScreen(
-                        kind = pendingGate,
-                        config = lockState.lockOf(pendingGate),
-                        allowCancel = true,
-                        onCancel = {
-                            actionGate = null
-                            pendingChange = null
-                        },
-                        onUnlocked = {
-                            grant(pendingGate)
-                            val pending = pendingChange
-                            actionGate = null
-                            pendingChange = null
-                            if (pending != null) dispatch(pending)
-                        },
-                        onRequestBiometric = ::requestBiometric,
-                        onCancelBiometric = { biometric.cancel() },
-                    )
-                    return@Box
-                }
-                if (pageGate != null) {
-                    LockPromptScreen(
-                        kind = pageGate,
-                        config = lockState.lockOf(pageGate),
-                        allowCancel = true,
-                        onCancel = {
-                            if (mode !is LibraryMode.Tabs) activity.performSystemBack() else resetToDestination(GalleryDestination.Albums)
-                        },
-                        onUnlocked = { grant(pageGate) },
-                        onRequestBiometric = ::requestBiometric,
-                        onCancelBiometric = { biometric.cancel() },
-                    )
                     return@Box
                 }
                 @Composable
@@ -990,6 +972,12 @@ internal fun GalleryLibrary(
                     var arranging by remember(layerKey) { mutableStateOf(false) }
                     val browseTicket = remember(layerKey) { RefreshTicket() }
                     val prefsLoaded = layerPrefsState != null
+                    val layerLock = layerDestination.protectingLock()?.takeIf { kind ->
+                        accessBlocked(
+                            lockState.lockOf(kind),
+                            unlockGen >= 0 && securityViewModel.isUnlocked(kind, nowMs),
+                        )
+                    }
                     LaunchedEffect(
                         deferBrowse,
                         skipBrowse,
@@ -1006,8 +994,14 @@ internal fun GalleryLibrary(
                         hiddenToken,
                         runtime.recycleRootPath,
                         nameQuery,
+                        layerLock,
                     ) {
                         val ticket = browseTicket.next()
+                        if (layerLock != null) {
+                            shownBrowse = null
+                            arranging = false
+                            return@LaunchedEffect
+                        }
                         if (!deferBrowse || skipBrowse || layerKey == null) {
                             shownBrowse = EmptyBrowse
                             arranging = false
@@ -1052,7 +1046,15 @@ internal fun GalleryLibrary(
                     }
                     val layerBrowse = shownBrowse ?: EmptyBrowse
                     val browseReady = !deferBrowse || shownBrowse != null
-                    AccessHome(
+                    if (layerLock != null) {
+                        LibraryUnlockPage(
+                            kind = layerLock,
+                            config = lockState.lockOf(layerLock),
+                            onUnlocked = { grant(layerLock) },
+                            onRequestBiometric = ::requestBiometric,
+                            onCancelBiometric = { biometric.cancel() },
+                        )
+                    } else AccessHome(
                         access = access,
                         destination = layerDestination,
                         pageActive = layerInteractive,
@@ -1445,6 +1447,7 @@ internal fun GalleryLibrary(
                         },
                     )
                 }
+                CompositionLocalProvider(LocalDeleteUnlock provides deleteUnlock) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (mode !is LibraryMode.Tabs) {
                         StandaloneActivityFrame {
@@ -1579,6 +1582,27 @@ internal fun GalleryLibrary(
                             activity.performSystemBack()
                         }
                     }
+                    actionGate?.let { pendingGate ->
+                        UnlockDialog(
+                            kind = pendingGate,
+                            config = lockState.lockOf(pendingGate),
+                            danger = pendingGate == LockKind.Delete,
+                            onCancel = {
+                                actionGate = null
+                                pendingChange = null
+                            },
+                            onUnlocked = {
+                                grant(pendingGate)
+                                val pending = pendingChange
+                                actionGate = null
+                                pendingChange = null
+                                if (pending != null) dispatch(pending)
+                            },
+                            onRequestBiometric = ::requestBiometric,
+                            onCancelBiometric = { biometric.cancel() },
+                        )
+                    }
+                }
                 }
             }
         }

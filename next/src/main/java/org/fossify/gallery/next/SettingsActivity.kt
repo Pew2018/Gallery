@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
@@ -60,7 +59,8 @@ import org.fossify.gallery.next.security.changeBlocked
 import org.fossify.gallery.next.security.accessBlocked
 import org.fossify.gallery.next.security.lockOf
 import org.fossify.gallery.next.ui.LocalDateFormatStyle
-import org.fossify.gallery.next.ui.LockPromptScreen
+import org.fossify.gallery.next.ui.AppUnlockPage
+import org.fossify.gallery.next.ui.UnlockDialog
 import org.fossify.gallery.next.ui.NextTheme
 import org.fossify.gallery.next.ui.clearCoverThumbnailCache
 import org.fossify.gallery.next.ui.clearViewerBitmapCache
@@ -192,8 +192,7 @@ class SettingsActivity : FragmentActivity() {
                 NextTheme {
                     Box(modifier = Modifier.fillMaxSize()) {
                         if (appBlocked) {
-                            LockPromptScreen(
-                                kind = LockKind.App,
+                            AppUnlockPage(
                                 config = lockState.lockOf(LockKind.App),
                                 allowCancel = true,
                                 onCancel = { finish() },
@@ -321,14 +320,10 @@ class SettingsActivity : FragmentActivity() {
                         )
                         val prompting = actionGate
                         if (prompting != null) {
-                            BackHandler {
-                                actionGate = null
-                                pendingChange = null
-                            }
-                            LockPromptScreen(
+                            UnlockDialog(
                                 kind = prompting,
                                 config = lockState.lockOf(prompting),
-                                allowCancel = true,
+                                danger = prompting == LockKind.Delete,
                                 onCancel = {
                                     actionGate = null
                                     pendingChange = null
@@ -385,6 +380,7 @@ class SettingsActivity : FragmentActivity() {
     private fun requestBiometric(
         onSuccess: () -> Unit,
         onNegative: () -> Unit,
+        onDismiss: () -> Unit,
         onError: (String) -> Unit,
     ) {
         if (!biometric.canAuthenticate()) {
@@ -397,6 +393,7 @@ class SettingsActivity : FragmentActivity() {
             negativeButton = getString(R.string.security_biometric_negative),
             onSuccess = onSuccess,
             onNegative = onNegative,
+            onDismiss = onDismiss,
             onError = onError,
         )
     }

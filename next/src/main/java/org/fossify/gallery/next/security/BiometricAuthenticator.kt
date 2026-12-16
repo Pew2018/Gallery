@@ -39,6 +39,7 @@ class BiometricAuthenticator(
         negativeButton: String,
         onSuccess: () -> Unit,
         onNegative: () -> Unit,
+        onDismiss: () -> Unit,
         onError: (String) -> Unit,
     ) {
         val current = ++token
@@ -54,13 +55,10 @@ class BiometricAuthenticator(
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                     if (current != token) return
-                    if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
-                        errorCode == BiometricPrompt.ERROR_USER_CANCELED ||
-                        errorCode == BiometricPrompt.ERROR_CANCELED
-                    ) {
-                        onNegative()
-                    } else {
-                        onError(errString.toString())
+                    when (biometricStop(errorCode)) {
+                        BiometricStop.Fallback -> onNegative()
+                        BiometricStop.Dismiss -> onDismiss()
+                        BiometricStop.Failure -> onError(errString.toString())
                     }
                 }
             },

@@ -1608,12 +1608,17 @@ fun ViewerScreen(
     if (deleteSurface != DeleteSurface.None) {
         val permanentStep = deleteSurface == DeleteSurface.Permanent
         val recycleOnly = deleteSurface == DeleteSurface.RecycleConfirm
+        val unlock = deleteUnlockSession()
+        val singleConfirm = permanentStep || recycleOnly
         fun commit(step: DeleteCommit) {
             val id = deleteIds.firstOrNull() ?: currentItem?.id ?: return
-            deleteIds = listOf(id)
-            deleteStep = step
-            deleteBeat += 1
-            deleteSurface = DeleteSurface.None
+            val run = {
+                deleteIds = listOf(id)
+                deleteStep = step
+                deleteBeat += 1
+                deleteSurface = DeleteSurface.None
+            }
+            if (unlock == null) run() else unlock.primary(run)
         }
         AlertDialog(
             onDismissRequest = { deleteSurface = DeleteSurface.None },
@@ -1628,34 +1633,65 @@ fun ViewerScreen(
                     ),
                 )
             },
-            text = if (recycleOnly) {
+            text = if (recycleOnly && unlock == null) {
                 null
             } else {
                 {
-                    Text(
-                        text = if (permanentStep) {
-                            pluralStringResource(
-                                R.plurals.action_delete_permanent_warning,
-                                1,
-                                1,
+                    Column {
+                        if (!recycleOnly) {
+                            Text(
+                                text = if (permanentStep) {
+                                    pluralStringResource(
+                                        R.plurals.action_delete_permanent_warning,
+                                        1,
+                                        1,
+                                    )
+                                } else {
+                                    stringResource(R.string.action_delete_choice_message)
+                                },
                             )
-                        } else {
-                            stringResource(R.string.action_delete_choice_message)
-                        },
-                    )
+                        }
+                        if (unlock != null) {
+                            if (!recycleOnly) Spacer(modifier = Modifier.height(12.dp))
+                            UnlockCredential(unlock)
+                        }
+                    }
                 }
             },
             confirmButton = {
-                if (permanentStep || recycleOnly) {
+                if (singleConfirm) {
                     TextButton(
                         onClick = {
                             commit(if (recycleOnly) DeleteCommit.ToRecycle else DeleteCommit.Permanent)
                         },
+                        enabled = unlock?.buttonEnabled != false,
                     ) {
                         Text(
-                            text = stringResource(R.string.action_delete_permanent_action),
+                            text = if (unlock == null) {
+                                stringResource(R.string.action_delete_permanent_action)
+                            } else {
+                                unlock.buttonLabel
+                            },
                             color = MaterialTheme.colorScheme.error,
                         )
+                    }
+                } else if (unlock != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = { commit(DeleteCommit.Permanent) },
+                            enabled = unlock.buttonEnabled,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.action_delete_permanent),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        TextButton(
+                            onClick = { commit(DeleteCommit.ToRecycle) },
+                            enabled = unlock.buttonEnabled,
+                        ) {
+                            Text(text = stringResource(R.string.action_delete_to_recycle))
+                        }
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -24,7 +24,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import org.fossify.gallery.next.ui.settings.AppSettingsCard
@@ -34,10 +33,8 @@ import org.fossify.gallery.next.ui.settings.SettingsMenuItem
 import org.fossify.gallery.next.ui.settings.SettingsSwitchItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,7 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -65,189 +61,13 @@ import org.fossify.gallery.next.security.isEngaged
 import org.fossify.gallery.next.security.isValidPattern
 import org.fossify.gallery.next.security.isValidPin
 import org.fossify.gallery.next.security.lockOf
-import org.fossify.gallery.next.security.UnlockAttempts
-import org.fossify.gallery.next.security.unlockLocked
-import org.fossify.gallery.next.security.unlockLockoutSecondsLeft
-import kotlinx.coroutines.delay
-
 typealias BiometricRequest = (
     onSuccess: () -> Unit,
     onNegative: () -> Unit,
+    onDismiss: () -> Unit,
     onError: (String) -> Unit,
 ) -> Unit
 
-@Composable
-fun LockPromptScreen(
-    kind: LockKind,
-    config: LockConfig,
-    allowCancel: Boolean,
-    onCancel: () -> Unit,
-    onUnlocked: () -> Unit,
-    onRequestBiometric: BiometricRequest,
-    onCancelBiometric: () -> Unit,
-) {
-    // App lock (!allowCancel) leaves system predictive finish; cancelable prompts scrub-dismiss.
-    var error by remember { mutableStateOf<String?>(null) }
-    var useBackup by remember { mutableStateOf(false) }
-    var attempt by remember { mutableIntStateOf(0) }
-    var reset by remember { mutableIntStateOf(0) }
-    // Wrong guesses are rate limited: four in a row are free, then the wait
-    // doubles from 30s up to five minutes. The counter is process-wide, so
-    // dismissing and reopening the prompt does not hand out a fresh budget.
-    var lockedUntil by remember { mutableLongStateOf(UnlockAttempts.lockedUntil()) }
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(lockedUntil) {
-        while (lockedUntil > System.currentTimeMillis()) {
-            nowMs = System.currentTimeMillis()
-            delay(250)
-        }
-        nowMs = System.currentTimeMillis()
-    }
-    val locked = unlockLocked(nowMs, lockedUntil)
-    val lockSeconds = unlockLockoutSecondsLeft(nowMs, lockedUntil)
-    fun registerFailure() {
-        lockedUntil = UnlockAttempts.registerFailure(System.currentTimeMillis())
-    }
-    fun succeed() {
-        UnlockAttempts.clear()
-        onUnlocked()
-    }
-    val wrongPin = stringResource(R.string.security_pin_wrong)
-    val wrongPattern = stringResource(R.string.security_pattern_wrong)
-
-    DisposableEffect(Unit) {
-        onDispose { onCancelBiometric() }
-    }
-    LaunchedEffect(config.method) {
-        if (config.method == LockMethod.Off) succeed()
-    }
-    LaunchedEffect(attempt, useBackup, config.method) {
-        if (config.method != LockMethod.Biometric || useBackup) {
-            if (useBackup) onCancelBiometric()
-            return@LaunchedEffect
-        }
-        onRequestBiometric(
-            { succeed() },
-            { useBackup = true },
-            { message -> error = message },
-        )
-    }
-
-    PredictiveBackDismissBox(
-        enabled = allowCancel,
-        onDismiss = onCancel,
-        modifier = Modifier.shellEnter(),
-        fadeButtonBack = true,
-    ) {
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.surface,
-    ) { padding ->
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(padding)
-            .padding(horizontal = 24.dp, vertical = 16.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.security_unlock_title),
-            style = MaterialTheme.typography.headlineMedium,
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(text = lockKindLabel(kind), style = MaterialTheme.typography.titleLarge)
-        Text(text = promptSubtitle(kind), style = MaterialTheme.typography.bodyLarge)
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.security_unlock_note),
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        error?.let { message ->
-            Text(
-                text = message,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-        if (locked) {
-            Text(
-                text = pluralStringResource(R.plurals.security_unlock_locked, lockSeconds, lockSeconds),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-        when {
-            config.method == LockMethod.Biometric && !useBackup -> {
-                Text(
-                    text = stringResource(R.string.security_biometric_waiting),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Button(
-                    onClick = { attempt += 1 },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(text = stringResource(R.string.security_retry))
-                }
-                TextButton(
-                    onClick = { useBackup = true },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(text = stringResource(R.string.security_use_backup))
-                }
-            }
-            config.method == LockMethod.Pin ||
-                (config.method == LockMethod.Biometric &&
-                    useBackup &&
-                    config.biometricBackup == BackupMethod.Pin) -> {
-                PinForm(resetKey = reset, confirm = false, enabled = !locked) { pin ->
-                    if (config.acceptsPin(pin)) {
-                        succeed()
-                    } else {
-                        reset += 1
-                        error = wrongPin
-                        registerFailure()
-                    }
-                }
-            }
-            config.method == LockMethod.Pattern ||
-                (config.method == LockMethod.Biometric &&
-                    useBackup &&
-                    config.biometricBackup == BackupMethod.Pattern) -> {
-                Text(
-                    text = stringResource(R.string.security_pattern_hint),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                PatternPad(resetKey = reset, enabled = !locked) { pattern ->
-                    if (config.acceptsPattern(pattern)) {
-                        succeed()
-                    } else {
-                        reset += 1
-                        error = wrongPattern
-                        registerFailure()
-                    }
-                }
-            }
-            else -> {
-                Text(
-                    text = stringResource(R.string.security_no_backup),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
-        }
-        if (allowCancel) {
-            Spacer(modifier = Modifier.height(8.dp))
-            TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
-                Text(text = stringResource(R.string.security_cancel))
-            }
-        }
-    }
-    }
-    }
-}
 
 @Composable
 internal fun SecuritySettingsContent(
@@ -673,6 +493,7 @@ private fun CredentialSetup(
                                 commit(config)
                             },
                             { error = cancelled },
+                            { error = cancelled },
                             { message -> error = message },
                         )
                     },
@@ -725,7 +546,7 @@ private fun PinForm(
 }
 
 @Composable
-private fun PatternPad(
+internal fun PatternPad(
     resetKey: Int,
     enabled: Boolean = true,
     onComplete: (List<Int>) -> Unit,
