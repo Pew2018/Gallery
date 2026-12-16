@@ -625,6 +625,9 @@ internal fun GalleryLibrary(
         }
     }
     val albumPrefs by runtime.albumHomePreferences.prefs.collectAsState(initial = AlbumHomePrefs())
+    val favoriteFolderPrefs by runtime.favoriteFolderPreferences.prefs.collectAsState(
+        initial = org.fossify.gallery.next.userdata.FavoriteFolderPrefs(),
+    )
     val homeDestination = startupDestination(
         navSlots = albumPrefs.navSlots,
         photoConfigs = photoConfigs,
@@ -1061,6 +1064,7 @@ internal fun GalleryLibrary(
                         showBottomBar = false,
                         albums = albums,
                         albumPrefs = albumPrefs,
+                        favoriteFolderPrefs = favoriteFolderPrefs,
                         contentPrefs = layerPrefs,
                         contentBrowse = layerBrowse,
                         contentLayoutReady = prefsLoaded && scopeReady && browseReady,
@@ -1126,6 +1130,19 @@ internal fun GalleryLibrary(
                         },
                         onSetColumnsLandscape = { n ->
                             activity.lifecycleScope.launch { runtime.albumHomePreferences.setColumnsLandscape(n) }
+                        },
+                        onSetFavoriteFolderLayout = { layout ->
+                            activity.lifecycleScope.launch { runtime.favoriteFolderPreferences.setLayout(layout) }
+                        },
+                        onSetFavoriteFolderColumnsPortrait = { n ->
+                            activity.lifecycleScope.launch {
+                                runtime.favoriteFolderPreferences.setColumnsPortrait(n)
+                            }
+                        },
+                        onSetFavoriteFolderColumnsLandscape = { n ->
+                            activity.lifecycleScope.launch {
+                                runtime.favoriteFolderPreferences.setColumnsLandscape(n)
+                            }
                         },
                         onOpenFolder = { album -> openFolder(album.path, album.name) },
                         onNavigateAlbums = { navigateTo(GalleryDestination.Albums) },

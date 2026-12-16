@@ -138,6 +138,32 @@ fun resolveFavorites(
     )
 }
 
+/**
+ * Favorite folders in stored order, using the album list's cover when the folder is present.
+ * Album sort and layout are not applied: those belong to the album page.
+ */
+fun presentFavoriteFolders(
+    folders: List<Folder>,
+    albums: List<PresentedAlbum>,
+): List<PresentedAlbum> {
+    if (folders.isEmpty()) return emptyList()
+    val byPath = HashMap<String, PresentedAlbum>(albums.size)
+    for (album in albums) byPath[album.path] = album
+    return folders.map { folder ->
+        byPath[folder.path] ?: PresentedAlbum(
+            path = folder.path,
+            name = folder.name,
+            count = folder.count,
+            coverPath = folder.coverPath,
+            modifiedAt = folder.modifiedAt,
+            sizeBytes = 0L,
+            takenAt = null,
+            pinned = false,
+            customOrder = null,
+        )
+    }
+}
+
 private fun isVisible(
     item: MediaItem,
     hiddenPaths: Set<String>,

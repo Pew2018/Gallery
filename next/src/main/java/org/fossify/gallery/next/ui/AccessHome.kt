@@ -39,6 +39,7 @@ import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.userdata.AlbumHomePrefs
 import org.fossify.gallery.next.userdata.ContentViewPrefs
+import org.fossify.gallery.next.userdata.FavoriteFolderPrefs
 import org.fossify.gallery.next.userdata.PhotoConfig
 import org.fossify.gallery.next.userdata.PhotoConfigDraft
 
@@ -50,6 +51,10 @@ fun AccessHome(
     pageActive: Boolean = true,
     albums: List<PresentedAlbum>,
     albumPrefs: AlbumHomePrefs,
+    favoriteFolderPrefs: FavoriteFolderPrefs = FavoriteFolderPrefs(),
+    onSetFavoriteFolderLayout: (AlbumLayout) -> Unit = {},
+    onSetFavoriteFolderColumnsPortrait: (Int) -> Unit = {},
+    onSetFavoriteFolderColumnsLandscape: (Int) -> Unit = {},
     contentPrefs: ContentViewPrefs,
     contentBrowse: ContentBrowseResult,
     selection: SelectionState,
@@ -249,6 +254,11 @@ fun AccessHome(
                         )
                         GalleryDestination.Favorites -> FavoritesHome(
                             pageActive = pageActive,
+                            albums = albums,
+                            folderPrefs = favoriteFolderPrefs,
+                            onSetFolderLayout = onSetFavoriteFolderLayout,
+                            onSetFolderColumnsPortrait = onSetFavoriteFolderColumnsPortrait,
+                            onSetFolderColumnsLandscape = onSetFavoriteFolderColumnsLandscape,
                             resolved = resolvedFavorites,
                             browse = contentBrowse,
                             prefs = contentPrefs,

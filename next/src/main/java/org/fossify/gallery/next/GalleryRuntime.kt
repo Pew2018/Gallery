@@ -37,6 +37,7 @@ import org.fossify.gallery.next.security.FileLockStore
 import org.fossify.gallery.next.ui.settings.ThemeManager
 import org.fossify.gallery.next.userdata.AlbumHomePreferences
 import org.fossify.gallery.next.userdata.ContentViewPreferences
+import org.fossify.gallery.next.userdata.FavoriteFolderPreferences
 import org.fossify.gallery.next.userdata.FileAppSettingsStore
 import org.fossify.gallery.next.userdata.FileFavoriteStore
 import org.fossify.gallery.next.userdata.FileFolderUserStore
@@ -54,6 +55,10 @@ private val Context.contentViewDataStore: DataStore<Preferences> by preferencesD
 
 private val Context.viewerDataStore: DataStore<Preferences> by preferencesDataStore(
     name = ViewerPreferences.DATASTORE_NAME,
+)
+
+private val Context.favoriteFolderDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = FavoriteFolderPreferences.DATASTORE_NAME,
 )
 
 /**
@@ -75,7 +80,9 @@ class GalleryRuntime private constructor(val app: Application) {
     val albumHomeDataStore: DataStore<Preferences> = app.albumHomeDataStore
     val contentViewDataStore: DataStore<Preferences> = app.contentViewDataStore
     val viewerDataStore: DataStore<Preferences> = app.viewerDataStore
+    val favoriteFolderDataStore: DataStore<Preferences> = app.favoriteFolderDataStore
     val albumHomePreferences = AlbumHomePreferences(albumHomeDataStore)
+    val favoriteFolderPreferences = FavoriteFolderPreferences(favoriteFolderDataStore)
     val contentViewPreferences = ContentViewPreferences(contentViewDataStore)
     val viewerPreferences = ViewerPreferences(viewerDataStore)
     val repository: DefaultMediaRepository

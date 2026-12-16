@@ -854,7 +854,7 @@ internal fun AlbumListRow(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AlbumGridCell(
+internal fun AlbumGridCell(
     album: PresentedAlbum,
     selected: Boolean,
     selecting: Boolean,

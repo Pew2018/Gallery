@@ -225,6 +225,12 @@ private enum class GridBarMode { None, Title, Search, Selection }
 fun ContentGridScreen(
     folderKey: String,
     title: String,
+    /** Replaces the title text. Selection and search still take the whole bar. */
+    titleContent: (@Composable () -> Unit)? = null,
+    /** Applied to the title, selection, and search bars together. */
+    chromeModifier: Modifier = Modifier,
+    /** True while the in-page file search bar is showing. */
+    onFileSearchActive: (Boolean) -> Unit = {},
     browse: ContentBrowseResult,
     prefs: ContentViewPrefs,
     selection: SelectionState,
@@ -635,6 +641,7 @@ fun ContentGridScreen(
         onCommit = { closeFileSearch() },
     )
     val showFileSearch = localSearch && searchOpen && !selecting && showTitleRow
+    LaunchedEffect(showFileSearch) { onFileSearchActive(showFileSearch) }
     val toolbarShortcuts = effectiveContentShortcuts(prefs.shortcuts, isRecycleBin)
     fun invokeSelectedAction(action: ContentShortcutAction, ids: List<String>) {
         runShortcutAction(
@@ -694,6 +701,7 @@ fun ContentGridScreen(
             }
             val barMotion = MaterialTheme.motionScheme
             AnimatedContent(
+                modifier = chromeModifier,
                 targetState = gridBar,
                 contentAlignment = Alignment.TopCenter,
                 transitionSpec = {
@@ -790,11 +798,15 @@ fun ContentGridScreen(
                     }
                 },
                 title = {
-                    Text(
-                        text = title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (titleContent != null) {
+                        titleContent()
+                    } else {
+                        Text(
+                            text = title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 },
                 actions = {
                 if (onShowPhotoConfigs != null) {

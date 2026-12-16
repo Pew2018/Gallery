@@ -1,42 +1,100 @@
 package org.fossify.gallery.next.ui
 
-import androidx.compose.foundation.clickable
+import android.content.res.Configuration
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animate
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Photo
+import androidx.compose.material.icons.filled.PhotoAlbum
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Photo
+import androidx.compose.material.icons.outlined.PhotoAlbum
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SecondaryTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonColors
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ToggleButtonShapes
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.abs
+import kotlinx.coroutines.launch
 import org.fossify.gallery.next.R
+import org.fossify.gallery.next.browse.AlbumLayout
 import org.fossify.gallery.next.browse.ContentBrowseResult
+import org.fossify.gallery.next.browse.PresentedAlbum
 import org.fossify.gallery.next.browse.ResolvedFavorites
 import org.fossify.gallery.next.browse.SelectionState
+import org.fossify.gallery.next.browse.columnsForPinch
+import org.fossify.gallery.next.browse.presentFavoriteFolders
 import org.fossify.gallery.next.index.Folder
 import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.userdata.ContentViewPrefs
+import org.fossify.gallery.next.userdata.FavoriteFolderPrefs
 
 @Composable
 fun FavoritesHome(
     pageActive: Boolean = true,
+    albums: List<PresentedAlbum> = emptyList(),
+    folderPrefs: FavoriteFolderPrefs = FavoriteFolderPrefs(),
+    onSetFolderLayout: (AlbumLayout) -> Unit = {},
+    onSetFolderColumnsPortrait: (Int) -> Unit = {},
+    onSetFolderColumnsLandscape: (Int) -> Unit = {},
     resolved: ResolvedFavorites,
     browse: ContentBrowseResult,
     prefs: ContentViewPrefs,
@@ -69,39 +127,27 @@ fun FavoritesHome(
     /** Non-null when favorites is the leftmost slot. The gear sits with the grid actions. */
     onOpenSettings: (() -> Unit)? = null,
 ) {
-    var tab by remember { mutableIntStateOf(0) }
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SecondaryTabRow(
-                selectedTabIndex = tab,
-                modifier = if (onOpenSettings != null && tab != 0) Modifier.weight(1f) else Modifier.fillMaxWidth(),
-                containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            ) {
-            Tab(
-                selected = tab == 0,
-                onClick = { tab = 0 },
-                text = { Text(text = stringResource(R.string.favorites_files)) },
-            )
-            Tab(
-                selected = tab == 1,
-                onClick = { tab = 1 },
-                text = { Text(text = stringResource(R.string.favorites_folders)) },
-            )
-            }
-            if (onOpenSettings != null && tab != 0) {
-                ToolIconButton(
-                    icon = Icons.Filled.Settings,
-                    description = stringResource(R.string.settings_open),
-                    onClick = onOpenSettings,
-                )
-            }
-        }
-        when (tab) {
-            0 -> {
+    val scope = rememberCoroutineScope()
+    var savedPage by rememberSaveable { mutableIntStateOf(0) }
+    val pagerState = rememberPagerState(initialPage = savedPage.coerceIn(0, 1)) { 2 }
+    var fileSearchActive by remember { mutableStateOf(false) }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }.collect { savedPage = it }
+    }
+    val viewToggle: @Composable () -> Unit = {
+        FavoritesViewToggle(
+            showingFolders = pagerState.currentPage != 0,
+            onShowFiles = { scope.launch { pagerState.animateScrollToPage(0) } },
+            onShowFolders = { scope.launch { pagerState.animateScrollToPage(1) } },
+        )
+    }
+    HorizontalPager(
+        state = pagerState,
+        modifier = Modifier.fillMaxSize(),
+        beyondViewportPageCount = 0,
+        userScrollEnabled = pageActive && !selection.selecting && !fileSearchActive,
+    ) { page ->
+        if (page == 0) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     if (resolved.unavailableFiles.isNotEmpty()) {
                         Text(
@@ -123,6 +169,7 @@ fun FavoritesHome(
                     ContentGridScreen(
                         folderKey = "__favorites__",
                         title = stringResource(R.string.nav_favorites),
+                        titleContent = viewToggle,
                         browse = browse,
                         prefs = prefs,
                         selection = selection,
@@ -174,66 +221,445 @@ fun FavoritesHome(
                         hiddenItemId = hiddenItemId,
                         closingItemId = closingItemId,
                         onOpenSettings = onOpenSettings,
+                        chromeModifier = Modifier.pinToPager(pagerState, page = 0),
+                        onFileSearchActive = { fileSearchActive = it },
                     )
                 }
-            }
-            else -> {
-                val navInset = floatingNavBottomInset()
-                Column(modifier = Modifier.fillMaxSize()) {
-                    LibraryScanBar(active = sourcesReady && foldersArranging)
-                    LibraryLoadGate(ready = sourcesReady) {
-                    LazyColumn(
-                        state = rememberEphemeralLazyListState(placeKey = "favorites#folders"),
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = navInset),
-                    ) {
-                        if (resolved.folders.isEmpty() && resolved.unavailableFolders.isEmpty()) {
-                            item {
-                                Text(
-                                    text = stringResource(R.string.favorites_empty_folders),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    modifier = Modifier.padding(24.dp),
-                                )
-                            }
-                        }
-                        items(resolved.folders, key = { it.path }) { folder ->
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onOpenFolder(folder) }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                            ) {
-                                Text(text = folder.name, style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    text = pluralStringResource(R.plurals.folders_count, folder.count, folder.count),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        if (resolved.unavailableFolders.isNotEmpty()) {
-                            item {
-                                Text(
-                                    text = stringResource(R.string.source_unavailable),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.padding(16.dp),
-                                )
-                            }
-                            items(resolved.unavailableFolders) { path ->
-                                Text(
-                                    text = path,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                                )
-                            }
-                        }
+        } else {
+            FavoriteFoldersPage(
+                albums = presentFavoriteFolders(resolved.folders, albums),
+                unavailable = resolved.unavailableFolders,
+                prefs = folderPrefs,
+                onSetLayout = onSetFolderLayout,
+                onSetColumnsPortrait = onSetFolderColumnsPortrait,
+                onSetColumnsLandscape = onSetFolderColumnsLandscape,
+                scanning = foldersArranging,
+                sourcesReady = sourcesReady,
+                onRefresh = onRefresh,
+                onOpenFolder = onOpenFolder,
+                onOpenSettings = onOpenSettings,
+                viewToggle = viewToggle,
+                chromeModifier = Modifier.pinToPager(pagerState, page = 1),
+            )
+        }
+    }
+}
+
+/** Square icon buttons, the same 40dp as the other toolbar buttons. */
+private val FavoritesViewToggleExtent = 40.dp
+
+/**
+ * Connected button group for favorite photos and favorite albums.
+ * One side stays selected. The outer corners are fully round.
+ */
+@Composable
+private fun FavoritesViewToggle(
+    showingFolders: Boolean,
+    onShowFiles: () -> Unit,
+    onShowFolders: () -> Unit,
+) {
+    val colors = ToggleButtonDefaults.colors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+        checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    )
+    Row(
+        modifier = Modifier.selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FavoritesViewToggleButton(
+            checked = !showingFolders,
+            onSelect = onShowFiles,
+            shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
+            colors = colors,
+            icon = if (showingFolders) Icons.Outlined.Photo else Icons.Filled.Photo,
+            description = stringResource(R.string.favorites_files),
+        )
+        FavoritesViewToggleButton(
+            checked = showingFolders,
+            onSelect = onShowFolders,
+            shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+            colors = colors,
+            icon = if (showingFolders) Icons.Filled.PhotoAlbum else Icons.Outlined.PhotoAlbum,
+            description = stringResource(R.string.favorites_folders),
+        )
+    }
+}
+
+@Composable
+private fun FavoritesViewToggleButton(
+    checked: Boolean,
+    onSelect: () -> Unit,
+    shapes: ToggleButtonShapes,
+    colors: ToggleButtonColors,
+    icon: ImageVector,
+    description: String,
+) {
+    ToggleButton(
+        checked = checked,
+        onCheckedChange = { if (it) onSelect() },
+        modifier = Modifier
+            .size(FavoritesViewToggleExtent)
+            .semantics { role = Role.RadioButton },
+        shapes = shapes,
+        colors = colors,
+        elevation = null,
+        contentPadding = PaddingValues(0.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FavoritesFolderBar(
+    onOpenSettings: (() -> Unit)?,
+    viewToggle: @Composable () -> Unit,
+    layout: AlbumLayout,
+    onSetLayout: (AlbumLayout) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var viewMenuOpen by remember { mutableStateOf(false) }
+    TopAppBar(
+        modifier = modifier,
+        windowInsets = WindowInsets(0, 0, 0, 0),
+        title = { viewToggle() },
+        actions = {
+            Box {
+                ToolIconButton(
+                    icon = Icons.Filled.GridView,
+                    description = stringResource(R.string.album_view),
+                    onClick = { viewMenuOpen = true },
+                )
+                ExpressiveDropdownMenu(
+                    expanded = viewMenuOpen,
+                    onDismissRequest = { viewMenuOpen = false },
+                ) {
+                    ExpressiveMenuGroup(index = 0, count = 1) {
+                        ExpressiveSelectableItem(
+                            selected = layout == AlbumLayout.Grid,
+                            onClick = {
+                                viewMenuOpen = false
+                                onSetLayout(AlbumLayout.Grid)
+                            },
+                            text = stringResource(R.string.album_layout_grid),
+                            icon = Icons.Filled.GridView,
+                            index = 0,
+                            count = 2,
+                        )
+                        ExpressiveSelectableItem(
+                            selected = layout == AlbumLayout.List,
+                            onClick = {
+                                viewMenuOpen = false
+                                onSetLayout(AlbumLayout.List)
+                            },
+                            text = stringResource(R.string.album_layout_list),
+                            icon = Icons.AutoMirrored.Filled.ViewList,
+                            index = 1,
+                            count = 2,
+                        )
                     }
+                }
+            }
+            if (onOpenSettings != null) {
+                ToolIconButton(
+                    icon = Icons.Filled.Settings,
+                    description = stringResource(R.string.settings_open),
+                    onClick = onOpenSettings,
+                )
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+private fun FavoriteFoldersPage(
+    albums: List<PresentedAlbum>,
+    unavailable: List<String>,
+    prefs: FavoriteFolderPrefs,
+    onSetLayout: (AlbumLayout) -> Unit,
+    onSetColumnsPortrait: (Int) -> Unit,
+    onSetColumnsLandscape: (Int) -> Unit,
+    scanning: Boolean,
+    sourcesReady: Boolean,
+    onRefresh: () -> Unit,
+    onOpenFolder: (Folder) -> Unit,
+    onOpenSettings: (() -> Unit)?,
+    viewToggle: @Composable () -> Unit,
+    chromeModifier: Modifier,
+) {
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val columns = if (isLandscape) prefs.columnsLandscape else prefs.columnsPortrait
+    val scope = rememberCoroutineScope()
+    val pinchSettle = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    var pinchScale by remember { mutableFloatStateOf(1f) }
+    val navInset = floatingNavBottomInset()
+    val pull = rememberPullRefresh(onRefresh)
+    val gridState = rememberEphemeralLazyGridState(placeKey = "favorites#folders#grid")
+    val listState = rememberEphemeralLazyListState(placeKey = "favorites#folders#list")
+    Column(modifier = Modifier.fillMaxSize()) {
+        FavoritesFolderBar(
+            onOpenSettings = onOpenSettings,
+            viewToggle = viewToggle,
+            layout = prefs.layout,
+            onSetLayout = onSetLayout,
+            modifier = chromeModifier,
+        )
+        LibraryScanBar(
+            active = sourcesReady && scanning,
+            yield = pull.showing,
+        )
+        PullToRefreshBox(
+            isRefreshing = pull.showing,
+            onRefresh = pull.onRefresh,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            LibraryLoadGate(ready = sourcesReady) {
+                if (albums.isEmpty() && unavailable.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.favorites_empty_folders),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(24.dp),
+                    )
+                } else {
+                    Crossfade(
+                        targetState = prefs.layout,
+                        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                        label = "favorite-folder-layout",
+                    ) { layout ->
+                        if (layout == AlbumLayout.List) {
+                            FavoriteFolderList(
+                                albums = albums,
+                                unavailable = unavailable,
+                                navInset = navInset,
+                                listState = listState,
+                                onOpenFolder = onOpenFolder,
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .pointerInput(columns, isLandscape) {
+                                        awaitEachGesture {
+                                            awaitFirstDown(requireUnconsumed = false)
+                                            var zoom = 1f
+                                            var pinching = false
+                                            while (true) {
+                                                val event = awaitPointerEvent()
+                                                val pressed = event.changes.count { it.pressed }
+                                                if (pressed >= 2) {
+                                                    pinching = true
+                                                    zoom *= event.calculateZoom()
+                                                    pinchScale = zoom.coerceIn(0.55f, 1.8f)
+                                                    event.changes.forEach { change ->
+                                                        if (change.positionChanged()) change.consume()
+                                                    }
+                                                }
+                                                if (pressed == 0) {
+                                                    if (pinching) {
+                                                        val next = columnsForPinch(columns, zoom)
+                                                        if (next != columns) {
+                                                            if (isLandscape) {
+                                                                onSetColumnsLandscape(next)
+                                                            } else {
+                                                                onSetColumnsPortrait(next)
+                                                            }
+                                                        }
+                                                        val from = pinchScale
+                                                        if (abs(from - 1f) < 0.01f) {
+                                                            pinchScale = 1f
+                                                        } else {
+                                                            scope.launch {
+                                                                try {
+                                                                    animate(
+                                                                        initialValue = from,
+                                                                        targetValue = 1f,
+                                                                        animationSpec = pinchSettle,
+                                                                    ) { value, _ ->
+                                                                        pinchScale = value
+                                                                    }
+                                                                    pinchScale = 1f
+                                                                } catch (cancelled: CancellationException) {
+                                                                    throw cancelled
+                                                                } catch (_: Throwable) {
+                                                                    pinchScale = 1f
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    break
+                                                }
+                                            }
+                                        }
+                                    },
+                            ) {
+                                FavoriteFolderGrid(
+                                    albums = albums,
+                                    unavailable = unavailable,
+                                    columns = columns,
+                                    navInset = navInset,
+                                    gridState = gridState,
+                                    pinchScale = pinchScale,
+                                    onOpenFolder = onOpenFolder,
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun FavoriteFolderList(
+    albums: List<PresentedAlbum>,
+    unavailable: List<String>,
+    navInset: androidx.compose.ui.unit.Dp,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    onOpenFolder: (Folder) -> Unit,
+) {
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            top = 8.dp,
+            end = 16.dp,
+            bottom = 8.dp + navInset,
+        ),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        items(albums, key = { it.path }) { album ->
+            AlbumListRow(
+                album = album,
+                selected = false,
+                selecting = false,
+                onClick = { onOpenFolder(album.asFolder()) },
+                onLongClick = {},
+            )
+        }
+        favoriteFolderMissing(unavailable)
+    }
+}
+
+@Composable
+private fun FavoriteFolderGrid(
+    albums: List<PresentedAlbum>,
+    unavailable: List<String>,
+    columns: Int,
+    navInset: androidx.compose.ui.unit.Dp,
+    gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
+    pinchScale: Float,
+    onOpenFolder: (Folder) -> Unit,
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(columns),
+        state = gridState,
+        modifier = Modifier
+            .fillMaxSize()
+            .then(
+                if (pinchScale == 1f) {
+                    Modifier
+                } else {
+                    Modifier.graphicsLayer {
+                        scaleX = pinchScale
+                        scaleY = pinchScale
+                    }
+                },
+            ),
+        contentPadding = PaddingValues(
+            start = 12.dp,
+            top = 8.dp,
+            end = 12.dp,
+            bottom = 8.dp + navInset,
+        ),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(albums, key = { it.path }) { album ->
+            AlbumGridCell(
+                album = album,
+                selected = false,
+                selecting = false,
+                painted = false,
+                onClick = { onOpenFolder(album.asFolder()) },
+                onLongClick = {},
+            )
+        }
+        if (unavailable.isNotEmpty()) {
+            item(key = "missing-header", span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    text = stringResource(R.string.source_unavailable),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
+                )
+            }
+            items(
+                items = unavailable,
+                key = { "missing:$it" },
+                span = { GridItemSpan(maxLineSpan) },
+            ) { path ->
+                Text(
+                    text = path,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+private fun LazyListScope.favoriteFolderMissing(unavailable: List<String>) {
+    if (unavailable.isEmpty()) return
+    item(key = "missing-header") {
+        Text(
+            text = stringResource(R.string.source_unavailable),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(vertical = 12.dp),
+        )
+    }
+    items(unavailable, key = { "missing:$it" }) { path ->
+        Text(
+            text = path,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 4.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private fun PresentedAlbum.asFolder(): Folder = Folder(
+    path = path,
+    name = name,
+    count = count,
+    coverPath = coverPath,
+    modifiedAt = modifiedAt,
+)
+
+/**
+ * Keeps the current page's bar in place while the pager moves the page underneath it.
+ * The other page's bar is not drawn, so the two bars do not cross.
+ */
+private fun Modifier.pinToPager(pagerState: PagerState, page: Int): Modifier = graphicsLayer {
+    val pageSize = pagerState.layoutInfo.pageSize.toFloat()
+    if (pageSize <= 0f) return@graphicsLayer
+    val active = page == pagerState.currentPage
+    alpha = if (active) 1f else 0f
+    if (!active) return@graphicsLayer
+    translationX = (page - pagerState.currentPage - pagerState.currentPageOffsetFraction) * pageSize
 }
 
 data class ContentGridActions(
