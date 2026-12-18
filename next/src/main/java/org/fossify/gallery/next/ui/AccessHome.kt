@@ -130,6 +130,7 @@ fun AccessHome(
     onNavigatePhotos: () -> Unit = {},
     onToggleFavoriteFolder: (PresentedAlbum) -> Unit = {},
     onToggleFavoriteFiles: (List<String>) -> Unit = {},
+    onRemoveUnavailableFolders: (List<String>) -> Unit = {},
     isFolderFavorite: (String) -> Boolean = { false },
     favoriteFileIds: Set<String> = emptySet(),
     resolvedFavorites: ResolvedFavorites = ResolvedFavorites(
@@ -276,6 +277,7 @@ fun AccessHome(
                             onHide = onHideItems,
                             favoriteIds = favoriteFileIds,
                             onToggleFavorite = onToggleFavoriteFiles,
+                            onRemoveUnavailableFolders = onRemoveUnavailableFolders,
                             contentLayoutReady = contentLayoutReady,
                             arranging = contentArranging,
                             foldersArranging = favoritesArranging,

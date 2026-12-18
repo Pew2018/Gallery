@@ -165,6 +165,9 @@
     <string name="favorites_empty_files">Пока нет избранных фото.</string>
     <string name="favorites_empty_folders">Пока нет избранных альбомов.</string>
     <string name="source_unavailable">Источник недоступен</string>
+    <string name="favorites_remove_unavailable_all">Убрать все</string>
+    <string name="favorites_remove_unavailable_one">Убрать «%1$s» из избранного. Файлы останутся. Папку можно добавить снова, когда она появится.</string>
+    <string name="favorites_remove_unavailable_many">Убрать эти альбомы (%1$d) из избранного. Файлы останутся. Их можно добавить снова, когда они появятся.</string>
     <string name="source_protected">Защищено, не показывается</string>
     <string name="photo_source_protect">Защитить</string>
     <string name="photo_new">Новая настройка</string>

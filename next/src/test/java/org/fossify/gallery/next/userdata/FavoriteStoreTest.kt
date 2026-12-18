@@ -63,4 +63,52 @@ class FavoriteStoreTest {
         assertEquals(stamp, file.lastModified())
         assertTrue(store.isFileFavorite("/sdcard/DCIM/a.jpg"))
     }
+
+    @Test
+    fun removeFoldersDropsPathsAndAddedAtInOneWrite() {
+        val dir = temp.newFolder("userdata")
+        val store = FileFavoriteStore(dir)
+        store.setFile("/sdcard/DCIM/a.jpg", true)
+        store.setFolder("/sdcard/DCIM/", true)
+        store.setFolder("/sdcard/Movies", true)
+        store.setFolder("/sdcard/Pictures", true)
+        val picturesAdded = store.state.value.folderAddedAt.getValue("/sdcard/Pictures")
+
+        store.removeFolders(listOf("/sdcard/DCIM/", "/sdcard//Movies", "/nope"))
+
+        val reloaded = FileFavoriteStore(dir)
+        assertEquals(setOf("/sdcard/Pictures"), reloaded.state.value.folders)
+        assertEquals(picturesAdded, reloaded.state.value.folderAddedAt["/sdcard/Pictures"])
+        assertFalse(reloaded.state.value.folderAddedAt.containsKey("/sdcard/DCIM"))
+        assertFalse(reloaded.state.value.folderAddedAt.containsKey("/sdcard/Movies"))
+        assertTrue(reloaded.isFileFavorite("/sdcard/DCIM/a.jpg"))
+    }
+
+    @Test
+    fun removeFoldersOnAnEmptySetDoesNotTouchTheFile() {
+        val dir = temp.newFolder("userdata")
+        val store = FileFavoriteStore(dir)
+        store.setFolder("/sdcard/DCIM", true)
+        val file = File(dir, FileFavoriteStore.FILE_NAME)
+        val stamp = file.lastModified()
+
+        store.removeFolders(emptyList())
+
+        assertEquals(stamp, file.lastModified())
+        assertTrue(store.isFolderFavorite("/sdcard/DCIM"))
+    }
+
+    @Test
+    fun removeFoldersIgnoresUnknownPaths() {
+        val dir = temp.newFolder("userdata")
+        val store = FileFavoriteStore(dir)
+        store.setFolder("/sdcard/DCIM", true)
+        val file = File(dir, FileFavoriteStore.FILE_NAME)
+        val stamp = file.lastModified()
+
+        store.removeFolders(listOf("/sdcard/Nope"))
+
+        assertEquals(stamp, file.lastModified())
+        assertEquals(setOf("/sdcard/DCIM"), store.state.value.folders)
+    }
 }

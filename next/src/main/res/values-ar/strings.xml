@@ -165,6 +165,9 @@
     <string name="favorites_empty_files">لا صور مفضلة بعد.</string>
     <string name="favorites_empty_folders">لا ألبومات مفضلة بعد.</string>
     <string name="source_unavailable">المصدر غير متاح</string>
+    <string name="favorites_remove_unavailable_all">إزالة الكل</string>
+    <string name="favorites_remove_unavailable_one">تُزال «%1$s» من المفضلة. تبقى الملفات. يمكن إضافتها مجددًا إذا ظهر المجلد.</string>
+    <string name="favorites_remove_unavailable_many">تُزال هذه الألبومات (%1$d) من المفضلة. تبقى الملفات. يمكن إضافتها مجددًا إذا ظهرت المجلدات.</string>
     <string name="source_protected">محمي، غير معروض</string>
     <string name="photo_source_protect">حماية</string>
     <string name="photo_new">إعداد جديد</string>

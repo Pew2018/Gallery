@@ -165,6 +165,9 @@
     <string name="favorites_empty_files">Chưa có ảnh yêu thích.</string>
     <string name="favorites_empty_folders">Chưa có album yêu thích.</string>
     <string name="source_unavailable">Nguồn không dùng được</string>
+    <string name="favorites_remove_unavailable_all">Bỏ tất cả</string>
+    <string name="favorites_remove_unavailable_one">Bỏ “%1$s” khỏi mục yêu thích. Tệp vẫn còn. Thư mục xuất hiện lại thì có thể yêu thích lại.</string>
+    <string name="favorites_remove_unavailable_many">Bỏ %1$d album này khỏi mục yêu thích. Tệp vẫn còn. Thư mục xuất hiện lại thì có thể yêu thích lại.</string>
     <string name="source_protected">Được bảo vệ, chưa hiện</string>
     <string name="photo_source_protect">Bảo vệ</string>
     <string name="photo_new">Cấu hình mới</string>

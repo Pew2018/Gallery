@@ -165,6 +165,9 @@
     <string name="favorites_empty_files">還沒有收藏的照片。</string>
     <string name="favorites_empty_folders">還沒有收藏的相簿。</string>
     <string name="source_unavailable">來源不可用</string>
+    <string name="favorites_remove_unavailable_all">全部移除</string>
+    <string name="favorites_remove_unavailable_one">只從收藏裡去掉「%1$s」，不刪除檔案。資料夾重新出現後可以再收藏。</string>
+    <string name="favorites_remove_unavailable_many">只從收藏裡去掉這 %1$d 個相簿，不刪除檔案。資料夾重新出現後可以再收藏。</string>
     <string name="source_protected">受保護，暫不顯示</string>
     <string name="photo_source_protect">保護</string>
     <string name="photo_new">新建配置</string>

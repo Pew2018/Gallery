@@ -165,6 +165,9 @@
     <string name="favorites_empty_files">هنوز عکس دلخواهی نیست.</string>
     <string name="favorites_empty_folders">هنوز آلبوم دلخواهی نیست.</string>
     <string name="source_unavailable">منبع در دسترس نیست</string>
+    <string name="favorites_remove_unavailable_all">حذف همه</string>
+    <string name="favorites_remove_unavailable_one">«%1$s» از دلخواه برداشته می‌شود. فایل‌ها می‌مانند. اگر پوشه دوباره بیاید، می‌توانید دوباره دلخواه کنید.</string>
+    <string name="favorites_remove_unavailable_many">این %1$d آلبوم از دلخواه برداشته می‌شوند. فایل‌ها می‌مانند. اگر پوشه‌ها دوباره بیایند، می‌توانید دوباره دلخواه کنید.</string>
     <string name="source_protected">محافظت‌شده، نمایش داده نمی‌شود</string>
     <string name="photo_source_protect">محافظت</string>
     <string name="photo_new">تنظیم جدید</string>

@@ -165,6 +165,9 @@
     <string name="favorites_empty_files">এখনও পছন্দের ছবি নেই।</string>
     <string name="favorites_empty_folders">এখনও পছন্দের অ্যালবাম নেই।</string>
     <string name="source_unavailable">উৎস পাওয়া যাচ্ছে না</string>
+    <string name="favorites_remove_unavailable_all">সব সরিয়ে দিন</string>
+    <string name="favorites_remove_unavailable_one">“%1$s” পছন্দ থেকে সরানো হবে। ফাইল থাকবে। ফোল্ডার ফিরে এলে আবার পছন্দ করা যাবে।</string>
+    <string name="favorites_remove_unavailable_many">এই %1$dটি অ্যালবাম পছন্দ থেকে সরানো হবে। ফাইল থাকবে। ফোল্ডার ফিরে এলে আবার পছন্দ করা যাবে।</string>
     <string name="source_protected">সুরক্ষিত, দেখানো হচ্ছে না</string>
     <string name="photo_source_protect">সুরক্ষিত করুন</string>
     <string name="photo_new">নতুন কনফিগ</string>

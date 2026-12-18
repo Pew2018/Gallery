@@ -165,6 +165,9 @@
     <string name="favorites_empty_files">هنو عکس دلخواهی نیه.</string>
     <string name="favorites_empty_folders">هنو آلبوم دلخواهی نیه.</string>
     <string name="source_unavailable">منبع دأردست نیه</string>
+    <string name="favorites_remove_unavailable_all">همه ره بردار</string>
+    <string name="favorites_remove_unavailable_one">«%1$s» از دلخواه برداشته بونه؛ فایلا مونن. پوشه هه دوباره بیاه، بازم دلخواه کو.</string>
+    <string name="favorites_remove_unavailable_many">ای %1$d آلبوم از دلخواه برداشته بون؛ فایلا مونن. پوشه‌ها دوباره بیاین، بازم دلخواه کوین.</string>
     <string name="source_protected">محافظت‌بوی، پیش دأته نینه</string>
     <string name="photo_source_protect">محافظت کو</string>
     <string name="photo_new">تنظیم جدید</string>

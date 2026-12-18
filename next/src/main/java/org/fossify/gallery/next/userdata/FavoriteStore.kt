@@ -47,6 +47,10 @@ interface FavoriteStore {
      */
     fun removeFiles(paths: Collection<String>)
     fun setFolder(path: String, favorite: Boolean)
+    /**
+     * Drops [paths] from the folder favourites in one write, including their added-at times.
+     */
+    fun removeFolders(paths: Collection<String>)
     fun isFileFavorite(path: String): Boolean
     fun isFolderFavorite(path: String): Boolean
     fun replaceFiles(paths: Collection<String>)
@@ -91,6 +95,20 @@ class FileFavoriteStore(
         } else {
             next.remove(key)
             addedAt.remove(key)
+        }
+        persist(current.copy(folders = next, folderAddedAt = addedAt))
+    }
+
+    override fun removeFolders(paths: Collection<String>) {
+        if (paths.isEmpty()) return
+        val keys = paths.mapTo(LinkedHashSet(paths.size)) { normalizeAbsolutePath(it) }
+        val current = mutable.value
+        if (current.folders.none { it in keys }) return
+        val next = LinkedHashSet<String>()
+        for (path in current.folders) if (path !in keys) next.add(path)
+        val addedAt = LinkedHashMap<String, Long>(next.size)
+        for (path in next) {
+            current.folderAddedAt[path]?.let { addedAt[path] = it }
         }
         persist(current.copy(folders = next, folderAddedAt = addedAt))
     }
@@ -246,6 +264,20 @@ class MemoryFavoriteStore(
             addedAt.remove(key)
         }
         mutable.value = mutable.value.copy(folders = next, folderAddedAt = addedAt)
+    }
+
+    override fun removeFolders(paths: Collection<String>) {
+        if (paths.isEmpty()) return
+        val keys = paths.mapTo(LinkedHashSet(paths.size)) { normalizeAbsolutePath(it) }
+        val current = mutable.value
+        if (current.folders.none { it in keys }) return
+        val next = LinkedHashSet<String>()
+        for (path in current.folders) if (path !in keys) next.add(path)
+        val addedAt = LinkedHashMap<String, Long>(next.size)
+        for (path in next) {
+            current.folderAddedAt[path]?.let { addedAt[path] = it }
+        }
+        mutable.value = current.copy(folders = next, folderAddedAt = addedAt)
     }
 
     override fun isFileFavorite(path: String) = normalizeAbsolutePath(path) in mutable.value.files

@@ -30,17 +30,20 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PhotoAlbum
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material.icons.outlined.PhotoAlbum
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonColors
@@ -113,6 +116,7 @@ fun FavoritesHome(
     onHide: (List<String>) -> Unit,
     favoriteIds: Set<String> = emptySet(),
     onToggleFavorite: (List<String>) -> Unit = {},
+    onRemoveUnavailableFolders: (List<String>) -> Unit = {},
     contentLayoutReady: Boolean = true,
     arranging: Boolean = false,
     /** True while favorite folders are re-resolved over the current list. */
@@ -237,6 +241,7 @@ fun FavoritesHome(
                 sourcesReady = sourcesReady,
                 onRefresh = onRefresh,
                 onOpenFolder = onOpenFolder,
+                onRemoveUnavailableFolders = onRemoveUnavailableFolders,
                 onOpenSettings = onOpenSettings,
                 viewToggle = viewToggle,
                 chromeModifier = Modifier.pinToPager(pagerState, page = 1),
@@ -390,6 +395,7 @@ private fun FavoriteFoldersPage(
     sourcesReady: Boolean,
     onRefresh: () -> Unit,
     onOpenFolder: (Folder) -> Unit,
+    onRemoveUnavailableFolders: (List<String>) -> Unit,
     onOpenSettings: (() -> Unit)?,
     viewToggle: @Composable () -> Unit,
     chromeModifier: Modifier,
@@ -404,6 +410,9 @@ private fun FavoriteFoldersPage(
     val pull = rememberPullRefresh(onRefresh)
     val gridState = rememberEphemeralLazyGridState(placeKey = "favorites#folders#grid")
     val listState = rememberEphemeralLazyListState(placeKey = "favorites#folders#list")
+    var pendingRemoval by remember { mutableStateOf<List<String>?>(null) }
+    val askRemove: (String) -> Unit = { pendingRemoval = listOf(it) }
+    val askRemoveAll = { pendingRemoval = unavailable.toList() }
     Column(modifier = Modifier.fillMaxSize()) {
         FavoritesFolderBar(
             onOpenSettings = onOpenSettings,
@@ -441,6 +450,8 @@ private fun FavoriteFoldersPage(
                                 navInset = navInset,
                                 listState = listState,
                                 onOpenFolder = onOpenFolder,
+                                onRemoveUnavailable = askRemove,
+                                onRemoveAllUnavailable = askRemoveAll,
                             )
                         } else {
                             Box(
@@ -508,6 +519,8 @@ private fun FavoriteFoldersPage(
                                     gridState = gridState,
                                     pinchScale = pinchScale,
                                     onOpenFolder = onOpenFolder,
+                                    onRemoveUnavailable = askRemove,
+                                    onRemoveAllUnavailable = askRemoveAll,
                                 )
                             }
                         }
@@ -515,6 +528,17 @@ private fun FavoriteFoldersPage(
                 }
             }
         }
+    }
+    val pending = pendingRemoval
+    if (pending != null) {
+        UnavailableFolderRemovalDialog(
+            paths = pending,
+            onDismiss = { pendingRemoval = null },
+            onConfirm = {
+                pendingRemoval = null
+                onRemoveUnavailableFolders(pending)
+            },
+        )
     }
 }
 
@@ -525,6 +549,8 @@ private fun FavoriteFolderList(
     navInset: androidx.compose.ui.unit.Dp,
     listState: androidx.compose.foundation.lazy.LazyListState,
     onOpenFolder: (Folder) -> Unit,
+    onRemoveUnavailable: (String) -> Unit,
+    onRemoveAllUnavailable: () -> Unit,
 ) {
     LazyColumn(
         state = listState,
@@ -546,7 +572,11 @@ private fun FavoriteFolderList(
                 onLongClick = {},
             )
         }
-        favoriteFolderMissing(unavailable)
+        favoriteFolderMissing(
+            unavailable = unavailable,
+            onRemove = onRemoveUnavailable,
+            onRemoveAll = onRemoveAllUnavailable,
+        )
     }
 }
 
@@ -559,6 +589,8 @@ private fun FavoriteFolderGrid(
     gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
     pinchScale: Float,
     onOpenFolder: (Folder) -> Unit,
+    onRemoveUnavailable: (String) -> Unit,
+    onRemoveAllUnavailable: () -> Unit,
 ) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
@@ -596,10 +628,10 @@ private fun FavoriteFolderGrid(
         }
         if (unavailable.isNotEmpty()) {
             item(key = "missing-header", span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    text = stringResource(R.string.source_unavailable),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
+                UnavailableFoldersHeader(
+                    count = unavailable.size,
+                    onRemoveAll = onRemoveAllUnavailable,
+                    modifier = Modifier.padding(start = 4.dp, top = 8.dp),
                 )
             }
             items(
@@ -607,38 +639,128 @@ private fun FavoriteFolderGrid(
                 key = { "missing:$it" },
                 span = { GridItemSpan(maxLineSpan) },
             ) { path ->
-                Text(
-                    text = path,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                UnavailableFolderRow(
+                    path = path,
+                    onRemove = { onRemoveUnavailable(path) },
+                    modifier = Modifier.padding(start = 4.dp),
                 )
             }
         }
     }
 }
 
-private fun LazyListScope.favoriteFolderMissing(unavailable: List<String>) {
+private fun LazyListScope.favoriteFolderMissing(
+    unavailable: List<String>,
+    onRemove: (String) -> Unit,
+    onRemoveAll: () -> Unit,
+) {
     if (unavailable.isEmpty()) return
     item(key = "missing-header") {
-        Text(
-            text = stringResource(R.string.source_unavailable),
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(vertical = 12.dp),
+        UnavailableFoldersHeader(
+            count = unavailable.size,
+            onRemoveAll = onRemoveAll,
+            modifier = Modifier.padding(top = 8.dp),
         )
     }
     items(unavailable, key = { "missing:$it" }) { path ->
-        Text(
-            text = path,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(vertical = 4.dp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        UnavailableFolderRow(
+            path = path,
+            onRemove = { onRemove(path) },
         )
     }
+}
+
+@Composable
+private fun UnavailableFoldersHeader(
+    count: Int,
+    onRemoveAll: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.source_unavailable),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        if (count >= 2) {
+            TextButton(onClick = onRemoveAll) {
+                Text(text = stringResource(R.string.favorites_remove_unavailable_all))
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnavailableFolderRow(
+    path: String,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = unavailableFolderName(path),
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = path,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.StartEllipsis,
+            )
+        }
+        ToolIconButton(
+            icon = Icons.Filled.Favorite,
+            description = stringResource(R.string.action_unfavorite),
+            onClick = onRemove,
+            tint = MaterialTheme.colorScheme.tertiary,
+        )
+    }
+}
+
+@Composable
+private fun UnavailableFolderRemovalDialog(
+    paths: List<String>,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val message = if (paths.size == 1) {
+        stringResource(
+            R.string.favorites_remove_unavailable_one,
+            unavailableFolderName(paths[0]),
+        )
+    } else {
+        stringResource(R.string.favorites_remove_unavailable_many, paths.size)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.action_unfavorite)) },
+        text = { Text(text = message) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(text = stringResource(R.string.action_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.album_cancel))
+            }
+        },
+    )
+}
+
+private fun unavailableFolderName(path: String): String {
+    val name = path.substringAfterLast('/')
+    return name.ifEmpty { path }
 }
 
 private fun PresentedAlbum.asFolder(): Folder = Folder(
