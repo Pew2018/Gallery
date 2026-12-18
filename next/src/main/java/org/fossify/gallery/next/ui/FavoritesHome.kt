@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -25,18 +27,26 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Photo
+import androidx.compose.material.icons.filled.PhotoAlbum
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Photo
+import androidx.compose.material.icons.outlined.PhotoAlbum
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonColors
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ToggleButtonShapes
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,12 +58,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.coroutines.cancellation.CancellationException
@@ -230,9 +245,12 @@ fun FavoritesHome(
     }
 }
 
+/** Square icon buttons, the same 40dp as the other toolbar buttons. */
+private val FavoritesViewToggleExtent = 40.dp
+
 /**
- * One outlined segmented control for favorite photos and favorite albums.
- * The selected segment keeps the default check. Labels are the existing strings.
+ * Connected button group for favorite photos and favorite albums.
+ * One side stays selected. The outer corners are fully round.
  */
 @Composable
 private fun FavoritesViewToggle(
@@ -240,21 +258,60 @@ private fun FavoritesViewToggle(
     onShowFiles: () -> Unit,
     onShowFolders: () -> Unit,
 ) {
-    val labels = listOf(
-        stringResource(R.string.favorites_files),
-        stringResource(R.string.favorites_folders),
+    val colors = ToggleButtonDefaults.colors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+        checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
     )
-    val actions = listOf(onShowFiles, onShowFolders)
-    SingleChoiceSegmentedButtonRow {
-        labels.forEachIndexed { index, label ->
-            SegmentedButton(
-                selected = (index == 1) == showingFolders,
-                onClick = actions[index],
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = labels.size),
-            ) {
-                Text(text = label, maxLines = 1)
-            }
-        }
+    Row(
+        modifier = Modifier.selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FavoritesViewToggleButton(
+            checked = !showingFolders,
+            onSelect = onShowFiles,
+            shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
+            colors = colors,
+            icon = if (showingFolders) Icons.Outlined.Photo else Icons.Filled.Photo,
+            description = stringResource(R.string.favorites_files),
+        )
+        FavoritesViewToggleButton(
+            checked = showingFolders,
+            onSelect = onShowFolders,
+            shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+            colors = colors,
+            icon = if (showingFolders) Icons.Filled.PhotoAlbum else Icons.Outlined.PhotoAlbum,
+            description = stringResource(R.string.favorites_folders),
+        )
+    }
+}
+
+@Composable
+private fun FavoritesViewToggleButton(
+    checked: Boolean,
+    onSelect: () -> Unit,
+    shapes: ToggleButtonShapes,
+    colors: ToggleButtonColors,
+    icon: ImageVector,
+    description: String,
+) {
+    ToggleButton(
+        checked = checked,
+        onCheckedChange = { if (it) onSelect() },
+        modifier = Modifier
+            .size(FavoritesViewToggleExtent)
+            .semantics { role = Role.RadioButton },
+        shapes = shapes,
+        colors = colors,
+        elevation = null,
+        contentPadding = PaddingValues(0.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+        )
     }
 }
 
