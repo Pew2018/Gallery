@@ -617,6 +617,8 @@
     <string name="conflict_progress">%1$d / %2$d element</string>
     <string name="error_dest_missing">Hədəf qovluq yoxdur, yenidən seçin</string>
     <string name="error_dest_descendant">Öz alt qovluğuna köçürmək olmaz</string>
+    <string name="error_dest_exists">Hədəfdə eyni adlı albom artıq var</string>
+    <string name="error_userdata_unreadable">Saxlanmış ayarlar oxunmadı; fayl dəyişdirilmədi</string>
     <string name="error_skipped_summary">%1$d keçildi</string>
     <string name="error_renamed_summary">%1$d adı dəyişdirildi</string>
     <string name="picker_confirm_choose">Seç</string>
@@ -631,6 +633,7 @@
     </plurals>
     <string name="edit_about">Redaktə haqqında</string>
     <string name="edit_saved_kept_exif">Saxlandı, çəkiliş məlumatı qorundu</string>
+    <string name="edit_nothing_to_save">Saxlamaq üçün dəyişiklik yoxdur</string>
     <string name="action_fix_taken_manual">Tarixi əl ilə daxil et</string>
     <string name="action_fix_taken_invalid_date">Bu tarix yoxdur</string>
     <string name="action_fix_taken_set_modified">Dəyişmə tarixini də bu günə qoy, şəkil də yerini dəyişsin</string>

@@ -652,6 +652,8 @@
     <string name="conflict_progress">العنصر %1$d من %2$d</string>
     <string name="error_dest_missing">المجلد الوجهة غير موجود، اختره مجددًا</string>
     <string name="error_dest_descendant">لا يمكن النقل إلى مجلد فرعي منه نفسه</string>
+    <string name="error_dest_exists">يوجد ألبوم بالاسم نفسه في الوجهة</string>
+    <string name="error_userdata_unreadable">تعذّر قراءة الإعدادات المحفوظة؛ لم يُغيَّر الملف</string>
     <string name="error_skipped_summary">تم تخطي %1$d</string>
     <string name="error_renamed_summary">أُعيدت تسمية %1$d</string>
     <string name="picker_confirm_choose">اختيار</string>
@@ -676,6 +678,7 @@
     </plurals>
     <string name="edit_about">حول التعديل</string>
     <string name="edit_saved_kept_exif">تم الحفظ مع الاحتفاظ بمعلومات الالتقاط</string>
+    <string name="edit_nothing_to_save">لا تغييرات للحفظ</string>
     <string name="action_fix_taken_manual">إدخال التاريخ يدويًا</string>
     <string name="action_fix_taken_invalid_date">هذا التاريخ غير موجود</string>
     <string name="action_fix_taken_set_modified">اضبط تاريخ التعديل على هذا اليوم أيضًا، لتنتقل الصورة معه</string>

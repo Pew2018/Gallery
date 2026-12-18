@@ -617,6 +617,8 @@
     <string name="conflict_progress">مورد %1$d از %2$d</string>
     <string name="error_dest_missing">پوشهٔ مقصد وجود ندارد؛ دوباره انتخاب کنید</string>
     <string name="error_dest_descendant">نمی‌توان به زیرپوشهٔ خودش منتقل کرد</string>
+    <string name="error_dest_exists">در مقصد آلبومی با همین نام وجود دارد</string>
+    <string name="error_userdata_unreadable">تنظیمات ذخیره‌شده خوانده نشد؛ فایل اصلی تغییر نکرد</string>
     <string name="error_skipped_summary">%1$d مورد رد شد</string>
     <string name="error_renamed_summary">%1$d مورد تغییر نام یافت</string>
     <string name="picker_confirm_choose">انتخاب</string>
@@ -631,6 +633,7 @@
     </plurals>
     <string name="edit_about">دربارهٔ ویرایش</string>
     <string name="edit_saved_kept_exif">ذخیره شد، اطلاعات عکاسی حفظ شد</string>
+    <string name="edit_nothing_to_save">تغییری برای ذخیره نیست</string>
     <string name="action_fix_taken_manual">ورود دستی تاریخ</string>
     <string name="action_fix_taken_invalid_date">چنین تاریخی وجود ندارد</string>
     <string name="action_fix_taken_set_modified">تاریخ تغییر هم همین روز شود تا عکس جابه‌جا شود</string>

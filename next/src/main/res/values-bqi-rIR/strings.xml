@@ -617,6 +617,8 @@
     <string name="conflict_progress">%1$d از %2$d مورد</string>
     <string name="error_dest_missing">پوشه مقصد دره نیه، دوباره انتخاب بکیرین</string>
     <string name="error_dest_descendant">نینه تونه شه زیرپوشه دله انتقال بدأ</string>
+    <string name="error_dest_exists">جای مقصد آلبومی با همین نام هس</string>
+    <string name="error_userdata_unreadable">تنظیمات ذخیره بیده خونده نبو، فایل اصلی عوض نبو</string>
     <string name="error_skipped_summary">%1$d مورد رد بوی</string>
     <string name="error_renamed_summary">%1$d مورد نام عوض بی</string>
     <string name="picker_confirm_choose">انتخاب</string>
@@ -631,6 +633,7 @@
     </plurals>
     <string name="edit_about">درباره ویرایش</string>
     <string name="edit_saved_kept_exif">ذخیره بوی، اطلاعات عکاسی حفظ بوی</string>
+    <string name="edit_nothing_to_save">تغییری سی ذخیره نید</string>
     <string name="action_fix_taken_manual">تاریخ ره دسّی بنویس</string>
     <string name="action_fix_taken_invalid_date">چنین تاریخی نیسه</string>
     <string name="action_fix_taken_set_modified">تاریخ تغییر هم ای روز ببوو تا عکس جابجا بوو</string>

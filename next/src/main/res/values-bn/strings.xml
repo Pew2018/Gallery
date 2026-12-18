@@ -617,6 +617,8 @@
     <string name="conflict_progress">%1$d / %2$dটি আইটেম</string>
     <string name="error_dest_missing">গন্তব্য ফোল্ডার নেই, আবার বাছুন</string>
     <string name="error_dest_descendant">নিজের সাবফোল্ডারে সরানো যাবে না</string>
+    <string name="error_dest_exists">গন্তব্যে একই নামের অ্যালবাম আছে</string>
+    <string name="error_userdata_unreadable">সংরক্ষিত সেটিংস পড়া যায়নি; ফাইল অপরিবর্তিত</string>
     <string name="error_skipped_summary">%1$dটি বাদ</string>
     <string name="error_renamed_summary">%1$dটির নাম বদলানো হয়েছে</string>
     <string name="picker_confirm_choose">বাছুন</string>
@@ -631,6 +633,7 @@
     </plurals>
     <string name="edit_about">সম্পাদনা সম্পর্কে</string>
     <string name="edit_saved_kept_exif">সংরক্ষিত, তোলার তথ্য রাখা হয়েছে</string>
+    <string name="edit_nothing_to_save">সংরক্ষণের মতো কোনো পরিবর্তন নেই</string>
     <string name="action_fix_taken_manual">তারিখ লিখুন</string>
     <string name="action_fix_taken_invalid_date">এমন তারিখ নেই</string>
     <string name="action_fix_taken_set_modified">পরিবর্তনের তারিখও এই দিনে রাখুন, ছবি সেই অনুযায়ী সরে যাবে</string>

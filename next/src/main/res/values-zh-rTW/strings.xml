@@ -617,6 +617,8 @@
     <string name="conflict_progress">第 %1$d / %2$d 項</string>
     <string name="error_dest_missing">目標資料夾不存在，請重新選擇</string>
     <string name="error_dest_descendant">不能移動到自身的子資料夾</string>
+    <string name="error_dest_exists">目標位置已有同名相簿</string>
+    <string name="error_userdata_unreadable">無法讀取已儲存的設定，原檔案未改動</string>
     <string name="error_skipped_summary">已略過 %1$d 項</string>
     <string name="error_renamed_summary">已重新命名 %1$d 項</string>
     <string name="picker_confirm_choose">選擇</string>
@@ -631,6 +633,7 @@
     </plurals>
     <string name="edit_about">關於編輯</string>
     <string name="edit_saved_kept_exif">已儲存，拍攝資訊已保留</string>
+    <string name="edit_nothing_to_save">沒有需要儲存的修改</string>
     <string name="action_fix_taken_manual">手動輸入</string>
     <string name="action_fix_taken_invalid_date">沒有這個日期</string>
     <string name="action_fix_taken_set_modified">把修改時間也改成這一天，照片會跟著排過去</string>
