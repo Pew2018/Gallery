@@ -52,15 +52,19 @@ data class DestinationCheck(
 /**
  * Volume root of [path], used to keep moves on one volume (a rename cannot cross volumes).
  *
- * `/storage/emulated/0/...` and `/storage/<uuid>/...` both take two segments after
- * `/storage`; `/mnt/media_rw/<uuid>` takes three. Anything else falls back to the first
- * segment, which is enough to tell two unrelated mounts apart.
+ * `/storage/emulated/0` is three segments. `/storage/<uuid>` is two: DCIM and Pictures are
+ * folders on that card, not part of the volume root. `/mnt/media_rw/<uuid>` stays three.
+ * Anything else falls back to the first segment.
  */
 fun volumeRootOf(path: String): String {
     val parts = path.split('/').filter { it.isNotEmpty() }
     if (parts.isEmpty()) return "/"
-    // `/mnt/media_rw/<uuid>/...` needs three segments, everything else one or two.
-    val take = if (parts.first() == "storage") 3 else if (parts.first() == "mnt") 3 else 1
+    val take = when {
+        parts.first() == "storage" && parts.getOrNull(1) == "emulated" -> 3
+        parts.first() == "storage" -> 2
+        parts.first() == "mnt" -> 3
+        else -> 1
+    }
     val end = if (take < parts.size) take else parts.size
     return "/" + parts.subList(0, end).joinToString("/")
 }

@@ -1,5 +1,6 @@
 package org.fossify.gallery.next.browse
 
+import org.fossify.gallery.next.files.inPlaceEditRefused
 import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
 
@@ -23,6 +24,7 @@ fun summarizeSelection(
     var images = 0
     var videos = 0
     var folderCount = 0
+    var unsupported = 0
     var bytes = 0L
     for (id in ids) {
         val item = media[id]
@@ -32,6 +34,7 @@ fun summarizeSelection(
                 MediaKind.Svg -> images++
                 else -> images++
             }
+            if (item.kind != MediaKind.Video && inPlaceEditRefused(item.id, item.kind)) unsupported++
             bytes += item.sizeBytes.coerceAtLeast(0L)
             continue
         }
@@ -46,6 +49,7 @@ fun summarizeSelection(
         videos = videos,
         folders = folderCount,
         totalBytes = bytes,
+        unsupportedStills = unsupported,
     )
 }
 

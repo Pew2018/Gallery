@@ -259,6 +259,10 @@ import org.fossify.gallery.next.viewer.PINCH_MAX_SCALE
 import org.fossify.gallery.next.viewer.volumeAfterVerticalDrag
 import pl.droidsonroids.gif.GifDrawable
 
+/** Page a fling is heading for, otherwise the page that is settled. */
+internal fun viewerActionPage(scrollInProgress: Boolean, targetPage: Int, currentPage: Int): Int =
+    if (scrollInProgress) targetPage else currentPage
+
 @OptIn(
     ExperimentalFoundationApi::class,
     ExperimentalMaterial3Api::class,
@@ -502,7 +506,11 @@ fun ViewerScreen(
      * the fling is heading, which is what the user reads as "the photo I am on".
      */
     suspend fun closingPage(): Int {
-        val page = if (pagerState.isScrollInProgress) pagerState.targetPage else pagerState.currentPage
+        val page = viewerActionPage(
+            pagerState.isScrollInProgress,
+            pagerState.targetPage,
+            pagerState.currentPage,
+        )
         if (page != pagerState.currentPage) pagerState.scrollToPage(page)
         // Keep the session in step before the flight reads it, instead of waiting for
         // the pager's LaunchedEffect one frame later.
@@ -1481,8 +1489,14 @@ fun ViewerScreen(
                         iconTint = if (favorited) chromeScheme.primary else chromeContent,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                         onClick = {
-                            val item = currentItem ?: return@ViewerAction
-                            onToggleFavorite(listOf(item.id))
+                            val id = session.ids.getOrNull(
+                                viewerActionPage(
+                                    pagerState.isScrollInProgress,
+                                    pagerState.targetPage,
+                                    pagerState.currentPage,
+                                ),
+                            ) ?: return@ViewerAction
+                            onToggleFavorite(listOf(id))
                         },
                     )
                     ViewerAction(
@@ -1494,7 +1508,12 @@ fun ViewerScreen(
                         contentColor = chromeContent,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                         onClick = {
-                            val item = currentItem ?: return@ViewerAction
+                            val page = viewerActionPage(
+                                pagerState.isScrollInProgress,
+                                pagerState.targetPage,
+                                pagerState.currentPage,
+                            )
+                            val item = itemsById[session.ids.getOrNull(page)] ?: return@ViewerAction
                             if (closing || livePhotoRect.width <= 1f || livePhotoRect.height <= 1f) {
                                 return@ViewerAction
                             }
@@ -1518,10 +1537,16 @@ fun ViewerScreen(
                         contentColor = chromeScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                         onClick = {
-                            val item = currentItem ?: return@ViewerAction
-                            deleteIds = listOf(item.id)
+                            val id = session.ids.getOrNull(
+                                viewerActionPage(
+                                    pagerState.isScrollInProgress,
+                                    pagerState.targetPage,
+                                    pagerState.currentPage,
+                                ),
+                            ) ?: return@ViewerAction
+                            deleteIds = listOf(id)
                             deleteSurface = if (
-                                recycleRoot != null && isUnderRecycle(item.id, recycleRoot)
+                                recycleRoot != null && isUnderRecycle(id, recycleRoot)
                             ) {
                                 DeleteSurface.RecycleConfirm
                             } else {
@@ -1611,7 +1636,13 @@ fun ViewerScreen(
         val unlock = deleteUnlockSession()
         val singleConfirm = permanentStep || recycleOnly
         fun commit(step: DeleteCommit) {
-            val id = deleteIds.firstOrNull() ?: currentItem?.id ?: return
+            val id = deleteIds.firstOrNull() ?: session.ids.getOrNull(
+                viewerActionPage(
+                    pagerState.isScrollInProgress,
+                    pagerState.targetPage,
+                    pagerState.currentPage,
+                ),
+            ) ?: return
             val run = {
                 deleteIds = listOf(id)
                 deleteStep = step

@@ -197,8 +197,10 @@ class FileMediaChangeExecutor(
     private val primaryStorage: String,
     private val recycleRootPath: String = recycleRoot(primaryStorage),
     private val imageEditor: ImageFileEditor? = null,
+    private val beforeApply: (() -> Unit)? = null,
 ) {
     fun apply(change: MediaChange, snapshot: IndexSnapshot): Pair<MediaChangeResult, DiskMutationEffect?> {
+        beforeApply?.invoke()
         return when (change) {
             is MediaChange.DeleteToRecycle -> deleteToRecycle(change.paths, snapshot)
             is MediaChange.DeletePermanently -> deletePermanently(change.paths, snapshot)
@@ -276,15 +278,14 @@ class FileMediaChangeExecutor(
                 continue
             }
             val destPath = toRecyclePath(primaryStorage, id)
-            val dest = File(destPath)
-            val unique = uniqueDestination(dest)
-            if (!moveFilePreservingTime(source, unique)) {
+            val dest = uniqueDestination(File(destPath))
+            if (!moveFileExact(source, dest)) {
                 failures++
                 continue
             }
             val old = byId[id]
             val moved = mediaItemFromFile(
-                unique,
+                dest,
                 underNomedia = old?.underNomedia ?: false,
                 mediaStoreId = null,
                 takenAt = old?.takenAt,
@@ -415,7 +416,7 @@ class FileMediaChangeExecutor(
                 continue
             }
             val dest = uniqueDestination(File(original))
-            if (!moveFilePreservingTime(source, dest)) {
+            if (!moveFileExact(source, dest)) {
                 failures++
                 continue
             }
@@ -452,21 +453,28 @@ class FileMediaChangeExecutor(
     ): Pair<MediaChangeResult, DiskMutationEffect?> {
         val root = File(recycleRootPath)
         val items = recycleItems(snapshot.items, recycleRootPath)
-        val removed = items.mapTo(LinkedHashSet()) { it.id }
-        if (!deleteRecursivelyQuiet(root)) {
-            // Still try to clear whatever remains listed.
-            var ok = true
-            for (item in items) {
-                if (!deleteRecursivelyQuiet(File(item.id))) ok = false
+        val present = items.map { it.id }.filter { File(it).exists() }
+        val removed = LinkedHashSet<String>()
+        var failures = 0
+        if (deleteRecursivelyQuiet(root)) {
+            for (id in present) {
+                if (!File(id).exists()) removed.add(id) else failures++
             }
-            if (!ok && removed.isEmpty()) {
-                return MediaChangeResult(ok = false, messageRes = R.string.error_empty_recycle_failed) to null
+        } else {
+            for (id in present) {
+                if (deleteRecursivelyQuiet(File(id))) removed.add(id) else failures++
             }
         }
-        root.mkdirs()
+        if (!root.exists()) root.mkdirs()
+        if (removed.isEmpty() && (present.isNotEmpty() || failures > 0)) {
+            return MediaChangeResult(ok = false, messageRes = R.string.error_empty_recycle_failed) to null
+        }
         return MediaChangeResult(
             ok = true,
+            messageRes = if (failures > 0) R.string.error_delete_partial else null,
+            messageCount = failures,
             affectedFolderPaths = setOf(recycleRootPath),
+            removedIds = removed,
         ) to DiskMutationEffect(removedIds = removed)
     }
 
@@ -485,6 +493,8 @@ class FileMediaChangeExecutor(
         }
         val policy = conflicts ?: ConflictPolicy.Rename
         val byId = snapshot.items.associateBy { it.id }
+        val preexisting = destination.list()?.toSet() ?: emptySet()
+        val written = HashSet<String>()
         val upserted = ArrayList<MediaItem>()
         val affected = linkedSetOf(destFolder)
         var failures = 0
@@ -501,17 +511,27 @@ class FileMediaChangeExecutor(
                 failures++
                 continue
             }
-            val target = resolveTarget(File(destFolder, source.name), policy) ?: run {
+            val desired = File(destFolder, source.name)
+            val target = resolveBatchTarget(desired, policy, preexisting, written) ?: run {
                 skipped++
                 null
             }
             if (target == null) continue
-            if (target.name != source.name) renamed++
-            val copied = copyFilePreservingTime(source, target)
+            val replacing = target.name in preexisting && target.name !in written &&
+                policy == ConflictPolicy.Replace
+            val copied = if (replacing && target.exists()) {
+                copyReplacing(source, target)
+            } else if (copyFileExact(source, target)) {
+                target
+            } else {
+                null
+            }
             if (copied == null) {
                 failures++
                 continue
             }
+            written.add(copied.name)
+            if (copied.name != source.name) renamed++
             val old = byId[id]
             upserted.add(
                 mediaItemFromFile(
@@ -551,6 +571,8 @@ class FileMediaChangeExecutor(
         }
         val policy = conflicts ?: ConflictPolicy.Rename
         val byId = snapshot.items.associateBy { it.id }
+        val preexisting = destination.list()?.toSet() ?: emptySet()
+        val written = HashSet<String>()
         val removed = LinkedHashSet<String>()
         val upserted = ArrayList<MediaItem>()
         val remap = LinkedHashMap<String, String>()
@@ -570,20 +592,24 @@ class FileMediaChangeExecutor(
                 continue
             }
             val desired = File(destFolder, source.name)
-            val target = resolveTarget(desired, policy) ?: run {
+            val target = resolveBatchTarget(desired, policy, preexisting, written) ?: run {
                 skipped++
                 null
             }
             if (target == null) continue
+            val replacing = target.name in preexisting && target.name !in written &&
+                policy == ConflictPolicy.Replace
+            val movedOk = if (replacing && target.exists()) {
+                replaceFileWith(source, target)
+            } else {
+                moveFileExact(source, target)
+            }
+            if (!movedOk) {
+                failures++
+                continue
+            }
+            written.add(target.name)
             if (target.name != source.name) renamed++
-            if (target.exists() && !target.delete() && policy == ConflictPolicy.Replace) {
-                failures++
-                continue
-            }
-            if (!moveFilePreservingTime(source, target)) {
-                failures++
-                continue
-            }
             val old = byId[id]
             val moved = mediaItemFromFile(
                 target,
@@ -626,8 +652,20 @@ class FileMediaChangeExecutor(
         if (!source.isFile) {
             return MediaChangeResult(ok = false, messageRes = R.string.error_file_missing) to null
         }
-        val dest = uniqueDestination(File(source.parentFile, name))
-        if (!moveFilePreservingTime(source, dest)) {
+        val parent = source.parentFile
+            ?: return MediaChangeResult(ok = false, messageRes = R.string.error_rename_failed) to null
+        val dest = File(parent, name)
+        val destId = normalizeAbsolutePath(dest.absolutePath)
+        if (dest.exists() && destId != id) {
+            return MediaChangeResult(ok = false, messageRes = R.string.error_rename_failed) to null
+        }
+        if (destId == id) {
+            return MediaChangeResult(
+                ok = true,
+                affectedFolderPaths = setOf(parentFolderPath(id)),
+            ) to DiskMutationEffect()
+        }
+        if (!moveFileExact(source, dest)) {
             return MediaChangeResult(ok = false, messageRes = R.string.error_rename_failed) to null
         }
         val old = snapshot.items.find { it.id == id }
@@ -668,7 +706,9 @@ class FileMediaChangeExecutor(
         for (raw in paths) {
             val id = normalizeAbsolutePath(raw)
             val item = byId[id]
-            if (item == null || item.kind == MediaKind.Video) {
+            if (item == null || item.kind == MediaKind.Video ||
+                inPlaceEditRefused(extensionOf(id), item.kind)
+            ) {
                 failures++
                 continue
             }
@@ -714,7 +754,9 @@ class FileMediaChangeExecutor(
         for (raw in paths) {
             val id = normalizeAbsolutePath(raw)
             val item = byId[id]
-            if (item == null || item.kind == MediaKind.Video || item.kind == MediaKind.Svg) {
+            if (item == null || item.kind == MediaKind.Video ||
+                inPlaceEditRefused(extensionOf(id), item.kind)
+            ) {
                 failures++
                 continue
             }
@@ -867,31 +909,47 @@ class FileMediaChangeExecutor(
         }
         val name = sourceFolder.substringAfterLast('/')
         val destFolder = normalizeAbsolutePath("$destParent/$name")
-        val ids = snapshot.items.filter { it.folderPath == sourceFolder }.map { it.id }
-        if (ids.isEmpty()) {
-            // Copy directory tree media recursively from disk.
-            val files = listMediaFilesRecursively(File(sourceFolder))
-            if (files.isEmpty()) {
-                return MediaChangeResult(ok = false, messageRes = R.string.error_folder_copy_empty) to null
-            }
-            File(destFolder).mkdirs()
-            val upserted = ArrayList<MediaItem>()
-            for (file in files) {
-                val relative = file.absolutePath.removePrefix(sourceFolder).trimStart('/')
-                val dest = File(destFolder, relative)
-                val copied = copyFilePreservingTime(file, dest) ?: continue
-                upserted.add(mediaItemFromFile(copied))
-            }
-            if (upserted.isEmpty()) {
-                return MediaChangeResult(ok = false, messageRes = R.string.error_folder_copy_failed) to null
-            }
-            return MediaChangeResult(
-                ok = true,
-                affectedFolderPaths = setOf(destFolder),
-            ) to DiskMutationEffect(upserted = upserted)
+        if (File(destFolder).exists()) {
+            return MediaChangeResult(ok = false, messageRes = R.string.error_dest_exists) to null
         }
-        File(destFolder).mkdirs()
-        return copyItems(ids, destFolder, snapshot, ConflictPolicy.Rename)
+        val files = listMediaFilesRecursively(File(sourceFolder))
+        if (files.isEmpty()) {
+            return MediaChangeResult(ok = false, messageRes = R.string.error_folder_copy_empty) to null
+        }
+        val byId = snapshot.items.associateBy { it.id }
+        val upserted = ArrayList<MediaItem>()
+        var failures = 0
+        for (file in files) {
+            val relative = relativeUnder(sourceFolder, file)
+            if (relative.isEmpty()) {
+                failures++
+                continue
+            }
+            val dest = File(destFolder, relative)
+            if (!copyFileExact(file, dest)) {
+                failures++
+                continue
+            }
+            val old = byId[normalizeAbsolutePath(file.absolutePath)]
+            upserted.add(
+                mediaItemFromFile(
+                    dest,
+                    underNomedia = false,
+                    takenAt = old?.takenAt,
+                    durationMs = old?.durationMs,
+                    kindOverride = old?.kind,
+                ),
+            )
+        }
+        if (upserted.isEmpty()) {
+            return MediaChangeResult(ok = false, messageRes = R.string.error_folder_copy_failed) to null
+        }
+        return MediaChangeResult(
+            ok = true,
+            messageRes = if (failures > 0) R.string.error_copy_partial else null,
+            messageCount = failures,
+            affectedFolderPaths = setOf(destFolder),
+        ) to DiskMutationEffect(upserted = upserted)
     }
 
     private fun moveFolder(
@@ -905,29 +963,148 @@ class FileMediaChangeExecutor(
             return MediaChangeResult(ok = false, messageRes = R.string.error_dest_missing) to null
         }
         if (isDescendantPath(destParent, sourceFolder)) {
-            // Moving a folder into itself used to fail deep inside renameTo with a
-            // message that said nothing about the cause.
             return MediaChangeResult(ok = false, messageRes = R.string.error_dest_descendant) to null
         }
         val name = sourceFolder.substringAfterLast('/')
         val destFolder = normalizeAbsolutePath("$destParent/$name")
-        val ids = snapshot.items.filter {
-            it.folderPath == sourceFolder || it.id.startsWith("$sourceFolder/")
-        }.map { it.id }
-        if (ids.isEmpty()) {
+        if (File(destFolder).exists()) {
+            return MediaChangeResult(ok = false, messageRes = R.string.error_dest_exists) to null
+        }
+        val sourceDir = File(sourceFolder)
+        if (!sourceDir.isDirectory) {
             return MediaChangeResult(ok = false, messageRes = R.string.error_folder_move_empty) to null
         }
-        File(destFolder).mkdirs()
-        val result = moveItems(ids, destFolder, snapshot, ConflictPolicy.Rename)
-        // Remap folder-level keys via pathRemap of children; also note old→new folder.
-        val folderRemap = mapOf(sourceFolder to destFolder)
-        val (changeResult, effect) = result
-        if (effect == null) return result
-        return changeResult.copy(
-            pathRemap = changeResult.pathRemap + folderRemap,
-            affectedFolderPaths = changeResult.affectedFolderPaths + sourceFolder + destFolder,
-        ) to effect.copy(pathRemap = effect.pathRemap + folderRemap)
+        val sameVolume = volumeRootOf(sourceFolder) == volumeRootOf(destFolder)
+        if (sameVolume && sourceDir.renameTo(File(destFolder))) {
+            return movedDirectoryResult(sourceFolder, destFolder, snapshot)
+        }
+        return moveFolderFileByFile(sourceFolder, destFolder, snapshot)
     }
+
+    private fun movedDirectoryResult(
+        sourceFolder: String,
+        destFolder: String,
+        snapshot: IndexSnapshot,
+    ): Pair<MediaChangeResult, DiskMutationEffect> {
+        val remap = LinkedHashMap<String, String>()
+        remap[sourceFolder] = destFolder
+        val removed = LinkedHashSet<String>()
+        val upserted = ArrayList<MediaItem>()
+        val seen = HashSet<String>()
+        for (item in snapshot.items) {
+            if (item.id != sourceFolder && !item.id.startsWith("$sourceFolder/")) continue
+            val relative = item.id.removePrefix(sourceFolder)
+            val newId = normalizeAbsolutePath(destFolder + relative)
+            remap[item.id] = newId
+            removed.add(item.id)
+            seen.add(newId)
+            val file = File(newId)
+            upserted.add(
+                item.copy(
+                    id = newId,
+                    displayName = newId.substringAfterLast('/'),
+                    folderPath = parentFolderPath(newId),
+                    sizeBytes = if (file.isFile) file.length() else item.sizeBytes,
+                    modifiedAt = if (file.isFile) file.lastModified().coerceAtLeast(0L) else item.modifiedAt,
+                ),
+            )
+        }
+        for (file in listMediaFilesRecursively(File(destFolder))) {
+            val id = normalizeAbsolutePath(file.absolutePath)
+            if (id in seen) continue
+            upserted.add(mediaItemFromFile(file))
+        }
+        return MediaChangeResult(
+            ok = true,
+            affectedFolderPaths = setOf(sourceFolder, destFolder),
+            pathRemap = remap,
+        ) to DiskMutationEffect(removedIds = removed, upserted = upserted, pathRemap = remap)
+    }
+
+    private fun moveFolderFileByFile(
+        sourceFolder: String,
+        destFolder: String,
+        snapshot: IndexSnapshot,
+    ): Pair<MediaChangeResult, DiskMutationEffect?> {
+        val files = listMediaFilesRecursively(File(sourceFolder))
+        if (files.isEmpty()) {
+            return MediaChangeResult(ok = false, messageRes = R.string.error_folder_move_empty) to null
+        }
+        val byId = snapshot.items.associateBy { it.id }
+        val removed = LinkedHashSet<String>()
+        val upserted = ArrayList<MediaItem>()
+        val remap = LinkedHashMap<String, String>()
+        remap[sourceFolder] = destFolder
+        var failures = 0
+        for (file in files) {
+            val relative = relativeUnder(sourceFolder, file)
+            if (relative.isEmpty()) {
+                failures++
+                continue
+            }
+            val dest = File(destFolder, relative)
+            val sourceId = normalizeAbsolutePath(file.absolutePath)
+            if (!moveFileExact(file, dest)) {
+                failures++
+                continue
+            }
+            val newId = normalizeAbsolutePath(dest.absolutePath)
+            val old = byId[sourceId]
+            val moved = if (old == null) {
+                mediaItemFromFile(dest)
+            } else {
+                old.copy(
+                    id = newId,
+                    displayName = dest.name,
+                    folderPath = parentFolderPath(newId),
+                    sizeBytes = dest.length(),
+                    modifiedAt = dest.lastModified().coerceAtLeast(0L),
+                )
+            }
+            removed.add(sourceId)
+            upserted.add(moved)
+            remap[sourceId] = newId
+        }
+        if (failures == 0) removeEmptyDirectories(File(sourceFolder))
+        if (upserted.isEmpty()) {
+            return MediaChangeResult(ok = false, messageRes = R.string.error_move_failed) to null
+        }
+        return MediaChangeResult(
+            ok = true,
+            messageRes = if (failures > 0) R.string.error_move_partial else null,
+            messageCount = failures,
+            affectedFolderPaths = setOf(sourceFolder, destFolder),
+            pathRemap = remap,
+        ) to DiskMutationEffect(removedIds = removed, upserted = upserted, pathRemap = remap)
+    }
+}
+
+/** Copies [source] onto the existing [dest] via a temp file, leaving [source] in place. */
+private fun copyReplacing(source: File, dest: File): File? {
+    val parent = dest.parentFile ?: return null
+    val temp = File(parent, ".${dest.name}.${System.nanoTime()}.copying")
+    if (!copyFileExact(source, temp)) return null
+    if (!replaceFileWith(temp, dest)) {
+        if (temp.exists()) temp.delete()
+        return null
+    }
+    return if (dest.isFile) dest else null
+}
+
+private fun relativeUnder(root: String, file: File): String {
+    val path = normalizeAbsolutePath(file.absolutePath)
+    val base = normalizeAbsolutePath(root)
+    if (path == base) return ""
+    if (!path.startsWith("$base/")) return ""
+    return path.removePrefix("$base/")
+}
+
+private fun removeEmptyDirectories(dir: File) {
+    if (!dir.isDirectory) return
+    dir.listFiles()?.forEach { child ->
+        if (child.isDirectory) removeEmptyDirectories(child)
+    }
+    if (dir.listFiles()?.isEmpty() != false) dir.delete()
 }
 
 /**
@@ -937,6 +1114,27 @@ class FileMediaChangeExecutor(
  */
 fun resolveTarget(desired: File, policy: ConflictPolicy): File? {
     if (!desired.exists()) return desired
+    return when (policy) {
+        ConflictPolicy.Rename -> uniqueDestination(desired)
+        ConflictPolicy.Skip -> null
+        ConflictPolicy.Replace -> desired
+    }
+}
+
+/**
+ * Replace applies only to names that already existed before this batch.
+ * A name written earlier in the same batch is given a unique destination instead,
+ * so the batch cannot delete a file it just wrote.
+ */
+fun resolveBatchTarget(
+    desired: File,
+    policy: ConflictPolicy,
+    preexisting: Set<String>,
+    written: Set<String>,
+): File? {
+    val name = desired.name
+    if (name in written) return uniqueDestination(desired)
+    if (name !in preexisting) return desired
     return when (policy) {
         ConflictPolicy.Rename -> uniqueDestination(desired)
         ConflictPolicy.Skip -> null

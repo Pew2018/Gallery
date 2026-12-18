@@ -89,6 +89,23 @@ class SelectionActionsTest {
     }
 
     @Test
+    fun unsupportedStillHidesRotateAndResize() {
+        val actions = mediaSelectionActions(
+            SelectionActionContext(
+                images = 2,
+                videos = 0,
+                folders = 0,
+                isRecycleBin = false,
+                hasUnsupportedStill = true,
+            ),
+        )
+        assertFalse(actions.edit.contains(ContentShortcutAction.Rotate))
+        assertFalse(actions.edit.contains(ContentShortcutAction.Resize))
+        assertTrue(actions.edit.contains(ContentShortcutAction.FixTakenAt))
+        assertEquals(0, actions.hiddenByVideo)
+    }
+
+    @Test
     fun emptyContextHasNothing() {
         val actions = mediaSelectionActions(SelectionActionContext(images = 0, videos = 0, folders = 0, isRecycleBin = false))
         assertTrue(actions.transfer.isEmpty())

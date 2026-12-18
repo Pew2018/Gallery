@@ -259,6 +259,20 @@ class LockStoreTest {
         assertSchema2(dir)
     }
 
+    @Test
+    fun truncatedLocksFileIsNotOverwritten() {
+        val dir = temp.newFolder("userdata")
+        val file = File(dir, FileLockStore.FILE_NAME)
+        file.writeText("{")
+        val before = file.readBytes()
+        val store = FileLockStore(dir)
+        assertTrue(store.isUnreadable())
+        assertFalse(store.setEnabled(LockKind.Hidden, true))
+        assertFalse(store.setCredential(LockConfig(method = LockMethod.Pin, pin = "1234")))
+        store.clearCredential()
+        assertTrue(file.readBytes().contentEquals(before))
+    }
+
     private fun write(dir: File, text: String) {
         File(dir, FileLockStore.FILE_NAME).writeText(text)
     }

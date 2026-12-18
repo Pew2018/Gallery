@@ -111,6 +111,7 @@ data class SelectionSummary(
     val videos: Int = 0,
     val folders: Int = 0,
     val totalBytes: Long = 0L,
+    val unsupportedStills: Int = 0,
 ) {
     val total: Int get() = images + videos + folders
     val empty: Boolean get() = total == 0

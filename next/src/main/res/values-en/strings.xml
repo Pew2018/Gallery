@@ -624,6 +624,8 @@
     <string name="conflict_progress">Item %1$d of %2$d</string>
     <string name="error_dest_missing">The destination folder doesn\'t exist; pick it again</string>
     <string name="error_dest_descendant">You can\'t move this into its own subfolder</string>
+    <string name="error_dest_exists">An album with that name is already there</string>
+    <string name="error_userdata_unreadable">Couldn\'t read saved settings; they were left unchanged</string>
     <string name="error_skipped_summary">%1$d skipped</string>
     <string name="error_renamed_summary">%1$d renamed</string>
     <string name="picker_confirm_choose">Choose</string>
@@ -640,6 +642,7 @@
     </plurals>
     <string name="edit_about">About editing</string>
     <string name="edit_saved_kept_exif">Saved with the capture info kept</string>
+    <string name="edit_nothing_to_save">No changes to save</string>
     <string name="action_fix_taken_manual">Type the date</string>
     <string name="action_fix_taken_invalid_date">That date does not exist</string>
     <string name="action_fix_taken_set_modified">Also set the date modified to this day, so the photo moves with it</string>

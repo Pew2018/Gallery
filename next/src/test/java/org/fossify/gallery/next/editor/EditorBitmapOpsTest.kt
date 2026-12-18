@@ -35,6 +35,14 @@ class EditorBitmapOpsTest {
     }
 
     @Test
+    fun failedReplayDoesNotWriteAndAnEmptyPlanDoesNotEither() {
+        assertFalse(acceptReplayForSave(hasPlan = true, replayProduced = false))
+        assertFalse(acceptReplayForSave(hasPlan = false, replayProduced = true))
+        assertFalse(acceptReplayForSave(hasPlan = false, replayProduced = false))
+        assertTrue(acceptReplayForSave(hasPlan = true, replayProduced = true))
+    }
+
+    @Test
     fun geometryHelpers() {
         assertEquals(50 to 100, sizeAfterRotation(100, 50, 90))
         assertEquals(100 to 50, sizeAfterRotation(100, 50, 180))

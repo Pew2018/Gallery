@@ -98,6 +98,21 @@ class DestinationCheckTest {
             volumeRootOf("/storage/emulated/0/DCIM/a.jpg"),
             volumeRootOf("/storage/emulated/0/Pictures/b.jpg"),
         )
+        assertEquals("/mnt/media_rw/ABCD-1234", volumeRootOf("/mnt/media_rw/ABCD-1234/DCIM/a.jpg"))
+    }
+
+    @Test
+    fun sdCardDcimAndPicturesAreTheSameVolume() {
+        val dcim = "/storage/ABCD-1234/DCIM/Camera/a.jpg"
+        val pictures = "/storage/ABCD-1234/Pictures/b.jpg"
+        assertEquals("/storage/ABCD-1234", volumeRootOf(dcim))
+        assertEquals(volumeRootOf(dcim), volumeRootOf(pictures))
+        val parent = dir("Volume")
+        val source = File(parent, "a.jpg").apply { writeText("x") }
+        val target = dir("Volume/Dest")
+        assertTrue(
+            validateDestination(target.absolutePath, listOf(source.absolutePath), move = true).ok,
+        )
     }
 
     @Test

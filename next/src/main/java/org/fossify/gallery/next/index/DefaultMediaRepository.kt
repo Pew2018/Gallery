@@ -110,8 +110,10 @@ class DefaultMediaRepository(
     }
 
     override fun refresh() {
-        synchronized(lock) { currentGeneration += 1L }
-        scanRequested = true
+        synchronized(lock) {
+            currentGeneration += 1L
+            scanRequested = true
+        }
         if (job?.isActive == true) return
         scanning.value = true
         val token = ++workerToken
@@ -127,9 +129,16 @@ class DefaultMediaRepository(
      */
     private suspend fun runScans(token: Int) {
         try {
-            while (scanRequested) {
-                scanRequested = false
-                val generation = beginPass()
+            while (true) {
+                val generation = synchronized(lock) {
+                    if (workerToken != token) return@synchronized -1L
+                    if (!scanRequested) return@synchronized -1L
+                    scanRequested = false
+                    val generation = currentGeneration
+                    runningPassGeneration = generation
+                    generation
+                }
+                if (generation < 0L) break
                 val access = accessReader()
                 val result = try {
                     scanner(access, generation)
@@ -146,11 +155,23 @@ class DefaultMediaRepository(
                 persistSerialized(published, access)
             }
         } finally {
-            if (workerToken == token) {
+            val restartToken = synchronized(lock) {
+                if (workerToken != token) return@synchronized null
                 endPass(generation = null)
-                job = null
-                scanRequested = false
-                scanning.value = false
+                if (!scanRequested) {
+                    job = null
+                    scanning.value = false
+                    null
+                } else {
+                    // The flag was raised again as this worker left. Run another pass
+                    // instead of clearing it and looking idle.
+                    workerToken += 1
+                    scanning.value = true
+                    workerToken
+                }
+            }
+            if (restartToken != null) {
+                job = scope.launch(dispatcher) { runScans(restartToken) }
             }
         }
     }
@@ -258,7 +279,7 @@ class DefaultMediaRepository(
         val (result, effect) = executor.apply(change, current)
         if (!result.ok) return result
         if (effect != null) {
-            publishPatched(current, effect, result.pathRemap)
+            publishPatched(effect, result.pathRemap)
         } else if (result.pathRemap.isNotEmpty()) {
             folderUserStore?.remapPaths(result.pathRemap)
         }
@@ -266,30 +287,19 @@ class DefaultMediaRepository(
     }
 
     private suspend fun publishPatched(
-        current: IndexSnapshot,
         effect: DiskMutationEffect,
         pathRemap: Map<String, String>,
     ) {
-        val myGen = synchronized(lock) {
+        val outcome = synchronized(lock) {
             currentGeneration += 1L
+            val myGen = currentGeneration
             runningPassGeneration = NO_PASS
-            scanRequested = false
-            workerToken += 1
-            currentGeneration
-        }
-        // A patch is newer than the scan that is running, so that scan must not publish
-        // afterwards. This is the one place where cancelling is still correct: the patch
-        // already carries every row the user just changed.
-        job?.cancel()
-        job = null
-        scanning.value = false
-        val patched = patchSnapshot(
-            snapshot = current,
-            effect = effect,
-            generation = myGen,
-            scannedAt = System.currentTimeMillis(),
-        )
-        val toPersist = synchronized(lock) {
+            val patched = patchSnapshot(
+                snapshot = baseSnapshot,
+                effect = effect,
+                generation = myGen,
+                scannedAt = System.currentTimeMillis(),
+            )
             dropCapturedForEffect(effect, pathRemap)
             val upsertedIds = HashSet<String>(effect.upserted.size)
             for (item in effect.upserted) upsertedIds.add(item.id)
@@ -301,7 +311,23 @@ class DefaultMediaRepository(
                 folders = aggregateFolders(baseItems),
             )
             emitDisplayLocked(scanGeneration = null)
-            baseSnapshot
+            val busy = job?.isActive == true
+            val restart = if (busy) {
+                scanRequested = true
+                workerToken += 1
+                workerToken
+            } else {
+                null
+            }
+            baseSnapshot to restart
+        }
+        val (toPersist, restartToken) = outcome
+        if (restartToken != null) {
+            // The scan that is in flight cannot see this mutation. Cancel it and run
+            // another pass the same way refresh() does. Do not clear scanRequested.
+            job?.cancel()
+            scanning.value = true
+            job = scope.launch(dispatcher) { runScans(restartToken) }
         }
         val access = accessReader()
         persistSerialized(toPersist, access)
@@ -328,12 +354,6 @@ class DefaultMediaRepository(
             return
         }
         cache.write(snapshot)
-    }
-
-    private fun beginPass(): Long = synchronized(lock) {
-        val generation = currentGeneration
-        runningPassGeneration = generation
-        generation
     }
 
     /** [generation] null clears whatever pass is recorded. Caller may already hold [lock]. */

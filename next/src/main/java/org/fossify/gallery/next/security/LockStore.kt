@@ -128,6 +128,9 @@ interface LockStore {
     /** Drops the secret and turns every switch off. */
     fun clearCredential()
     fun acknowledgeMergedNote()
+
+    /** True when the file on disk could not be read and must not be overwritten. */
+    fun isUnreadable(): Boolean = false
 }
 
 class FileLockStore(
@@ -136,6 +139,7 @@ class FileLockStore(
 ) : LockStore {
     private val file get() = File(directory, FILE_NAME)
     private var stored = StoredLocks()
+    private var unreadable = false
     private val locksMutable = MutableStateFlow(locksOff())
     private val credentialMutable = MutableStateFlow(LockConfig())
     private val mergedMutable = MutableStateFlow(false)
@@ -154,7 +158,10 @@ class FileLockStore(
         applyLoaded(readFromDisk())
     }
 
+    override fun isUnreadable(): Boolean = unreadable
+
     override fun setCredential(config: LockConfig): Boolean {
+        if (unreadable) return false
         val canonical = config.canonical() ?: return false
         if (!canonical.isEngaged) return false
         if (stored.credential == canonical) return true
@@ -163,6 +170,7 @@ class FileLockStore(
     }
 
     override fun setEnabled(kind: LockKind, on: Boolean): Boolean {
+        if (unreadable) return false
         if (!stored.credential.isEngaged) return false
         val enabled = if (on) stored.enabled + kind else stored.enabled - kind
         if (enabled == stored.enabled) return true
@@ -171,16 +179,19 @@ class FileLockStore(
     }
 
     override fun clearCredential() {
+        if (unreadable) return
         if (!stored.credential.isEngaged && stored.enabled.isEmpty()) return
         publish(stored.copy(credential = LockConfig(), enabled = emptySet()))
     }
 
     override fun acknowledgeMergedNote() {
+        if (unreadable) return
         if (!stored.mergedFromSeparateSecrets) return
         publish(stored.copy(mergedFromSeparateSecrets = false))
     }
 
     private fun publish(state: StoredLocks) {
+        if (unreadable) return
         val normalized = normalizeStored(state)
         stored = normalized
         locksMutable.value = normalized.project()
@@ -197,20 +208,29 @@ class FileLockStore(
     }
 
     private fun readFromDisk(): StoredLocks {
-        if (!file.isFile) return StoredLocks()
+        if (!file.isFile) {
+            unreadable = false
+            return StoredLocks()
+        }
         val text = try {
             file.readText()
         } catch (_: Exception) {
+            unreadable = true
             return StoredLocks()
         }
         return when (val parsed = parseLocksText(text, json)) {
-            null -> StoredLocks()
+            null -> {
+                unreadable = true
+                StoredLocks()
+            }
             is ParsedLocks.Schema1 -> {
+                unreadable = false
                 val migrated = migrateSchema1(parsed.locks)
                 writeFile(migrated)
                 migrated
             }
             is ParsedLocks.Schema2 -> {
+                unreadable = false
                 val normalized = normalizeStored(parsed.stored)
                 if (normalized != parsed.stored) writeFile(normalized)
                 normalized
@@ -219,6 +239,7 @@ class FileLockStore(
     }
 
     private fun writeFile(state: StoredLocks) {
+        if (unreadable) return
         val normalized = normalizeStored(state)
         directory.mkdirs()
         val payload = json.encodeToString(

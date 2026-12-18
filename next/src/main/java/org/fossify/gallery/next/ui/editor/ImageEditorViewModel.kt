@@ -25,6 +25,7 @@ import org.fossify.gallery.next.editor.cropBitmap
 import org.fossify.gallery.next.editor.cropPixelRect
 import org.fossify.gallery.next.editor.decodeEditorBitmap
 import org.fossify.gallery.next.editor.dropLastStroke
+import org.fossify.gallery.next.editor.acceptReplayForSave
 import org.fossify.gallery.next.editor.editorReplaySize
 import org.fossify.gallery.next.editor.editorSaveEdge
 import org.fossify.gallery.next.editor.flipBitmap
@@ -249,24 +250,24 @@ class ImageEditorViewModel : ViewModel() {
         return if (edge > 0) edge else maxOf(current.width, current.height)
     }
 
+    fun hasEditsToWrite(): Boolean {
+        val current = base ?: return false
+        val plan = saveOps + pendingSaveOps(strokes, crop, current.width, current.height)
+        return plan.isNotEmpty()
+    }
+
     fun copyForSave(): Bitmap? {
         val current = base ?: return null
         val plan = saveOps + pendingSaveOps(strokes, crop, current.width, current.height)
-        if (plan.isEmpty()) {
-            val flat = flatten(current, strokes)
-            return if (flat === current) current.copy(Bitmap.Config.ARGB_8888, false) else flat
-        }
         val path = loadedPath
-        if (path != null) {
+        val replayed = if (plan.isEmpty() || path == null) {
+            null
+        } else {
             val edge = editorSaveEdge(sourceWidth, sourceHeight)
-            val replayed = runCatching {
-                replayEditorOps(path, sourceOrientation, edge, plan)
-            }.getOrNull()
-            if (replayed != null) return replayed
+            runCatching { replayEditorOps(path, sourceOrientation, edge, plan) }.getOrNull()
         }
-        val flat = flatten(current, strokes)
-        val cropped = if (crop == NormalizedCrop.Full) flat else cropBitmap(flat, crop)
-        return if (cropped === current) current.copy(Bitmap.Config.ARGB_8888, false) else cropped
+        if (!acceptReplayForSave(plan.isNotEmpty(), replayed != null)) return null
+        return replayed
     }
 
     fun release() {

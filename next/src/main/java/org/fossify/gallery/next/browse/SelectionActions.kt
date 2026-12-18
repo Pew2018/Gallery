@@ -16,6 +16,8 @@ data class SelectionActionContext(
     val isRecycleBin: Boolean,
     /** True when the current page is the album list, not a media grid. */
     val albumPage: Boolean = false,
+    /** A still that rotate and resize cannot rewrite (HEIC, GIF, RAW, SVG, …). */
+    val hasUnsupportedStill: Boolean = false,
 ) {
     val mediaCount: Int get() = images + videos
     val total: Int get() = images + videos + folders
@@ -72,8 +74,10 @@ fun mediaSelectionActions(ctx: SelectionActionContext): SelectionActions {
     val edit = buildList {
         // These four rewrite pixels or EXIF, so they only exist when every item is a still.
         if (!ctx.hasVideo) {
-            add(ContentShortcutAction.Rotate)
-            add(ContentShortcutAction.Resize)
+            if (!ctx.hasUnsupportedStill) {
+                add(ContentShortcutAction.Rotate)
+                add(ContentShortcutAction.Resize)
+            }
             add(ContentShortcutAction.FixTakenAt)
         }
         if (single) add(ContentShortcutAction.Rename)

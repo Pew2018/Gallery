@@ -44,9 +44,8 @@ fun replaceFileWithBitmap(target: File, bitmap: Bitmap, capturedAtOpen: Map<Stri
             return false
         }
         if (!target.renameTo(backup)) {
-            val copied = copyOverwrite(temp, target)
             temp.delete()
-            return copied
+            return false
         }
         if (!temp.renameTo(target)) {
             backup.renameTo(target)
@@ -86,25 +85,32 @@ private fun writeDocument(
     bitmap: Bitmap,
     capturedAtOpen: Map<String, String>,
 ): Boolean {
+    val mime = context.contentResolver.getType(uri).orEmpty()
+    val extension = when (mime) {
+        "image/png" -> "png"
+        "image/webp" -> "webp"
+        else -> "jpg"
+    }
+    val dir = File(context.cacheDir, "editor-save").apply { mkdirs() }
+    val temp = File(dir, "save-${System.nanoTime()}.$extension")
+    if (!writeFresh(temp, bitmap, capturedAtOpen, extension)) {
+        temp.delete()
+        return false
+    }
+    if (!temp.isFile || temp.length() <= 0L) {
+        temp.delete()
+        return false
+    }
     return try {
-        val mime = context.contentResolver.getType(uri).orEmpty()
-        val format = when {
-            mime == "image/png" -> Bitmap.CompressFormat.PNG
-            mime == "image/webp" -> webpFormat()
-            else -> Bitmap.CompressFormat.JPEG
-        }
-        val opened = context.contentResolver.openOutputStream(uri, "wt")
-            ?: context.contentResolver.openOutputStream(uri)
-            ?: return false
+        val opened = context.contentResolver.openOutputStream(uri, "wt") ?: return false
         opened.use { out ->
-            if (!bitmap.compress(format, 90, out)) return false
+            temp.inputStream().use { input -> input.copyTo(out) }
         }
-        val descriptor = context.contentResolver.openFileDescriptor(uri, "rw") ?: return false
-        descriptor.use { pfd ->
-            writeExifAttributeMap(pfd.fileDescriptor, capturedAtOpen)
-        }
+        true
     } catch (_: Exception) {
         false
+    } finally {
+        temp.delete()
     }
 }
 
@@ -133,10 +139,40 @@ private fun writeFresh(
 }
 
 private fun copyOverwrite(source: File, target: File): Boolean {
+    if (!source.isFile || source.length() <= 0L) return false
+    if (!target.exists()) {
+        return try {
+            source.copyTo(target, overwrite = false)
+            target.isFile && target.length() > 0L
+        } catch (_: Exception) {
+            if (target.exists()) target.delete()
+            false
+        }
+    }
+    val parent = target.parentFile ?: return false
+    val token = System.nanoTime()
+    val staging = File(parent, ".${target.name}.$token.staging")
+    val backup = File(parent, ".${target.name}.$token.bak")
     return try {
-        source.copyTo(target, overwrite = true)
+        source.copyTo(staging, overwrite = false)
+        if (!staging.isFile || staging.length() <= 0L) {
+            staging.delete()
+            return false
+        }
+        if (!target.renameTo(backup)) {
+            staging.delete()
+            return false
+        }
+        if (!staging.renameTo(target)) {
+            if (!target.exists()) backup.renameTo(target)
+            staging.delete()
+            return false
+        }
+        backup.delete()
         target.isFile && target.length() > 0L
     } catch (_: Exception) {
+        if (staging.exists()) staging.delete()
+        if (backup.exists() && !target.exists()) backup.renameTo(target)
         false
     }
 }

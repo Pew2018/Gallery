@@ -32,6 +32,18 @@ class RecycleBinTest {
     }
 
     @Test
+    fun sdCardRoundTripKeepsTheOriginalPath() {
+        val primary = "/storage/emulated/0"
+        val path = "/storage/ABCD-1234/DCIM/Camera/IMG_20240101_120000.jpg"
+        val recycled = toRecyclePath(primary, path)
+        assertEquals(
+            "/storage/emulated/0/Android/media/org.fossify.gallery.next/recycle/_external/storage/ABCD-1234/DCIM/Camera/IMG_20240101_120000.jpg",
+            recycled,
+        )
+        assertEquals(path, fromRecyclePath(primary, recycled))
+    }
+
+    @Test
     fun uniqueDestinationAppendsCounter() {
         val dir = temp.newFolder("out")
         val first = File(dir, "a.jpg").also { it.writeText("1") }
@@ -232,6 +244,35 @@ class RecycleBinTest {
         val (result, effect) = executor.apply(MediaChange.DeleteToRecycle(listOf("")), snapshot)
         assertFalse(result.ok)
         assertNull(effect)
+    }
+
+    @Test
+    fun emptyRecycleReportsOnlyPathsThatWereDeleted() {
+        val primary = temp.newFolder("primary")
+        val primaryPath = normalizeAbsolutePath(primary.absolutePath)
+        val root = recycleRoot(primaryPath)
+        val file = File(root, "DCIM/a.jpg")
+        file.parentFile?.mkdirs()
+        file.writeText("a")
+        val id = normalizeAbsolutePath(file.absolutePath)
+        val ghost = "$root/DCIM/missing.jpg"
+        val items = listOf(mediaItem(id, "a.jpg"), mediaItem(ghost, "missing.jpg"))
+        val snapshot = IndexSnapshot(
+            generation = 1L,
+            folders = emptyList(),
+            items = items,
+            accessLevel = AccessLevel.AllFiles,
+            complete = true,
+            scannedAt = 1L,
+        )
+        val (result, effect) = FileMediaChangeExecutor(primaryPath).apply(
+            MediaChange.EmptyRecycle,
+            snapshot,
+        )
+        assertTrue(result.ok)
+        assertEquals(setOf(id), result.removedIds)
+        assertEquals(result.removedIds, effect!!.removedIds)
+        assertFalse(file.exists())
     }
 
     @Test

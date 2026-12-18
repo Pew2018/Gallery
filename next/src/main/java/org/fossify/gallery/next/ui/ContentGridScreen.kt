@@ -178,6 +178,8 @@ import org.fossify.gallery.next.browse.contentSortAllowsGrouping
 import org.fossify.gallery.next.browse.effectiveGroupGranularity
 import org.fossify.gallery.next.browse.ContentShortcutAction
 import org.fossify.gallery.next.browse.batchRenameNames
+import org.fossify.gallery.next.browse.renameBaseName
+import org.fossify.gallery.next.files.inPlaceEditRefused
 import org.fossify.gallery.next.browse.paintRun
 import org.fossify.gallery.next.browse.runBetween
 import org.fossify.gallery.next.browse.SelectionActionContext
@@ -376,15 +378,22 @@ fun ContentGridScreen(
     val summary = remember(selection.ids, browse.flatItems) {
         var images = 0
         var videos = 0
+        var unsupported = 0
         var bytes = 0L
         if (selection.ids.isNotEmpty()) {
             for (item in browse.flatItems) {
                 if (item.id !in selection.ids) continue
                 if (item.kind == MediaKind.Video) videos++ else images++
+                if (item.kind != MediaKind.Video && inPlaceEditRefused(item.id, item.kind)) unsupported++
                 bytes += item.sizeBytes.coerceAtLeast(0L)
             }
         }
-        SelectionSummary(images = images, videos = videos, totalBytes = bytes)
+        SelectionSummary(
+            images = images,
+            videos = videos,
+            totalBytes = bytes,
+            unsupportedStills = unsupported,
+        )
     }
     val allFavorite = selection.ids.isNotEmpty() && selection.ids.all { it in favoriteIds }
     // Drag-to-select (D057). The selection is captured on the press, before the cell's own
@@ -673,7 +682,7 @@ fun ContentGridScreen(
                 val first = ids.firstOrNull()
                 if (first != null) {
                     renameTarget = first
-                    renameText = first.substringAfterLast('/')
+                    renameText = renameBaseName(first)
                 }
             },
             onPrint = onPrint,
@@ -721,6 +730,7 @@ fun ContentGridScreen(
                         videos = summary.videos,
                         folders = summary.folders,
                         isRecycleBin = isRecycleBin,
+                        hasUnsupportedStill = summary.unsupportedStills > 0,
                     ),
                 )
             }

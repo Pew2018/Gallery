@@ -114,6 +114,20 @@ class FolderUserStoreTest {
     }
 
     @Test
+    fun truncatedFoldersFileIsNotOverwritten() {
+        val dir = temp.newFolder("broken")
+        val file = File(dir, FileFolderUserStore.FILE_NAME)
+        file.writeText("{")
+        val before = file.readBytes()
+        val store = FileFolderUserStore(dir)
+        assertTrue(store.isUnreadable())
+        store.setHidden(listOf("/sdcard/secret.jpg"), hidden = true)
+        store.setPinned("/sdcard/A", pinned = true)
+        store.replace(FolderUserState(hiddenPaths = setOf("/sdcard/other.jpg")))
+        assertTrue(file.readBytes().contentEquals(before))
+    }
+
+    @Test
     fun clearingAllFieldsRemovesRecord() {
         val store = MemoryFolderUserStore()
         store.setPinned("/a", true)

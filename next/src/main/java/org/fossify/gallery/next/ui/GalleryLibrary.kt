@@ -316,9 +316,19 @@ internal fun GalleryLibrary(
     LaunchedEffect(hiddenDeadline) {
         val until = hiddenDeadline ?: return@LaunchedEffect
         if (until == Long.MAX_VALUE) return@LaunchedEffect
-        val wait = until - System.currentTimeMillis()
+        nowMs = System.currentTimeMillis()
+        val wait = until - nowMs
         if (wait > 0) delay(wait)
         nowMs = System.currentTimeMillis()
+    }
+    LaunchedEffect(Unit) {
+        if (runtime.lockStore.isUnreadable() || runtime.folderUserStore.isUnreadable()) {
+            Toast.makeText(
+                activity,
+                activity.getString(R.string.error_userdata_unreadable),
+                Toast.LENGTH_LONG,
+            ).show()
+        }
     }
     val revealHidden = shouldRevealHidden(
         lockState.lockOf(LockKind.Hidden),
@@ -843,8 +853,16 @@ internal fun GalleryLibrary(
                         if (next != windowBounds) windowBounds = next
                     },
             ) {
-                LaunchedEffect(viewRequest) {
+                val hiddenViewBlocked = surface == SystemSurface.ViewFile &&
+                    externalPath != null &&
+                    runtime.folderUserStore.isHidden(externalPath) &&
+                    accessBlocked(
+                        lockState.lockOf(LockKind.Hidden),
+                        unlockGen >= 0 && securityViewModel.isUnlocked(LockKind.Hidden, nowMs),
+                    )
+                LaunchedEffect(viewRequest, hiddenViewBlocked) {
                     val path = externalPath
+                    if (hiddenViewBlocked) return@LaunchedEffect
                     if (viewRequest > 0 && surface == SystemSurface.ViewFile && path != null) {
                         val target = externalViewerTarget(path)
                         viewerViewModel.open(target.folderKey, target.ids, target.ids.first())
@@ -901,6 +919,18 @@ internal fun GalleryLibrary(
                 }
                 val session = viewerSession
                 if (surface == SystemSurface.ViewFile) {
+                    if (hiddenViewBlocked) {
+                        LibraryUnlockPage(
+                            kind = LockKind.Hidden,
+                            config = lockState.lockOf(LockKind.Hidden),
+                            allowCancel = true,
+                            onCancel = { activity.finish() },
+                            onUnlocked = { grant(LockKind.Hidden) },
+                            onRequestBiometric = ::requestBiometric,
+                            onCancelBiometric = { biometric.cancel() },
+                        )
+                        return@Box
+                    }
                     if (session != null) {
                         CompositionLocalProvider(LocalDeleteUnlock provides deleteUnlock) {
                         ViewerScreen(

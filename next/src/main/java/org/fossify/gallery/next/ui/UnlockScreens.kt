@@ -334,6 +334,8 @@ internal fun LibraryUnlockPage(
     onUnlocked: () -> Unit,
     onRequestBiometric: BiometricRequest,
     onCancelBiometric: () -> Unit,
+    allowCancel: Boolean = false,
+    onCancel: () -> Unit = {},
 ) {
     val session = rememberUnlockSession(
         config,
@@ -347,8 +349,8 @@ internal fun LibraryUnlockPage(
         kind = kind,
         chrome = UnlockChrome.Library,
         session = session,
-        allowCancel = false,
-        onCancel = {},
+        allowCancel = allowCancel,
+        onCancel = onCancel,
         modifier = Modifier.padding(bottom = nav),
     )
 }

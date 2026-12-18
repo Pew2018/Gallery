@@ -7,15 +7,25 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import org.fossify.gallery.next.backup.wrapAppLanguage
 import org.fossify.gallery.next.editor.isVideoEditTarget
+import org.fossify.gallery.next.security.BiometricAuthenticator
+import org.fossify.gallery.next.security.LockKind
+import org.fossify.gallery.next.security.SecurityViewModel
+import org.fossify.gallery.next.security.accessBlocked
+import org.fossify.gallery.next.security.lockOf
 import org.fossify.gallery.next.system.classifySystemIntent
 import org.fossify.gallery.next.system.SystemIntentKind
 import org.fossify.gallery.next.system.resolveIncomingMediaPath
+import org.fossify.gallery.next.ui.AppUnlockPage
+import org.fossify.gallery.next.ui.LibraryUnlockPage
 import org.fossify.gallery.next.ui.NextTheme
 import org.fossify.gallery.next.ui.editor.ImageEditorScreen
 import org.fossify.gallery.next.ui.editor.VideoEditRejectedScreen
@@ -27,6 +37,11 @@ import java.io.File
  * plays predictive back. A save in progress swallows the gesture inside the screen.
  */
 class EditorActivity : FragmentActivity() {
+    private val securityViewModel: SecurityViewModel by viewModels()
+    private var runtimeHeld = false
+    private lateinit var runtime: GalleryRuntime
+    private lateinit var biometric: BiometricAuthenticator
+
     override fun attachBaseContext(newBase: Context) {
         val settings = peekAppSettings(File(newBase.filesDir, "userdata"))
         super.attachBaseContext(newBase.wrapAppLanguage(settings))
@@ -46,13 +61,50 @@ class EditorActivity : FragmentActivity() {
         val external = intent.getBooleanExtra(EXTRA_EXTERNAL, false) ||
             classifySystemIntent(intent.action) == SystemIntentKind.Edit ||
             classifySystemIntent(intent.action) == SystemIntentKind.Crop
+        runtime = GalleryRuntime.acquire(this)
+        runtimeHeld = true
+        biometric = BiometricAuthenticator(this)
         setContent {
+            val lockState by runtime.lockStore.locks.collectAsState()
+            val unlockGen by securityViewModel.generation.collectAsState()
+            val now = System.currentTimeMillis()
+            val appBlocked = accessBlocked(
+                lockState.lockOf(LockKind.App),
+                unlockGen >= 0 && securityViewModel.isUnlocked(LockKind.App, now),
+            )
+            val hiddenBlocked = !appBlocked &&
+                runtime.folderUserStore.isHidden(path) &&
+                accessBlocked(
+                    lockState.lockOf(LockKind.Hidden),
+                    unlockGen >= 0 && securityViewModel.isUnlocked(LockKind.Hidden, now),
+                )
             NextTheme {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    if (isVideoEditTarget(intent.type, path)) {
-                        VideoEditRejectedScreen(onClose = { finishCanceled() })
-                    } else {
-                        ImageEditorScreen(
+                    when {
+                        appBlocked -> AppUnlockPage(
+                            config = lockState.lockOf(LockKind.App),
+                            allowCancel = true,
+                            onCancel = { finishCanceled() },
+                            onUnlocked = {
+                                securityViewModel.grant(LockKind.App, System.currentTimeMillis())
+                            },
+                            onRequestBiometric = ::requestBiometric,
+                            onCancelBiometric = { biometric.cancel() },
+                        )
+                        hiddenBlocked -> LibraryUnlockPage(
+                            kind = LockKind.Hidden,
+                            config = lockState.lockOf(LockKind.Hidden),
+                            allowCancel = true,
+                            onCancel = { finishCanceled() },
+                            onUnlocked = {
+                                securityViewModel.grant(LockKind.Hidden, System.currentTimeMillis())
+                            },
+                            onRequestBiometric = ::requestBiometric,
+                            onCancelBiometric = { biometric.cancel() },
+                        )
+                        isVideoEditTarget(intent.type, path) ->
+                            VideoEditRejectedScreen(onClose = { finishCanceled() })
+                        else -> ImageEditorScreen(
                             path = path,
                             outputUri = output,
                             onClose = { finishCanceled() },
@@ -62,6 +114,35 @@ class EditorActivity : FragmentActivity() {
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        if (runtimeHeld) {
+            runtimeHeld = false
+            GalleryRuntime.release()
+        }
+        super.onDestroy()
+    }
+
+    private fun requestBiometric(
+        onSuccess: () -> Unit,
+        onNegative: () -> Unit,
+        onDismiss: () -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        if (!biometric.canAuthenticate()) {
+            onError(getString(R.string.security_biometric_unavailable))
+            return
+        }
+        biometric.authenticate(
+            title = getString(R.string.security_biometric_prompt_title),
+            subtitle = getString(R.string.security_biometric_prompt_subtitle),
+            negativeButton = getString(R.string.security_biometric_negative),
+            onSuccess = onSuccess,
+            onNegative = onNegative,
+            onDismiss = onDismiss,
+            onError = onError,
+        )
     }
 
     override fun onResume() {

@@ -9,18 +9,23 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
+import org.fossify.gallery.next.editor.applyOrientation
+import org.fossify.gallery.next.editor.readExifAttributeMap
+import org.fossify.gallery.next.editor.writeExifAttributeMap
 
 /** Bitmap / EXIF edits used by rotate, resize, and fix-taken-at. */
 class AndroidImageFileEditor : ImageFileEditor {
     override fun rotateInPlace(file: File, degreesClockwise: Int): Boolean {
-        val bitmap = BitmapFactory.decodeFile(file.absolutePath) ?: return false
-        val matrix = Matrix().apply { postRotate(degreesClockwise.toFloat()) }
-        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-        if (rotated !== bitmap) bitmap.recycle()
-        return writeBitmap(file, rotated)
+        val kind = stillEditKind(file.extension)
+        if (kind == StillEditKind.Refuse) return false
+        val degrees = ((degreesClockwise % 360) + 360) % 360
+        if (degrees == 0 || degrees % 90 != 0) return false
+        if (kind == StillEditKind.JpegExif) return rotateJpegExif(file, degrees)
+        return reencodeRotated(file, degrees)
     }
 
     override fun resizeInPlace(file: File, maxWidth: Int, maxHeight: Int): Boolean {
+        if (stillEditKind(file.extension) == StillEditKind.Refuse) return false
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
@@ -31,16 +36,28 @@ class AndroidImageFileEditor : ImageFileEditor {
         }
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
         val decoded = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return false
+        val orientation = try {
+            ExifInterface(file.absolutePath).getAttribute(ExifInterface.TAG_ORIENTATION)
+        } catch (_: Exception) {
+            null
+        }
+        val oriented = applyOrientation(decoded, orientation)
+        if (oriented !== decoded && !decoded.isRecycled) decoded.recycle()
         val scale = minOf(
-            maxWidth.toFloat() / decoded.width,
-            maxHeight.toFloat() / decoded.height,
+            maxWidth.toFloat() / oriented.width,
+            maxHeight.toFloat() / oriented.height,
             1f,
         )
-        val width = (decoded.width * scale).toInt().coerceAtLeast(1)
-        val height = (decoded.height * scale).toInt().coerceAtLeast(1)
-        val scaled = Bitmap.createScaledBitmap(decoded, width, height, true)
-        if (scaled !== decoded) decoded.recycle()
-        return writeBitmap(file, scaled)
+        val width = (oriented.width * scale).toInt().coerceAtLeast(1)
+        val height = (oriented.height * scale).toInt().coerceAtLeast(1)
+        val scaled = if (width == oriented.width && height == oriented.height) {
+            oriented
+        } else {
+            Bitmap.createScaledBitmap(oriented, width, height, true)
+        }
+        if (scaled !== oriented && !oriented.isRecycled) oriented.recycle()
+        val captured = readExifAttributeMap(file.absolutePath)
+        return commitReencoded(file, scaled, captured)
     }
 
     override fun writeTakenAt(file: File, takenAtEpochMs: Long): Boolean {
@@ -74,21 +91,70 @@ class AndroidImageFileEditor : ImageFileEditor {
         }
     }
 
-    private fun writeBitmap(file: File, bitmap: Bitmap): Boolean {
+    private fun rotateJpegExif(file: File, degrees: Int): Boolean {
         return try {
-            val format = when (file.extension.lowercase()) {
-                "png" -> Bitmap.CompressFormat.PNG
-                "webp" -> Bitmap.CompressFormat.WEBP
-                else -> Bitmap.CompressFormat.JPEG
-            }
-            FileOutputStream(file).use { out ->
-                bitmap.compress(format, 92, out)
-            }
-            bitmap.recycle()
+            val exif = ExifInterface(file.absolutePath)
+            val current = exif.getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL,
+            )
+            val next = composeExifOrientation(current, degrees)
+            exif.setAttribute(ExifInterface.TAG_ORIENTATION, next.toString())
+            exif.saveAttributes()
             true
         } catch (_: Exception) {
-            bitmap.recycle()
             false
         }
     }
+
+    private fun reencodeRotated(file: File, degrees: Int): Boolean {
+        val decoded = BitmapFactory.decodeFile(file.absolutePath) ?: return false
+        val orientation = try {
+            ExifInterface(file.absolutePath).getAttribute(ExifInterface.TAG_ORIENTATION)
+        } catch (_: Exception) {
+            null
+        }
+        val oriented = applyOrientation(decoded, orientation)
+        if (oriented !== decoded && !decoded.isRecycled) decoded.recycle()
+        val matrix = Matrix().apply { postRotate(degrees.toFloat()) }
+        val rotated = Bitmap.createBitmap(oriented, 0, 0, oriented.width, oriented.height, matrix, true)
+        if (rotated !== oriented && !oriented.isRecycled) oriented.recycle()
+        val captured = readExifAttributeMap(file.absolutePath)
+        return commitReencoded(file, rotated, captured)
+    }
+
+    private fun commitReencoded(file: File, bitmap: Bitmap, captured: Map<String, String>): Boolean {
+        val parent = file.parentFile ?: run {
+            bitmap.recycle()
+            return false
+        }
+        val temp = File(parent, ".${file.name}.${System.nanoTime()}.editing")
+        val format = when (file.extension.lowercase()) {
+            "png" -> Bitmap.CompressFormat.PNG
+            "webp" -> webpFormat()
+            else -> Bitmap.CompressFormat.JPEG
+        }
+        val compressed = try {
+            FileOutputStream(temp).use { out -> bitmap.compress(format, 92, out) }
+        } catch (_: Exception) {
+            false
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
+        val length = if (temp.isFile) temp.length() else 0L
+        if (!shouldReplaceAfterCompress(compressed, length)) {
+            temp.delete()
+            return false
+        }
+        if (!writeExifAttributeMap(temp.absolutePath, captured)) {
+            temp.delete()
+            return false
+        }
+        val replaced = replaceFileWith(temp, file)
+        if (!replaced && temp.exists()) temp.delete()
+        return replaced && file.isFile
+    }
+
+    @Suppress("DEPRECATION")
+    private fun webpFormat(): Bitmap.CompressFormat = Bitmap.CompressFormat.WEBP
 }

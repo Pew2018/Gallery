@@ -43,6 +43,9 @@ interface FolderUserStore {
     fun remapPaths(remap: Map<String, String>)
     /** Replaces pin, custom order, hidden paths, and excluded prefixes together. */
     fun replace(state: FolderUserState)
+
+    /** True when the file on disk could not be read and must not be overwritten. */
+    fun isUnreadable(): Boolean = false
 }
 
 class FileFolderUserStore(
@@ -50,6 +53,7 @@ class FileFolderUserStore(
     private val json: Json = FolderUserJson,
 ) : FolderUserStore {
     private val file: File get() = File(directory, FILE_NAME)
+    private var unreadable = false
     private val mutableState = MutableStateFlow(load())
     private val recordsState = MutableStateFlow(mutableState.value.folders)
 
@@ -134,6 +138,8 @@ class FileFolderUserStore(
         persist(state.normalizedPaths())
     }
 
+    override fun isUnreadable(): Boolean = unreadable
+
     fun reload() {
         val loaded = load()
         mutableState.value = loaded
@@ -197,6 +203,7 @@ class FileFolderUserStore(
     }
 
     private fun persist(state: FolderUserState) {
+        if (unreadable) return
         mutableState.value = state
         recordsState.value = state.folders
         directory.mkdirs()
@@ -220,12 +227,17 @@ class FileFolderUserStore(
 
     private fun load(): FolderUserState {
         val target = file
-        if (!target.isFile) return FolderUserState()
+        if (!target.isFile) {
+            unreadable = false
+            return FolderUserState()
+        }
         return try {
             val envelope = json.decodeFromString(FolderUserEnvelope.serializer(), target.readText())
             if (envelope.schemaVersion != FOLDER_USER_SCHEMA_VERSION) {
+                unreadable = true
                 FolderUserState()
             } else {
+                unreadable = false
                 FolderUserState(
                     folders = envelope.folders.mapKeys { normalizeAbsolutePath(it.key) },
                     hiddenPaths = envelope.hiddenPaths.mapTo(LinkedHashSet()) { normalizeAbsolutePath(it) },
@@ -233,6 +245,7 @@ class FileFolderUserStore(
                 )
             }
         } catch (_: Exception) {
+            unreadable = true
             FolderUserState()
         }
     }

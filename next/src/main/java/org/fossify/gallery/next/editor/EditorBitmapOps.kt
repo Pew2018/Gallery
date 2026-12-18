@@ -722,6 +722,12 @@ fun orientedFileSize(path: String, orientation: String?): Pair<Int, Int>? {
     return sizeAfterRotation(bounds.outWidth, bounds.outHeight, orientationDegrees(orientation))
 }
 
+/**
+ * An empty plan has nothing to write. A failed replay must not fall back to the preview bitmap.
+ */
+fun acceptReplayForSave(hasPlan: Boolean, replayProduced: Boolean): Boolean =
+    hasPlan && replayProduced
+
 fun pendingSaveOps(
     strokes: List<BrushStroke>,
     crop: NormalizedCrop,

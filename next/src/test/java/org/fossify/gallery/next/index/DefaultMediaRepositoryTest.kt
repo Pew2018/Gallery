@@ -1,12 +1,24 @@
 package org.fossify.gallery.next.index
 
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import org.fossify.gallery.next.files.FileMediaChangeExecutor
+import org.fossify.gallery.next.files.MediaChange
 import org.fossify.gallery.next.access.AccessLevel
 import org.fossify.gallery.next.access.AccessSnapshot
 import org.fossify.gallery.next.media.ExternalMediaNotice
@@ -542,6 +554,107 @@ class DefaultMediaRepositoryTest {
         val ids = repository.snapshot.value.items.map { it.id }
         assertTrue("/sdcard/DCIM/new.jpg" in ids)
         assertTrue(ids.none { it.startsWith("/sdcard/Private") })
+    }
+
+    @Test
+    fun applyChangeKeepsPhotosAScanPublishedDuringTheExecutor() {
+        val pool = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val scope = CoroutineScope(pool + SupervisorJob())
+        val scanEntered = CountDownLatch(1)
+        val releaseScan = CountDownLatch(1)
+        val executorEntered = CountDownLatch(1)
+        val releaseExecutor = CountDownLatch(1)
+        try {
+            val access = AccessSnapshot(AccessLevel.AllFiles, canReadMediaLocation = false)
+            val primary = temporaryPrimary()
+            val dcim = File(primary, "DCIM").also { it.mkdirs() }
+            val file = File(dcim, "a.jpg").also { it.writeText("img") }
+            val id = normalizeAbsolutePath(file.absolutePath)
+            val folder = normalizeAbsolutePath(dcim.absolutePath)
+            val item = MediaItem(
+                id = id,
+                displayName = "a.jpg",
+                folderPath = folder,
+                mime = "image/jpeg",
+                kind = MediaKind.Image,
+                sizeBytes = file.length(),
+                modifiedAt = 1L,
+                takenAt = null,
+                durationMs = null,
+                mediaStoreId = null,
+                underNomedia = false,
+            )
+            val freshId = "$folder/fresh.jpg"
+            val fresh = item.copy(id = freshId, displayName = "fresh.jpg")
+            val initial = IndexSnapshot(
+                generation = 1L,
+                folders = aggregateFolders(listOf(item)),
+                items = listOf(item),
+                accessLevel = AccessLevel.AllFiles,
+                complete = true,
+                scannedAt = 1L,
+            )
+            val cache = MemorySnapshotCache()
+            cache.write(initial)
+            var calls = 0
+            val repository = DefaultMediaRepository(
+                accessReader = { access },
+                scanner = { _, generation ->
+                    calls += 1
+                    if (calls == 1) {
+                        scanEntered.countDown()
+                        check(releaseScan.await(5, TimeUnit.SECONDS))
+                    }
+                    val items = listOf(item, fresh)
+                    IndexSnapshot(
+                        generation = generation,
+                        folders = aggregateFolders(items),
+                        items = items,
+                        accessLevel = AccessLevel.AllFiles,
+                        complete = true,
+                        scannedAt = 2L,
+                    )
+                },
+                scope = scope,
+                dispatcher = pool,
+                cache = cache,
+                changeExecutor = FileMediaChangeExecutor(
+                    primaryStorage = normalizeAbsolutePath(primary.absolutePath),
+                    beforeApply = {
+                        executorEntered.countDown()
+                        check(releaseExecutor.await(5, TimeUnit.SECONDS))
+                    },
+                ),
+            )
+            runBlocking { repository.hydrate(access) }
+            repository.refresh()
+            assertTrue(scanEntered.await(5, TimeUnit.SECONDS))
+            val apply = scope.async {
+                repository.applyChange(MediaChange.DeletePermanently(listOf(id)))
+            }
+            assertTrue(executorEntered.await(5, TimeUnit.SECONDS))
+            releaseScan.countDown()
+            val deadline = System.currentTimeMillis() + 5_000
+            while (System.currentTimeMillis() < deadline) {
+                val snap = repository.snapshot.value
+                if (snap.items.any { it.id == freshId } && !repository.isScanning.value) break
+                Thread.sleep(20)
+            }
+            assertTrue(repository.snapshot.value.items.any { it.id == freshId })
+            assertFalse(repository.isScanning.value)
+            releaseExecutor.countDown()
+            val result = runBlocking { withTimeout(5_000) { apply.await() } }
+            assertTrue(result.ok)
+            val ids = repository.snapshot.value.items.map { it.id }
+            assertTrue(freshId in ids)
+            assertTrue(id !in ids)
+            assertFalse(file.exists())
+        } finally {
+            releaseScan.countDown()
+            releaseExecutor.countDown()
+            scope.cancel()
+            pool.close()
+        }
     }
 
     private fun mediaRow(

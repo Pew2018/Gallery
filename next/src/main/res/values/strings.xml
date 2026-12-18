@@ -617,6 +617,8 @@
     <string name="conflict_progress">第 %1$d / %2$d 项</string>
     <string name="error_dest_missing">目标文件夹不存在，请重新选择</string>
     <string name="error_dest_descendant">不能移动到自身的子文件夹</string>
+    <string name="error_dest_exists">目标位置已有同名相册</string>
+    <string name="error_userdata_unreadable">无法读取已保存的设置，原文件未改动</string>
     <string name="error_skipped_summary">%1$d 项已跳过</string>
     <string name="error_renamed_summary">%1$d 项已重命名</string>
     <string name="picker_confirm_choose">选择</string>
@@ -631,6 +633,7 @@
     </plurals>
     <string name="edit_about">关于编辑</string>
     <string name="edit_saved_kept_exif">已保存，拍摄信息已保留</string>
+    <string name="edit_nothing_to_save">没有需要保存的修改</string>
     <string name="action_fix_taken_manual">手动输入</string>
     <string name="action_fix_taken_invalid_date">没有这个日期</string>
     <string name="action_fix_taken_set_modified">把修改时间也改成这一天，照片会跟着排过去</string>

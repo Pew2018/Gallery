@@ -1,6 +1,7 @@
 package org.fossify.gallery.next.userdata
 
 import java.io.File
+import org.fossify.gallery.next.files.toRecyclePath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -96,6 +97,20 @@ class FavoriteStoreTest {
 
         assertEquals(stamp, file.lastModified())
         assertTrue(store.isFolderFavorite("/sdcard/DCIM"))
+    }
+
+    @Test
+    fun emptyRecycleRemovalDropsTheRemappedFavorite() {
+        val dir = temp.newFolder("userdata")
+        val store = FileFavoriteStore(dir)
+        val original = "/storage/emulated/0/DCIM/a.jpg"
+        store.setFile(original, true)
+        val recycled = toRecyclePath("/storage/emulated/0", original)
+        store.remapPaths(mapOf(original to recycled))
+        assertTrue(store.isFileFavorite(recycled))
+        store.removeFiles(setOf(recycled))
+        assertFalse(store.isFileFavorite(recycled))
+        assertFalse(store.isFileFavorite(original))
     }
 
     @Test

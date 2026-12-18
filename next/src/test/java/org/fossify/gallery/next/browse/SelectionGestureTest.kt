@@ -83,6 +83,17 @@ class BatchRenameTest {
     }
 
     @Test
+    fun uiPrefillWithoutExtensionRoundTripsToOneExtension() {
+        val path = "/a/holiday.jpg"
+        val prefill = renameBaseName(path)
+        assertEquals("holiday", prefill)
+        assertEquals("holiday.jpg", batchRenameNames(listOf(path), prefill).single().second)
+        // The helper's contract stays "base name". Passing the full filename doubles it,
+        // which is why the field must not be prefilled with holiday.jpg.
+        assertEquals("holiday.jpg.jpg", batchRenameNames(listOf(path), "holiday.jpg").single().second)
+    }
+
+    @Test
     fun blankNameLeavesEveryItemAlone() {
         val names = batchRenameNames(listOf("/a/one.jpg"), "   ")
         assertEquals("", names.single().second)

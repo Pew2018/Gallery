@@ -200,6 +200,7 @@ fun ImageEditorScreen(
     val aboutBody = stringResource(R.string.edit_caption)
     var aboutOpen by remember { mutableStateOf(false) }
     val savedMessage = stringResource(R.string.edit_saved_kept_exif)
+    val nothingMessage = stringResource(R.string.edit_nothing_to_save)
     val failedMessage = stringResource(R.string.edit_save_failed)
     val unsupportedMessage = stringResource(R.string.edit_overwrite_unsupported)
     val invalidSizeMessage = stringResource(R.string.edit_resize_invalid)
@@ -230,6 +231,10 @@ fun ImageEditorScreen(
         ActivityResultContracts.CreateDocument("image/jpeg"),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        if (!model.hasEditsToWrite()) {
+            Toast.makeText(context, nothingMessage, Toast.LENGTH_SHORT).show()
+            return@rememberLauncherForActivityResult
+        }
         scope.launch {
             val ok = saveBitmap(model, failedMessage, savedMessage, context) { bitmap ->
                 writeToDestination(context, uri, bitmap, model.capturedExif)
@@ -249,6 +254,10 @@ fun ImageEditorScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmOverwrite = false
+                    if (!model.hasEditsToWrite()) {
+                        Toast.makeText(context, nothingMessage, Toast.LENGTH_SHORT).show()
+                        return@TextButton
+                    }
                     scope.launch {
                         val file = File(path)
                         val ok = saveBitmap(model, failedMessage, savedMessage, context) { bitmap ->
@@ -567,7 +576,11 @@ fun ImageEditorScreen(
                 }
             }
             val canSave = model.base != null && !model.saving
-            val saveToFolder: () -> Unit = {
+            val saveToFolder: () -> Unit = saveToFolder@{
+                if (!model.hasEditsToWrite()) {
+                    Toast.makeText(context, nothingMessage, Toast.LENGTH_SHORT).show()
+                    return@saveToFolder
+                }
                 scope.launch {
                     val source = File(path)
                     val parent = source.parentFile
@@ -587,8 +600,12 @@ fun ImageEditorScreen(
                     }
                 }
             }
-            val saveToOutput: () -> Unit = {
+            val saveToOutput: () -> Unit = saveToOutput@{
                 val target = outputUri
+                if (!model.hasEditsToWrite()) {
+                    Toast.makeText(context, nothingMessage, Toast.LENGTH_SHORT).show()
+                    return@saveToOutput
+                }
                 if (target != null) {
                     scope.launch {
                         val ok = saveBitmap(model, failedMessage, savedMessage, context) { bitmap ->
@@ -605,7 +622,11 @@ fun ImageEditorScreen(
                     }
                 }
             }
-            val startOverwrite: () -> Unit = {
+            val startOverwrite: () -> Unit = startOverwrite@{
+                if (!model.hasEditsToWrite()) {
+                    Toast.makeText(context, nothingMessage, Toast.LENGTH_SHORT).show()
+                    return@startOverwrite
+                }
                 val ext = extensionOf(path)
                 if (!overwriteFormatSupported(ext)) {
                     Toast.makeText(context, unsupportedMessage, Toast.LENGTH_SHORT).show()
@@ -646,7 +667,11 @@ fun ImageEditorScreen(
                         add(Triple(overwriteLabel, Icons.Filled.Save, startOverwrite))
                         add(Triple(saveCopyLabel, Icons.Filled.Folder, { saveToFolder() }))
                         add(Triple(savePickLabel, Icons.AutoMirrored.Filled.DriveFileMove, {
-                            createDocument.launch(pickerJpegName(File(path).name))
+                            if (!model.hasEditsToWrite()) {
+                                Toast.makeText(context, nothingMessage, Toast.LENGTH_SHORT).show()
+                            } else {
+                                createDocument.launch(pickerJpegName(File(path).name))
+                            }
                         }))
                         if (outputUri != null) {
                             add(Triple(saveOutputLabel, Icons.Filled.Download, saveToOutput))
