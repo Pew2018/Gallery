@@ -167,6 +167,9 @@
     <string name="favorites_remove_unavailable_all">Hamısını çıxar</string>
     <string name="favorites_remove_unavailable_one">“%1$s” seçilmişlərdən çıxarılır. Fayllar qalır. Qovluq qayıdanda yenidən seçilmişə əlavə etmək olar.</string>
     <string name="favorites_remove_unavailable_many">Bu %1$d albom seçilmişlərdən çıxarılır. Fayllar qalır. Qovluqlar qayıdanda yenidən seçilmişə əlavə etmək olar.</string>
+    <string name="favorites_remove_unavailable_file_one">“%1$s” seçilmişlərdən çıxarılır. Fayl qalır. Fayl qayıdanda yenidən seçilmişə əlavə etmək olar.</string>
+    <string name="favorites_remove_unavailable_file_many">Bu %1$d fayl seçilmişlərdən çıxarılır. Fayllar qalır. Fayllar qayıdanda yenidən seçilmişə əlavə etmək olar.</string>
+    <string name="action_ignore_unavailable">Yox say</string>
     <string name="source_unavailable">Mənbə əlçatmaz</string>
     <string name="source_protected">Qorunur, göstərilmir</string>
     <string name="photo_source_protect">Qoru</string>

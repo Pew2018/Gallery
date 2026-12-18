@@ -1394,8 +1394,14 @@ internal fun GalleryLibrary(
                             }
                             if (allFavorite) setSelectedIds(selectedIds - paths.toSet())
                         },
+                        onRemoveUnavailableFiles = { paths ->
+                            runtime.favoriteStore.removeFiles(paths)
+                        },
                         onRemoveUnavailableFolders = { paths ->
                             runtime.favoriteStore.removeFolders(paths)
+                        },
+                        onIgnoreUnavailable = { paths ->
+                            runtime.favoriteStore.ignoreUnavailable(paths)
                         },
                         isFolderFavorite = { path -> runtime.favoriteStore.isFolderFavorite(path) },
                         favoriteFileIds = favoriteState.files,

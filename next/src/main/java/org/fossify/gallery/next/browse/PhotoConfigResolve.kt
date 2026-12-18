@@ -109,12 +109,13 @@ fun resolveFavorites(
     val recycle = recycleRoot?.let { normalizeAbsolutePath(it) }
     val itemsById = snapshot.items.associateBy { it.id }
     val foldersByPath = snapshot.folders.associateBy { it.path }
+    val ignored = favorites.ignoredUnavailable
     val files = ArrayList<MediaItem>()
     val unavailableFiles = ArrayList<String>()
     for (path in favorites.files) {
         val item = itemsById[path]
         when {
-            item == null -> unavailableFiles.add(path)
+            item == null -> if (path !in ignored) unavailableFiles.add(path)
             !isVisible(item, hiddenPaths, recycle) -> Unit
             else -> files.add(item)
         }
@@ -124,7 +125,7 @@ fun resolveFavorites(
     for (path in favorites.folders) {
         val folder = foldersByPath[path]
         when {
-            folder == null -> unavailableFolders.add(path)
+            folder == null -> if (path !in ignored) unavailableFolders.add(path)
             recycle != null && isUnderRecycle(path, recycle) -> Unit
             isPathHidden(path, hiddenPaths) -> Unit
             else -> folders.add(folder)

@@ -114,6 +114,87 @@ class FavoriteStoreTest {
     }
 
     @Test
+    fun ignoreKeepsTheFavoriteAndReloads() {
+        val dir = temp.newFolder("userdata")
+        val store = FileFavoriteStore(dir)
+        store.setFile("/sdcard/DCIM/gone.jpg", true)
+        store.setFolder("/sdcard/DCIM/Album", true)
+        store.ignoreUnavailable(
+            listOf("/sdcard/DCIM/gone.jpg", "/sdcard//DCIM/Album", "/sdcard/Nope"),
+        )
+
+        val reloaded = FileFavoriteStore(dir)
+        assertTrue(reloaded.isFileFavorite("/sdcard/DCIM/gone.jpg"))
+        assertTrue(reloaded.isFolderFavorite("/sdcard/DCIM/Album"))
+        assertEquals(
+            setOf("/sdcard/DCIM/gone.jpg", "/sdcard/DCIM/Album"),
+            reloaded.state.value.ignoredUnavailable,
+        )
+        val text = File(dir, FileFavoriteStore.FILE_NAME).readText()
+        assertTrue(text.contains("\"favorite_file\""))
+        assertTrue(text.contains("/sdcard/DCIM/gone.jpg"))
+    }
+
+    @Test
+    fun ignoreOfAnUnknownPathDoesNotTouchTheFile() {
+        val dir = temp.newFolder("userdata")
+        val store = FileFavoriteStore(dir)
+        store.setFile("/sdcard/DCIM/a.jpg", true)
+        val file = File(dir, FileFavoriteStore.FILE_NAME)
+        val stamp = file.lastModified()
+
+        store.ignoreUnavailable(listOf("/sdcard/Nope"))
+
+        assertEquals(stamp, file.lastModified())
+        assertTrue(store.state.value.ignoredUnavailable.isEmpty())
+    }
+
+    @Test
+    fun removingAFavoriteDropsItsIgnore() {
+        val dir = temp.newFolder("userdata")
+        val store = FileFavoriteStore(dir)
+        store.setFile("/sdcard/DCIM/gone.jpg", true)
+        store.setFolder("/sdcard/Movies", true)
+        store.ignoreUnavailable(listOf("/sdcard/DCIM/gone.jpg", "/sdcard/Movies"))
+
+        store.removeFiles(listOf("/sdcard/DCIM/gone.jpg"))
+        store.setFolder("/sdcard/Movies", false)
+
+        assertFalse(store.isFileFavorite("/sdcard/DCIM/gone.jpg"))
+        assertFalse(store.isFolderFavorite("/sdcard/Movies"))
+        assertTrue(store.state.value.ignoredUnavailable.isEmpty())
+    }
+
+    @Test
+    fun remapRewritesAnIgnoredPath() {
+        val dir = temp.newFolder("userdata")
+        val store = FileFavoriteStore(dir)
+        val original = "/storage/emulated/0/DCIM/a.jpg"
+        store.setFile(original, true)
+        store.ignoreUnavailable(listOf(original))
+        val recycled = toRecyclePath("/storage/emulated/0", original)
+
+        store.remapPaths(mapOf(original to recycled))
+
+        val reloaded = FileFavoriteStore(dir)
+        assertEquals(setOf(recycled), reloaded.state.value.files)
+        assertEquals(setOf(recycled), reloaded.state.value.ignoredUnavailable)
+    }
+
+    @Test
+    fun oldFavoritesFileWithoutIgnoreStillLoads() {
+        val dir = temp.newFolder("userdata")
+        File(dir, FileFavoriteStore.FILE_NAME).writeText(
+            """{"schemaVersion":1,"favorite_file":["/sdcard/DCIM/a.jpg"],"favorite_folder":["/sdcard/DCIM"]}""",
+        )
+
+        val store = FileFavoriteStore(dir)
+        assertEquals(setOf("/sdcard/DCIM/a.jpg"), store.state.value.files)
+        assertEquals(setOf("/sdcard/DCIM"), store.state.value.folders)
+        assertTrue(store.state.value.ignoredUnavailable.isEmpty())
+    }
+
+    @Test
     fun removeFoldersIgnoresUnknownPaths() {
         val dir = temp.newFolder("userdata")
         val store = FileFavoriteStore(dir)

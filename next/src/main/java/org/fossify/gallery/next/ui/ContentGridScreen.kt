@@ -233,6 +233,13 @@ fun ContentGridScreen(
     chromeModifier: Modifier = Modifier,
     /** True while the in-page file search bar is showing. */
     onFileSearchActive: (Boolean) -> Unit = {},
+    /** Drawn under the top bar and above the grid. */
+    belowBar: @Composable () -> Unit = {},
+    /**
+     * Skip the empty illustration. A [belowBar] notice is already explaining the page,
+     * and the generic "nothing here" line would sit under it.
+     */
+    suppressEmpty: Boolean = false,
     browse: ContentBrowseResult,
     prefs: ContentViewPrefs,
     selection: SelectionState,
@@ -642,6 +649,7 @@ fun ContentGridScreen(
         focusSearch = false
         keyboard?.hide()
         if (nameQuery.isNotEmpty()) onNameQueryChange("")
+        onFileSearchActive(false)
     }
     // Inside the page, so this callback is registered after the destination's
     // predictive-back handler and runs first. The page stays put.
@@ -1039,6 +1047,9 @@ fun ContentGridScreen(
                         icon = Icons.Outlined.Search,
                         description = stringResource(R.string.search_open),
                         onClick = {
+                            // The host locks a parent pager before the field takes focus.
+                            // A later callback lets that pager scroll onto the next page first.
+                            onFileSearchActive(true)
                             searchOpen = true
                             focusSearch = true
                         },
@@ -1053,6 +1064,7 @@ fun ContentGridScreen(
                 active = layoutReady && (scanning || arranging),
                 yield = pull.showing,
             )
+            belowBar()
             val navInset = floatingNavBottomInset()
             PullToRefreshBox(
                 isRefreshing = pull.showing,
@@ -1060,7 +1072,7 @@ fun ContentGridScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 LibraryLoadGate(ready = layoutReady) {
-                    if (browse.flatItems.isEmpty()) {
+                    if (browse.flatItems.isEmpty() && !suppressEmpty) {
                     Column(
                         modifier = Modifier.padding(
                             start = 24.dp,

@@ -5,6 +5,7 @@ import org.fossify.gallery.next.index.Folder
 import org.fossify.gallery.next.index.IndexSnapshot
 import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
+import org.fossify.gallery.next.userdata.FavoriteState
 import org.fossify.gallery.next.userdata.PhotoConfig
 import org.fossify.gallery.next.userdata.PhotoSource
 import org.fossify.gallery.next.userdata.PhotoSourceKind
@@ -100,6 +101,42 @@ class PhotoConfigResolveTest {
         assertEquals(SourceStatus.Available, resolved.sources[1].status)
         assertEquals(listOf("/sdcard/A/a.jpg"), resolved.items.map { it.id })
         assertTrue(resolved.sources.none { it.status == SourceStatus.Available && it.source.path == "/sdcard/Missing" })
+    }
+
+    @Test
+    fun ignoredMissingFavoriteIsHiddenUntilItExistsAgain() {
+        val present = item("/sdcard/A/a.jpg", "/sdcard/A")
+        val missing = "/sdcard/Missing/gone.jpg"
+        val missingFolder = "/sdcard/MissingAlbum"
+        val hidden = resolveFavorites(
+            snapshot = snapshot(items = listOf(present), folders = listOf(folder("/sdcard/A"))),
+            favorites = FavoriteState(
+                files = setOf("/sdcard/A/a.jpg", missing),
+                folders = setOf("/sdcard/A", missingFolder),
+                ignoredUnavailable = setOf(missing, missingFolder),
+            ),
+        )
+        assertEquals(listOf("/sdcard/A/a.jpg"), hidden.files.map { it.id })
+        assertEquals(listOf("/sdcard/A"), hidden.folders.map { it.path })
+        assertTrue(hidden.unavailableFiles.isEmpty())
+        assertTrue(hidden.unavailableFolders.isEmpty())
+
+        val returned = item(missing, "/sdcard/Missing")
+        val visible = resolveFavorites(
+            snapshot = snapshot(
+                items = listOf(present, returned),
+                folders = listOf(folder("/sdcard/A"), folder(missingFolder)),
+            ),
+            favorites = FavoriteState(
+                files = setOf("/sdcard/A/a.jpg", missing),
+                folders = setOf("/sdcard/A", missingFolder),
+                ignoredUnavailable = setOf(missing, missingFolder),
+            ),
+        )
+        assertEquals(listOf("/sdcard/A/a.jpg", missing), visible.files.map { it.id })
+        assertEquals(listOf("/sdcard/A", missingFolder), visible.folders.map { it.path })
+        assertTrue(visible.unavailableFiles.isEmpty())
+        assertTrue(visible.unavailableFolders.isEmpty())
     }
 
     private fun item(id: String, folderPath: String) = MediaItem(

@@ -167,6 +167,9 @@
     <string name="favorites_remove_unavailable_all">Remove all</string>
     <string name="favorites_remove_unavailable_one">Remove “%1$s” from favorites. Files stay. You can favorite the folder again if it comes back.</string>
     <string name="favorites_remove_unavailable_many">Remove these %1$d albums from favorites. Files stay. You can favorite them again if they come back.</string>
+    <string name="favorites_remove_unavailable_file_one">Remove “%1$s” from favorites. The file stays. You can favorite it again if it comes back.</string>
+    <string name="favorites_remove_unavailable_file_many">Remove these %1$d files from favorites. The files stay. You can favorite them again if they come back.</string>
+    <string name="action_ignore_unavailable">Ignore</string>
     <string name="source_unavailable">Source unavailable</string>
     <string name="source_protected">Protected, not shown</string>
     <string name="photo_source_protect">Protect</string>

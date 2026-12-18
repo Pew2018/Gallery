@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.PhotoAlbum
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material.icons.outlined.PhotoAlbum
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -63,8 +64,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.relocation.BringIntoViewModifierNode
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -116,7 +121,9 @@ fun FavoritesHome(
     onHide: (List<String>) -> Unit,
     favoriteIds: Set<String> = emptySet(),
     onToggleFavorite: (List<String>) -> Unit = {},
+    onRemoveUnavailableFiles: (List<String>) -> Unit = {},
     onRemoveUnavailableFolders: (List<String>) -> Unit = {},
+    onIgnoreUnavailable: (List<String>) -> Unit = {},
     contentLayoutReady: Boolean = true,
     arranging: Boolean = false,
     /** True while favorite folders are re-resolved over the current list. */
@@ -135,6 +142,7 @@ fun FavoritesHome(
     var savedPage by rememberSaveable { mutableIntStateOf(0) }
     val pagerState = rememberPagerState(initialPage = savedPage.coerceIn(0, 1)) { 2 }
     var fileSearchActive by remember { mutableStateOf(false) }
+    var pendingFileRemoval by remember { mutableStateOf<List<String>?>(null) }
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.currentPage }.collect { savedPage = it }
     }
@@ -152,24 +160,11 @@ fun FavoritesHome(
         userScrollEnabled = pageActive && !selection.selecting && !fileSearchActive,
     ) { page ->
         if (page == 0) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    if (resolved.unavailableFiles.isNotEmpty()) {
-                        Text(
-                            text = stringResource(R.string.source_unavailable),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                        resolved.unavailableFiles.forEach { path ->
-                            Text(
-                                text = path,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .holdFavoritesPagerPage(),
+                ) {
                     ContentGridScreen(
                         folderKey = "__favorites__",
                         title = stringResource(R.string.nav_favorites),
@@ -214,6 +209,17 @@ fun FavoritesHome(
                         onFixTakenAt = contentActions.onFixTakenAt,
                         favoriteIds = favoriteIds,
                         onToggleFavorite = onToggleFavorite,
+                        belowBar = {
+                            UnavailableFilesNotice(
+                                paths = resolved.unavailableFiles,
+                                onIgnore = { path -> onIgnoreUnavailable(listOf(path)) },
+                                onUnfavorite = { path -> pendingFileRemoval = listOf(path) },
+                                onUnfavoriteAll = {
+                                    pendingFileRemoval = resolved.unavailableFiles.toList()
+                                },
+                            )
+                        },
+                        suppressEmpty = resolved.unavailableFiles.isNotEmpty() && nameQuery.isBlank(),
                         localSearch = true,
                         nameQuery = nameQuery,
                         onNameQueryChange = onNameQueryChange,
@@ -242,11 +248,23 @@ fun FavoritesHome(
                 onRefresh = onRefresh,
                 onOpenFolder = onOpenFolder,
                 onRemoveUnavailableFolders = onRemoveUnavailableFolders,
+                onIgnoreUnavailable = onIgnoreUnavailable,
                 onOpenSettings = onOpenSettings,
                 viewToggle = viewToggle,
                 chromeModifier = Modifier.pinToPager(pagerState, page = 1),
             )
         }
+    }
+    val pendingFiles = pendingFileRemoval
+    if (pendingFiles != null) {
+        UnavailableRemovalDialog(
+            message = unavailableFileRemovalMessage(pendingFiles),
+            onDismiss = { pendingFileRemoval = null },
+            onConfirm = {
+                pendingFileRemoval = null
+                onRemoveUnavailableFiles(pendingFiles)
+            },
+        )
     }
 }
 
@@ -396,6 +414,7 @@ private fun FavoriteFoldersPage(
     onRefresh: () -> Unit,
     onOpenFolder: (Folder) -> Unit,
     onRemoveUnavailableFolders: (List<String>) -> Unit,
+    onIgnoreUnavailable: (List<String>) -> Unit,
     onOpenSettings: (() -> Unit)?,
     viewToggle: @Composable () -> Unit,
     chromeModifier: Modifier,
@@ -451,6 +470,7 @@ private fun FavoriteFoldersPage(
                                 listState = listState,
                                 onOpenFolder = onOpenFolder,
                                 onRemoveUnavailable = askRemove,
+                                onIgnoreUnavailable = { path -> onIgnoreUnavailable(listOf(path)) },
                                 onRemoveAllUnavailable = askRemoveAll,
                             )
                         } else {
@@ -520,6 +540,7 @@ private fun FavoriteFoldersPage(
                                     pinchScale = pinchScale,
                                     onOpenFolder = onOpenFolder,
                                     onRemoveUnavailable = askRemove,
+                                    onIgnoreUnavailable = { path -> onIgnoreUnavailable(listOf(path)) },
                                     onRemoveAllUnavailable = askRemoveAll,
                                 )
                             }
@@ -550,6 +571,7 @@ private fun FavoriteFolderList(
     listState: androidx.compose.foundation.lazy.LazyListState,
     onOpenFolder: (Folder) -> Unit,
     onRemoveUnavailable: (String) -> Unit,
+    onIgnoreUnavailable: (String) -> Unit,
     onRemoveAllUnavailable: () -> Unit,
 ) {
     LazyColumn(
@@ -575,6 +597,7 @@ private fun FavoriteFolderList(
         favoriteFolderMissing(
             unavailable = unavailable,
             onRemove = onRemoveUnavailable,
+            onIgnore = onIgnoreUnavailable,
             onRemoveAll = onRemoveAllUnavailable,
         )
     }
@@ -590,6 +613,7 @@ private fun FavoriteFolderGrid(
     pinchScale: Float,
     onOpenFolder: (Folder) -> Unit,
     onRemoveUnavailable: (String) -> Unit,
+    onIgnoreUnavailable: (String) -> Unit,
     onRemoveAllUnavailable: () -> Unit,
 ) {
     LazyVerticalGrid(
@@ -641,6 +665,7 @@ private fun FavoriteFolderGrid(
             ) { path ->
                 UnavailableFolderRow(
                     path = path,
+                    onIgnore = { onIgnoreUnavailable(path) },
                     onRemove = { onRemoveUnavailable(path) },
                     modifier = Modifier.padding(start = 4.dp),
                 )
@@ -652,6 +677,7 @@ private fun FavoriteFolderGrid(
 private fun LazyListScope.favoriteFolderMissing(
     unavailable: List<String>,
     onRemove: (String) -> Unit,
+    onIgnore: (String) -> Unit,
     onRemoveAll: () -> Unit,
 ) {
     if (unavailable.isEmpty()) return
@@ -665,6 +691,7 @@ private fun LazyListScope.favoriteFolderMissing(
     items(unavailable, key = { "missing:$it" }) { path ->
         UnavailableFolderRow(
             path = path,
+            onIgnore = { onIgnore(path) },
             onRemove = { onRemove(path) },
         )
     }
@@ -694,9 +721,55 @@ private fun UnavailableFoldersHeader(
 }
 
 @Composable
+private fun UnavailableFilesNotice(
+    paths: List<String>,
+    onIgnore: (String) -> Unit,
+    onUnfavorite: (String) -> Unit,
+    onUnfavoriteAll: () -> Unit,
+) {
+    if (paths.isEmpty()) return
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    ) {
+        UnavailableFoldersHeader(
+            count = paths.size,
+            onRemoveAll = onUnfavoriteAll,
+        )
+        paths.forEach { path ->
+            UnavailableSourceRow(
+                title = unavailableFolderName(path),
+                path = path,
+                onIgnore = { onIgnore(path) },
+                onUnfavorite = { onUnfavorite(path) },
+            )
+        }
+    }
+}
+
+@Composable
 private fun UnavailableFolderRow(
     path: String,
+    onIgnore: () -> Unit,
     onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    UnavailableSourceRow(
+        title = unavailableFolderName(path),
+        path = path,
+        onIgnore = onIgnore,
+        onUnfavorite = onRemove,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun UnavailableSourceRow(
+    title: String,
+    path: String,
+    onIgnore: () -> Unit,
+    onUnfavorite: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -705,7 +778,7 @@ private fun UnavailableFolderRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = unavailableFolderName(path),
+                text = title,
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -719,11 +792,28 @@ private fun UnavailableFolderRow(
             )
         }
         ToolIconButton(
+            icon = Icons.Outlined.VisibilityOff,
+            description = stringResource(R.string.action_ignore_unavailable),
+            onClick = onIgnore,
+        )
+        ToolIconButton(
             icon = Icons.Filled.Favorite,
             description = stringResource(R.string.action_unfavorite),
-            onClick = onRemove,
+            onClick = onUnfavorite,
             tint = MaterialTheme.colorScheme.tertiary,
         )
+    }
+}
+
+@Composable
+private fun unavailableFileRemovalMessage(paths: List<String>): String {
+    return if (paths.size == 1) {
+        stringResource(
+            R.string.favorites_remove_unavailable_file_one,
+            unavailableFolderName(paths[0]),
+        )
+    } else {
+        stringResource(R.string.favorites_remove_unavailable_file_many, paths.size)
     }
 }
 
@@ -741,6 +831,15 @@ private fun UnavailableFolderRemovalDialog(
     } else {
         stringResource(R.string.favorites_remove_unavailable_many, paths.size)
     }
+    UnavailableRemovalDialog(message = message, onDismiss = onDismiss, onConfirm = onConfirm)
+}
+
+@Composable
+private fun UnavailableRemovalDialog(
+    message: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.action_unfavorite)) },
@@ -782,6 +881,27 @@ private fun Modifier.pinToPager(pagerState: PagerState, page: Int): Modifier = g
     alpha = if (active) 1f else 0f
     if (!active) return@graphicsLayer
     translationX = (page - pagerState.currentPage - pagerState.currentPageOffsetFraction) * pageSize
+}
+
+/**
+ * The file search field is inside this page of the pager. Focus asks ancestors to
+ * bring it on screen, and that scroll lands on the albums page before the search
+ * bar is the one showing. Swallow the request here so the pager stays put.
+ */
+private fun Modifier.holdFavoritesPagerPage(): Modifier = this then HoldFavoritesPagerPageElement
+
+private object HoldFavoritesPagerPageElement : ModifierNodeElement<HoldFavoritesPagerPageNode>() {
+    override fun create(): HoldFavoritesPagerPageNode = HoldFavoritesPagerPageNode()
+    override fun update(node: HoldFavoritesPagerPageNode) = Unit
+    override fun equals(other: Any?): Boolean = other === this
+    override fun hashCode(): Int = 0
+}
+
+private class HoldFavoritesPagerPageNode : Modifier.Node(), BringIntoViewModifierNode {
+    override suspend fun bringIntoView(
+        childCoordinates: LayoutCoordinates,
+        boundsProvider: () -> Rect?,
+    ) = Unit
 }
 
 data class ContentGridActions(

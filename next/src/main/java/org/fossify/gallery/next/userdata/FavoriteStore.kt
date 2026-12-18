@@ -19,6 +19,12 @@ internal data class FavoritesEnvelope(
     /** Optional path → addedAt (ms). Missing keys fall back to 0 on export. */
     @SerialName("favorite_folder_added_at")
     val favoriteFolderAddedAt: Map<String, Long> = emptyMap(),
+    /**
+     * Missing file and folder paths hidden from the unavailable list.
+     * The favorite itself stays, so export still contains the path.
+     */
+    @SerialName("ignored_unavailable")
+    val ignoredUnavailable: List<String> = emptyList(),
 )
 
 data class FavoriteFolderAdded(
@@ -30,6 +36,8 @@ data class FavoriteState(
     val files: Set<String> = emptySet(),
     val folders: Set<String> = emptySet(),
     val folderAddedAt: Map<String, Long> = emptyMap(),
+    /** Missing favorites the user hid. Membership in [files] or [folders] is unchanged. */
+    val ignoredUnavailable: Set<String> = emptySet(),
 ) {
     fun folderEntries(): List<FavoriteFolderAdded> =
         folders.map { path -> FavoriteFolderAdded(path, folderAddedAt[path] ?: 0L) }
@@ -51,6 +59,12 @@ interface FavoriteStore {
      * Drops [paths] from the folder favourites in one write, including their added-at times.
      */
     fun removeFolders(paths: Collection<String>)
+    /**
+     * Hides these missing favorites. Does not remove them from [FavoriteState.files]
+     * or [FavoriteState.folders], and does not ask the caller to confirm.
+     * Paths that are not favorites are left untouched.
+     */
+    fun ignoreUnavailable(paths: Collection<String>)
     fun isFileFavorite(path: String): Boolean
     fun isFolderFavorite(path: String): Boolean
     fun replaceFiles(paths: Collection<String>)
@@ -113,6 +127,12 @@ class FileFavoriteStore(
         persist(current.copy(folders = next, folderAddedAt = addedAt))
     }
 
+    override fun ignoreUnavailable(paths: Collection<String>) {
+        val next = mutable.value.plusIgnored(paths)
+        if (next == mutable.value) return
+        persist(next)
+    }
+
     override fun isFileFavorite(path: String): Boolean =
         normalizeAbsolutePath(path) in mutable.value.files
 
@@ -153,11 +173,14 @@ class FileFavoriteStore(
             folders.add(rewritten)
             addedAt[rewritten] = current.folderAddedAt[path] ?: 0L
         }
+        val ignored = LinkedHashSet<String>()
+        for (path in current.ignoredUnavailable) ignored.add(rewritePath(path, normalized))
         persist(
             FavoriteState(
                 files = current.files.mapTo(LinkedHashSet()) { rewritePath(it, normalized) },
                 folders = folders,
                 folderAddedAt = addedAt,
+                ignoredUnavailable = ignored,
             ),
         )
     }
@@ -173,17 +196,19 @@ class FileFavoriteStore(
     }
 
     private fun persist(state: FavoriteState) {
-        mutable.value = state
+        val next = state.prunedIgnored()
+        mutable.value = next
         directory.mkdirs()
         val payload = json.encodeToString(
             FavoritesEnvelope.serializer(),
             FavoritesEnvelope(
                 schemaVersion = FAVORITES_SCHEMA_VERSION,
-                favoriteFile = state.files.toList().sorted(),
-                favoriteFolder = state.folders.toList().sorted(),
-                favoriteFolderAddedAt = state.folders.associateWith { path ->
-                    state.folderAddedAt[path] ?: 0L
+                favoriteFile = next.files.toList().sorted(),
+                favoriteFolder = next.folders.toList().sorted(),
+                favoriteFolderAddedAt = next.folders.associateWith { path ->
+                    next.folderAddedAt[path] ?: 0L
                 },
+                ignoredUnavailable = next.ignoredUnavailable.toList().sorted(),
             ),
         )
         val tmp = File(directory, "$FILE_NAME.tmp")
@@ -201,16 +226,21 @@ class FileFavoriteStore(
             if (envelope.schemaVersion != FAVORITES_SCHEMA_VERSION) {
                 FavoriteState()
             } else {
+                val files = envelope.favoriteFile.mapTo(LinkedHashSet()) { normalizeAbsolutePath(it) }
                 val folders = envelope.favoriteFolder.mapTo(LinkedHashSet()) { normalizeAbsolutePath(it) }
                 val addedAt = linkedMapOf<String, Long>()
                 for ((raw, at) in envelope.favoriteFolderAddedAt) {
                     val path = normalizeAbsolutePath(raw)
                     if (path in folders) addedAt[path] = at.coerceAtLeast(0L)
                 }
+                val kept = files + folders
                 FavoriteState(
-                    files = envelope.favoriteFile.mapTo(LinkedHashSet()) { normalizeAbsolutePath(it) },
+                    files = files,
                     folders = folders,
                     folderAddedAt = addedAt,
+                    ignoredUnavailable = envelope.ignoredUnavailable
+                        .mapTo(LinkedHashSet()) { normalizeAbsolutePath(it) }
+                        .filterTo(LinkedHashSet()) { it in kept },
                 )
             }
         } catch (_: Exception) {
@@ -226,20 +256,18 @@ class FileFavoriteStore(
 class MemoryFavoriteStore(
     initial: FavoriteState = FavoriteState(),
 ) : FavoriteStore {
-    private val mutable = MutableStateFlow(
-        FavoriteState(
-            files = initial.files.mapTo(LinkedHashSet()) { normalizeAbsolutePath(it) },
-            folders = initial.folders.mapTo(LinkedHashSet()) { normalizeAbsolutePath(it) },
-            folderAddedAt = initial.folderAddedAt.mapKeys { normalizeAbsolutePath(it.key) },
-        ),
-    )
+    private val mutable = MutableStateFlow(initial.normalizedFavorites().prunedIgnored())
     override val state: StateFlow<FavoriteState> = mutable.asStateFlow()
+
+    private fun publish(state: FavoriteState) {
+        mutable.value = state.prunedIgnored()
+    }
 
     override fun setFile(path: String, favorite: Boolean) {
         val key = normalizeAbsolutePath(path)
         val next = mutable.value.files.toMutableSet()
         if (favorite) next.add(key) else next.remove(key)
-        mutable.value = mutable.value.copy(files = next)
+        publish(mutable.value.copy(files = next))
     }
 
     override fun removeFiles(paths: Collection<String>) {
@@ -249,7 +277,7 @@ class MemoryFavoriteStore(
         if (current.files.none { it in keys }) return
         val next = LinkedHashSet<String>()
         for (path in current.files) if (path !in keys) next.add(path)
-        mutable.value = current.copy(files = next)
+        publish(current.copy(files = next))
     }
 
     override fun setFolder(path: String, favorite: Boolean) {
@@ -263,7 +291,7 @@ class MemoryFavoriteStore(
             next.remove(key)
             addedAt.remove(key)
         }
-        mutable.value = mutable.value.copy(folders = next, folderAddedAt = addedAt)
+        publish(mutable.value.copy(folders = next, folderAddedAt = addedAt))
     }
 
     override fun removeFolders(paths: Collection<String>) {
@@ -277,7 +305,13 @@ class MemoryFavoriteStore(
         for (path in next) {
             current.folderAddedAt[path]?.let { addedAt[path] = it }
         }
-        mutable.value = current.copy(folders = next, folderAddedAt = addedAt)
+        publish(current.copy(folders = next, folderAddedAt = addedAt))
+    }
+
+    override fun ignoreUnavailable(paths: Collection<String>) {
+        val next = mutable.value.plusIgnored(paths)
+        if (next == mutable.value) return
+        publish(next)
     }
 
     override fun isFileFavorite(path: String) = normalizeAbsolutePath(path) in mutable.value.files
@@ -287,7 +321,7 @@ class MemoryFavoriteStore(
     override fun replaceFiles(paths: Collection<String>) {
         val next = paths.mapTo(LinkedHashSet()) { normalizeAbsolutePath(it) }
             .filterTo(LinkedHashSet()) { it.isNotEmpty() && it.startsWith("/") }
-        mutable.value = mutable.value.copy(files = next)
+        publish(mutable.value.copy(files = next))
     }
 
     override fun replaceFolders(folders: Collection<FavoriteFolderAdded>) {
@@ -299,7 +333,7 @@ class MemoryFavoriteStore(
             nextFolders.add(key)
             nextAdded.putIfAbsent(key, entry.addedAt.coerceAtLeast(0L))
         }
-        mutable.value = mutable.value.copy(folders = nextFolders, folderAddedAt = nextAdded)
+        publish(mutable.value.copy(folders = nextFolders, folderAddedAt = nextAdded))
     }
 
     override fun remapPaths(remap: Map<String, String>) {
@@ -323,12 +357,51 @@ class MemoryFavoriteStore(
             folders.add(rewritten)
             addedAt[rewritten] = current.folderAddedAt[path] ?: 0L
         }
-        mutable.value = FavoriteState(
-            files = current.files.mapTo(LinkedHashSet(), ::rewrite),
-            folders = folders,
-            folderAddedAt = addedAt,
+        val ignored = LinkedHashSet<String>()
+        for (path in current.ignoredUnavailable) ignored.add(rewrite(path))
+        publish(
+            FavoriteState(
+                files = current.files.mapTo(LinkedHashSet(), ::rewrite),
+                folders = folders,
+                folderAddedAt = addedAt,
+                ignoredUnavailable = ignored,
+            ),
         )
     }
+}
+
+/** Normalizes paths the same way the in-memory store used to on construction. */
+internal fun FavoriteState.normalizedFavorites(): FavoriteState {
+    val files = files.mapTo(LinkedHashSet()) { normalizeAbsolutePath(it) }
+    val folders = folders.mapTo(LinkedHashSet()) { normalizeAbsolutePath(it) }
+    val addedAt = folderAddedAt.mapKeys { normalizeAbsolutePath(it.key) }
+    val kept = files + folders
+    val ignored = ignoredUnavailable.mapTo(LinkedHashSet()) { normalizeAbsolutePath(it) }
+        .filterTo(LinkedHashSet()) { it in kept }
+    return FavoriteState(files, folders, addedAt, ignored)
+}
+
+/** Drops ignore marks whose path is no longer a favorite. */
+internal fun FavoriteState.prunedIgnored(): FavoriteState {
+    val kept = files + folders
+    if (ignoredUnavailable.all { it in kept }) return this
+    return copy(ignoredUnavailable = ignoredUnavailable.filterTo(LinkedHashSet()) { it in kept })
+}
+
+/**
+ * Adds [paths] to the ignore set when they are already favorites.
+ * Returns this instance when nothing changes.
+ */
+internal fun FavoriteState.plusIgnored(paths: Collection<String>): FavoriteState {
+    if (paths.isEmpty()) return this
+    val kept = files + folders
+    val ignored = LinkedHashSet(ignoredUnavailable)
+    var changed = false
+    for (raw in paths) {
+        val key = normalizeAbsolutePath(raw)
+        if (key in kept && ignored.add(key)) changed = true
+    }
+    return if (changed) copy(ignoredUnavailable = ignored) else this
 }
 
 internal val FavoriteJson = Json {
