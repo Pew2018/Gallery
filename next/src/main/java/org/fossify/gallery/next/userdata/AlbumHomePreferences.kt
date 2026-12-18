@@ -68,6 +68,34 @@ class AlbumHomePreferences(
         dataStore.edit { it[KEY_NAV_SLOTS] = encodeNavSlots(slots) }
     }
 
+    /**
+     * Replaces navigation and sort. Layout, columns, and the random seed are written
+     * only when the backup actually contains them, so an older file leaves those alone.
+     */
+    suspend fun importTransfer(
+        navSlots: List<HomeNavSlot>,
+        sort: AlbumSortMode,
+        descending: Boolean,
+        layout: AlbumLayout?,
+        columnsPortrait: Int?,
+        columnsLandscape: Int?,
+        randomSeed: Long?,
+    ) {
+        dataStore.edit {
+            it[KEY_NAV_SLOTS] = encodeNavSlots(navSlots)
+            it[KEY_SORT] = sort.name
+            it[KEY_SORT_DESCENDING] = descending
+            if (layout != null) it[KEY_LAYOUT] = layout.name
+            if (columnsPortrait != null) {
+                it[KEY_COLUMNS_PORTRAIT] = columnsPortrait.coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+            }
+            if (columnsLandscape != null) {
+                it[KEY_COLUMNS_LANDSCAPE] = columnsLandscape.coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+            }
+            if (randomSeed != null) it[KEY_RANDOM_SEED] = randomSeed
+        }
+    }
+
     companion object {
         const val DATASTORE_NAME = "album_home"
         const val MIN_COLUMNS = 2

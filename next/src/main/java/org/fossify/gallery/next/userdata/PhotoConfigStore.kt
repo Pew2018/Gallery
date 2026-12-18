@@ -89,6 +89,8 @@ interface PhotoConfigStore {
     fun delete(id: String)
     fun setLastOpenedId(id: String?)
     fun remapPaths(remap: Map<String, String>)
+    /** Replaces every saved config and the last-opened id. */
+    fun replace(configs: List<PhotoConfig>, lastOpenedId: String?)
 }
 
 class FilePhotoConfigStore(
@@ -107,7 +109,7 @@ class FilePhotoConfigStore(
     override fun save(draft: PhotoConfigDraft): PhotoConfig? {
         val name = draft.name.trim()
         if (name.isEmpty()) return null
-        val sources = normalizeSources(draft.sources)
+        val sources = normalizePhotoSources(draft.sources)
         val id = draft.id?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
         val saved = PhotoConfig(id = id, name = name, sources = sources)
         val next = mutable.value.toMutableList()
@@ -127,6 +129,10 @@ class FilePhotoConfigStore(
         val sanitized = id?.takeIf { wanted -> mutable.value.any { it.id == wanted } }
         if (mutableLastOpenedId.value == sanitized) return
         persist(mutable.value, sanitized)
+    }
+
+    override fun replace(configs: List<PhotoConfig>, lastOpenedId: String?) {
+        persist(configs.map { it.normalizedConfig() }, lastOpenedId)
     }
 
     fun reload() {
@@ -168,41 +174,8 @@ class FilePhotoConfigStore(
         persist(next, mutableLastOpenedId.value)
     }
 
-    private fun normalizeSources(sources: List<PhotoSource>): List<PhotoSource> {
-        val out = ArrayList<PhotoSource>()
-        var hasFavorited = false
-        val folders = LinkedHashSet<String>()
-        val protectedByPath = HashMap<String, Boolean>()
-        for (source in sources) {
-            when (source.kind) {
-                PhotoSourceKind.FavoritedFiles -> {
-                    if (!hasFavorited) {
-                        out.add(0, PhotoSource(kind = PhotoSourceKind.FavoritedFiles, protected = source.protected))
-                        hasFavorited = true
-                    }
-                }
-                PhotoSourceKind.Folder -> {
-                    val path = source.path?.let { normalizeAbsolutePath(it) } ?: continue
-                    if (path in folders) {
-                        protectedByPath[path] = (protectedByPath[path] == true) || source.protected
-                    } else {
-                        folders.add(path)
-                        protectedByPath[path] = source.protected
-                    }
-                }
-            }
-        }
-        for (path in folders) {
-            out.add(
-                PhotoSource(
-                    kind = PhotoSourceKind.Folder,
-                    path = path,
-                    protected = protectedByPath[path] == true,
-                ),
-            )
-        }
-        return out
-    }
+    private fun PhotoConfig.normalizedConfig(): PhotoConfig =
+        copy(name = name.trim(), sources = normalizePhotoSources(sources))
 
     private fun rewritePath(path: String, remap: Map<String, String>): String {
         remap[path]?.let { return it }
@@ -248,7 +221,7 @@ class FilePhotoConfigStore(
                 LoadedPhotoConfigs(emptyList(), null)
             } else {
                 val configs = envelope.configs.map { config ->
-                    config.copy(sources = normalizeSources(config.sources))
+                    config.copy(sources = normalizePhotoSources(config.sources))
                 }
                 val last = envelope.lastOpenedId?.takeIf { wanted -> configs.any { it.id == wanted } }
                 LoadedPhotoConfigs(configs, last)
@@ -299,6 +272,14 @@ class MemoryPhotoConfigStore(
         mutableLastOpenedId.value = id?.takeIf { wanted -> mutable.value.any { it.id == wanted } }
     }
 
+    override fun replace(configs: List<PhotoConfig>, lastOpenedId: String?) {
+        val next = configs.map { config ->
+            config.copy(name = config.name.trim(), sources = normalizePhotoSources(config.sources))
+        }
+        mutable.value = next
+        mutableLastOpenedId.value = lastOpenedId?.takeIf { wanted -> next.any { it.id == wanted } }
+    }
+
     override fun remapPaths(remap: Map<String, String>) {
         if (remap.isEmpty()) return
         val normalized = remap.mapKeys { normalizeAbsolutePath(it.key) }
@@ -318,6 +299,42 @@ class MemoryPhotoConfigStore(
             )
         }
     }
+}
+
+internal fun normalizePhotoSources(sources: List<PhotoSource>): List<PhotoSource> {
+    val out = ArrayList<PhotoSource>()
+    var hasFavorited = false
+    val folders = LinkedHashSet<String>()
+    val protectedByPath = HashMap<String, Boolean>()
+    for (source in sources) {
+        when (source.kind) {
+            PhotoSourceKind.FavoritedFiles -> {
+                if (!hasFavorited) {
+                    out.add(0, PhotoSource(kind = PhotoSourceKind.FavoritedFiles, protected = source.protected))
+                    hasFavorited = true
+                }
+            }
+            PhotoSourceKind.Folder -> {
+                val path = source.path?.let { normalizeAbsolutePath(it) } ?: continue
+                if (path in folders) {
+                    protectedByPath[path] = (protectedByPath[path] == true) || source.protected
+                } else {
+                    folders.add(path)
+                    protectedByPath[path] = source.protected
+                }
+            }
+        }
+    }
+    for (path in folders) {
+        out.add(
+            PhotoSource(
+                kind = PhotoSourceKind.Folder,
+                path = path,
+                protected = protectedByPath[path] == true,
+            ),
+        )
+    }
+    return out
 }
 
 internal val PhotoConfigJson = Json {

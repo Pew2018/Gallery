@@ -12,12 +12,15 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -72,6 +75,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import org.fossify.gallery.next.R
+import org.fossify.gallery.next.backup.TransferKind
 import org.fossify.gallery.next.backup.TransferPickCategory
 import org.fossify.gallery.next.backup.TransferPreview
 import org.fossify.gallery.next.security.LockConfig
@@ -143,7 +147,7 @@ fun SettingsScreen(
     onExportCategory: (TransferPickCategory) -> Unit,
     onImport: () -> Unit,
     onImportCategory: (TransferPickCategory) -> Unit,
-    onConfirmRestore: () -> Unit,
+    onConfirmRestore: (Set<TransferKind>) -> Unit,
     onCancelRestore: () -> Unit,
     onLanguage: (AppLanguage) -> Unit,
     onDateFormat: (DateFormatStyle) -> Unit,
@@ -928,6 +932,8 @@ private fun transferCategoryLabel(category: TransferPickCategory): String = stri
     when (category) {
         TransferPickCategory.FavoriteMedia -> R.string.settings_export_favorite_media
         TransferPickCategory.FavoriteFolders -> R.string.settings_export_favorite_folders
+        TransferPickCategory.FolderState -> R.string.settings_transfer_folder_state
+        TransferPickCategory.PhotoConfigs -> R.string.settings_transfer_photo_configs
         TransferPickCategory.Settings -> R.string.settings_export_settings
     },
 )
@@ -935,28 +941,54 @@ private fun transferCategoryLabel(category: TransferPickCategory): String = stri
 @Composable
 private fun RestorePreviewDialog(
     preview: TransferPreview,
-    onConfirm: () -> Unit,
+    onConfirm: (Set<TransferKind>) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var selected by remember(preview) { mutableStateOf(preview.kinds) }
+    val rows = TransferKind.entries.filter { it in preview.kinds || it in preview.unreadable }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.settings_restore_title)) },
         text = {
-            Column {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 Text(text = stringResource(R.string.settings_restore_body))
-                preview.favoriteMediaCount?.let {
-                    Text(text = stringResource(R.string.settings_count_file_favorites, it))
-                }
-                preview.favoriteFolderCount?.let {
-                    Text(text = stringResource(R.string.settings_count_folder_favorites, it))
-                }
-                if (preview.includesSettings) {
-                    Text(text = stringResource(R.string.settings_count_settings))
+                rows.forEach { kind ->
+                    val readable = kind !in preview.unreadable
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp)
+                            .clickable(enabled = readable, role = Role.Checkbox) {
+                                selected = if (kind in selected) selected - kind else selected + kind
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = kind in selected && readable,
+                            onCheckedChange = null,
+                            enabled = readable,
+                        )
+                        Column(modifier = Modifier.padding(start = 8.dp)) {
+                            Text(text = transferKindLabel(kind))
+                            Text(
+                                text = transferKindSummary(kind, preview),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            TextButton(
+                onClick = { onConfirm(selected) },
+                enabled = selected.isNotEmpty(),
+            ) {
                 Text(text = stringResource(R.string.settings_restore_confirm))
             }
         },
@@ -966,4 +998,52 @@ private fun RestorePreviewDialog(
             }
         },
     )
+}
+
+@Composable
+private fun transferKindLabel(kind: TransferKind): String = stringResource(
+    when (kind) {
+        TransferKind.FavoriteMedia -> R.string.settings_export_favorite_media
+        TransferKind.FavoriteFolders -> R.string.settings_export_favorite_folders
+        TransferKind.Appearance -> R.string.settings_transfer_appearance
+        TransferKind.Browse -> R.string.settings_transfer_album_home
+        TransferKind.ContentSort -> R.string.settings_transfer_content_view
+        TransferKind.Viewer -> R.string.settings_transfer_viewer
+        TransferKind.Diagnostics -> R.string.settings_transfer_diagnostics
+        TransferKind.FavoriteFolderView -> R.string.settings_transfer_favorite_folder_view
+        TransferKind.FolderState -> R.string.settings_transfer_folder_state
+        TransferKind.PhotoConfigs -> R.string.settings_transfer_photo_configs
+    },
+)
+
+@Composable
+private fun transferKindSummary(kind: TransferKind, preview: TransferPreview): String {
+    if (kind in preview.unreadable) return stringResource(R.string.settings_restore_unreadable)
+    return when (kind) {
+        TransferKind.FavoriteMedia ->
+            stringResource(R.string.settings_summary_files, preview.favoriteMediaCount ?: 0)
+        TransferKind.FavoriteFolders ->
+            stringResource(R.string.settings_summary_folders, preview.favoriteFolderCount ?: 0)
+        TransferKind.Appearance -> stringResource(R.string.settings_summary_appearance)
+        TransferKind.Browse -> stringResource(R.string.settings_summary_album_home)
+        TransferKind.ContentSort ->
+            stringResource(R.string.settings_summary_content_view, preview.contentSortLocations ?: 0)
+        TransferKind.Viewer -> stringResource(R.string.settings_summary_viewer)
+        TransferKind.Diagnostics -> stringResource(
+            if (preview.diagnosticsEnabled == true) {
+                R.string.settings_summary_diagnostics_on
+            } else {
+                R.string.settings_summary_diagnostics_off
+            },
+        )
+        TransferKind.FavoriteFolderView -> stringResource(R.string.settings_summary_favorite_folder_view)
+        TransferKind.FolderState -> stringResource(
+            R.string.settings_summary_folder_state,
+            preview.folderPinned ?: 0,
+            preview.folderHidden ?: 0,
+            preview.folderExcluded ?: 0,
+        )
+        TransferKind.PhotoConfigs ->
+            stringResource(R.string.settings_summary_photo_configs, preview.photoConfigCount ?: 0)
+    }
 }

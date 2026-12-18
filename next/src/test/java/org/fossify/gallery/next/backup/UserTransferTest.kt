@@ -12,12 +12,20 @@ import org.fossify.gallery.next.browse.HomeNavSlot
 import org.fossify.gallery.next.userdata.AppSettingsFile
 import org.fossify.gallery.next.userdata.MediaBackgroundMode
 import org.fossify.gallery.next.userdata.FavoriteFolderAdded
+import org.fossify.gallery.next.userdata.FavoriteFolderPrefs
 import org.fossify.gallery.next.userdata.FileFavoriteStore
 import org.fossify.gallery.next.userdata.UI_MODE_DARK
 import org.fossify.gallery.next.userdata.ViewerPrefs
 import org.fossify.gallery.next.viewer.FrameExportLocation
+import org.fossify.gallery.next.browse.AlbumLayout
+import org.fossify.gallery.next.userdata.FolderUserRecord
+import org.fossify.gallery.next.userdata.FolderUserState
+import org.fossify.gallery.next.userdata.PhotoConfig
+import org.fossify.gallery.next.userdata.PhotoSource
+import org.fossify.gallery.next.userdata.PhotoSourceKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -325,6 +333,119 @@ class UserTransferTest {
             AppSettingsFile(showScanBar = false),
         )
         assertTrue(restored.showScanBar)
+    }
+
+    @Test
+    fun oldBrowseFileLeavesLayoutUnset() {
+        val json = """
+            {"format":"fossify-gallery-settings-browse","version":1,"navSlots":["Albums","Photos"],"albumSort":"Name","albumSortDescending":false}
+        """.trimIndent()
+        val decoded = decodeBrowseTransfer(json.toByteArray())
+        assertEquals(listOf(HomeNavSlot.Albums, HomeNavSlot.Photos), browseNavSlots(decoded))
+        assertNull(decoded.layout)
+        assertNull(decoded.columnsPortrait)
+        assertNull(decoded.columnsLandscape)
+        assertNull(decoded.randomSeed)
+    }
+
+    @Test
+    fun oldContentSortFileDoesNotIncludeView() {
+        val json = """
+            {"format":"fossify-gallery-settings-content-sort","version":1,"locations":[{"key":"__all__","sort":"Name","sortDescending":false}]}
+        """.trimIndent()
+        val decoded = decodeContentSortTransfer(json.toByteArray())
+        assertFalse(decoded.includesView)
+        assertNull(decoded.locations.single().layout)
+        assertNull(decoded.locations.single().shortcuts)
+    }
+
+    @Test
+    fun newCategoriesRoundTripInsideTheZip() {
+        val snapshot = TransferSnapshot(
+            navSlots = DEFAULT_NAV_SLOTS,
+            albumLayout = AlbumLayout.List,
+            albumColumnsPortrait = 4,
+            albumColumnsLandscape = 6,
+            albumRandomSeed = 42L,
+            contentSort = listOf(
+                ContentSortLocation(
+                    key = "__all__",
+                    sort = "DateTaken",
+                    sortDescending = true,
+                    group = "Day",
+                    showCount = false,
+                    layout = "List",
+                    columnsPortrait = 2,
+                    columnsLandscape = 4,
+                    showFileName = true,
+                    filter = listOf("Video"),
+                    shortcuts = listOf("Share", "Delete"),
+                    randomSeed = 7L,
+                ),
+            ),
+            favoriteFolderView = FavoriteFolderPrefs(
+                layout = AlbumLayout.List,
+                columnsPortrait = 2,
+                columnsLandscape = 6,
+            ),
+            folderState = folderStateFromStore(
+                FolderUserState(
+                    folders = mapOf(
+                        "/sdcard/DCIM" to FolderUserRecord(pinned = true, customOrder = 0),
+                        "/sdcard/Camera" to FolderUserRecord(pinned = false, customOrder = 1),
+                    ),
+                    hiddenPaths = setOf("/sdcard/Secret"),
+                    excludedPrefixes = listOf("/sdcard/Android"),
+                ),
+            ),
+            photoConfigs = listOf(
+                PhotoConfig(
+                    id = "cfg-1",
+                    name = "Trip",
+                    sources = listOf(
+                        PhotoSource(kind = PhotoSourceKind.Folder, path = "/sdcard/DCIM", protected = true),
+                    ),
+                ),
+            ),
+            photoConfigLastOpenedId = "cfg-1",
+        )
+        val entries = readZip(buildTransferZip(snapshot))
+        val browse = decodeBrowseTransfer(entries.getValue(ENTRY_SETTINGS_BROWSE))
+        assertEquals("List", browse.layout)
+        assertEquals(4, browse.columnsPortrait)
+        assertEquals(42L, browse.randomSeed)
+        val content = decodeContentSortTransfer(entries.getValue(ENTRY_SETTINGS_CONTENT_SORT))
+        assertTrue(content.includesView)
+        assertEquals("Day", content.locations.single().group)
+        assertEquals(listOf("Share", "Delete"), content.locations.single().shortcuts)
+        val view = decodeFavoriteFolderView(entries.getValue(ENTRY_FAVORITE_FOLDER_VIEW))
+        assertEquals(AlbumLayout.List, view.layout)
+        assertEquals(2, view.columnsPortrait)
+        val folders = decodeFolderState(entries.getValue(ENTRY_FOLDER_STATE))
+        assertEquals(listOf("/sdcard/DCIM", "/sdcard/Camera"), folders.order)
+        assertEquals(listOf("/sdcard/DCIM"), folders.pinned)
+        assertEquals(listOf("/sdcard/Secret"), folders.hidden)
+        val configs = decodePhotoConfigs(entries.getValue(ENTRY_PHOTO_CONFIGS))
+        assertEquals("cfg-1", configs.lastOpenedId)
+        assertEquals("/sdcard/DCIM", configs.configs.single().sources.single().path)
+        assertTrue(configs.configs.single().sources.single().protected)
+    }
+
+    @Test
+    fun unreadableKindStaysListedAndCanBeLeftOut() {
+        val zip = rawZip(
+            mapOf(
+                ENTRY_FAVORITE_MEDIA to encodeFavoriteMedia(listOf("/sdcard/a.jpg")),
+                ENTRY_FOLDER_STATE to """{"format":"nope"}""".toByteArray(),
+            ),
+        )
+        val parsed = parseTransferBytes(zip)
+        assertEquals(setOf(TransferKind.FavoriteMedia), parsed.preview.kinds)
+        assertEquals(setOf(TransferKind.FolderState), parsed.preview.unreadable)
+        assertEquals(
+            setOf(ENTRY_FAVORITE_MEDIA),
+            parsed.selecting(setOf(TransferKind.FavoriteMedia)).keys,
+        )
     }
 
     private fun readZip(bytes: ByteArray): Map<String, ByteArray> {

@@ -41,6 +41,8 @@ interface FolderUserStore {
     fun setExcluded(prefixes: Collection<String>, excluded: Boolean)
     fun isHidden(path: String): Boolean
     fun remapPaths(remap: Map<String, String>)
+    /** Replaces pin, custom order, hidden paths, and excluded prefixes together. */
+    fun replace(state: FolderUserState)
 }
 
 class FileFolderUserStore(
@@ -126,6 +128,10 @@ class FileFolderUserStore(
         val hidden = mutableState.value.hiddenPaths
         if (key in hidden) return true
         return hidden.any { key == it || key.startsWith("$it/") }
+    }
+
+    override fun replace(state: FolderUserState) {
+        persist(state.normalizedPaths())
     }
 
     fun reload() {
@@ -324,6 +330,10 @@ class MemoryFolderUserStore(
         return hidden.any { key == it || key.startsWith("$it/") }
     }
 
+    override fun replace(state: FolderUserState) {
+        publish(state.normalizedPaths())
+    }
+
     override fun remapPaths(remap: Map<String, String>) {
         if (remap.isEmpty()) return
         val normalized = remap.mapKeys { normalizeAbsolutePath(it.key) }
@@ -366,6 +376,32 @@ class MemoryFolderUserStore(
         mutableState.value = state
         recordsState.value = state.folders
     }
+}
+
+internal fun FolderUserState.normalizedPaths(): FolderUserState {
+    val folders = linkedMapOf<String, FolderUserRecord>()
+    for ((raw, record) in this.folders) {
+        val key = normalizeAbsolutePath(raw)
+        if (!key.startsWith("/")) continue
+        val previous = folders[key]
+        folders[key] = if (previous == null) {
+            record
+        } else {
+            previous.copy(
+                pinned = previous.pinned || record.pinned,
+                customOrder = previous.customOrder ?: record.customOrder,
+            )
+        }
+    }
+    return FolderUserState(
+        folders = folders.filterValues { it != FolderUserRecord() },
+        hiddenPaths = hiddenPaths.map { normalizeAbsolutePath(it) }
+            .filter { it.startsWith("/") }
+            .toCollection(LinkedHashSet()),
+        excludedPrefixes = excludedPrefixes.map { normalizeAbsolutePath(it) }
+            .filter { it.startsWith("/") }
+            .distinct(),
+    )
 }
 
 internal val FolderUserJson = Json {

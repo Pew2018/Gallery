@@ -1,10 +1,14 @@
 package org.fossify.gallery.next.backup
 
 import java.io.File
+import org.fossify.gallery.next.browse.AlbumLayout
 import org.fossify.gallery.next.browse.AlbumSortMode
 import org.fossify.gallery.next.browse.HomeNavSlot
+import org.fossify.gallery.next.userdata.AlbumHomePreferences
 import org.fossify.gallery.next.userdata.AppSettingsFile
 import org.fossify.gallery.next.userdata.FavoriteFolderAdded
+import org.fossify.gallery.next.userdata.FavoriteFolderPrefs
+import org.fossify.gallery.next.userdata.PhotoConfig
 import org.fossify.gallery.next.userdata.ViewerPrefs
 
 enum class TransferKind(val entryName: String) {
@@ -15,6 +19,9 @@ enum class TransferKind(val entryName: String) {
     ContentSort(ENTRY_SETTINGS_CONTENT_SORT),
     Viewer(ENTRY_SETTINGS_VIEWER),
     Diagnostics(ENTRY_SETTINGS_DIAGNOSTICS),
+    FavoriteFolderView(ENTRY_FAVORITE_FOLDER_VIEW),
+    FolderState(ENTRY_FOLDER_STATE),
+    PhotoConfigs(ENTRY_PHOTO_CONFIGS),
     ;
 
     companion object {
@@ -27,12 +34,16 @@ enum class TransferKind(val entryName: String) {
 enum class TransferPickCategory {
     FavoriteMedia,
     FavoriteFolders,
+    FolderState,
+    PhotoConfigs,
     Settings,
     ;
 
     fun kinds(): Set<TransferKind> = when (this) {
         FavoriteMedia -> setOf(TransferKind.FavoriteMedia)
         FavoriteFolders -> setOf(TransferKind.FavoriteFolders)
+        FolderState -> setOf(TransferKind.FolderState)
+        PhotoConfigs -> setOf(TransferKind.PhotoConfigs)
         Settings -> SETTINGS_TRANSFER_KINDS
     }
 }
@@ -43,6 +54,7 @@ val SETTINGS_TRANSFER_KINDS: Set<TransferKind> = setOf(
     TransferKind.ContentSort,
     TransferKind.Viewer,
     TransferKind.Diagnostics,
+    TransferKind.FavoriteFolderView,
 )
 
 data class TransferSnapshot(
@@ -52,9 +64,17 @@ data class TransferSnapshot(
     val navSlots: List<HomeNavSlot> = emptyList(),
     val albumSort: AlbumSortMode = AlbumSortMode.Name,
     val albumSortDescending: Boolean = false,
+    val albumLayout: AlbumLayout = AlbumLayout.Grid,
+    val albumColumnsPortrait: Int = AlbumHomePreferences.DEFAULT_COLUMNS_PORTRAIT,
+    val albumColumnsLandscape: Int = AlbumHomePreferences.DEFAULT_COLUMNS_LANDSCAPE,
+    val albumRandomSeed: Long = 0L,
     val contentSort: List<ContentSortLocation> = emptyList(),
     val viewer: ViewerPrefs = ViewerPrefs(),
     val diagnosticsEnabled: Boolean = true,
+    val favoriteFolderView: FavoriteFolderPrefs = FavoriteFolderPrefs(),
+    val folderState: FolderStateTransfer = FolderStateTransfer(),
+    val photoConfigs: List<PhotoConfig> = emptyList(),
+    val photoConfigLastOpenedId: String? = null,
 )
 
 data class TransferPreview(
@@ -67,13 +87,22 @@ data class TransferPreview(
     val contentSortLocations: Int? = null,
     val includesViewer: Boolean = false,
     val includesDiagnostics: Boolean = false,
+    val diagnosticsEnabled: Boolean? = null,
+    val includesFavoriteFolderView: Boolean = false,
+    val folderPinned: Int? = null,
+    val folderHidden: Int? = null,
+    val folderExcluded: Int? = null,
+    val photoConfigCount: Int? = null,
+    /** Present in the package, but the bytes did not validate. */
+    val unreadable: Set<TransferKind> = emptySet(),
 ) {
     val includesSettings: Boolean =
         includesAppearance ||
             includesBrowse ||
             includesContentSort ||
             includesViewer ||
-            includesDiagnostics
+            includesDiagnostics ||
+            includesFavoriteFolderView
 }
 
 /** Keeps only [scope] kinds in a parsed package; returns null when nothing remains. */
@@ -92,7 +121,10 @@ fun ParsedTransfer.scopedTo(scope: Set<TransferKind>): ParsedTransfer? {
         }
     }
     if (validated.isEmpty()) return null
-    return ParsedTransfer(preview = previewOf(validated), entries = kept)
+    val unreadable = kept.keys.mapNotNull { TransferKind.fromEntryName(it) }
+        .filter { it !in validated.keys }
+        .toSet()
+    return ParsedTransfer(preview = previewOf(validated, unreadable), entries = kept)
 }
 
 data class ParsedTransfer(
@@ -128,10 +160,19 @@ fun encodeKind(kind: TransferKind, snapshot: TransferSnapshot): ByteArray = when
         snapshot.navSlots,
         snapshot.albumSort,
         snapshot.albumSortDescending,
+        snapshot.albumLayout,
+        snapshot.albumColumnsPortrait,
+        snapshot.albumColumnsLandscape,
+        snapshot.albumRandomSeed,
     )
     TransferKind.ContentSort -> encodeContentSortTransfer(snapshot.contentSort)
     TransferKind.Viewer -> encodeViewerTransfer(snapshot.viewer)
     TransferKind.Diagnostics -> encodeDiagnosticsTransfer(snapshot.diagnosticsEnabled)
+    TransferKind.FavoriteFolderView -> encodeFavoriteFolderView(snapshot.favoriteFolderView)
+    TransferKind.FolderState -> encodeFolderState(snapshot.folderState)
+    TransferKind.PhotoConfigs -> encodePhotoConfigs(
+        photoConfigsFromStore(snapshot.photoConfigs, snapshot.photoConfigLastOpenedId),
+    )
 }
 
 fun buildTransferPackage(entries: Map<String, ByteArray>): ByteArray {
@@ -176,8 +217,11 @@ fun parseTransferZip(bytes: ByteArray): ParsedTransfer {
     if (previewable.isEmpty()) {
         throw BackupCorruptException("no valid transfer entries")
     }
+    val unreadable = raw.keys.mapNotNull { TransferKind.fromEntryName(it) }
+        .filter { it !in previewable.keys }
+        .toSet()
     return ParsedTransfer(
-        preview = previewOf(previewable),
+        preview = previewOf(previewable, unreadable),
         // Pass every recognized entry through; apply skips corrupt ones individually.
         entries = raw.filterKeys { TransferKind.fromEntryName(it) != null },
     )
@@ -248,6 +292,12 @@ private fun sniffJsonKind(bytes: ByteArray): TransferKind? {
             text.contains("\"format\": \"$FORMAT_SETTINGS_VIEWER\"") -> TransferKind.Viewer
         text.contains("\"format\":\"$FORMAT_SETTINGS_DIAGNOSTICS\"") ||
             text.contains("\"format\": \"$FORMAT_SETTINGS_DIAGNOSTICS\"") -> TransferKind.Diagnostics
+        text.contains("\"format\":\"$FORMAT_FAVORITE_FOLDER_VIEW\"") ||
+            text.contains("\"format\": \"$FORMAT_FAVORITE_FOLDER_VIEW\"") -> TransferKind.FavoriteFolderView
+        text.contains("\"format\":\"$FORMAT_FOLDER_STATE\"") ||
+            text.contains("\"format\": \"$FORMAT_FOLDER_STATE\"") -> TransferKind.FolderState
+        text.contains("\"format\":\"$FORMAT_PHOTO_CONFIGS\"") ||
+            text.contains("\"format\": \"$FORMAT_PHOTO_CONFIGS\"") -> TransferKind.PhotoConfigs
         else -> null
     }
 }
@@ -271,11 +321,20 @@ internal fun validateEntry(kind: TransferKind, bytes: ByteArray): ByteArray {
         TransferKind.ContentSort -> decodeContentSortTransfer(bytes)
         TransferKind.Viewer -> decodeViewerTransfer(bytes)
         TransferKind.Diagnostics -> decodeDiagnosticsTransfer(bytes)
+        TransferKind.FavoriteFolderView -> decodeFavoriteFolderView(bytes)
+        TransferKind.FolderState -> decodeFolderState(bytes)
+        TransferKind.PhotoConfigs -> decodePhotoConfigs(bytes)
     }
     return bytes
 }
 
-private fun previewOf(validated: Map<TransferKind, ByteArray>): TransferPreview {
+fun ParsedTransfer.selecting(selected: Set<TransferKind>): Map<String, ByteArray> =
+    entries.filterKeys { name -> TransferKind.fromEntryName(name) in selected }
+
+private fun previewOf(
+    validated: Map<TransferKind, ByteArray>,
+    unreadable: Set<TransferKind> = emptySet(),
+): TransferPreview {
     var mediaCount: Int? = null
     var folderCount: Int? = null
     var contentLocations: Int? = null
@@ -284,6 +343,12 @@ private fun previewOf(validated: Map<TransferKind, ByteArray>): TransferPreview 
     var content = false
     var viewer = false
     var diagnostics = false
+    var diagnosticsEnabled: Boolean? = null
+    var favoriteFolderView = false
+    var folderPinned: Int? = null
+    var folderHidden: Int? = null
+    var folderExcluded: Int? = null
+    var photoConfigCount: Int? = null
     for ((kind, bytes) in validated) {
         when (kind) {
             TransferKind.FavoriteMedia -> mediaCount = decodeFavoriteMedia(bytes).size
@@ -295,7 +360,18 @@ private fun previewOf(validated: Map<TransferKind, ByteArray>): TransferPreview 
                 contentLocations = decodeContentSortTransfer(bytes).locations.size
             }
             TransferKind.Viewer -> viewer = true
-            TransferKind.Diagnostics -> diagnostics = true
+            TransferKind.Diagnostics -> {
+                diagnostics = true
+                diagnosticsEnabled = decodeDiagnosticsTransfer(bytes)
+            }
+            TransferKind.FavoriteFolderView -> favoriteFolderView = true
+            TransferKind.FolderState -> {
+                val state = decodeFolderState(bytes)
+                folderPinned = state.pinned.size
+                folderHidden = state.hidden.size
+                folderExcluded = state.excluded.size
+            }
+            TransferKind.PhotoConfigs -> photoConfigCount = decodePhotoConfigs(bytes).configs.size
         }
     }
     return TransferPreview(
@@ -308,6 +384,13 @@ private fun previewOf(validated: Map<TransferKind, ByteArray>): TransferPreview 
         contentSortLocations = contentLocations,
         includesViewer = viewer,
         includesDiagnostics = diagnostics,
+        diagnosticsEnabled = diagnosticsEnabled,
+        includesFavoriteFolderView = favoriteFolderView,
+        folderPinned = folderPinned,
+        folderHidden = folderHidden,
+        folderExcluded = folderExcluded,
+        photoConfigCount = photoConfigCount,
+        unreadable = unreadable,
     )
 }
 

@@ -1,12 +1,19 @@
 package org.fossify.gallery.next.backup
 
 import kotlinx.serialization.Serializable
+import org.fossify.gallery.next.browse.AlbumLayout
 import org.fossify.gallery.next.browse.AlbumSortMode
+import org.fossify.gallery.next.browse.ContentGroupGranularity
+import org.fossify.gallery.next.browse.ContentShortcutAction
 import org.fossify.gallery.next.browse.ContentSortMode
+import org.fossify.gallery.next.browse.DEFAULT_CONTENT_SHORTCUTS
 import org.fossify.gallery.next.browse.HomeNavSlot
 import org.fossify.gallery.next.browse.DEFAULT_NAV_SLOTS
+import org.fossify.gallery.next.browse.MAX_CONTENT_SHORTCUTS
 import org.fossify.gallery.next.browse.defaultAlbumSortDescending
 import org.fossify.gallery.next.browse.sanitizeNavSlots
+import org.fossify.gallery.next.index.MediaKind
+import org.fossify.gallery.next.userdata.AlbumHomePreferences
 import org.fossify.gallery.next.ui.settings.ThemeColorUtils
 import org.fossify.gallery.next.userdata.APP_SETTINGS_SCHEMA_VERSION
 import org.fossify.gallery.next.userdata.AppLanguage
@@ -58,6 +65,11 @@ data class BrowseTransfer(
     val navSlots: List<String> = DEFAULT_NAV_SLOTS.map { it.name },
     val albumSort: String = AlbumSortMode.Name.name,
     val albumSortDescending: Boolean = false,
+    /** Null when an older backup did not record album-home layout. */
+    val layout: String? = null,
+    val columnsPortrait: Int? = null,
+    val columnsLandscape: Int? = null,
+    val randomSeed: Long? = null,
 )
 
 @Serializable
@@ -65,12 +77,27 @@ data class ContentSortLocation(
     val key: String,
     val sort: String,
     val sortDescending: Boolean,
+    /** Null on backups that only stored sort. New files always fill these. */
+    val group: String? = null,
+    val showCount: Boolean? = null,
+    val layout: String? = null,
+    val columnsPortrait: Int? = null,
+    val columnsLandscape: Int? = null,
+    val showFileName: Boolean? = null,
+    val filter: List<String>? = null,
+    val shortcuts: List<String>? = null,
+    val randomSeed: Long? = null,
 )
 
 @Serializable
 data class ContentSortTransfer(
     val format: String = FORMAT_SETTINGS_CONTENT_SORT,
     val version: Int = TRANSFER_VERSION,
+    /**
+     * False on older files that only stored sort. Those imports leave grouping,
+     * layout, columns, names, filters, shortcuts, and seeds alone.
+     */
+    val includesView: Boolean = false,
     val locations: List<ContentSortLocation> = emptyList(),
 )
 
@@ -169,12 +196,20 @@ fun encodeBrowseTransfer(
     navSlots: List<HomeNavSlot>,
     albumSort: AlbumSortMode,
     albumSortDescending: Boolean,
+    layout: AlbumLayout,
+    columnsPortrait: Int,
+    columnsLandscape: Int,
+    randomSeed: Long,
 ): ByteArray {
     val slots = sanitizeNavSlots(navSlots.map { it.name })
     val payload = BrowseTransfer(
         navSlots = slots.map { it.name },
         albumSort = albumSort.name,
         albumSortDescending = albumSortDescending,
+        layout = layout.name,
+        columnsPortrait = columnsPortrait,
+        columnsLandscape = columnsLandscape,
+        randomSeed = randomSeed,
     )
     return encode(payload, BrowseTransfer.serializer())
 }
@@ -191,7 +226,18 @@ fun decodeBrowseTransfer(bytes: ByteArray): BrowseTransfer {
     if (slots.size !in 2..4) throw BackupCorruptException("browse navSlots")
     runCatching { AlbumSortMode.valueOf(decoded.albumSort) }
         .getOrElse { throw BackupCorruptException("browse albumSort") }
-    return decoded.copy(navSlots = slots.map { it.name })
+    val layout = decoded.layout?.let { name ->
+        runCatching { AlbumLayout.valueOf(name) }.getOrElse {
+            throw BackupCorruptException("browse layout")
+        }.name
+    }
+    return decoded.copy(
+        navSlots = slots.map { it.name },
+        layout = layout,
+        columnsPortrait = decoded.columnsPortrait?.let { requireColumns(it, "browse columns") },
+        columnsLandscape = decoded.columnsLandscape?.let { requireColumns(it, "browse columns") },
+        randomSeed = decoded.randomSeed?.let { requireSeed(it, "browse seed") },
+    )
 }
 
 fun browseNavSlots(transfer: BrowseTransfer): List<HomeNavSlot> =
@@ -207,7 +253,10 @@ fun browseAlbumSort(transfer: BrowseTransfer): Pair<AlbumSortMode, Boolean> {
 }
 
 fun encodeContentSortTransfer(locations: List<ContentSortLocation>): ByteArray {
-    val payload = ContentSortTransfer(locations = locations.sortedBy { it.key })
+    val payload = ContentSortTransfer(
+        includesView = true,
+        locations = locations.map { it.withViewDefaults() }.sortedBy { it.key },
+    )
     return encode(payload, ContentSortTransfer.serializer())
 }
 
@@ -224,9 +273,76 @@ fun decodeContentSortTransfer(bytes: ByteArray): ContentSortTransfer {
         if (loc.key.isBlank()) throw BackupCorruptException("content sort key")
         runCatching { ContentSortMode.valueOf(loc.sort) }
             .getOrElse { throw BackupCorruptException("content sort mode") }
-        out[loc.key] = loc
+        out[loc.key] = if (decoded.includesView) loc.validatedView() else loc
     }
-    return ContentSortTransfer(locations = out.values.toList())
+    return ContentSortTransfer(includesView = decoded.includesView, locations = out.values.toList())
+}
+
+private fun ContentSortLocation.withViewDefaults(): ContentSortLocation = copy(
+    group = group ?: ContentGroupGranularity.None.name,
+    showCount = showCount ?: true,
+    layout = layout ?: AlbumLayout.Grid.name,
+    columnsPortrait = columnsPortrait ?: AlbumHomePreferences.DEFAULT_COLUMNS_PORTRAIT,
+    columnsLandscape = columnsLandscape ?: AlbumHomePreferences.DEFAULT_COLUMNS_LANDSCAPE,
+    showFileName = showFileName ?: false,
+    filter = filter ?: emptyList(),
+    shortcuts = shortcuts ?: DEFAULT_CONTENT_SHORTCUTS.map { it.name },
+    randomSeed = randomSeed ?: 0L,
+)
+
+private fun ContentSortLocation.validatedView(): ContentSortLocation {
+    val groupName = group ?: throw BackupCorruptException("content group")
+    val groupMode = runCatching { ContentGroupGranularity.valueOf(groupName) }
+        .getOrElse { throw BackupCorruptException("content group") }
+    val show = showCount ?: throw BackupCorruptException("content count")
+    val layoutName = layout ?: throw BackupCorruptException("content layout")
+    val layoutMode = runCatching { AlbumLayout.valueOf(layoutName) }
+        .getOrElse { throw BackupCorruptException("content layout") }
+    val portrait = columnsPortrait?.let { requireColumns(it, "content columns") }
+        ?: throw BackupCorruptException("content columns")
+    val landscape = columnsLandscape?.let { requireColumns(it, "content columns") }
+        ?: throw BackupCorruptException("content columns")
+    val names = showFileName ?: throw BackupCorruptException("content names")
+    val kinds = filter ?: throw BackupCorruptException("content filter")
+    kinds.forEach { name ->
+        runCatching { MediaKind.valueOf(name) }.getOrElse {
+            throw BackupCorruptException("content filter")
+        }
+    }
+    val actions = shortcuts ?: throw BackupCorruptException("content shortcuts")
+    if (actions.size != actions.distinct().size || actions.size > MAX_CONTENT_SHORTCUTS) {
+        throw BackupCorruptException("content shortcuts")
+    }
+    actions.forEach { name ->
+        runCatching { ContentShortcutAction.valueOf(name) }.getOrElse {
+            throw BackupCorruptException("content shortcuts")
+        }
+    }
+    val seed = randomSeed?.let { requireSeed(it, "content seed") }
+        ?: throw BackupCorruptException("content seed")
+    return copy(
+        group = groupMode.name,
+        showCount = show,
+        layout = layoutMode.name,
+        columnsPortrait = portrait,
+        columnsLandscape = landscape,
+        showFileName = names,
+        filter = kinds,
+        shortcuts = actions,
+        randomSeed = seed,
+    )
+}
+
+private fun requireColumns(value: Int, reason: String): Int {
+    if (value !in AlbumHomePreferences.MIN_COLUMNS..AlbumHomePreferences.MAX_COLUMNS) {
+        throw BackupCorruptException(reason)
+    }
+    return value
+}
+
+private fun requireSeed(value: Long, reason: String): Long {
+    if (value < 0L) throw BackupCorruptException(reason)
+    return value
 }
 
 fun encodeViewerTransfer(prefs: ViewerPrefs): ByteArray {

@@ -43,13 +43,21 @@ import org.fossify.gallery.next.backup.decodeContentSortTransfer
 import org.fossify.gallery.next.backup.decodeDiagnosticsTransfer
 import org.fossify.gallery.next.backup.decodeFavoriteFolders
 import org.fossify.gallery.next.backup.decodeFavoriteMedia
+import org.fossify.gallery.next.backup.decodeFavoriteFolderView
+import org.fossify.gallery.next.backup.decodeFolderState
+import org.fossify.gallery.next.backup.decodePhotoConfigs
 import org.fossify.gallery.next.backup.decodeViewerTransfer
 import org.fossify.gallery.next.backup.encodeKind
 import org.fossify.gallery.next.backup.exportContentSortLocations
 import org.fossify.gallery.next.backup.favoriteFoldersFromStore
+import org.fossify.gallery.next.backup.folderStateFromStore
 import org.fossify.gallery.next.backup.importContentSortLocations
 import org.fossify.gallery.next.backup.parseTransferBytes
 import org.fossify.gallery.next.backup.scopedTo
+import org.fossify.gallery.next.backup.selecting
+import org.fossify.gallery.next.backup.toFolderUserState
+import org.fossify.gallery.next.backup.toPhotoConfigs
+import org.fossify.gallery.next.browse.AlbumLayout
 import org.fossify.gallery.next.backup.wrapAppLanguage
 import org.fossify.gallery.next.files.MediaChange
 import org.fossify.gallery.next.security.BiometricAuthenticator
@@ -406,6 +414,10 @@ class SettingsActivity : FragmentActivity() {
                 exportTextLauncher.launch(TransferKind.FavoriteMedia.entryName)
             TransferPickCategory.FavoriteFolders ->
                 exportJsonLauncher.launch(TransferKind.FavoriteFolders.entryName)
+            TransferPickCategory.FolderState ->
+                exportJsonLauncher.launch(TransferKind.FolderState.entryName)
+            TransferPickCategory.PhotoConfigs ->
+                exportJsonLauncher.launch(TransferKind.PhotoConfigs.entryName)
             TransferPickCategory.Settings ->
                 exportZipLauncher.launch("gallery-settings.zip")
         }
@@ -431,6 +443,7 @@ class SettingsActivity : FragmentActivity() {
         val album = runtime.albumHomePreferences.prefs.first()
         val viewer = runtime.viewerPreferences.prefs.first()
         val favorites = runtime.favoriteStore.state.value
+        val favoriteFolderView = runtime.favoriteFolderPreferences.prefs.first()
         return TransferSnapshot(
             favoriteMedia = favorites.files.toList(),
             favoriteFolders = favoriteFoldersFromStore(favorites.folderEntries()),
@@ -438,9 +451,17 @@ class SettingsActivity : FragmentActivity() {
             navSlots = album.navSlots,
             albumSort = album.sort,
             albumSortDescending = album.sortDescending,
+            albumLayout = album.layout,
+            albumColumnsPortrait = album.columnsPortrait,
+            albumColumnsLandscape = album.columnsLandscape,
+            albumRandomSeed = album.randomSeed,
             contentSort = runtime.contentViewDataStore.exportContentSortLocations(),
             viewer = viewer,
             diagnosticsEnabled = runtime.appSettingsStore.state.value.diagnosticsEnabled,
+            favoriteFolderView = favoriteFolderView,
+            folderState = folderStateFromStore(runtime.folderUserStore.state.value),
+            photoConfigs = runtime.photoConfigStore.configs.value,
+            photoConfigLastOpenedId = runtime.photoConfigStore.lastOpenedId.value,
         )
     }
 
@@ -490,7 +511,7 @@ class SettingsActivity : FragmentActivity() {
         }
     }
 
-    private fun confirmImport() {
+    private fun confirmImport(selected: Set<TransferKind>) {
         val bytes = pendingImport ?: return
         val name = pendingImportName
         val scope = pendingImportScope
@@ -498,13 +519,14 @@ class SettingsActivity : FragmentActivity() {
         pendingImportName = null
         pendingImportScope = null
         importPreview = null
+        if (selected.isEmpty()) return
         val languageBefore = runtime.appSettingsStore.state.value.resolvedLanguage()
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 val parsed = parseTransferBytes(bytes, name)
                 val scoped = if (scope == null) parsed else parsed.scopedTo(scope)
                     ?: return@withContext TransferApplyResult.Failure("empty")
-                applyTransferEntries(scoped.entries) { kind, entryBytes ->
+                applyTransferEntries(scoped.selecting(selected)) { kind, entryBytes ->
                     applyTransferKind(kind, entryBytes)
                 }
             }
@@ -544,13 +566,20 @@ class SettingsActivity : FragmentActivity() {
             }
             TransferKind.Browse -> {
                 val transfer = decodeBrowseTransfer(bytes)
-                runtime.albumHomePreferences.setNavSlots(browseNavSlots(transfer))
                 val (sort, descending) = browseAlbumSort(transfer)
-                runtime.albumHomePreferences.setSort(sort, descending)
+                val layout = transfer.layout?.let { runCatching { AlbumLayout.valueOf(it) }.getOrNull() }
+                runtime.albumHomePreferences.importTransfer(
+                    navSlots = browseNavSlots(transfer),
+                    sort = sort,
+                    descending = descending,
+                    layout = layout,
+                    columnsPortrait = transfer.columnsPortrait,
+                    columnsLandscape = transfer.columnsLandscape,
+                    randomSeed = transfer.randomSeed,
+                )
             }
             TransferKind.ContentSort -> {
-                val transfer = decodeContentSortTransfer(bytes)
-                runtime.contentViewDataStore.importContentSortLocations(transfer.locations)
+                runtime.contentViewDataStore.importContentSortLocations(decodeContentSortTransfer(bytes))
             }
             TransferKind.Viewer -> {
                 val prefs = decodeViewerTransfer(bytes)
@@ -558,6 +587,16 @@ class SettingsActivity : FragmentActivity() {
             }
             TransferKind.Diagnostics -> {
                 runtime.appSettingsStore.setDiagnosticsEnabled(decodeDiagnosticsTransfer(bytes))
+            }
+            TransferKind.FavoriteFolderView -> {
+                runtime.favoriteFolderPreferences.replace(decodeFavoriteFolderView(bytes))
+            }
+            TransferKind.FolderState -> {
+                runtime.folderUserStore.replace(decodeFolderState(bytes).toFolderUserState())
+            }
+            TransferKind.PhotoConfigs -> {
+                val transfer = decodePhotoConfigs(bytes)
+                runtime.photoConfigStore.replace(transfer.toPhotoConfigs(), transfer.lastOpenedId)
             }
         }
     }

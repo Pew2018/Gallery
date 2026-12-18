@@ -36,6 +36,14 @@ class FavoriteFolderPreferences(
         dataStore.edit { it[KEY_COLUMNS_LANDSCAPE] = columns.coerceIn(MIN_COLUMNS, MAX_COLUMNS) }
     }
 
+    suspend fun replace(prefs: FavoriteFolderPrefs) {
+        dataStore.edit {
+            it[KEY_LAYOUT] = prefs.layout.name
+            it[KEY_COLUMNS_PORTRAIT] = prefs.columnsPortrait.coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+            it[KEY_COLUMNS_LANDSCAPE] = prefs.columnsLandscape.coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+        }
+    }
+
     companion object {
         const val DATASTORE_NAME = "favorite_folder_view"
         const val MIN_COLUMNS = 2
