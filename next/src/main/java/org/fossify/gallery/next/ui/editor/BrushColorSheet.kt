@@ -1,5 +1,6 @@
 package org.fossify.gallery.next.ui.editor
 
+import androidx.compose.material.MaterialTheme as M2MaterialTheme
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,6 +63,7 @@ import org.fossify.gallery.next.editor.brushContentOn
 import org.fossify.gallery.next.editor.formatBrushHex
 import org.fossify.gallery.next.editor.hsvToArgb
 import org.fossify.gallery.next.editor.parseBrushHex
+import org.fossify.gallery.next.ui.M2Tokens
 import org.fossify.gallery.next.ui.appSheetContainerColor
 import org.fossify.gallery.next.ui.appSheetDragHandle
 import org.fossify.gallery.next.ui.appSheetShape
@@ -353,8 +355,16 @@ private fun HexField(value: String, onValueChange: (String) -> Unit) {
         ) {
             Text(
                 text = stringResource(R.string.edit_color_hex),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = if (material2) {
+                    M2MaterialTheme.typography.body2
+                } else {
+                    MaterialTheme.typography.labelMedium
+                },
+                color = if (material2) {
+                    M2MaterialTheme.colors.onSurface.copy(alpha = M2Tokens.EmphasisMedium)
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
             )
             Spacer(modifier = Modifier.width(12.dp))
             BasicTextField(
@@ -364,11 +374,19 @@ private fun HexField(value: String, onValueChange: (String) -> Unit) {
                     onValueChange("#$digits")
                 },
                 singleLine = true,
-                textStyle = MaterialTheme.typography.titleMedium.copy(
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = 1.sp,
-                ),
+                textStyle = if (material2) {
+                    M2MaterialTheme.typography.subtitle1.copy(
+                        color = M2MaterialTheme.colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = 1.sp,
+                    )
+                } else {
+                    MaterialTheme.typography.titleMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = 1.sp,
+                    )
+                },
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Characters,

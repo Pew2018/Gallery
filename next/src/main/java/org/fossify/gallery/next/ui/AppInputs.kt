@@ -1,7 +1,6 @@
 package org.fossify.gallery.next.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
@@ -33,9 +32,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -59,6 +63,7 @@ fun AppOutlinedTextField(
     enabled: Boolean = true,
     readOnly: Boolean = false,
     label: @Composable (() -> Unit)? = null,
+    placeholder: @Composable (() -> Unit)? = null,
     isError: Boolean = false,
     singleLine: Boolean = false,
     visualTransformation: VisualTransformation = VisualTransformation.None,
@@ -71,7 +76,6 @@ fun AppOutlinedTextField(
         var focused by remember { mutableStateOf(false) }
         val hasLabel = label != null
         val floating = hasLabel && (focused || value.isNotEmpty())
-        val shape = RoundedCornerShape(M2Tokens.Corner)
         val borderColor = when {
             isError -> m2Colors.error
             !enabled -> m2Colors.onSurface.copy(alpha = 0.12f)
@@ -91,13 +95,31 @@ fun AppOutlinedTextField(
         }
         // Draw the MD2 4dp outlined field directly on BasicTextField instead of the M2
         // material OutlinedTextField, which crashed when composed on the config editor.
+        // MD2: 1dp outline at rest, 2dp when focused, resting label 16sp / floating 12sp.
+        val outlineWidth = if (focused) 2.dp else 1.dp
+        val placeholderColor = if (enabled) {
+            m2Colors.onSurface.copy(alpha = M2Tokens.EmphasisMedium)
+        } else {
+            m2Colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
+        }
         Column(modifier = modifier) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
                     .onFocusChanged { focused = it.isFocused }
-                    .border(1.dp, borderColor, shape),
+                    // Draw the outline behind the content so the floating label's surface
+                    // background cuts a clean notch instead of the stroke crossing the text.
+                    .drawBehind {
+                        val stroke = outlineWidth.toPx()
+                        drawRoundRect(
+                            color = borderColor,
+                            topLeft = Offset(stroke / 2f, stroke / 2f),
+                            size = Size(size.width - stroke, size.height - stroke),
+                            cornerRadius = CornerRadius(M2Tokens.Corner.toPx()),
+                            style = Stroke(stroke),
+                        )
+                    },
             ) {
                 BasicTextField(
                     value = value,
@@ -124,6 +146,15 @@ fun AppOutlinedTextField(
                                     LocalTextStyle provides M2MaterialTheme.typography.body1,
                                 ) {
                                     label()
+                                }
+                            } else if (placeholder != null && value.isEmpty()) {
+                                // With a floating label the placeholder sits in the input
+                                // line; without a label it is the only hint for the field.
+                                CompositionLocalProvider(
+                                    LocalContentColor provides placeholderColor,
+                                    LocalTextStyle provides M2MaterialTheme.typography.body1,
+                                ) {
+                                    placeholder()
                                 }
                             }
                             innerTextField()
@@ -171,6 +202,7 @@ fun AppOutlinedTextField(
         enabled = enabled,
         readOnly = readOnly,
         label = label,
+        placeholder = placeholder,
         isError = isError,
         singleLine = singleLine,
         visualTransformation = visualTransformation,

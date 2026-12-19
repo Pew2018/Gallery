@@ -567,7 +567,6 @@
     <string name="viewer_video_unmute">Bật tiếng</string>
     <string name="viewer_video_loop">Phát lặp lại</string>
     <string name="viewer_video_loop_off">Tắt lặp lại</string>
-    <string name="settings_media_background_hint">Nền tối chỉ áp dụng khi xem ảnh và video toàn màn hình; album và danh sách vẫn theo chủ đề.</string>
     <string name="selection_scope_media">Đã chọn %1$d</string>
     <string name="selection_scope_folder">Đã chọn %1$d thư mục</string>
     <string name="selection_summary_mixed">%1$d ảnh · %2$d video</string>
@@ -699,6 +698,9 @@
     <string name="m2_theme_preset_material_light_green">Xanh lá nhạt</string>
     <string name="settings_floating_bottom_bar">Thanh dưới nổi</string>
     <string name="settings_floating_bottom_bar_summary">Dùng thanh nổi M3; tắt để dùng thanh điều hướng sát đáy</string>
+    <string name="edit_date_year">Năm</string>
+    <string name="edit_date_month">Tháng</string>
+    <string name="edit_date_day">Ngày</string>
     <string-array name="ui_mode_night">
         <item>Theo hệ thống</item>
         <item>Sáng</item>

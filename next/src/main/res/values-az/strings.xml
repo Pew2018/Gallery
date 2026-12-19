@@ -567,7 +567,6 @@
     <string name="viewer_video_unmute">Səsi aç</string>
     <string name="viewer_video_loop">Təkrar oxut</string>
     <string name="viewer_video_loop_off">Təkrarı söndür</string>
-    <string name="settings_media_background_hint">Tünd fon yalnız tam ekran foto və video baxışına tətbiq olunur; albomlar və siyahılar temaya uyğun qalır.</string>
     <string name="selection_scope_media">%1$d seçildi</string>
     <string name="selection_scope_folder">%1$d qovluq seçildi</string>
     <string name="selection_summary_mixed">%1$d foto · %2$d video</string>
@@ -699,6 +698,9 @@
     <string name="m2_theme_preset_material_light_green">Açıq yaşıl</string>
     <string name="settings_floating_bottom_bar">Üzən alt panel</string>
     <string name="settings_floating_bottom_bar_summary">M3 üzən paneli; söndürüldükdə kənara yapışıq alt naviqasiya paneli</string>
+    <string name="edit_date_year">İl</string>
+    <string name="edit_date_month">Ay</string>
+    <string name="edit_date_day">Gün</string>
     <string-array name="ui_mode_night">
         <item>Sistem kimi</item>
         <item>İşıq</item>

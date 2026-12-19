@@ -588,7 +588,6 @@
     <string name="viewer_video_unmute">Включить звук</string>
     <string name="viewer_video_loop">Повторять</string>
     <string name="viewer_video_loop_off">Не повторять</string>
-    <string name="settings_media_background_hint">Тёмный фон применяется при полноэкранном просмотре фото и видео; альбомы и списки следуют теме.</string>
     <string name="selection_scope_media">Выбрано %1$d</string>
     <string name="selection_scope_folder">Выбрано папок: %1$d</string>
     <string name="selection_summary_mixed">Фото: %1$d · Видео: %2$d</string>
@@ -726,6 +725,9 @@
     <string name="m2_theme_preset_material_light_green">Светло-зелёный</string>
     <string name="settings_floating_bottom_bar">Плавающая нижняя панель</string>
     <string name="settings_floating_bottom_bar_summary">Плавающая M3-панель; выключите для закреплённой нижней навигации</string>
+    <string name="edit_date_year">Год</string>
+    <string name="edit_date_month">Месяц</string>
+    <string name="edit_date_day">День</string>
     <string-array name="ui_mode_night">
         <item>Как в системе</item>
         <item>Светлая</item>

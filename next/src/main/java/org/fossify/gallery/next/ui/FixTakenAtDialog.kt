@@ -668,10 +668,18 @@ private fun TypedStepM2(
                     'M' -> { next -> onChange(typed.copy(month = next.take(2))) }
                     else -> { next -> onChange(typed.copy(day = next.take(2))) }
                 }
+                val fieldLabel = stringResource(
+                    when (symbol) {
+                        'y' -> R.string.edit_date_year
+                        'M' -> R.string.edit_date_month
+                        else -> R.string.edit_date_day
+                    },
+                )
                 AppOutlinedTextField(
                     value = value,
                     onValueChange = onValueChange,
                     modifier = Modifier.weight(if (symbol == 'y') 1.5f else 1f),
+                    label = { Text(text = fieldLabel) },
                     singleLine = true,
                     isError = typedDay == null,
                     keyboardOptions = KeyboardOptions(

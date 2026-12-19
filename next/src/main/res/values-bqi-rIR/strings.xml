@@ -567,7 +567,6 @@
     <string name="viewer_video_unmute">باصدا کو</string>
     <string name="viewer_video_loop">تکرار پخش</string>
     <string name="viewer_video_loop_off">تکرار نیه</string>
-    <string name="settings_media_background_hint">پرمایهٔ تیره فقط وختی عکس و ویدیو تمام‌صفحه چیده بونه کار می‌گیره؛ آلبوم‌ها و فهرست‌ها همرنگ پوسته می‌مونن</string>
     <string name="selection_scope_media">%1$d انتخاب بوی</string>
     <string name="selection_scope_folder">%1$d پوشه انتخاب بوی</string>
     <string name="selection_summary_mixed">%1$d عکس · %2$d ویدیو</string>
@@ -699,6 +698,9 @@
     <string name="m2_theme_preset_material_light_green">سبز روشن</string>
     <string name="settings_floating_bottom_bar">نوار زیرین شناور</string>
     <string name="settings_floating_bottom_bar_summary">نوار شناور M3؛ خاموش دأبُو ته نوار ناوبری چسبیده به پایین</string>
+    <string name="edit_date_year">سال</string>
+    <string name="edit_date_month">ماه</string>
+    <string name="edit_date_day">روز</string>
     <string-array name="ui_mode_night">
         <item>مثل سیستم</item>
         <item>روشن</item>

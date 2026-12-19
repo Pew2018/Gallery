@@ -567,7 +567,6 @@
     <string name="viewer_video_unmute">শব্দ চালু</string>
     <string name="viewer_video_loop">পুনরাবৃত্তি</string>
     <string name="viewer_video_loop_off">পুনরাবৃত্তি বন্ধ</string>
-    <string name="settings_media_background_hint">গাঢ় পটভূমি শুধু পূর্ণ পর্দায় ছবি ও ভিডিও দেখার সময় প্রযোজ্য; অ্যালবাম ও তালিকা থিম অনুসরণ করে।</string>
     <string name="selection_scope_media">%1$dটি নির্বাচিত</string>
     <string name="selection_scope_folder">%1$dটি ফোল্ডার নির্বাচিত</string>
     <string name="selection_summary_mixed">%1$dটি ছবি · %2$dটি ভিডিও</string>
@@ -699,6 +698,9 @@
     <string name="m2_theme_preset_material_light_green">হালকা সবুজ</string>
     <string name="settings_floating_bottom_bar">ভাসমান নিচের বার</string>
     <string name="settings_floating_bottom_bar_summary">M3 ভাসমান বার; বন্ধ করলে নিচে লেগে থাকা নেভিগেশন বার</string>
+    <string name="edit_date_year">বছর</string>
+    <string name="edit_date_month">মাস</string>
+    <string name="edit_date_day">দিন</string>
     <string-array name="ui_mode_night">
         <item>সিস্টেম অনুযায়ী</item>
         <item>হালকা</item>

@@ -213,14 +213,6 @@ fun AppearanceSettingsPage(
                     showNavigationChevron = true,
                     onSelected = { onMediaBackground(mediaBackgroundModeOf(it)) },
                 )
-                // The matte only covers the full-screen viewer; the grid keeps the
-                // theme surface so text and empty states stay legible.
-                Text(
-                    text = stringResource(R.string.settings_media_background_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
                 SettingsDivider()
                 SettingsSwitchItem(
                     title = stringResource(R.string.settings_scan_bar),

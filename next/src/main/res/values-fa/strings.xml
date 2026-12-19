@@ -567,7 +567,6 @@
     <string name="viewer_video_unmute">باصدا</string>
     <string name="viewer_video_loop">پخش تکرارشونده</string>
     <string name="viewer_video_loop_off">بدون تکرار</string>
-    <string name="settings_media_background_hint">پس‌زمینهٔ تیره فقط در نمایش تمام‌صفحهٔ عکس و ویدیو اعمال می‌شود؛ آلبوم‌ها و فهرست‌ها مطابق پوسته می‌مانند.</string>
     <string name="selection_scope_media">%1$d انتخاب‌شده</string>
     <string name="selection_scope_folder">%1$d پوشه انتخاب‌شده</string>
     <string name="selection_summary_mixed">%1$d عکس · %2$d ویدیو</string>
@@ -699,6 +698,9 @@
     <string name="m2_theme_preset_material_light_green">سبز روشن</string>
     <string name="settings_floating_bottom_bar">نوار پایین شناور</string>
     <string name="settings_floating_bottom_bar_summary">نوار شناور M3؛ برای نوار ناوبری چسبیده به پایین خاموش کنید</string>
+    <string name="edit_date_year">سال</string>
+    <string name="edit_date_month">ماه</string>
+    <string name="edit_date_day">روز</string>
     <string-array name="ui_mode_night">
         <item>مثل سیستم</item>
         <item>روشن</item>

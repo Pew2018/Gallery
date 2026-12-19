@@ -574,7 +574,6 @@
     <string name="viewer_video_unmute">Unmute</string>
     <string name="viewer_video_loop">Loop</string>
     <string name="viewer_video_loop_off">Loop off</string>
-    <string name="settings_media_background_hint">Dark backgrounds apply to full-screen photos and videos; albums and lists keep the theme.</string>
     <string name="selection_scope_media">Selected %1$d</string>
     <string name="selection_scope_folder">Selected %1$d folders</string>
     <string name="selection_summary_mixed">%1$d photos · %2$d videos</string>
@@ -708,6 +707,9 @@
     <string name="m2_theme_preset_material_light_green">Light Green</string>
     <string name="settings_floating_bottom_bar">Floating bottom bar</string>
     <string name="settings_floating_bottom_bar_summary">Use the floating M3 pill bar; turn off for a docked bottom navigation bar</string>
+    <string name="edit_date_year">Year</string>
+    <string name="edit_date_month">Month</string>
+    <string name="edit_date_day">Day</string>
     <string-array name="ui_mode_night">
         <item>Follow system</item>
         <item>Light</item>

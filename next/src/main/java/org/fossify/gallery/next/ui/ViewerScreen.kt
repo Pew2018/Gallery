@@ -1539,7 +1539,7 @@ fun ViewerScreen(
                         painter = rememberVectorPainter(Icons.Outlined.Delete),
                         label = stringResource(R.string.action_delete),
                         enabled = chromeInteractive,
-                        contentColor = chromeScheme.onSurfaceVariant,
+                        contentColor = chromeContent,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                         onClick = {
                             val id = session.ids.getOrNull(

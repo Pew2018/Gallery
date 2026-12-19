@@ -488,7 +488,7 @@ private fun CredentialSetup(
                         style = MaterialTheme.typography.bodyLarge,
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    PinForm(resetKey = reset, confirm = confirming) { pin ->
+                    PinForm(resetKey = reset) { pin ->
                         if (!isValidPin(pin)) {
                             error = invalidPin
                             return@PinForm
@@ -591,7 +591,6 @@ private fun CredentialSetup(
 @Composable
 private fun PinForm(
     resetKey: Int,
-    confirm: Boolean,
     enabled: Boolean = true,
     onSubmit: (String) -> Unit,
 ) {
@@ -606,13 +605,6 @@ private fun PinForm(
         singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-        label = {
-            Text(
-                text = stringResource(
-                    if (confirm) R.string.security_pin_confirm else R.string.security_pin_hint,
-                ),
-            )
-        },
     )
     Spacer(modifier = Modifier.height(12.dp))
     AppButton(

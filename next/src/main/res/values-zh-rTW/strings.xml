@@ -567,7 +567,6 @@
     <string name="viewer_video_unmute">取消靜音</string>
     <string name="viewer_video_loop">循環播放</string>
     <string name="viewer_video_loop_off">關閉循環</string>
-    <string name="settings_media_background_hint">深色背景用於全螢幕檢視照片和影片；相簿與清單仍跟隨主題</string>
     <string name="selection_scope_media">已選 %1$d 項</string>
     <string name="selection_scope_folder">已選 %1$d 個資料夾</string>
     <string name="selection_summary_mixed">%1$d 張相片 · %2$d 部影片</string>
@@ -699,6 +698,9 @@
     <string name="m2_theme_preset_material_light_green">淺綠</string>
     <string name="settings_floating_bottom_bar">懸浮底欄</string>
     <string name="settings_floating_bottom_bar_summary">使用 M3 懸浮膠囊底欄；關閉後改用貼邊的底部導覽列</string>
+    <string name="edit_date_year">年</string>
+    <string name="edit_date_month">月</string>
+    <string name="edit_date_day">日</string>
     <string-array name="ui_mode_night">
         <item>跟隨系統</item>
         <item>淺色</item>

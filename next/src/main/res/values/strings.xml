@@ -567,7 +567,6 @@
     <string name="viewer_video_unmute">取消静音</string>
     <string name="viewer_video_loop">循环播放</string>
     <string name="viewer_video_loop_off">关闭循环</string>
-    <string name="settings_media_background_hint">深色背景用于全屏查看照片和视频；相册与列表仍跟随主题</string>
     <string name="selection_scope_media">已选 %1$d 项</string>
     <string name="selection_scope_folder">已选 %1$d 个文件夹</string>
     <string name="selection_summary_mixed">%1$d 张图片 · %2$d 个视频</string>
@@ -699,4 +698,7 @@
     <string name="m2_theme_preset_material_light_green">浅绿</string>
     <string name="settings_floating_bottom_bar">悬浮底栏</string>
     <string name="settings_floating_bottom_bar_summary">使用 M3 悬浮胶囊底栏；关闭后改用贴边的底部导航栏</string>
+    <string name="edit_date_year">年</string>
+    <string name="edit_date_month">月</string>
+    <string name="edit_date_day">日</string>
 </resources>

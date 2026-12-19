@@ -602,7 +602,6 @@
     <string name="viewer_video_unmute">إلغاء كتم الصوت</string>
     <string name="viewer_video_loop">تكرار التشغيل</string>
     <string name="viewer_video_loop_off">إيقاف التكرار</string>
-    <string name="settings_media_background_hint">تُطبَّق الخلفية الداكنة على عرض الصور والفيديو بملء الشاشة فقط؛ تبقى الألبومات والقوائم حسب السمة.</string>
     <string name="selection_scope_media">%1$d محدَّد</string>
     <string name="selection_scope_folder">%1$d مجلد محدَّد</string>
     <string name="selection_summary_mixed">%1$d صورة · %2$d فيديو</string>
@@ -744,6 +743,9 @@
     <string name="m2_theme_preset_material_light_green">أخضر فاتح</string>
     <string name="settings_floating_bottom_bar">شريط سفلي عائم</string>
     <string name="settings_floating_bottom_bar_summary">استخدم شريط M3 العائم؛ أوقفه لاستخدام شريط تنقّل ملتصق بالأسفل</string>
+    <string name="edit_date_year">سنة</string>
+    <string name="edit_date_month">شهر</string>
+    <string name="edit_date_day">يوم</string>
     <string-array name="ui_mode_night">
         <item>حسب النظام</item>
         <item>فاتح</item>
