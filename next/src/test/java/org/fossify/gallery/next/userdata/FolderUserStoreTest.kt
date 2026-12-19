@@ -128,6 +128,29 @@ class FolderUserStoreTest {
     }
 
     @Test
+    fun unhideRemovesOnlyTheDirectPathAndPersists() {
+        val dir = temp.newFolder("userdata-unhide")
+        val store = FileFolderUserStore(dir)
+        store.setHidden(
+            listOf("/sdcard/Trip", "/sdcard/Trip/keep.jpg", "/sdcard/Parent", "/sdcard/Other"),
+            hidden = true,
+        )
+
+        store.setHidden(listOf("/sdcard/Trip"), hidden = false)
+        store.setHidden(listOf("/sdcard/Parent/Child"), hidden = false)
+
+        val reloaded = FileFolderUserStore(dir)
+        assertFalse(reloaded.isHidden("/sdcard/Trip"))
+        assertTrue(reloaded.isHidden("/sdcard/Trip/keep.jpg"))
+        assertTrue(reloaded.isHidden("/sdcard/Parent/Child"))
+        assertTrue(reloaded.isHidden("/sdcard/Other"))
+        assertEquals(
+            setOf("/sdcard/Trip/keep.jpg", "/sdcard/Parent", "/sdcard/Other"),
+            reloaded.state.value.hiddenPaths,
+        )
+    }
+
+    @Test
     fun clearingAllFieldsRemovesRecord() {
         val store = MemoryFolderUserStore()
         store.setPinned("/a", true)

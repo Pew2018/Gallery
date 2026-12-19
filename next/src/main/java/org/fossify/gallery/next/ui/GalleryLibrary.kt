@@ -378,6 +378,12 @@ internal fun GalleryLibrary(
                         if (change is MediaChange.Exclude || change is MediaChange.Unexclude) {
                             runtime.repository.refresh()
                         }
+                        if (change is MediaChange.Hide || change is MediaChange.Unhide) {
+                            // Hidden folders show as missing on the home screen; the index
+                            // generation does not change for a user-table hide, so refresh
+                            // the widgets here or a restored folder stays missing until a scan.
+                            FolderWidgetProvider.refreshAll(activity)
+                        }
                     }
                     else -> {
                         // Captured before the patch: a directory delete removes its children
@@ -1325,10 +1331,15 @@ internal fun GalleryLibrary(
                                 }
                             }
                         },
+                        hiddenPaths = userState.hiddenPaths,
                         onHideAlbum = { album -> dispatch(MediaChange.Hide(listOf(album.path))) },
+                        onUnhideAlbum = { album -> dispatch(MediaChange.Unhide(listOf(album.path))) },
                         onExcludeAlbum = { album -> requestChange(MediaChange.Exclude(listOf(album.path))) },
                         onHideAlbums = { paths ->
                             if (paths.isNotEmpty()) dispatch(MediaChange.Hide(paths))
+                        },
+                        onUnhideAlbums = { paths ->
+                            if (paths.isNotEmpty()) dispatch(MediaChange.Unhide(paths))
                         },
                         onExcludeAlbums = { paths ->
                             if (paths.isNotEmpty()) requestChange(MediaChange.Exclude(paths))

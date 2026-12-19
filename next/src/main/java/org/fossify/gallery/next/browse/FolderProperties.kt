@@ -26,7 +26,7 @@ fun folderPropertiesView(
         count = album.count,
         modifiedAt = album.modifiedAt,
         sizeBytes = album.sizeBytes,
-        hidden = path in hiddenPaths,
+        hidden = isDirectlyHiddenFolder(path, hiddenPaths),
         excluded = excluded,
     )
 }

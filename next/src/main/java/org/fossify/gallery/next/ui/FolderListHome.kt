@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -90,6 +91,8 @@ import org.fossify.gallery.next.browse.SelectionScope
 import org.fossify.gallery.next.browse.SelectionState
 import org.fossify.gallery.next.browse.SelectionSummary
 import org.fossify.gallery.next.browse.folderSelectionActions
+import org.fossify.gallery.next.browse.isDirectlyHiddenFolder
+import org.fossify.gallery.next.browse.splitHiddenSelectedFolders
 import org.fossify.gallery.next.browse.paintRun
 import org.fossify.gallery.next.browse.runBetween
 import org.fossify.gallery.next.browse.noSelection
@@ -123,11 +126,18 @@ fun FolderListHome(
     onSetColumnsPortrait: (Int) -> Unit,
     onSetColumnsLandscape: (Int) -> Unit,
     onOpenFolder: (PresentedAlbum) -> Unit,
+    /**
+     * Stored hidden paths, not the reveal-filtered set: while hidden items are temporarily
+     * shown the album list still offers unhide only for paths stored on their own.
+     */
+    hiddenPaths: Set<String> = emptySet(),
     recycleRoot: String? = null,
     onHideAlbum: (PresentedAlbum) -> Unit = {},
+    onUnhideAlbum: (PresentedAlbum) -> Unit = {},
     onExcludeAlbum: (PresentedAlbum) -> Unit = {},
     /** Hide or exclude every selected album in one step. The recycle bin is never included. */
     onHideAlbums: (List<String>) -> Unit = {},
+    onUnhideAlbums: (List<String>) -> Unit = {},
     onExcludeAlbums: (List<String>) -> Unit = {},
     onDeleteAlbum: (PresentedAlbum) -> Unit = {},
     onDeleteEmptyFolder: (PresentedAlbum) -> Unit = {},
@@ -288,10 +298,12 @@ fun FolderListHome(
                     album = selectedFolders.singleOrNull(),
                     customOrder = prefs.sort == AlbumSortMode.Custom,
                     recycleRoot = recycleRoot,
+                    hiddenPaths = hiddenPaths,
                     actions = AlbumRowActions(
                         onTogglePin = onTogglePin,
                         onMoveCustom = onMoveCustom,
                         onHideAlbum = onHideAlbum,
+                        onUnhideAlbum = onUnhideAlbum,
                         onExcludeAlbum = onExcludeAlbum,
                         onProperties = { propertiesAlbum = it },
                         onDeleteEmpty = onDeleteEmptyFolder,
@@ -300,7 +312,9 @@ fun FolderListHome(
                 ) + multiAlbumRows(
                     albums = selectedFolders,
                     recycleRoot = recycleRoot,
+                    hiddenPaths = hiddenPaths,
                     onHide = onHideAlbums,
+                    onUnhide = onUnhideAlbums,
                     onExclude = onExcludeAlbums,
                     onDone = closeMenu,
                 )
@@ -1037,6 +1051,7 @@ internal class AlbumRowActions(
     val onTogglePin: (PresentedAlbum) -> Unit = {},
     val onMoveCustom: (PresentedAlbum, Int) -> Unit = { _, _ -> },
     val onHideAlbum: (PresentedAlbum) -> Unit = {},
+    val onUnhideAlbum: (PresentedAlbum) -> Unit = {},
     val onExcludeAlbum: (PresentedAlbum) -> Unit = {},
     val onProperties: (PresentedAlbum) -> Unit = {},
     val onDeleteEmpty: (PresentedAlbum) -> Unit = {},
@@ -1047,6 +1062,7 @@ internal fun singleAlbumRows(
     album: PresentedAlbum?,
     customOrder: Boolean,
     recycleRoot: String?,
+    hiddenPaths: Set<String> = emptySet(),
     actions: AlbumRowActions,
     /** Closes the overflow menu, then runs [followUp] after the popup window is gone. */
     onDone: (followUp: () -> Unit) -> Unit,
@@ -1054,6 +1070,10 @@ internal fun singleAlbumRows(
     if (album == null) return emptyList()
     // The recycle bin is a system folder: none of these apply to it.
     if (recycleRoot != null && album.path == recycleRoot) return emptyList()
+    // While hidden items are temporarily shown, a directly hidden album offers unhide in
+    // place of hide. A folder hidden only through an ancestor is left on hide: removing its
+    // own path would do nothing, and removing the ancestor would expose siblings.
+    val directlyHidden = isDirectlyHiddenFolder(album.path, hiddenPaths)
     return buildList {
         add(
             SelectionMenuRow(
@@ -1081,11 +1101,19 @@ internal fun singleAlbumRows(
             )
         }
         add(
-            SelectionMenuRow(
-                label = stringResource(R.string.album_hide),
-                icon = Icons.Filled.VisibilityOff,
-                onClick = { onDone { actions.onHideAlbum(album) } },
-            ),
+            if (directlyHidden) {
+                SelectionMenuRow(
+                    label = stringResource(R.string.action_unhide),
+                    icon = Icons.Filled.Visibility,
+                    onClick = { onDone { actions.onUnhideAlbum(album) } },
+                )
+            } else {
+                SelectionMenuRow(
+                    label = stringResource(R.string.album_hide),
+                    icon = Icons.Filled.VisibilityOff,
+                    onClick = { onDone { actions.onHideAlbum(album) } },
+                )
+            },
         )
         add(
             SelectionMenuRow(
@@ -1116,32 +1144,52 @@ internal fun singleAlbumRows(
 }
 
 /**
- * Hide and exclude for a multi-folder selection.
+ * Hide, unhide and exclude for a multi-folder selection.
  *
  * One folder already gets these from [singleAlbumRows]. The recycle bin is a system
  * folder and is left out; if it was the only remaining path, the rows are omitted.
+ * Unhide only carries the directly hidden paths: the stored set is the only thing
+ * [MediaChange.Unhide] removes, and an ancestor path stays untouched.
  */
 @Composable
 internal fun multiAlbumRows(
     albums: List<PresentedAlbum>,
     recycleRoot: String?,
+    hiddenPaths: Set<String> = emptySet(),
     onHide: (List<String>) -> Unit,
+    onUnhide: (List<String>) -> Unit,
     onExclude: (List<String>) -> Unit,
     onDone: (followUp: () -> Unit) -> Unit,
 ): List<SelectionMenuRow> {
     if (albums.size < 2) return emptyList()
     val paths = albums.map { it.path }.filter { recycleRoot == null || it != recycleRoot }
     if (paths.isEmpty()) return emptyList()
-    return listOf(
-        SelectionMenuRow(
-            label = stringResource(R.string.album_hide),
-            icon = Icons.Filled.VisibilityOff,
-            onClick = { onDone { onHide(paths) } },
-        ),
-        SelectionMenuRow(
-            label = stringResource(R.string.album_exclude),
-            icon = Icons.Filled.Block,
-            onClick = { onDone { onExclude(paths) } },
-        ),
-    )
+    val split = splitHiddenSelectedFolders(paths, hiddenPaths)
+    return buildList {
+        if (split.other.isNotEmpty()) {
+            add(
+                SelectionMenuRow(
+                    label = stringResource(R.string.album_hide),
+                    icon = Icons.Filled.VisibilityOff,
+                    onClick = { onDone { onHide(paths) } },
+                ),
+            )
+        }
+        if (split.directlyHidden.isNotEmpty()) {
+            add(
+                SelectionMenuRow(
+                    label = stringResource(R.string.action_unhide),
+                    icon = Icons.Filled.Visibility,
+                    onClick = { onDone { onUnhide(split.directlyHidden) } },
+                ),
+            )
+        }
+        add(
+            SelectionMenuRow(
+                label = stringResource(R.string.album_exclude),
+                icon = Icons.Filled.Block,
+                onClick = { onDone { onExclude(paths) } },
+            ),
+        )
+    }
 }
