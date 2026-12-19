@@ -1,19 +1,55 @@
 package org.fossify.gallery.next.ui
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Dialog
+import org.fossify.gallery.next.ui.settings.LocalThemeStyle
+import org.fossify.gallery.next.ui.settings.ThemeStyle
+import java.text.DateFormatSymbols
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import androidx.compose.material.MaterialTheme as M2MaterialTheme
+import androidx.compose.material.Surface as M2Surface
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DisplayMode
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -79,6 +115,45 @@ fun FixTakenAtDialog(
     val typedDay = typed.toUtcDay()
     val pickedDay = if (typing) typedDay else dateState.selectedDateMillis
 
+    if (LocalThemeStyle.current == ThemeStyle.Material2) {
+        FixTakenAtDialogM2(
+            typing = typing,
+            pickingTime = pickingTime,
+            typed = typed,
+            typedDay = typedDay,
+            pickedDay = pickedDay,
+            selectedDay = dateState.selectedDateMillis,
+            onTypedChange = { typed = it },
+            onSelectDay = { dateState.selectedDateMillis = it },
+            onToggleTyping = {
+                if (typing) {
+                    typedDay?.let { dateState.selectedDateMillis = it }
+                } else {
+                    dateState.selectedDateMillis?.let { typed = TypedDate.fromUtcDay(it) }
+                }
+                typing = !typing
+            },
+            onBackToCalendar = { pickingTime = false },
+            timeState = timeState,
+            setModifiedTime = setModifiedTime,
+            onSetModifiedTime = { setModifiedTime = it },
+            onDismiss = onDismiss,
+            onConfirm = {
+                if (!pickingTime) {
+                    pickingTime = true
+                } else {
+                    val day = pickedDay
+                    if (day != null) {
+                        onApply(
+                            combine(day, timeState.hour, timeState.minute, zone),
+                            setModifiedTime,
+                        )
+                    }
+                }
+            },
+        )
+        return
+    }
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
@@ -300,6 +375,473 @@ private fun ClockStep(
             AppSwitch(checked = setModifiedTime, onCheckedChange = onSetModifiedTime)
         }
     }
+}
+
+@Composable
+private fun FixTakenAtDialogM2(
+    typing: Boolean,
+    pickingTime: Boolean,
+    typed: TypedDate,
+    typedDay: Long?,
+    pickedDay: Long?,
+    selectedDay: Long?,
+    onTypedChange: (TypedDate) -> Unit,
+    onSelectDay: (Long) -> Unit,
+    onToggleTyping: () -> Unit,
+    onBackToCalendar: () -> Unit,
+    timeState: TimePickerState,
+    setModifiedTime: Boolean,
+    onSetModifiedTime: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val m2 = M2MaterialTheme.colors
+    val actionLabel = when {
+        pickingTime -> stringResource(R.string.search_back)
+        typing -> stringResource(R.string.search_back)
+        else -> stringResource(R.string.action_fix_taken_manual)
+    }
+    val action = if (pickingTime) onBackToCalendar else onToggleTyping
+    Dialog(onDismissRequest = onDismiss) {
+        M2Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(min = 280.dp, max = 420.dp),
+            shape = RoundedCornerShape(4.dp),
+            color = m2.surface,
+            elevation = 24.dp,
+        ) {
+            M2LayerLocals {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 24.dp, end = 12.dp, top = 8.dp)
+                            .heightIn(min = 52.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_fix_taken),
+                            style = M2MaterialTheme.typography.h6,
+                            color = m2.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AppTextButton(onClick = action) {
+                            Text(text = actionLabel)
+                        }
+                    }
+                    when {
+                        pickingTime -> ClockStepM2(
+                            timeState = timeState,
+                            setModifiedTime = setModifiedTime,
+                            onSetModifiedTime = onSetModifiedTime,
+                        )
+                        typing -> TypedStepM2(
+                            typed = typed,
+                            typedDay = typedDay,
+                            onChange = onTypedChange,
+                        )
+                        else -> CalendarStepM2(
+                            selectedDay = selectedDay ?: pickedDay,
+                            onSelectDay = onSelectDay,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppTextButton(onClick = onDismiss) {
+                            Text(text = stringResource(R.string.album_cancel))
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        AppTextButton(onClick = onConfirm, enabled = pickedDay != null) {
+                            Text(text = stringResource(R.string.action_confirm))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarStepM2(
+    selectedDay: Long?,
+    onSelectDay: (Long) -> Unit,
+) {
+    val zone = remember { TimeZone.getDefault() }
+    val todayUtc = remember(zone) { dayInUtc(localCalendar(System.currentTimeMillis(), zone), zone) }
+    val locale = LocalConfiguration.current.locales[0]
+    val initial = remember { utcParts(selectedDay ?: todayUtc) }
+    var displayMonth by remember { mutableIntStateOf(initial.second) }
+    var displayYear by remember { mutableIntStateOf(initial.first) }
+    LaunchedEffect(selectedDay) {
+        if (selectedDay != null) {
+            val parts = utcParts(selectedDay)
+            displayYear = parts.first
+            displayMonth = parts.second
+        }
+    }
+    val firstDayOfWeek = remember { Calendar.getInstance().firstDayOfWeek }
+    val shortWeekdays = remember(locale) { DateFormatSymbols.getInstance(locale).shortWeekdays }
+    val monthCalendar = remember(displayYear, displayMonth) {
+        Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(displayYear, displayMonth, 1, 0, 0, 0)
+        }
+    }
+    val daysInMonth = monthCalendar.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val leading = (monthCalendar.get(Calendar.DAY_OF_WEEK) - firstDayOfWeek + 7) % 7
+    val cellCount = ((leading + daysInMonth + 6) / 7) * 7
+    val monthTitle = remember(displayYear, displayMonth, locale) {
+        val local = Calendar.getInstance().apply {
+            clear()
+            set(displayYear, displayMonth, 1, 0, 0, 0)
+        }
+        val pattern = DateFormat.getBestDateTimePattern(locale, "MMMMy")
+        SimpleDateFormat(pattern, locale).format(local.time)
+    }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val m2 = M2MaterialTheme.colors
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp)
+                .height(48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIconButton(
+                onClick = {
+                    if (displayMonth == 0) {
+                        displayMonth = 11
+                        displayYear -= 1
+                    } else {
+                        displayMonth -= 1
+                    }
+                },
+            ) {
+                Icon(
+                    imageVector = if (rtl) Icons.Filled.ChevronRight else Icons.Filled.ChevronLeft,
+                    contentDescription = null,
+                )
+            }
+            Text(
+                text = monthTitle,
+                style = MaterialTheme.typography.titleMedium,
+                color = m2.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            AppIconButton(
+                onClick = {
+                    if (displayMonth == 11) {
+                        displayMonth = 0
+                        displayYear += 1
+                    } else {
+                        displayMonth += 1
+                    }
+                },
+            ) {
+                Icon(
+                    imageVector = if (rtl) Icons.Filled.ChevronLeft else Icons.Filled.ChevronRight,
+                    contentDescription = null,
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .height(28.dp),
+        ) {
+            for (i in 0 until 7) {
+                val dow = ((firstDayOfWeek - 1 + i) % 7) + 1
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = shortWeekdays[dow],
+                        style = MaterialTheme.typography.labelSmall,
+                        color = m2.onSurface.copy(alpha = M2Tokens.EmphasisMedium),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            (0 until cellCount).chunked(7).forEach { week ->
+                Row(modifier = Modifier.fillMaxWidth().height(40.dp)) {
+                    week.forEach { index ->
+                        val day = index - leading + 1
+                        Box(
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (day in 1..daysInMonth) {
+                                val cellUtc = utcDayMillis(displayYear, displayMonth, day)
+                                val selected = selectedDay != null && selectedDay == cellUtc
+                                val isToday = cellUtc == todayUtc
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .then(
+                                            if (selected) {
+                                                Modifier.background(m2.primary)
+                                            } else if (isToday) {
+                                                Modifier.border(1.dp, m2.primary, CircleShape)
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .selectable(
+                                            selected = selected,
+                                            role = Role.RadioButton,
+                                            onClick = { onSelectDay(cellUtc) },
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = day.toString(),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = when {
+                                            selected -> m2.onPrimary
+                                            isToday -> m2.primary
+                                            else -> m2.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TypedStepM2(
+    typed: TypedDate,
+    typedDay: Long?,
+    onChange: (TypedDate) -> Unit,
+) {
+    val context = LocalContext.current
+    val order = remember(context) { DateFormat.getDateFormatOrder(context) }
+    val locale = LocalConfiguration.current.locales[0]
+    val m2 = M2MaterialTheme.colors
+    val headline = typedDay?.let { formatLongDate(it, locale) } ?: "—"
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = headline,
+            style = M2MaterialTheme.typography.h5,
+            color = m2.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            order.forEachIndexed { index, symbol ->
+                val value = when (symbol) {
+                    'y' -> typed.year
+                    'M' -> typed.month
+                    else -> typed.day
+                }
+                val onValueChange: (String) -> Unit = when (symbol) {
+                    'y' -> { next -> onChange(typed.copy(year = next.take(4))) }
+                    'M' -> { next -> onChange(typed.copy(month = next.take(2))) }
+                    else -> { next -> onChange(typed.copy(day = next.take(2))) }
+                }
+                AppOutlinedTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    modifier = Modifier.weight(if (symbol == 'y') 1.5f else 1f),
+                    singleLine = true,
+                    isError = typedDay == null,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = if (index == order.lastIndex) ImeAction.Done else ImeAction.Next,
+                    ),
+                )
+            }
+        }
+        if (typedDay == null) {
+            Text(
+                text = stringResource(R.string.action_fix_taken_invalid_date),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ClockStepM2(
+    timeState: TimePickerState,
+    setModifiedTime: Boolean,
+    onSetModifiedTime: (Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val is24 = remember(context) { DateFormat.is24HourFormat(context) }
+    val amPm = remember(locale) { DateFormatSymbols.getInstance(locale).amPmStrings }
+    fun hour12(hour: Int): Int {
+        val h = hour % 12
+        return if (h == 0) 12 else h
+    }
+    var hourText by remember { mutableStateOf(
+        if (is24) timeState.hour.toString().padStart(2, '0') else hour12(timeState.hour).toString(),
+    ) }
+    var minuteText by remember { mutableStateOf(timeState.minute.toString().padStart(2, '0')) }
+    var amIndex by remember { mutableIntStateOf(if (timeState.hour >= 12) 1 else 0) }
+    fun applyHour(text: String) {
+        val v = text.toIntOrNull() ?: return
+        if (is24) {
+            if (v in 0..23) timeState.hour = v
+        } else if (v in 1..12) {
+            timeState.hour = (v % 12) + if (amIndex == 1) 12 else 0
+        }
+    }
+    fun applyMinute(text: String) {
+        val v = text.toIntOrNull() ?: return
+        if (v in 0..59) timeState.minute = v
+    }
+    val hourValid = hourText.toIntOrNull()?.let {
+        if (is24) it in 0..23 else it in 1..12
+    } ?: false
+    val minuteValid = minuteText.toIntOrNull()?.let { it in 0..59 } ?: false
+    val shownHour = if (is24) {
+        timeState.hour.toString().padStart(2, '0')
+    } else {
+        hour12(timeState.hour).toString()
+    }
+    val shownMinute = timeState.minute.toString().padStart(2, '0')
+    val headline = if (is24) {
+        "$shownHour:$shownMinute"
+    } else {
+        "$shownHour:$shownMinute ${amPm[if (timeState.hour >= 12) 1 else 0]}"
+    }
+    val m2 = M2MaterialTheme.colors
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = headline,
+            style = M2MaterialTheme.typography.h3,
+            color = m2.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp, bottom = 12.dp),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AppOutlinedTextField(
+                value = hourText,
+                onValueChange = { raw ->
+                    val digits = raw.filter { it.isDigit() }.take(2)
+                    hourText = digits
+                    applyHour(digits)
+                },
+                modifier = Modifier.weight(1f),
+                label = { Text(text = stringResource(R.string.time_picker_hour)) },
+                isError = hourText.isNotEmpty() && !hourValid,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            AppOutlinedTextField(
+                value = minuteText,
+                onValueChange = { raw ->
+                    val digits = raw.filter { it.isDigit() }.take(2)
+                    minuteText = digits
+                    applyMinute(digits)
+                },
+                modifier = Modifier.weight(1f),
+                label = { Text(text = stringResource(R.string.time_picker_minute)) },
+                isError = minuteText.isNotEmpty() && !minuteValid,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+        }
+        if (!is24) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 24.dp, end = 24.dp, top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                amPm.forEachIndexed { index, label ->
+                    M2ChoiceChip(
+                        label = label,
+                        selected = amIndex == index,
+                        onClick = {
+                            amIndex = index
+                            applyHour(hourText)
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 24.dp)
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(m2.onSurface.copy(alpha = 0.12f)),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 10.dp)
+                .heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.action_fix_taken_set_modified),
+                style = MaterialTheme.typography.bodyLarge,
+                color = m2.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
+                modifier = Modifier.weight(1f),
+            )
+            AppSwitch(checked = setModifiedTime, onCheckedChange = onSetModifiedTime)
+        }
+    }
+}
+
+private fun utcParts(utcMillis: Long): Triple<Int, Int, Int> {
+    val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = utcMillis }
+    return Triple(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH))
+}
+
+private fun utcDayMillis(year: Int, monthZeroBased: Int, day: Int): Long {
+    val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
+    cal.clear()
+    cal.set(year, monthZeroBased, day, 0, 0, 0)
+    return cal.timeInMillis
+}
+
+private fun formatLongDate(utcMillis: Long, locale: Locale): String {
+    val pattern = DateFormat.getBestDateTimePattern(locale, "yMMMMEEEEd")
+    val formatter = SimpleDateFormat(pattern, locale)
+    formatter.timeZone = TimeZone.getTimeZone("UTC")
+    return formatter.format(Date(utcMillis))
 }
 
 /** [epochMs] as a calendar in [zone]. */

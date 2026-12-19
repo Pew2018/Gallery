@@ -69,6 +69,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.MaterialTheme as M2MaterialTheme
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Icon
@@ -1806,7 +1807,7 @@ private fun M2ViewerDetailsContent(
     error: Boolean,
     onOpenMap: (MediaDetails) -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val colors = M2MaterialTheme.colors
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.85f).dp
     Column(
         modifier = Modifier
@@ -1925,7 +1926,9 @@ private fun M2ViewerDetailsContent(
                 if (details.latitude != null && details.longitude != null) {
                     AppTextButton(
                         onClick = { onOpenMap(details) },
-                        modifier = Modifier.padding(top = 8.dp),
+                        modifier = Modifier
+                            .align(Alignment.End)
+                            .padding(top = 8.dp),
                     ) {
                         Text(text = stringResource(R.string.viewer_open_map))
                     }
@@ -1958,7 +1961,7 @@ private fun M2DetailSection(
         Text(
             text = title,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = M2Tokens.EmphasisMedium),
+            color = M2MaterialTheme.colors.onSurface.copy(alpha = M2Tokens.EmphasisMedium),
             modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
         )
         rows.forEach { row ->
@@ -1980,13 +1983,13 @@ private fun M2DetailRow(label: String, value: String, maxLines: Int = 1) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = M2Tokens.EmphasisMedium),
+            color = M2MaterialTheme.colors.onSurface.copy(alpha = M2Tokens.EmphasisMedium),
             modifier = Modifier.width(96.dp).padding(top = 2.dp),
         )
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface.copy(
+            color = M2MaterialTheme.colors.onSurface.copy(
                 alpha = if (empty) M2Tokens.EmphasisDisabled else M2Tokens.EmphasisHigh,
             ),
             maxLines = maxLines,

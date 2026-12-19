@@ -62,7 +62,7 @@ AccessSnapshot
 - 内容网格按文件夹记住排序、分组、布局、列数、文件名、过滤和最多 5 个快捷动作。键是文件夹路径，或 `__all__`、`__favorites__`、`photo:{id}`。没存过分组的页面默认不分组；已经选过按日、按月或按年的保持原选择。
 - 页内搜索按当前这一屏的显示名过滤，不建搜索库。底栏搜索打开独立页面，按相册名过滤。
 - 从网格打开查看器时带上当时的 id 顺序。查看器翻页不调用 `refresh()`。
-- 选择只属于当前页面（媒体或相册），换页清空。复制和移动打开全屏选择器。目标目录必须已经存在，应用不会为了落文件去 `mkdirs`。同名时每次操作问一次：重命名、跳过或覆盖。覆盖直接替换，不进回收站。
+- 选择只属于当前页面（媒体或相册），换页清空。相册网格格子和列表行复用媒体网格的左上角勾选控件（`SelectionMark.GridCheck`）：整格点击、选中/取消反馈、拖动涂抹和出现/勾选动画保持一致，不再使用右上角勾选。复制和移动打开全屏选择器。目标目录必须已经存在，应用不会为了落文件去 `mkdirs`。同名时每次操作问一次：重命名、跳过或覆盖。覆盖直接替换，不进回收站。
 - 默认删除进回收站。回收站留在快照里，普通相册和「全部」里不显示，相册列表末尾合成一项。恢复、清空、永久删除都走 `applyChange`。
 - 照片配置只存名称和来源（文件夹路径，或收藏的文件），不存媒体 id 列表。打开时用当前快照过滤。来源可以标成受保护：照片配置锁开着且本进程没解锁时，这些来源不贡献媒体，配置本身还在。
 - 图片编辑器做裁剪、旋转、翻转、改尺寸、画笔、马赛克、模糊、撤销。没有滤镜。工作图最长边 2048。打开时按 EXIF `Orientation` 把像素摆正，保存时该标签写成 `1`，其余非尺寸 EXIF 写回。视频不进编辑器。
@@ -70,7 +70,7 @@ AccessSnapshot
 - 外部 `VIEW` 只打开解析出的那一个文件。`PICK` / `GET_CONTENT` 用 FileProvider 返回所选路径。`EDIT` / `CROP` 打开编辑器。可以设壁纸。没有打开系统相机的入口，也没有动态「相机」快捷方式。
 - 桌面小部件绑定一个文件夹，封面用自动封面。目录没了就显示空状态。
 - 设置分外观、浏览、查看、安全、数据。主题立即生效。语言会重建 Activity。导入导出按类别，坏文件不覆盖该类。不读、不写旧的 `gallery.db`。
-- 外观里可选主题风格：`m3e`（默认，Material 3 Expressive，现有界面不变）或 `m2`（Material 2 皮肤）。M2 是叠在 M3E 根主题下的一层嵌套 `MaterialTheme`，沿用同一套配色与 `ThemeManager`，替换字体、右上角菜单、底栏、对话框、底部弹层、顶栏（含设置页大标题栏）、输入框、加载与进度指示、提示条，以及按钮、开关、复选/单选框、滑块、设置卡片/行、编辑器工具 tabs 与 chips、收藏双视图 icon tabs、设置方向单选行的外观；菜单使用 MD2 的 14sp/87% 强调层级，排序等长单选组走列表式 bottom sheet，详情/关于等弹层使用 56dp header 与 16dp 内边距；底部弹层使用 M2 的滑入/遮罩/拖拽关闭形态。业务屏幕、多选、浏览导航、网格、拖动条、索引和查看器转场不读风格。M2 分叉只写在 `ui/Material2Skin.kt`、`ui/AppControls.kt`、`ui/AppInputs.kt`、`ui/AppFeedback.kt`、`ui/AppSheet.kt`、`ui/AppAlertDialog.kt`、`ui/ExpressiveMenus.kt`、`ui/M2Components.kt`、`ui/GalleryChrome.kt`、`ui/SelectionTopBar.kt`、`ui/settings/SettingsComponents.kt` 等包装层里；MD2 token 集中在 `M2Tokens`，不再在调用点写死透明度/圆角。
+- 外观里可选主题风格：`m3e`（默认，Material 3 Expressive，现有界面不变）或 `m2`（Material 2 皮肤）。M2 是叠在 M3E 根主题下的一层嵌套 `MaterialTheme`。每个预设主题、自定义色和系统壁纸色（`monet`）在 M2 下都通过 `ui/Material2Palette.kt` 生成独立的 Material 2 配色（强主色/强调色 + 中性 `#FAFAFA`/`#FFFFFF` 或 `#121212` 表面，87%/60% 内容强调，固定 MD2 错误色），再把 `ColorScheme` 角色桥接回 M3 主题名供页面读取，不直接复用 M3 的 tonal palette；M2 下隐藏仅属于 M3E 的“配色风格”卡片。替换字体、右上角菜单、底栏、对话框、底部弹层、顶栏（含设置页大标题栏）、输入框、加载与进度指示、提示条，以及按钮、开关、复选/单选框、滑块、设置卡片/行、编辑器工具 tabs 与 chips、收藏双视图 icon tabs、设置方向单选行的外观；菜单使用 MD2 的 14sp/87% 强调层级，排序等长单选组走列表式 bottom sheet，详情/关于等弹层使用 56dp header 与 16dp 内边距；底部弹层使用 M2 的滑入/遮罩/拖拽关闭形态；M2 下修正拍摄时间使用自绘 MD2 日历与输入式时间选择器，搜索页使用 56dp 抬升搜索框，设置里的方块选项改用官方 Compose Material 2 `FilterChip` 风格的 choice chip，普通对话框统一 24dp 上/左右内边距与右对齐的 36dp 文字按钮（取消在左、确认在右、间距 8dp）；M2 动效使用 MD2 时长/标准缓动曲线（`ui/Material2Motion.kt`），Tooltip 气泡改为 4dp 圆角、反色底与 12sp 正文。业务屏幕、多选、浏览导航、网格、拖动条、索引和查看器转场不读风格。M2 分叉只写在 `ui/Material2Skin.kt`、`ui/Material2Palette.kt`、`ui/Material2Motion.kt`、`ui/AppControls.kt`、`ui/AppInputs.kt`、`ui/AppFeedback.kt`、`ui/AppSheet.kt`、`ui/AppAlertDialog.kt`、`ui/ExpressiveMenus.kt`、`ui/M2Components.kt`、`ui/GalleryChrome.kt`、`ui/SelectionTopBar.kt`、`ui/settings/SettingsComponents.kt` 等包装层里；MD2 token 集中在 `M2Tokens`，不再在调用点写死透明度/圆角。
 
 ## 存在哪里
 

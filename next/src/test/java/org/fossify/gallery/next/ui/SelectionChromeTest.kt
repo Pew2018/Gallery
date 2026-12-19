@@ -40,6 +40,20 @@ class SelectionChromeTest {
     }
 
     @Test
+    fun albumFoldersShareTheMediaGridTopStartCheck() {
+        // Album grid cells and album list rows reuse the media grid mark instead of the old
+        // top-end rimmed disc: no photo stroke, top-start badge, visible while selecting or
+        // painted exactly like the media grid.
+        val mark = albumSelectionMark()
+        assertEquals(SelectionMark.GridCheck, mark)
+        assertTrue(!selectionDrawsPhotoStroke(mark))
+        assertTrue(selectionBadgeVisible(mark, selecting = true, selected = false, painted = false))
+        assertTrue(selectionBadgeVisible(mark, selecting = true, selected = true, painted = false))
+        assertTrue(selectionBadgeVisible(mark, selecting = false, selected = false, painted = true))
+        assertTrue(!selectionBadgeVisible(mark, selecting = false, selected = false, painted = false))
+    }
+
+    @Test
     fun gridMarkIsAFixedSquareBadgeWithoutAPhotoStroke() {
         assertEquals(0f, GRID_THUMB_CORNER_DP, 0f)
         assertEquals(20f, GRID_BADGE_DP, 0f)

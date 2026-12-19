@@ -1,8 +1,11 @@
 package org.fossify.gallery.next.ui
 
+import androidx.compose.animation.core.TweenSpec
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.fossify.gallery.next.ui.settings.AppTypographyM2
 import org.fossify.gallery.next.ui.settings.ThemeColorUtils
@@ -19,37 +22,103 @@ import org.junit.Test
 class Material2SkinTest {
 
     @Test
-    fun m2PaletteMirrorsSchemeAndKeepsContrast() {
+    fun m2PaletteFollowsMd2StructureAndContrast() {
         val violations = mutableListOf<String>()
         for (preset in ThemeColorUtils.presets) {
-            for (option in ThemeColorUtils.paletteOptions) {
-                for (dark in listOf(false, true)) {
-                    val scheme = ThemeColorUtils.generateColorScheme(
-                        source = preset.id,
-                        isDark = dark,
-                        style = option.style,
-                    )
-                    val m2 = m2ColorsFrom(scheme, isLight = !dark)
-                    val where = "${preset.id}/${option.id}/${if (dark) "dark" else "light"}"
-                    assertEquals(where, scheme.primary, m2.primary)
-                    assertEquals(where, scheme.primary, m2.primaryVariant)
-                    assertEquals(where, scheme.secondary, m2.secondary)
-                    assertEquals(where, scheme.secondary, m2.secondaryVariant)
-                    assertEquals(where, scheme.surface, m2.surface)
-                    assertEquals(where, scheme.surface, m2.background)
-                    assertEquals(where, scheme.error, m2.error)
-                    assertEquals(where, scheme.onPrimary, m2.onPrimary)
-                    assertEquals(where, scheme.onSecondary, m2.onSecondary)
-                    assertEquals(where, scheme.onSurface, m2.onSurface)
-                    assertEquals(where, scheme.onSurface, m2.onBackground)
-                    assertEquals(where, scheme.onError, m2.onError)
-                    assertEquals(where, !dark, m2.isLight)
-                    val ratio = contrastRatio(m2.onSurface, m2.surface)
-                    if (ratio < 4.5) violations += "$where onSurface/surface=${"%.2f".format(ratio)}"
+            for (light in listOf(true, false)) {
+                val where = "${preset.id}/${if (light) "light" else "dark"}"
+                val palette = buildM2ThemePalette(m2SeedSetForPreset(preset), isLight = light)
+                val c = palette.colors
+                val s = palette.scheme
+                // MD2 neutral surfaces: #FAFAFA background / #FFFFFF surface, or #121212 dark.
+                val expectedBackground = if (light) 0xFFFAFAFA.toInt() else 0xFF121212.toInt()
+                val expectedSurface = if (light) 0xFFFFFFFF.toInt() else 0xFF121212.toInt()
+                if (c.background.toArgb() != expectedBackground) {
+                    violations += "$where background=${Integer.toHexString(c.background.toArgb())}"
+                }
+                if (c.surface.toArgb() != expectedSurface) {
+                    violations += "$where surface=${Integer.toHexString(c.surface.toArgb())}"
+                }
+                assertEquals(where, light, c.isLight)
+                // MD2 fixed error roles.
+                val expectedError = if (light) 0xFFB00020.toInt() else 0xFFCF6679.toInt()
+                if (c.error.toArgb() != expectedError) {
+                    violations += "$where error=${Integer.toHexString(c.error.toArgb())}"
+                }
+                // Pure on-colors; emphasis is carried by alpha tokens, not baked into colors.
+                val expectedOn = if (light) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
+                if (c.onSurface.toArgb() != expectedOn || c.onBackground.toArgb() != expectedOn) {
+                    violations += "$where onSurface/onBackground not pure"
+                }
+                // Every MD2 pair must meet AA for normal text.
+                fun check(name: String, fg: Color, bg: Color) {
+                    val ratio = contrastRatio(fg, bg)
+                    if (ratio < 4.5) violations += "$where $name=${"%.2f".format(ratio)}"
+                }
+                check("onPrimary/primary", c.onPrimary, c.primary)
+                check("onSecondary/secondary", c.onSecondary, c.secondary)
+                check("onError/error", c.onError, c.error)
+                check("onSurface/surface", c.onSurface, c.surface)
+                check("onBackground/background", c.onBackground, c.background)
+                check("primary/surface", c.primary, c.surface)
+                check("secondary/surface", c.secondary, c.surface)
+                // Bridged M3 roles keep the MD2 accents and neutral surfaces so pages follow
+                // the MD2 palette rather than a Material You tonal scheme.
+                assertEquals(where, c.primary, s.primary)
+                assertEquals(where, c.secondary, s.secondary)
+                if (s.background.toArgb() != expectedBackground) {
+                    violations += "$where scheme.background=${Integer.toHexString(s.background.toArgb())}"
+                }
+                if (s.surface.toArgb() != expectedBackground) {
+                    violations += "$where scheme.surface=${Integer.toHexString(s.surface.toArgb())}"
+                }
+                val onSurfaceRatio = contrastRatio(s.onSurface, s.surface)
+                if (onSurfaceRatio < 4.5) {
+                    violations += "$where scheme.onSurface=${"%.2f".format(onSurfaceRatio)}"
+                }
+                val onSurfaceVariantRatio = contrastRatio(s.onSurfaceVariant, s.surface)
+                if (onSurfaceVariantRatio < 4.5) {
+                    violations += "$where scheme.onSurfaceVariant=${"%.2f".format(onSurfaceVariantRatio)}"
+                }
+                if (light) {
+                    if (s.surfaceContainerLowest.toArgb() != 0xFFFFFFFF.toInt()) {
+                        violations += "$where light surfaceContainerLowest not white"
+                    }
+                } else {
+                    if (s.surfaceContainerLowest.toArgb() != 0xFF121212.toInt()) {
+                        violations += "$where dark surfaceContainerLowest not #121212"
+                    }
                 }
             }
         }
         assertTrue(violations.joinToString("\n"), violations.isEmpty())
+    }
+
+    @Test
+    fun m2SeedsCoverPresetsCustomAndSystemTheme() {
+        val system = M2SeedSet(0xFF1A73E8.toInt())
+        assertEquals(system, m2SeedSetFor("monet", dynamicSeeds = system))
+        // Without platform wallpaper colors, "monet" falls back to the default preset palette.
+        assertEquals(
+            m2SeedSetForPreset(ThemeColorUtils.preset(ThemeColorUtils.DEFAULT_SOURCE)!!),
+            m2SeedSetFor("monet", dynamicSeeds = null),
+        )
+        val custom = m2SeedSetFor("custom", customAccentArgb = 0xFF00A676.toInt())
+        assertEquals(0xFF00A676.toInt(), custom.primaryArgb)
+        val pride = ThemeColorUtils.preset("rainbow_pride")!!
+        val seeds = m2SeedSetForPreset(pride)
+        assertEquals(pride.secondaryArgb, seeds.secondaryArgb)
+        assertEquals(pride.tertiaryArgb, seeds.tertiaryArgb)
+        val sweet = ThemeColorUtils.preset("strawberry_cream")!!
+        assertEquals(null, m2SeedSetForPreset(sweet).secondaryArgb)
+        // Preset palettes differ from the raw M3E Material You surface.
+        val m3 = ThemeColorUtils.generateColorScheme(
+            "strawberry_cream",
+            isDark = false,
+            style = ThemeColorUtils.paletteStyleFor(ThemeColorUtils.DEFAULT_STYLE),
+        )
+        val m2 = buildM2ThemePalette(m2SeedSetForPreset(sweet), isLight = true)
+        assertTrue(m3.surface != m2.scheme.surface)
     }
 
     @Test
@@ -91,6 +160,28 @@ class Material2SkinTest {
         assertEquals(FontWeight.Normal, M2SheetBodyStyle.fontWeight)
         assertEquals(14.sp, M2TabTextStyle.fontSize)
         assertEquals(FontWeight.Medium, M2TabTextStyle.fontWeight)
+    }
+
+    @Test
+    fun m2MotionSchemeUsesMd2DurationAndStandardEasing() {
+        assertEquals(150, Material2Motion.FastDurationMs)
+        assertEquals(250, Material2Motion.DefaultDurationMs)
+        assertEquals(300, Material2Motion.SlowDurationMs)
+        assertEquals(4.dp, M2Tokens.Corner)
+        assertEquals(12.sp, M2TooltipTextStyle.fontSize)
+        assertEquals(FontWeight.Normal, M2TooltipTextStyle.fontWeight)
+
+        fun check(spec: androidx.compose.animation.core.FiniteAnimationSpec<Float>, duration: Int) {
+            val tween = spec as TweenSpec<Float>
+            assertEquals(duration, tween.durationMillis)
+            assertEquals(Material2Motion.StandardEasing, tween.easing)
+        }
+        check(Material2MotionScheme.fastSpatialSpec(), 150)
+        check(Material2MotionScheme.defaultSpatialSpec(), 250)
+        check(Material2MotionScheme.slowSpatialSpec(), 300)
+        check(Material2MotionScheme.fastEffectsSpec(), 150)
+        check(Material2MotionScheme.defaultEffectsSpec(), 250)
+        check(Material2MotionScheme.slowEffectsSpec(), 300)
     }
 
     @Test

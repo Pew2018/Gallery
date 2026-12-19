@@ -61,6 +61,9 @@ import org.fossify.gallery.next.userdata.MediaBackgroundMode
 import org.fossify.gallery.next.userdata.THEME_STYLE_M2
 import org.fossify.gallery.next.userdata.THEME_STYLE_M3E
 import org.fossify.gallery.next.userdata.mediaBackgroundModeOf
+import org.fossify.gallery.next.ui.rememberM2PreviewPalette
+import androidx.compose.foundation.layout.FlowRow
+import org.fossify.gallery.next.ui.M2ChoiceChip
 
 @Composable
 fun AppearanceSettingsPage(
@@ -110,23 +113,27 @@ fun AppearanceSettingsPage(
                 ThemeCurrentPreview(themeColorSource, onOpenColors)
             }
         }
-        item(key = "appearance-group-style") {
-            AppSettingsCard {
-                PreferenceGroupHeader(title = stringResource(R.string.theme_style_heading))
-                ThemeStyleGrid(
-                    selectedId = paletteStyleId,
-                    enabled = themeColorSource != ThemeManager.COLOR_SOURCE_MONET,
-                    onSelect = ThemeManager::setPaletteStyle,
-                )
-                if (themeColorSource == ThemeManager.COLOR_SOURCE_MONET) {
-                    Text(
-                        text = stringResource(R.string.theme_style_monet_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        // Material 2 has its own MD2 palette system; the M3 tonal palette styles do not
+        // apply there, so the card is only offered for the M3E skin.
+        if (themeStyle != THEME_STYLE_M2) {
+            item(key = "appearance-group-style") {
+                AppSettingsCard {
+                    PreferenceGroupHeader(title = stringResource(R.string.theme_style_heading))
+                    ThemeStyleGrid(
+                        selectedId = paletteStyleId,
+                        enabled = themeColorSource != ThemeManager.COLOR_SOURCE_MONET,
+                        onSelect = ThemeManager::setPaletteStyle,
                     )
+                    if (themeColorSource == ThemeManager.COLOR_SOURCE_MONET) {
+                        Text(
+                            text = stringResource(R.string.theme_style_monet_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
                 }
-                Spacer(Modifier.height(8.dp))
             }
         }
         item(key = "appearance-group-skin") {
@@ -140,12 +147,6 @@ fun AppearanceSettingsPage(
                     values = listOf(THEME_STYLE_M3E, THEME_STYLE_M2),
                     selectedValue = themeStyle,
                     onSelect = ThemeManager::setThemeStyle,
-                )
-                Text(
-                    text = stringResource(R.string.theme_skin_m2_summary),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
                 Spacer(Modifier.height(8.dp))
             }
@@ -226,13 +227,30 @@ private fun ThemeCurrentPreview(source: String, onOpenColors: () -> Unit) {
         else -> ThemeColorUtils.preset(source)?.let { stringResource(it.nameRes) }
             ?: stringResource(R.string.theme_color_monet)
     }
+    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+    val shape: androidx.compose.ui.graphics.Shape = if (material2) {
+        RoundedCornerShape(4.dp)
+    } else {
+        MaterialTheme.shapes.extraLarge
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag("theme-library-entry")
-            .clip(MaterialTheme.shapes.extraLarge)
-            .background(scheme.surfaceContainerHigh)
+            .clip(shape)
+            .then(
+                if (material2) {
+                    Modifier.border(
+                        1.dp,
+                        scheme.onSurface.copy(alpha = 0.12f),
+                        shape,
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .background(if (material2) scheme.surfaceContainerLowest else scheme.surfaceContainerHigh)
             .clickable(onClickLabel = openLabel, role = Role.Button, onClick = onOpenColors)
             .padding(horizontal = 16.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -265,7 +283,7 @@ private fun ThemeCurrentPreview(source: String, onOpenColors: () -> Unit) {
                 Box(
                     modifier = Modifier
                         .size(width = 20.dp, height = 28.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(if (material2) 4.dp else 8.dp))
                         .background(color),
                 )
             }
@@ -284,11 +302,15 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
     val source by ThemeManager.colorSource.collectAsStateWithLifecycle()
     val customAccentHex by ThemeManager.customAccentHex.collectAsStateWithLifecycle()
     val paletteStyleId by ThemeManager.paletteStyleId.collectAsStateWithLifecycle()
+    val themeStyle by ThemeManager.themeStyle.collectAsStateWithLifecycle()
     val style = ThemeColorUtils.paletteStyleFor(paletteStyleId)
     val dark = LocalDarkTheme.current
     val context = LocalContext.current
+    val material2 = themeStyle == THEME_STYLE_M2
     var accentError by remember { mutableStateOf(false) }
-    val wallpaperScheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val wallpaperScheme = if (material2) {
+        rememberM2PreviewPalette(ThemeManager.COLOR_SOURCE_MONET, null, dark).scheme
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
         ThemeColorUtils.generateColorScheme(ThemeColorUtils.DEFAULT_SOURCE, dark, style)
@@ -318,6 +340,7 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
                     selectedSource = source,
                     style = style,
                     dark = dark,
+                    material2 = material2,
                     onSelect = ThemeManager::setColorSource,
                 )
             }
@@ -331,6 +354,7 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
                 selectedSource = source,
                 style = style,
                 dark = dark,
+                material2 = material2,
                 onSelect = ThemeManager::setColorSource,
                 isPride = true,
             )
@@ -338,28 +362,60 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
         item(key = "custom") {
             Column(modifier = Modifier.padding(top = 16.dp)) {
                 ThemeSectionHeading(stringResource(R.string.theme_custom_heading))
-                val customPreview = remember(customAccentHex, style, dark) {
-                    ThemeColorUtils.generateColorScheme(
+                val customAccentArgb = ThemeColorUtils.parseAccentHex(customAccentHex)
+                val customPreview = if (material2) {
+                    rememberM2PreviewPalette(
                         ThemeManager.COLOR_SOURCE_CUSTOM,
+                        customAccentArgb,
                         dark,
-                        style,
-                        ThemeColorUtils.parseAccentHex(customAccentHex),
-                    )
+                    ).scheme
+                } else {
+                    remember(customAccentHex, style, dark) {
+                        ThemeColorUtils.generateColorScheme(
+                            ThemeManager.COLOR_SOURCE_CUSTOM,
+                            dark,
+                            style,
+                            customAccentArgb,
+                        )
+                    }
                 }
+                val m2Row = material2
+                val rowShape: androidx.compose.ui.graphics.Shape = if (m2Row) {
+                    RoundedCornerShape(4.dp)
+                } else {
+                    MaterialTheme.shapes.large
+                }
+                val rowSelected = source == ThemeManager.COLOR_SOURCE_CUSTOM
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .clip(MaterialTheme.shapes.large)
-                        .background(
-                            if (source == ThemeManager.COLOR_SOURCE_CUSTOM) {
-                                MaterialTheme.colorScheme.secondaryContainer
+                        .clip(rowShape)
+                        .then(
+                            if (m2Row) {
+                                Modifier.border(
+                                    1.dp,
+                                    if (rowSelected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                                    },
+                                    rowShape,
+                                )
                             } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
+                                Modifier
+                            },
+                        )
+                        .background(
+                            when {
+                                rowSelected && m2Row -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                rowSelected -> MaterialTheme.colorScheme.secondaryContainer
+                                m2Row -> MaterialTheme.colorScheme.surfaceContainerLowest
+                                else -> MaterialTheme.colorScheme.surfaceContainerLow
                             },
                         )
                         .selectable(
-                            selected = source == ThemeManager.COLOR_SOURCE_CUSTOM,
+                            selected = rowSelected,
                             role = Role.RadioButton,
                             onClick = { ThemeManager.setColorSource(ThemeManager.COLOR_SOURCE_CUSTOM) },
                         )
@@ -369,6 +425,7 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
                 ) {
                     Text(
                         text = stringResource(R.string.theme_color_custom),
+                        color = if (m2Row) MaterialTheme.colorScheme.onSurface else Color.Unspecified,
                         modifier = Modifier.weight(1f),
                     )
                     ThemeRolePreview(
@@ -407,7 +464,12 @@ private fun ThemeSectionHeading(title: String) {
         text = title,
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp),
+        modifier = Modifier.padding(
+            start = if (LocalThemeStyle.current == ThemeStyle.Material2) 16.dp else 20.dp,
+            end = if (LocalThemeStyle.current == ThemeStyle.Material2) 16.dp else 20.dp,
+            top = 20.dp,
+            bottom = 8.dp,
+        ),
     )
 }
 
@@ -418,24 +480,49 @@ private fun WallpaperThemeCard(
     onSelect: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+    val shape: androidx.compose.ui.graphics.Shape = if (material2) {
+        RoundedCornerShape(4.dp)
+    } else {
+        MaterialTheme.shapes.extraLarge
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.extraLarge)
-            .background(if (selected) scheme.secondaryContainer else scheme.surfaceContainerLow)
+            .clip(shape)
+            .then(
+                if (material2) {
+                    Modifier.border(
+                        1.dp,
+                        if (selected) scheme.primary else scheme.onSurface.copy(alpha = 0.12f),
+                        shape,
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .background(
+                when {
+                    selected && material2 -> scheme.primary.copy(alpha = 0.12f)
+                    selected -> scheme.secondaryContainer
+                    material2 -> scheme.surfaceContainerLowest
+                    else -> scheme.surfaceContainerLow
+                },
+            )
             .selectable(
                 selected = selected,
                 enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                 role = Role.RadioButton,
                 onClick = onSelect,
             )
-            .padding(18.dp),
+            .padding(if (material2) 16.dp else 18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = stringResource(R.string.theme_color_monet),
                 style = MaterialTheme.typography.titleMedium,
+                color = if (material2) scheme.onSurface else Color.Unspecified,
                 modifier = Modifier.weight(1f),
             )
             if (selected) SelectionMark()
@@ -470,6 +557,7 @@ private fun ThemeRolePreview(
     tertiary: Color,
     large: Boolean = false,
 ) {
+    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
     Row(
         modifier = Modifier.clearAndSetSemantics { },
         horizontalArrangement = Arrangement.spacedBy(if (large) 8.dp else 5.dp),
@@ -478,7 +566,7 @@ private fun ThemeRolePreview(
             Box(
                 Modifier
                     .size(if (large) 38.dp else 24.dp)
-                    .clip(RoundedCornerShape(if (large) 14.dp else 9.dp))
+                    .clip(RoundedCornerShape(if (material2) 4.dp else if (large) 14.dp else 9.dp))
                     .background(color),
             )
         }
@@ -492,10 +580,30 @@ private fun ThemeModeGrid(
     selectedValue: String,
     onSelect: (String) -> Unit,
 ) {
+    if (LocalThemeStyle.current == ThemeStyle.Material2) {
+        // M2 mode replaces the M3 square tiles with official MD2 choice chips (Compose
+        // Material 2 FilterChip), wrapped to as many rows as the width or font scale needs.
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            entries.zip(values).forEach { (label, value) ->
+                M2ChoiceChip(
+                    label = label,
+                    selected = selectedValue == value,
+                    onClick = { onSelect(value) },
+                )
+            }
+        }
+        return
+    }
     BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         val columns = if (maxWidth < 360.dp || LocalDensity.current.fontScale >= 1.3f) 2 else 3
-        val material2 = LocalThemeStyle.current == ThemeStyle.Material2
-        val tileShape = if (material2) RoundedCornerShape(4.dp) else MaterialTheme.shapes.large
+        val material2 = false
+        val tileShape: androidx.compose.ui.graphics.Shape = MaterialTheme.shapes.large
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             entries.zip(values).chunked(columns).forEach { row ->
                 Row(
@@ -547,9 +655,9 @@ private fun ThemeModeGrid(
                                 style = MaterialTheme.typography.labelLarge,
                                 color = when {
                                     chosen && material2 ->
-                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.87f)
+                                        MaterialTheme.colorScheme.onSurface
                                     chosen -> MaterialTheme.colorScheme.onSecondaryContainer
-                                    material2 -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.87f)
+                                    material2 -> MaterialTheme.colorScheme.onSurface
                                     else -> MaterialTheme.colorScheme.onSurface
                                 },
                                 maxLines = 2,
@@ -630,9 +738,9 @@ private fun ThemeStyleGrid(
                                 style = MaterialTheme.typography.labelLarge,
                                 color = when {
                                     chosen && material2 ->
-                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.87f)
+                                        MaterialTheme.colorScheme.onSurface
                                     chosen -> MaterialTheme.colorScheme.onSecondaryContainer
-                                    material2 -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.87f)
+                                    material2 -> MaterialTheme.colorScheme.onSurface
                                     else -> MaterialTheme.colorScheme.onSurface
                                 },
                                 maxLines = 2,
@@ -665,6 +773,7 @@ private fun ThemePresetGrid(
     selectedSource: String,
     style: PaletteStyle,
     dark: Boolean,
+    material2: Boolean,
     onSelect: (String) -> Unit,
     isPride: Boolean = false,
 ) {
@@ -682,6 +791,7 @@ private fun ThemePresetGrid(
                             selected = selectedSource == preset.id,
                             style = style,
                             dark = dark,
+                            material2 = material2,
                             modifier = Modifier.weight(1f),
                             onSelect = { onSelect(preset.id) },
                         )
@@ -701,17 +811,46 @@ private fun ThemePresetTile(
     selected: Boolean,
     style: PaletteStyle,
     dark: Boolean,
+    material2: Boolean,
     modifier: Modifier = Modifier,
     onSelect: () -> Unit,
 ) {
-    val preview = remember(preset.id, style, dark) {
-        ThemeColorUtils.generateColorScheme(preset.id, dark, style)
+    val preview = if (material2) {
+        rememberM2PreviewPalette(preset.id, null, dark).scheme
+    } else {
+        remember(preset.id, style, dark) {
+            ThemeColorUtils.generateColorScheme(preset.id, dark, style)
+        }
     }
     val scheme = MaterialTheme.colorScheme
+    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+    val tileShape: androidx.compose.ui.graphics.Shape = if (material2) {
+        RoundedCornerShape(4.dp)
+    } else {
+        MaterialTheme.shapes.large
+    }
     Column(
         modifier = modifier
-            .clip(MaterialTheme.shapes.large)
-            .background(if (selected) scheme.secondaryContainer else scheme.surfaceContainerLow)
+            .clip(tileShape)
+            .then(
+                if (material2) {
+                    Modifier.border(
+                        1.dp,
+                        if (selected) scheme.primary else scheme.onSurface.copy(alpha = 0.12f),
+                        tileShape,
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .background(
+                when {
+                    selected && material2 -> scheme.primary.copy(alpha = 0.12f)
+                    selected -> scheme.secondaryContainer
+                    material2 -> scheme.surfaceContainerLowest
+                    else -> scheme.surfaceContainerLow
+                },
+            )
             .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -721,7 +860,7 @@ private fun ThemePresetTile(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(if (material2) 4.dp else 12.dp))
                     .clearAndSetSemantics { },
             ) {
                 preset.flagStripes.forEach { stripe ->
@@ -746,7 +885,7 @@ private fun ThemePresetTile(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(if (material2) 4.dp else 10.dp))
                             .background(color),
                     )
                 }
@@ -759,7 +898,11 @@ private fun ThemePresetTile(
             Text(
                 text = stringResource(preset.nameRes),
                 style = MaterialTheme.typography.labelMedium,
-                color = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
+                color = when {
+                    selected && material2 -> scheme.onSurface
+                    selected -> scheme.onSecondaryContainer
+                    else -> scheme.onSurface
+                },
                 modifier = Modifier.weight(1f),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

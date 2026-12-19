@@ -82,11 +82,18 @@ internal const val GRID_RING_DP = 1.5f
 /** Darker ring drawn under the light one, so the hollow circle survives a bright photo. */
 internal const val GRID_RING_CONTRAST_DP = 2.5f
 
-/** Album covers and list rows keep the rimmed disc. The media grid uses the hollow check. */
+/** [Rimmed] is the rounded media list row; [GridCheck] is the media grid and album folders. */
 internal enum class SelectionMark {
     Rimmed,
     GridCheck,
 }
+
+/**
+ * Album folders use the same top-start check control as the media grid: the badge sits at the
+ * top-left over the cover, shares the grid hit target and selection animation, and replaces the
+ * old top-end rimmed control.
+ */
+internal fun albumSelectionMark(): SelectionMark = SelectionMark.GridCheck
 
 /** The photo stroke belongs to the rounded silhouette. Square grid cells have none. */
 internal fun selectionDrawsPhotoStroke(mark: SelectionMark): Boolean = mark == SelectionMark.Rimmed
@@ -119,13 +126,14 @@ internal fun selectionBadgeInsetDp(): Float = SELECTION_BADGE_INSET_DP
 /**
  * Thumbnail plus its selection chrome.
  *
- * [SelectionMark.Rimmed] is the album cover and the list row: the picture is clipped to
+ * [SelectionMark.Rimmed] is the rounded media list row: the picture is clipped to
  * [cornerRadius], and the 2dp stroke is painted on that same shape, above the picture, so
  * the rim is the photo rather than a gap of page colour. Clipping first and then bordering
  * used to eat the stroke at the corner; a second, tighter radius on the bitmap did the same.
  *
- * [SelectionMark.GridCheck] is the media grid: a square photo, no stroke, and a fixed disc
- * in the top-start corner. The disc is an overlay, so a selection never changes the cell size.
+ * [SelectionMark.GridCheck] is the media grid and every album folder cell/row: no photo
+ * stroke, and a fixed disc in the top-start corner. The disc is an overlay, so a selection
+ * never changes the cell size and keeps the same hit target as the media grid.
  * [content] receives the corner it must clip to, because [CoverThumbnail] clips itself again.
  */
 @Composable

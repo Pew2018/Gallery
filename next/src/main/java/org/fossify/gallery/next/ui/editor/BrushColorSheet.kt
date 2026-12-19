@@ -124,7 +124,14 @@ fun BrushColorSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = if (LocalThemeStyle.current == ThemeStyle.Material2) 16.dp else 24.dp),
+                .padding(horizontal = if (LocalThemeStyle.current == ThemeStyle.Material2) 16.dp else 24.dp)
+                .then(
+                    if (LocalThemeStyle.current == ThemeStyle.Material2) {
+                        Modifier.padding(bottom = 4.dp)
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             AppSheetTitle(text = stringResource(R.string.edit_color_title))
             Row(

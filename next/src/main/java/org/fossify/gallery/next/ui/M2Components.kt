@@ -19,6 +19,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.ChipDefaults as M2ChipDefaults
+import androidx.compose.material.ExperimentalMaterialApi
+import androidx.compose.material.FilterChip as M2FilterChip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.MaterialTheme as M2MaterialTheme
@@ -136,9 +140,11 @@ fun M2FixedTabRow(
 }
 
 /**
- * Material 2 choice chip: 32dp high, capsule shape, 1dp 12% outline when unselected, primary
- * fill with a 16dp check when selected. Labels are 13sp (MD2 chip spec).
+ * Material 2 choice chip built on the official open-source Compose Material 2 [M2FilterChip]:
+ * 32dp high (or taller with large fonts), capsule shape, 1dp 12% outline when unselected,
+ * primary fill with a 16dp check when selected, 13sp labels (MD2 chip spec).
  */
+@OptIn(ExperimentalMaterialApi::class)
 @Composable
 fun M2ChoiceChip(
     label: String,
@@ -149,46 +155,45 @@ fun M2ChoiceChip(
 ) {
     val colors = M2MaterialTheme.colors
     val shape = RoundedCornerShape(percent = 50)
-    val background = when {
-        selected && enabled -> colors.primary
-        selected -> colors.onSurface.copy(alpha = 0.12f)
-        else -> Color.Transparent
-    }
+    val background = if (selected) colors.primary else colors.surface
     val contentColor = when {
-        !enabled && selected -> colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
         !enabled -> colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
         selected -> colors.onPrimary
         else -> colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
     }
-    val borderColor = when {
-        enabled -> colors.onSurface.copy(alpha = 0.12f)
-        else -> colors.onSurface.copy(alpha = 0.06f)
+    val borderColor = if (enabled) {
+        colors.onSurface.copy(alpha = 0.12f)
+    } else {
+        colors.onSurface.copy(alpha = 0.06f)
     }
-    Row(
-        modifier = modifier
-            .defaultMinSize(minHeight = M2Tokens.ChipHeight)
-            .clip(shape)
-            .background(background)
-            .then(if (selected) Modifier else Modifier.border(1.dp, borderColor, shape))
-            .selectable(
-                selected = selected,
-                enabled = enabled,
-                role = Role.RadioButton,
-                onClick = onClick,
-            )
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+    M2FilterChip(
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        shape = shape,
+        border = if (selected) null else BorderStroke(1.dp, borderColor),
+        colors = M2ChipDefaults.filterChipColors(
+            backgroundColor = background,
+            contentColor = colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
+            disabledBackgroundColor = colors.surface,
+            disabledContentColor = colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled),
+            selectedBackgroundColor = colors.primary,
+            selectedContentColor = colors.onPrimary,
+        ),
+        selectedIcon = if (selected) {
+            {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        } else {
+            null
+        },
     ) {
-        if (selected) {
-            Icon(
-                imageVector = Icons.Filled.Check,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-        }
         Text(
             text = label,
             color = contentColor,

@@ -57,7 +57,7 @@ Biometrics always keep a PIN or pattern as a backup. An unlock lasts until you l
 
 ## Look and language
 
-**Settings → Appearance** covers light or dark mode, theme color, color style, theme style, language, and date format. Theme color can follow the wallpaper, use a preset, or take a custom color you enter. Theme style offers Material 3 Expressive (default) or a Material 2 skin for the type, buttons, switches, sliders, text fields, settings rows, top bars, menus, bottom bar, dialogs, snackbar, and bottom sheets, with Material 2 tab/chip/radio treatments in the editor, favorites switch and settings.
+**Settings → Appearance** covers light or dark mode, theme color, color style, theme style, language, and date format. Theme color can follow the wallpaper, use a preset, or take a custom color you enter. Theme style offers Material 3 Expressive (default) or a Material 2 skin; Material 2 uses its own Material 2 palette generated per preset, custom accent, or wallpaper theme, and restyles the type, buttons, switches, sliders, text fields, settings rows, top bars, menus, bottom bar, dialogs, snackbar, bottom sheets, search field and date/time picker, with Material 2 tabs, FilterChip-based choice chips and radio treatments in the editor, favorites switch and settings, plus Material 2 motion timing and tooltip styling.
 
 ## Home screen and other apps
 

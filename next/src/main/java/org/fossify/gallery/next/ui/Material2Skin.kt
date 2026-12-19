@@ -4,7 +4,6 @@ package org.fossify.gallery.next.ui
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -41,13 +40,9 @@ import androidx.compose.material3.LocalTextStyle as M3LocalTextStyle
  */
 @Composable
 internal fun Material2Theme(
-    darkTheme: Boolean,
+    m2Colors: M2Colors,
     content: @Composable () -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val m2Colors = remember(scheme, darkTheme) {
-        m2ColorsFrom(scheme, isLight = !darkTheme)
-    }
     val m2Typography = remember { m2Typography() }
     M2MaterialTheme(
         colors = m2Colors,
@@ -62,26 +57,6 @@ internal fun Material2Theme(
         }
     }
 }
-
-/** Pure mapping so JVM tests can check every preset × light/dark without Compose UI. */
-internal fun m2ColorsFrom(scheme: ColorScheme, isLight: Boolean): M2Colors = M2Colors(
-    primary = scheme.primary,
-    // M2 variants stay in the same dark-on-light / light-on-dark range as the base
-    // colors. Container tones are pale in light mode and would wash out M2's checked
-    // switch thumb, which defaults to `secondaryVariant`.
-    primaryVariant = scheme.primary,
-    secondary = scheme.secondary,
-    secondaryVariant = scheme.secondary,
-    background = scheme.surface,
-    surface = scheme.surface,
-    error = scheme.error,
-    onPrimary = scheme.onPrimary,
-    onSecondary = scheme.onSecondary,
-    onBackground = scheme.onSurface,
-    onSurface = scheme.onSurface,
-    onError = scheme.onError,
-    isLight = isLight,
-)
 
 /** Shared Material 2 measurements so wrappers and tests read one set of values. */
 internal object M2Tokens {
@@ -134,6 +109,14 @@ internal val M2SheetBodyStyle = TextStyle(
     fontSize = 16.sp,
     lineHeight = 24.sp,
     letterSpacing = 0.5.sp,
+)
+
+/** Material 2 tooltip label: 12sp regular, no tracking, on the dark/light tooltip surface. */
+internal val M2TooltipTextStyle = TextStyle(
+    fontWeight = FontWeight.Normal,
+    fontSize = 12.sp,
+    lineHeight = 16.sp,
+    letterSpacing = 0.4.sp,
 )
 
 internal val M2TabTextStyle = TextStyle(

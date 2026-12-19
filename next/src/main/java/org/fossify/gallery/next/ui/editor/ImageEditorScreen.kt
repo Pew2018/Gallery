@@ -332,7 +332,7 @@ fun ImageEditorScreen(
                     Text(
                         text = aboutBody,
                         style = M2SheetBodyStyle,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 } else {
                     Text(
@@ -1177,7 +1177,14 @@ private fun ResizeSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = if (LocalThemeStyle.current == ThemeStyle.Material2) 16.dp else 24.dp),
+                .padding(horizontal = if (LocalThemeStyle.current == ThemeStyle.Material2) 16.dp else 24.dp)
+                .then(
+                    if (LocalThemeStyle.current == ThemeStyle.Material2) {
+                        Modifier.padding(bottom = 4.dp)
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             AppSheetTitle(text = stringResource(R.string.edit_resize_title))
             Row(

@@ -1,9 +1,14 @@
 package org.fossify.gallery.next.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -12,14 +17,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
-import org.fossify.gallery.next.ui.settings.AppTypographyM2
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import org.fossify.gallery.next.ui.settings.LocalThemeStyle
 import org.fossify.gallery.next.ui.settings.ThemeStyle
-import androidx.compose.material.AlertDialog as M2AlertDialog
 import androidx.compose.material.MaterialTheme as M2MaterialTheme
-import androidx.compose.material.TextButton as M2TextButton
+import androidx.compose.material.Surface as M2Surface
 import androidx.compose.material.contentColorFor as m2ContentColorFor
 
 /**
@@ -49,71 +52,98 @@ fun AppAlertDialog(
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
         val m2 = M2MaterialTheme
         val background = containerColor ?: m2.colors.surface
-        val contentColor = m2ContentColorFor(background)
-        val titleStyle = AppTypographyM2.titleMedium.copy(
-            fontWeight = FontWeight.Normal,
-            letterSpacing = 0.15.sp,
-        )
-        val bodyStyle = AppTypographyM2.bodyMedium
-        val m2Title: (@Composable () -> Unit)? = when {
-            icon != null && title != null -> {
-                {
-                    CompositionLocalProvider(
-                        LocalContentColor provides contentColor,
-                        LocalTextStyle provides titleStyle,
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Box(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.Center,
+        val resolvedContent = m2ContentColorFor(background)
+        val contentColor = if (resolvedContent == Color.Unspecified) {
+            m2.colors.onSurface
+        } else {
+            resolvedContent
+        }
+        val highEmphasis = contentColor.copy(alpha = M2Tokens.EmphasisHigh)
+        val hasBodyContent = icon != null || title != null || text != null
+        Dialog(onDismissRequest = onDismissRequest) {
+            M2Surface(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .widthIn(min = 280.dp, max = 560.dp),
+                shape = RoundedCornerShape(M2Tokens.Corner),
+                color = background,
+                elevation = 24.dp,
+            ) {
+                // Dialogs opened from a top bar action inherit that slot's content alpha;
+                // reset the content locals at the dialog root like the other M2 layers.
+                M2LayerLocals {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (hasBodyContent) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 24.dp, end = 24.dp, top = 24.dp),
                             ) {
-                                icon()
+                                if (icon != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = if (title != null) 16.dp else 0.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        CompositionLocalProvider(
+                                            LocalContentColor provides highEmphasis,
+                                        ) {
+                                            icon()
+                                        }
+                                    }
+                                }
+                                if (title != null) {
+                                    CompositionLocalProvider(
+                                        LocalContentColor provides highEmphasis,
+                                        LocalTextStyle provides m2.typography.h6,
+                                    ) {
+                                        title()
+                                    }
+                                }
+                                if (text != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = if (title != null) 16.dp else 0.dp),
+                                    ) {
+                                        CompositionLocalProvider(
+                                            LocalContentColor provides highEmphasis,
+                                            LocalTextStyle provides m2.typography.body2,
+                                        ) {
+                                            text()
+                                        }
+                                    }
+                                }
                             }
-                            title()
+                        }
+                        // MD2 actions: dismiss on the left, confirm on the right, 8dp apart,
+                        // 8dp from the bottom/right edges; wraps on narrow screens or long
+                        // translations instead of clipping.
+                        FlowRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = 8.dp,
+                                    end = 8.dp,
+                                    top = if (hasBodyContent) 20.dp else 8.dp,
+                                    bottom = 8.dp,
+                                ),
+                            horizontalArrangement = Arrangement.spacedBy(
+                                space = 8.dp,
+                                alignment = Alignment.End,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (dismissButton != null) {
+                                dismissButton()
+                            }
+                            confirmButton()
                         }
                     }
                 }
             }
-            icon != null -> {
-                {
-                    CompositionLocalProvider(LocalContentColor provides contentColor) {
-                        icon()
-                    }
-                }
-            }
-            title != null -> {
-                {
-                    CompositionLocalProvider(
-                        LocalContentColor provides contentColor,
-                        LocalTextStyle provides titleStyle,
-                    ) {
-                        title()
-                    }
-                }
-            }
-            else -> null
         }
-        val m2Text: (@Composable () -> Unit)? = text?.let { slot ->
-            {
-                CompositionLocalProvider(
-                    LocalContentColor provides contentColor,
-                    LocalTextStyle provides bodyStyle,
-                ) {
-                    slot()
-                }
-            }
-        }
-        M2AlertDialog(
-            onDismissRequest = onDismissRequest,
-            confirmButton = confirmButton,
-            modifier = modifier,
-            dismissButton = dismissButton,
-            title = m2Title,
-            text = m2Text,
-            shape = m2.shapes.medium,
-            backgroundColor = background,
-            contentColor = contentColor,
-        )
         return
     }
     androidx.compose.material3.AlertDialog(

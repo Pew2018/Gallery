@@ -666,11 +666,12 @@
     <string name="theme_skin_heading">سبک ظاهری</string>
     <string name="theme_skin_m3e">Material 3 Expressive</string>
     <string name="theme_skin_m2">Material 2</string>
-    <string name="theme_skin_m2_summary">Material 2 ظاهر قلم، دکمه‌ها، کلیدها، لغزنده‌ها، فیلدهای ورودی، ردیف‌های تنظیمات، نوار بالا، منوها، نوار پایین، پنجره‌ها، نوار اعلان و برگه‌ها را عوض می‌کند و برگه‌ها حرکت M2 می‌گیرند؛ انتخاب چندتایی، شبکه، ناوبری و نوار کشیدن همان‌طور می‌مانند.</string>
     <string name="viewer_detail_group_file">فایل</string>
     <string name="viewer_detail_group_image">تصویر</string>
     <string name="viewer_detail_group_time">زمان</string>
     <string name="viewer_detail_group_media">رسانه</string>
+    <string name="time_picker_hour">ساعت</string>
+    <string name="time_picker_minute">دقیقه</string>
     <string-array name="ui_mode_night">
         <item>مثل سیستم</item>
         <item>روشن</item>

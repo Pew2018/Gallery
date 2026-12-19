@@ -1,11 +1,29 @@
 package org.fossify.gallery.next.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import org.fossify.gallery.next.ui.settings.LocalThemeStyle
+import org.fossify.gallery.next.ui.settings.ThemeStyle
+import androidx.compose.material.MaterialTheme as M2MaterialTheme
+import androidx.compose.material.Surface as M2Surface
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.clearText
@@ -77,34 +95,99 @@ fun SearchScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
     ) {
-        SearchBarDefaults.InputField(
-            textFieldState = textFieldState,
-            searchBarState = searchBarState,
-            onSearch = { keyboard?.hide() },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .focusRequester(focusRequester),
-            placeholder = { Text(text = stringResource(R.string.album_search_hint)) },
-            leadingIcon = {
-                AppIconButton(onClick = onClose) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.search_back),
-                    )
-                }
-            },
-            trailingIcon = {
-                if (textFieldState.text.isNotEmpty()) {
-                    AppIconButton(onClick = { textFieldState.clearText() }) {
+        if (LocalThemeStyle.current == ThemeStyle.Material2) {
+            // MD2 has no SearchBar component; this is a 56dp raised 4dp-corner search field
+            // with 48dp leading/trailing icon targets and 16sp body text.
+            val m2 = M2MaterialTheme.colors
+            M2Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .height(56.dp),
+                shape = RoundedCornerShape(M2Tokens.Corner),
+                color = m2.surface,
+                elevation = M2Tokens.TopBarElevation,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppIconButton(onClick = onClose) {
                         Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.search_clear),
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.search_back),
                         )
                     }
+                    BasicTextField(
+                        state = textFieldState,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 4.dp)
+                            .focusRequester(focusRequester),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = m2.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
+                        ),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        onKeyboardAction = KeyboardActionHandler { _ -> keyboard?.hide() },
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        cursorBrush = SolidColor(m2.primary),
+                        decorator = TextFieldDecorator { inner ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (textFieldState.text.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.album_search_hint),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = m2.onSurface.copy(alpha = M2Tokens.EmphasisMedium),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                inner()
+                            }
+                        },
+                    )
+                    if (textFieldState.text.isNotEmpty()) {
+                        AppIconButton(onClick = { textFieldState.clearText() }) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.search_clear),
+                            )
+                        }
+                    }
                 }
-            },
-        )
+            }
+        } else {
+            SearchBarDefaults.InputField(
+                textFieldState = textFieldState,
+                searchBarState = searchBarState,
+                onSearch = { keyboard?.hide() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .focusRequester(focusRequester),
+                placeholder = { Text(text = stringResource(R.string.album_search_hint)) },
+                leadingIcon = {
+                    AppIconButton(onClick = onClose) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.search_back),
+                        )
+                    }
+                },
+                trailingIcon = {
+                    if (textFieldState.text.isNotEmpty()) {
+                        AppIconButton(onClick = { textFieldState.clearText() }) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.search_clear),
+                            )
+                        }
+                    }
+                },
+            )
+        }
         LibraryScanBar(active = indexReady && (scanning || arranging))
         LibraryLoadGate(ready = indexReady) {
             when {

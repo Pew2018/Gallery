@@ -666,11 +666,12 @@
     <string name="theme_skin_heading">主題風格</string>
     <string name="theme_skin_m3e">Material 3 Expressive</string>
     <string name="theme_skin_m2">Material 2</string>
-    <string name="theme_skin_m2_summary">Material 2 更換字體、按鈕、開關、滑桿、輸入框、設定列、頂欄、選單、底欄、對話框、提示列與底部彈層的外觀與彈層行為；多選、網格、導覽與拖曳條維持原樣。</string>
     <string name="viewer_detail_group_file">檔案</string>
     <string name="viewer_detail_group_image">圖像</string>
     <string name="viewer_detail_group_time">時間</string>
     <string name="viewer_detail_group_media">媒體</string>
+    <string name="time_picker_hour">時</string>
+    <string name="time_picker_minute">分</string>
     <string-array name="ui_mode_night">
         <item>跟隨系統</item>
         <item>淺色</item>

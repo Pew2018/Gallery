@@ -666,9 +666,10 @@
     <string name="theme_skin_heading">主题风格</string>
     <string name="theme_skin_m3e">Material 3 Expressive</string>
     <string name="theme_skin_m2">Material 2</string>
-    <string name="theme_skin_m2_summary">Material 2 更换字体、按钮、开关、滑杆、输入框、设置行、顶栏、菜单、底栏、对话框、提示条和底部弹层的外观与弹层行为；多选、网格、导航和拖动条保持原样。</string>
     <string name="viewer_detail_group_file">文件</string>
     <string name="viewer_detail_group_image">图像</string>
     <string name="viewer_detail_group_time">时间</string>
     <string name="viewer_detail_group_media">媒体</string>
+    <string name="time_picker_hour">时</string>
+    <string name="time_picker_minute">分</string>
 </resources>

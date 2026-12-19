@@ -23,7 +23,7 @@
 7. **回收站根目录保持** `Android/media/org.fossify.gallery.next/recycle`。不要改成运行时包名。
 8. **不读、不写 `gallery.db`。**
 9. **不引入 Room。** 不依赖 `org.fossify:commons`。不把尚未使用的裁剪库、滤镜库加进来。
-10. **界面默认用 Material 3 组件（M3E）**，主题走现有的 `ThemeManager`。可选皮肤只有 Material 2 一套：默认 `ThemeStyle.M3E` 的路径不得改动；M2 分叉只许写在集中包装层（`ui/Material2Skin.kt`、`ui/AppControls.kt`、`ui/AppInputs.kt`、`ui/AppFeedback.kt`、`ui/AppSheet.kt`、`ui/AppAlertDialog.kt`、`ui/ExpressiveMenus.kt`、`ui/M2Components.kt`、`ui/GalleryChrome.kt`、`ui/SelectionTopBar.kt`、`ui/settings/SettingsComponents.kt` 等）里，业务屏幕不写风格判断、不直接引 `androidx.compose.material` 组件；MD2 取值统一走 `M2Tokens`（强调 87/60/38%、菜单 14sp、4dp 圆角、56dp 顶栏、48dp 行高）。不要另做第三套皮肤、自绘对话框或选中态，也不要覆盖已完善的多选、导航、网格、拖动条和索引入口。
+10. **界面默认用 Material 3 组件（M3E）**，主题走现有的 `ThemeManager`。可选皮肤只有 Material 2 一套：默认 `ThemeStyle.M3E` 的路径不得改动；M2 分叉只许写在集中包装层（`ui/Material2Skin.kt`、`ui/Material2Palette.kt`、`ui/Material2Motion.kt`、`ui/AppControls.kt`、`ui/AppInputs.kt`、`ui/AppFeedback.kt`、`ui/AppSheet.kt`、`ui/AppAlertDialog.kt`、`ui/ExpressiveMenus.kt`、`ui/M2Components.kt`、`ui/GalleryChrome.kt`、`ui/SelectionTopBar.kt`、`ui/settings/SettingsComponents.kt` 等）里，业务屏幕不写风格判断、不直接引 `androidx.compose.material` 组件；MD2 取值统一走 `M2Tokens`（强调 87/60/38%、菜单 14sp、4dp 圆角、56dp 顶栏、48dp 行高）；M2 配色由 `Material2Palette.kt` 按预设/自定义/系统壁纸独立生成，不得直接把 M3 `ColorScheme` 当 MD2 配色复用；M2 动效由 `Material2Motion.kt` 提供 MD2 时长/标准缓动，M3E 仍固定 `MotionScheme.expressive()`。不要另做第三套皮肤、自绘对话框或选中态，也不要覆盖已完善的多选、导航、网格、拖动条和索引入口。
 11. **一个功能一条路径。** 复制、移动、删除、编辑已有入口。新功能接在现有屏幕和 `MediaChange` 上，不要平行再做一套。
 12. **文案进翻译表**，见第 4 节。不要在 Kotlin 里写死一种语言的句子。
 

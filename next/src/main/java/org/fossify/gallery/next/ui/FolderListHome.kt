@@ -889,6 +889,7 @@ internal fun AlbumListRow(
             selected = selected,
             painted = painted,
             selecting = selecting,
+            mark = albumSelectionMark(),
             modifier = Modifier
                 .width(56.dp)
                 .height(56.dp),
@@ -938,6 +939,7 @@ internal fun AlbumGridCell(
             selected = selected,
             painted = painted,
             selecting = selecting,
+            mark = albumSelectionMark(),
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f),

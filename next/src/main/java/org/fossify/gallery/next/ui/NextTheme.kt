@@ -34,8 +34,53 @@ import org.fossify.gallery.next.userdata.THEME_STYLE_M2
  * needs the dark variant of the *same* palette when the user picks a dark browsing
  * matte on a light theme (D049).
  */
+/**
+ * MD2 palette for the current color source and light/dark mode. Kept separate from the M3E
+ * generator: Material 2 uses its own primary/accent + neutral-surface system for every
+ * preset, custom accent and wallpaper-derived system theme.
+ */
+@Composable
+internal fun rememberM2ThemePalette(darkTheme: Boolean): M2ThemePalette {
+    val colorSource by ThemeManager.colorSource.collectAsState()
+    val customAccentHex by ThemeManager.customAccentHex.collectAsState()
+    val context = LocalContext.current
+    val customAccentArgb = ThemeColorUtils.parseAccentHex(customAccentHex)
+    val dynamicSeeds = remember(colorSource) {
+        if (colorSource == ThemeManager.COLOR_SOURCE_MONET) dynamicM2Seeds(context) else null
+    }
+    val seeds = remember(colorSource, customAccentArgb, dynamicSeeds) {
+        m2SeedSetFor(colorSource, customAccentArgb, dynamicSeeds)
+    }
+    return remember(seeds, darkTheme) {
+        buildM2ThemePalette(seeds, isLight = !darkTheme)
+    }
+}
+
+/** In-picker preview of the MD2 palette for a specific source (does not change settings). */
+@Composable
+internal fun rememberM2PreviewPalette(
+    source: String,
+    customAccentArgb: Int?,
+    darkTheme: Boolean,
+): M2ThemePalette {
+    val context = LocalContext.current
+    val dynamicSeeds = remember(source) {
+        if (source == ThemeManager.COLOR_SOURCE_MONET) dynamicM2Seeds(context) else null
+    }
+    val seeds = remember(source, customAccentArgb, dynamicSeeds) {
+        m2SeedSetFor(source, customAccentArgb, dynamicSeeds)
+    }
+    return remember(seeds, darkTheme) {
+        buildM2ThemePalette(seeds, isLight = !darkTheme)
+    }
+}
+
 @Composable
 fun rememberAppColorScheme(darkTheme: Boolean = resolveDarkTheme()): ColorScheme {
+    val themeStyleCode by ThemeManager.themeStyle.collectAsState()
+    if (themeStyleCode == THEME_STYLE_M2) {
+        return rememberM2ThemePalette(darkTheme).scheme
+    }
     val colorSource by ThemeManager.colorSource.collectAsState()
     val customAccentHex by ThemeManager.customAccentHex.collectAsState()
     val paletteStyleId by ThemeManager.paletteStyleId.collectAsState()
@@ -63,13 +108,18 @@ fun NextTheme(
     darkTheme: Boolean = resolveDarkTheme(),
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = rememberAppColorScheme(darkTheme)
     val themeStyleCode by ThemeManager.themeStyle.collectAsState()
     val themeStyle = if (themeStyleCode == THEME_STYLE_M2) {
         ThemeStyle.Material2
     } else {
         ThemeStyle.Material3Expressive
     }
+    val m2Palette = if (themeStyle == ThemeStyle.Material2) {
+        rememberM2ThemePalette(darkTheme)
+    } else {
+        null
+    }
+    val colorScheme = m2Palette?.scheme ?: rememberAppColorScheme(darkTheme)
     val view = LocalView.current
     if (!view.isInEditMode) {
         // The window background comes from a resource that follows the *system*
@@ -93,8 +143,13 @@ fun NextTheme(
             colorScheme = colorScheme,
             // Pinned rather than inherited: the theme's default scheme is the
             // expressive one, but a silent upstream default change would move
-            // every spring in the app. D040.
-            motionScheme = MotionScheme.expressive(),
+            // every spring in the app. D040. M2 swaps in the MD2 duration/easing
+            // scheme; the M3E default stays expressive.
+            motionScheme = if (themeStyle == ThemeStyle.Material2) {
+                Material2MotionScheme
+            } else {
+                MotionScheme.expressive()
+            },
             typography = if (themeStyle == ThemeStyle.Material2) AppTypographyM2 else AppTypography,
         ) {
             // Pages paint a surface without a Surface composable, so text and
@@ -103,10 +158,10 @@ fun NextTheme(
                 LocalContentColor provides colorScheme.onSurface,
                 LocalThemeStyle provides themeStyle,
             ) {
-                // M3E is the untouched default path. Material 2 only nests its own theme
-                // inside this one, so the M3 color scheme and motion scheme stay shared.
-                if (themeStyle == ThemeStyle.Material2) {
-                    Material2Theme(darkTheme) { content() }
+                // M3E is the untouched default path. Material 2 nests its own M2 theme
+                // inside this one; only M2 swaps the palette and motion scheme.
+                if (themeStyle == ThemeStyle.Material2 && m2Palette != null) {
+                    Material2Theme(m2Palette.colors) { content() }
                 } else {
                     content()
                 }
