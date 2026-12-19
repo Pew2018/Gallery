@@ -78,9 +78,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.browse.AlbumLayout
@@ -97,6 +99,7 @@ import org.fossify.gallery.next.userdata.FavoriteFolderPrefs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.MaterialTheme as M2MaterialTheme
@@ -157,6 +160,7 @@ fun FavoritesHome(
     val viewToggle: @Composable () -> Unit = {
         FavoritesViewToggle(
             showingFolders = pagerState.currentPage != 0,
+            pagerState = pagerState,
             onShowFiles = { scope.launch { pagerState.animateScrollToPage(0) } },
             onShowFolders = { scope.launch { pagerState.animateScrollToPage(1) } },
         )
@@ -286,34 +290,59 @@ private val FavoritesViewToggleExtent = 40.dp
 @Composable
 private fun FavoritesViewToggle(
     showingFolders: Boolean,
+    pagerState: PagerState,
     onShowFiles: () -> Unit,
     onShowFolders: () -> Unit,
 ) {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
-        // MD2 icon tabs: 48dp targets, 2dp primary indicator under the active tab, no filled
-        // blocks. Height matches the 56dp M2 top bar so the indicator sits on its bottom edge.
+        // MD2 icon tabs: 48dp targets, one 2dp indicator that follows the pager's current
+        // page + offset fraction (TiebaLite ClassicPageTabs), so swiping drags the bar.
         val colors = M2MaterialTheme.colors
-        Row(
+        val roles = LocalM2Roles.current
+        val activeColor = roles.accentText
+        val inactiveColor = colors.onSurface.copy(alpha = M2Tokens.EmphasisMedium)
+        val pageFraction = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+            .coerceIn(0f, 1f)
+        Box(
             modifier = Modifier
                 .height(56.dp)
-                .selectableGroup(),
-            verticalAlignment = Alignment.CenterVertically,
+                .width(M2Tokens.TouchTarget * 2),
         ) {
-            FavoritesM2Tab(
-                selected = !showingFolders,
-                icon = if (showingFolders) Icons.Outlined.Photo else Icons.Filled.Photo,
-                description = stringResource(R.string.favorites_files),
-                activeColor = colors.primary,
-                inactiveColor = colors.onSurface.copy(alpha = M2Tokens.EmphasisMedium),
-                onClick = onShowFiles,
-            )
-            FavoritesM2Tab(
-                selected = showingFolders,
-                icon = if (showingFolders) Icons.Filled.PhotoAlbum else Icons.Outlined.PhotoAlbum,
-                description = stringResource(R.string.favorites_folders),
-                activeColor = colors.primary,
-                inactiveColor = colors.onSurface.copy(alpha = M2Tokens.EmphasisMedium),
-                onClick = onShowFolders,
+            Row(
+                modifier = Modifier
+                    .height(56.dp)
+                    .selectableGroup(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FavoritesM2Tab(
+                    selected = !showingFolders,
+                    icon = if (showingFolders) Icons.Outlined.Photo else Icons.Filled.Photo,
+                    description = stringResource(R.string.favorites_files),
+                    activeColor = activeColor,
+                    inactiveColor = inactiveColor,
+                    onClick = onShowFiles,
+                )
+                FavoritesM2Tab(
+                    selected = showingFolders,
+                    icon = if (showingFolders) Icons.Filled.PhotoAlbum else Icons.Outlined.PhotoAlbum,
+                    description = stringResource(R.string.favorites_folders),
+                    activeColor = activeColor,
+                    inactiveColor = inactiveColor,
+                    onClick = onShowFolders,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .offset {
+                        IntOffset(
+                            (pageFraction * M2Tokens.TouchTarget.toPx()).roundToInt(),
+                            0,
+                        )
+                    }
+                    .width(M2Tokens.TouchTarget)
+                    .height(2.dp)
+                    .background(activeColor),
             )
         }
         return
@@ -367,15 +396,6 @@ private fun FavoritesM2Tab(
                 .align(Alignment.Center)
                 .size(24.dp),
         )
-        if (selected) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .background(activeColor),
-            )
-        }
     }
 }
 

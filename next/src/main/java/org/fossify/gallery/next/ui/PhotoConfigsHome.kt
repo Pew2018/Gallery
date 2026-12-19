@@ -9,6 +9,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -26,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.browse.ResolvedPhotoConfig
@@ -36,6 +38,7 @@ import org.fossify.gallery.next.userdata.photoConfigSourceLabels
 import org.fossify.gallery.next.ui.AppIconButton
 import androidx.compose.foundation.lazy.itemsIndexed
 import org.fossify.gallery.next.ui.settings.LocalThemeStyle
+import org.fossify.gallery.next.ui.settings.AppTopBar
 import org.fossify.gallery.next.ui.settings.SettingsDivider
 import org.fossify.gallery.next.ui.settings.ThemeStyle
 import androidx.compose.foundation.layout.heightIn
@@ -60,47 +63,70 @@ fun PhotoConfigsHome(
     val favoritesLabel = stringResource(R.string.photo_source_favorites)
     val folderNameByPath = remember(folders) { folders.associate { it.path to it.name } }
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (material2) {
-                        Modifier.heightIn(min = 56.dp).padding(horizontal = 8.dp)
-                    } else {
-                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    },
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (onNavigateUp != null) {
-                AppIconButton(onClick = onNavigateUp) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.search_back),
+        if (material2) {
+            // Same MD2 app bar as the other M2 pages: 56dp, 4dp elevation, h6 title.
+            AppTopBar(
+                windowInsets = WindowInsets(0),
+                navigationIcon = onNavigateUp?.let { up ->
+                    {
+                        ToolIconButton(
+                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            description = stringResource(R.string.search_back),
+                            onClick = up,
+                        )
+                    }
+                },
+                title = {
+                    Text(
+                        text = stringResource(R.string.nav_photos),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                actions = {
+                    if (onOpenSettings != null) {
+                        ToolIconButton(
+                            icon = Icons.Filled.Settings,
+                            description = stringResource(R.string.settings_open),
+                            onClick = onOpenSettings,
+                        )
+                    }
+                    AppTextButton(onClick = { onEdit(null) }) {
+                        Text(text = stringResource(R.string.photo_new))
+                    }
+                },
+            )
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (onNavigateUp != null) {
+                    AppIconButton(onClick = onNavigateUp) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.search_back),
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.nav_photos),
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                )
+                if (onOpenSettings != null) {
+                    ToolIconButton(
+                        icon = Icons.Filled.Settings,
+                        description = stringResource(R.string.settings_open),
+                        onClick = onOpenSettings,
                     )
                 }
-            }
-            Text(
-                text = stringResource(R.string.nav_photos),
-                style = if (material2) {
-                    MaterialTheme.typography.titleLarge
-                } else {
-                    MaterialTheme.typography.headlineMedium
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = if (material2 && onNavigateUp == null) 8.dp else 0.dp),
-                maxLines = 1,
-            )
-            if (onOpenSettings != null) {
-                ToolIconButton(
-                    icon = Icons.Filled.Settings,
-                    description = stringResource(R.string.settings_open),
-                    onClick = onOpenSettings,
-                )
-            }
-            AppTextButton(onClick = { onEdit(null) }) {
-                Text(text = stringResource(R.string.photo_new))
+                AppTextButton(onClick = { onEdit(null) }) {
+                    Text(text = stringResource(R.string.photo_new))
+                }
             }
         }
         LibraryScanBar(active = sourcesReady && arranging)

@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.Shape
@@ -38,9 +39,20 @@ import androidx.compose.material3.LocalTextStyle as M3LocalTextStyle
  * theme locals, so [Material2Theme] nests an M2 theme inside the M3E root and maps the
  * current M3 palette into M2 `Colors`; no second palette system exists.
  */
+internal val LocalM2Roles = staticCompositionLocalOf {
+    buildM2ThemePalette(m2SeedSetFor(org.fossify.gallery.next.ui.settings.M2ThemeColorUtils.DEFAULT_SOURCE), isLight = true).roles
+}
+
+/**
+ * Non-null while composing the slots of an M2 top bar (title, navigation icon, actions).
+ * Icon/text buttons read it to switch from surface ink to the top-bar foreground color.
+ */
+internal val LocalM2TopBarContentColor = staticCompositionLocalOf<Color?> { null }
+
 @Composable
 internal fun Material2Theme(
     m2Colors: M2Colors,
+    m2Roles: M2Roles,
     content: @Composable () -> Unit,
 ) {
     val m2Typography = remember { m2Typography() }
@@ -52,6 +64,7 @@ internal fun Material2Theme(
         CompositionLocalProvider(
             LocalContentColor provides m2Colors.onSurface,
             M2LocalContentColor provides m2Colors.onSurface,
+            LocalM2Roles provides m2Roles,
         ) {
             content()
         }
@@ -86,6 +99,12 @@ internal object M2Tokens {
     val DialogButtonCorner = 2.dp
     val DialogButtonHorizontalPadding = 12.dp
     val DialogButtonVerticalPadding = 4.dp
+    // TiebaLite settings dimensions (PrefsListItem / GroupHeader / classic switch).
+    val SettingsRowHeight = 56.dp
+    val SettingsDualRowHeight = 72.dp
+    val SettingsIconSlot = 56.dp
+    val SettingsIconSize = 36.dp
+    const val DividerAlpha = 0.12f
 }
 
 /** M2 button text style; Latin label tracking is 1.25sp per MD2 (CJK uses 0.4sp). */
@@ -248,9 +267,12 @@ internal fun m2WrappedTopBarSlot(slot: @Composable () -> Unit): @Composable () -
  */
 @Composable
 internal fun M2TopBarSlotLocals(content: @Composable () -> Unit) {
-    val colors = M2MaterialTheme.colors
+    val roles = LocalM2Roles.current
     CompositionLocalProvider(
-        LocalContentColor provides colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
+        LocalContentColor provides roles.onTopBar,
+        M2LocalContentColor provides roles.onTopBar,
+        M2LocalContentAlpha provides 1f,
+        LocalM2TopBarContentColor provides roles.onTopBar,
         M3LocalTextStyle provides M2LocalTextStyle.current,
         content = content,
     )
@@ -268,6 +290,7 @@ internal fun M2LayerLocals(content: @Composable () -> Unit) {
         LocalContentColor provides colors.onSurface,
         M2LocalContentColor provides colors.onSurface,
         M2LocalContentAlpha provides M2Tokens.EmphasisHigh,
+        LocalM2TopBarContentColor provides null,
         M3LocalTextStyle provides M2LocalTextStyle.current,
         content = content,
     )

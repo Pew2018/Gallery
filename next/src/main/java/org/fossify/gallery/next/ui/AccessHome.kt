@@ -1,8 +1,12 @@
 package org.fossify.gallery.next.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,6 +19,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -42,6 +47,8 @@ import org.fossify.gallery.next.userdata.ContentViewPrefs
 import org.fossify.gallery.next.userdata.FavoriteFolderPrefs
 import org.fossify.gallery.next.userdata.PhotoConfig
 import org.fossify.gallery.next.userdata.PhotoConfigDraft
+import org.fossify.gallery.next.ui.settings.LocalThemeStyle
+import org.fossify.gallery.next.ui.settings.ThemeStyle
 
 @Composable
 fun AccessHome(
@@ -449,6 +456,9 @@ fun AccessHome(
                 }
             }
             if (showBottomBar) {
+                val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+                val m2Roles = LocalM2Roles.current
+                Box(modifier = Modifier.fillMaxSize()) {
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     bottomBar = {
@@ -473,6 +483,18 @@ fun AccessHome(
                             .fillMaxSize()
                             .padding(innerPadding),
                     )
+                }
+                if (material2) {
+                    // M2 top bars are seed-colored; paint the scaffold's status-bar strip with
+                    // the darker 8% status-bar role directly above the page top bar.
+                    Spacer(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .windowInsetsTopHeight(WindowInsets.statusBars)
+                            .background(m2Roles.statusBar),
+                    )
+                }
                 }
             } else {
                 homeContent(Modifier.fillMaxSize())

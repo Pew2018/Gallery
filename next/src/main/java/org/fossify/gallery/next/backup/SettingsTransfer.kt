@@ -63,6 +63,8 @@ data class AppearanceTransfer(
     val mediaBackground: String = MediaBackgroundMode.FollowTheme.name,
     /** Same default as [org.fossify.gallery.next.userdata.AppSettingsFile.showScanBar]. */
     val showScanBar: Boolean = true,
+    /** Missing in older backups: restores as the floating M3E bar default. */
+    val floatingBottomBar: Boolean = true,
 )
 
 @Serializable
@@ -150,6 +152,7 @@ fun encodeAppearanceTransfer(settings: AppSettingsFile): ByteArray {
         dateFormat = n.dateFormat,
         mediaBackground = n.resolvedMediaBackground().name,
         showScanBar = n.showScanBar,
+        floatingBottomBar = n.floatingBottomBar,
     )
     return encode(payload, AppearanceTransfer.serializer())
 }
@@ -203,6 +206,7 @@ fun appearanceToAppSettings(transfer: AppearanceTransfer, base: AppSettingsFile)
         dateFormat = transfer.dateFormat,
         mediaBackground = mediaBackgroundStored(mediaBackgroundModeOf(transfer.mediaBackground)),
         showScanBar = transfer.showScanBar,
+        floatingBottomBar = transfer.floatingBottomBar,
         diagnosticsEnabled = base.diagnosticsEnabled,
         loadPriority = base.loadPriority,
     ).normalized()

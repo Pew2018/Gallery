@@ -403,6 +403,7 @@ private fun FixTakenAtDialogM2(
     }
     val action = if (pickingTime) onBackToCalendar else onToggleTyping
     Dialog(onDismissRequest = onDismiss) {
+        M2DialogEntrance {
         M2Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -465,6 +466,7 @@ private fun FixTakenAtDialogM2(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -598,7 +600,7 @@ private fun CalendarStepM2(
                                             if (selected) {
                                                 Modifier.background(m2.primary)
                                             } else if (isToday) {
-                                                Modifier.border(1.dp, m2.primary, CircleShape)
+                                                Modifier.border(1.dp, m2.secondary, CircleShape)
                                             } else {
                                                 Modifier
                                             },
@@ -615,7 +617,7 @@ private fun CalendarStepM2(
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = when {
                                             selected -> m2.onPrimary
-                                            isToday -> m2.primary
+                                            isToday -> m2.secondary
                                             else -> m2.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
                                         },
                                     )
@@ -699,113 +701,67 @@ private fun ClockStepM2(
     val locale = LocalConfiguration.current.locales[0]
     val is24 = remember(context) { DateFormat.is24HourFormat(context) }
     val amPm = remember(locale) { DateFormatSymbols.getInstance(locale).amPmStrings }
-    fun hour12(hour: Int): Int {
-        val h = hour % 12
-        return if (h == 0) 12 else h
+    val hours = remember(is24) {
+        if (is24) (0..23).map { it.toString().padStart(2, '0') } else (1..12).map { it.toString() }
     }
-    var hourText by remember { mutableStateOf(
-        if (is24) timeState.hour.toString().padStart(2, '0') else hour12(timeState.hour).toString(),
-    ) }
-    var minuteText by remember { mutableStateOf(timeState.minute.toString().padStart(2, '0')) }
-    var amIndex by remember { mutableIntStateOf(if (timeState.hour >= 12) 1 else 0) }
-    fun applyHour(text: String) {
-        val v = text.toIntOrNull() ?: return
-        if (is24) {
-            if (v in 0..23) timeState.hour = v
-        } else if (v in 1..12) {
-            timeState.hour = (v % 12) + if (amIndex == 1) 12 else 0
-        }
-    }
-    fun applyMinute(text: String) {
-        val v = text.toIntOrNull() ?: return
-        if (v in 0..59) timeState.minute = v
-    }
-    val hourValid = hourText.toIntOrNull()?.let {
-        if (is24) it in 0..23 else it in 1..12
-    } ?: false
-    val minuteValid = minuteText.toIntOrNull()?.let { it in 0..59 } ?: false
-    val shownHour = if (is24) {
-        timeState.hour.toString().padStart(2, '0')
+    val minutes = remember { (0..59).map { it.toString().padStart(2, '0') } }
+    val hourIndex = if (is24) {
+        timeState.hour
     } else {
-        hour12(timeState.hour).toString()
+        val h12 = timeState.hour % 12
+        (if (h12 == 0) 12 else h12) - 1
     }
-    val shownMinute = timeState.minute.toString().padStart(2, '0')
-    val headline = if (is24) {
-        "$shownHour:$shownMinute"
-    } else {
-        "$shownHour:$shownMinute ${amPm[if (timeState.hour >= 12) 1 else 0]}"
-    }
+    val minuteIndex = timeState.minute.coerceIn(0, 59)
+    val amIndex = if (timeState.hour >= 12) 1 else 0
+    val roles = LocalM2Roles.current
     val m2 = M2MaterialTheme.colors
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = headline,
-            style = M2MaterialTheme.typography.h3,
-            color = m2.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 12.dp),
-        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.Center,
         ) {
-            AppOutlinedTextField(
-                value = hourText,
-                onValueChange = { raw ->
-                    val digits = raw.filter { it.isDigit() }.take(2)
-                    hourText = digits
-                    applyHour(digits)
+            M2WheelPicker(
+                items = hours,
+                selectedIndex = hourIndex,
+                onSelected = { index ->
+                    if (is24) {
+                        timeState.hour = index
+                    } else {
+                        val h12 = index + 1
+                        timeState.hour = (h12 % 12) + if (amIndex == 1) 12 else 0
+                    }
                 },
                 modifier = Modifier.weight(1f),
-                label = { Text(text = stringResource(R.string.time_picker_hour)) },
-                isError = hourText.isNotEmpty() && !hourValid,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
-            AppOutlinedTextField(
-                value = minuteText,
-                onValueChange = { raw ->
-                    val digits = raw.filter { it.isDigit() }.take(2)
-                    minuteText = digits
-                    applyMinute(digits)
-                },
+            Spacer(modifier = Modifier.width(4.dp))
+            M2WheelPicker(
+                items = minutes,
+                selectedIndex = minuteIndex,
+                onSelected = { index -> timeState.minute = index },
                 modifier = Modifier.weight(1f),
-                label = { Text(text = stringResource(R.string.time_picker_minute)) },
-                isError = minuteText.isNotEmpty() && !minuteValid,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
-        }
-        if (!is24) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 24.dp, end = 24.dp, top = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                amPm.forEachIndexed { index, label ->
-                    M2ChoiceChip(
-                        label = label,
-                        selected = amIndex == index,
-                        onClick = {
-                            amIndex = index
-                            applyHour(hourText)
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+            if (!is24) {
+                Spacer(modifier = Modifier.width(4.dp))
+                M2WheelPicker(
+                    items = amPm.take(2),
+                    selectedIndex = amIndex,
+                    onSelected = { index ->
+                        val h12 = timeState.hour % 12
+                        val hour12 = if (h12 == 0) 12 else h12
+                        timeState.hour = (hour12 % 12) + if (index == 1) 12 else 0
+                    },
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
-        Spacer(modifier = Modifier.height(16.dp))
         Box(
             modifier = Modifier
-                .padding(horizontal = 24.dp)
                 .fillMaxWidth()
+                .padding(top = 8.dp)
                 .height(1.dp)
-                .background(m2.onSurface.copy(alpha = 0.12f)),
+                .background(roles.divider),
         )
         Row(
             modifier = Modifier

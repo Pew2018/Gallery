@@ -129,11 +129,19 @@ fun NextTheme(
         val windowBackground = remember(colorScheme.surface) {
             ColorDrawable(colorScheme.surface.toArgb())
         }
+        val lightStatusBarIcons = if (m2Palette != null) {
+            // M2 top bars are neutral surface with no seed coloring; pick status-bar icon
+            // brightness from that surface role.
+            val statusArgb = m2Palette.roles.statusBar.toArgb()
+            contrastArgb(0xFF212121.toInt(), statusArgb) > contrastArgb(0xFFFFFFFF.toInt(), statusArgb)
+        } else {
+            !darkTheme
+        }
         SideEffect {
             val activity = view.context as? Activity ?: return@SideEffect
             activity.window.setBackgroundDrawable(windowBackground)
             WindowCompat.getInsetsController(activity.window, view).apply {
-                isAppearanceLightStatusBars = !darkTheme
+                isAppearanceLightStatusBars = lightStatusBarIcons
                 isAppearanceLightNavigationBars = !darkTheme
             }
         }
@@ -161,7 +169,7 @@ fun NextTheme(
                 // M3E is the untouched default path. Material 2 nests its own M2 theme
                 // inside this one; only M2 swaps the palette and motion scheme.
                 if (themeStyle == ThemeStyle.Material2 && m2Palette != null) {
-                    Material2Theme(m2Palette.colors) { content() }
+                    Material2Theme(m2Palette.colors, m2Palette.roles) { content() }
                 } else {
                     content()
                 }

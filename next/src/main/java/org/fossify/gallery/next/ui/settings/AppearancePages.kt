@@ -13,17 +13,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.material3.Icon
@@ -48,8 +52,11 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.materialkolor.PaletteStyle
 import org.fossify.gallery.next.R
@@ -64,9 +71,13 @@ import org.fossify.gallery.next.userdata.THEME_STYLE_M2
 import org.fossify.gallery.next.userdata.THEME_STYLE_M3E
 import org.fossify.gallery.next.userdata.mediaBackgroundModeOf
 import org.fossify.gallery.next.ui.rememberM2PreviewPalette
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.MaterialTheme as M2MaterialTheme
+import androidx.compose.material.Surface as M2Surface
+import androidx.compose.material.Text as M2Text
 import org.fossify.gallery.next.ui.AppRadioButton
-import org.fossify.gallery.next.ui.M2ChoiceChip
+import org.fossify.gallery.next.ui.LocalM2Roles
+import org.fossify.gallery.next.ui.M2RadioRow
+import org.fossify.gallery.next.ui.M2Tokens
 
 @Composable
 fun AppearanceSettingsPage(
@@ -74,10 +85,12 @@ fun AppearanceSettingsPage(
     dateFormat: DateFormatStyle,
     mediaBackground: MediaBackgroundMode,
     showScanBar: Boolean,
+    floatingBottomBar: Boolean,
     onLanguage: (AppLanguage) -> Unit,
     onDateFormat: (DateFormatStyle) -> Unit,
     onMediaBackground: (MediaBackgroundMode) -> Unit,
     onShowScanBar: (Boolean) -> Unit,
+    onFloatingBottomBar: (Boolean) -> Unit,
     onOpenColors: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -215,6 +228,16 @@ fun AppearanceSettingsPage(
                     checked = showScanBar,
                     onCheckedChange = onShowScanBar,
                 )
+                // Floating pill vs docked NavigationBar only applies to the M3E skin.
+                if (themeStyle != THEME_STYLE_M2) {
+                    SettingsDivider()
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_floating_bottom_bar),
+                        summary = stringResource(R.string.settings_floating_bottom_bar_summary),
+                        checked = floatingBottomBar,
+                        onCheckedChange = onFloatingBottomBar,
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
             }
         }
@@ -242,29 +265,61 @@ private fun ThemeCurrentPreview(source: String, onOpenColors: () -> Unit) {
             ThemeColorUtils.preset(source)?.let { stringResource(it.nameRes) }
         }) ?: stringResource(R.string.theme_color_monet)
     }
-    val shape: androidx.compose.ui.graphics.Shape = if (material2) {
-        RoundedCornerShape(4.dp)
-    } else {
-        MaterialTheme.shapes.extraLarge
+    if (material2) {
+        // TiebaLite-style entry row: flat, 72dp tall, accent action line and two color chips.
+        val m2 = M2MaterialTheme.colors
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 72.dp)
+                .testTag("theme-library-entry")
+                .clickable(onClickLabel = openLabel, role = Role.Button, onClick = onOpenColors)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                M2Text(
+                    text = label,
+                    color = m2.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
+                    style = M2MaterialTheme.typography.subtitle1,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                M2Text(
+                    text = openLabel,
+                    color = m2.secondary,
+                    style = M2MaterialTheme.typography.body2,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(16.dp))
+            Row(
+                modifier = Modifier.clearAndSetSemantics { },
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf(scheme.primary, scheme.secondaryContainer).forEach { color ->
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(color),
+                    )
+                }
+            }
+        }
+        return
     }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag("theme-library-entry")
-            .clip(shape)
-            .then(
-                if (material2) {
-                    Modifier.border(
-                        1.dp,
-                        scheme.onSurface.copy(alpha = 0.12f),
-                        shape,
-                    )
-                } else {
-                    Modifier
-                },
-            )
-            .background(if (material2) scheme.surfaceContainerLowest else scheme.surfaceContainerHigh)
+            .clip(MaterialTheme.shapes.extraLarge)
+            .background(scheme.surfaceContainerHigh)
             .clickable(onClickLabel = openLabel, role = Role.Button, onClick = onOpenColors)
             .padding(horizontal = 16.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -343,8 +398,20 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
     }
     val scrollState = rememberLazyListState()
     LazyColumn(modifier = modifier, state = scrollState) {
+        if (material2) {
+            item(key = "m2-theme-preview") {
+                M2ThemePreviewCard(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+            }
+        }
         item(key = "wallpaper") {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Column(
+                modifier = Modifier.padding(
+                    horizontal = if (material2) 0.dp else 16.dp,
+                    vertical = if (material2) 0.dp else 12.dp,
+                ),
+            ) {
                 WallpaperThemeCard(
                     selected = source == ThemeManager.COLOR_SOURCE_MONET,
                     preview = wallpaperScheme,
@@ -404,96 +471,156 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
             }
         }
         item(key = "custom") {
-            Column(modifier = Modifier.padding(top = 16.dp)) {
-                ThemeSectionHeading(stringResource(R.string.theme_custom_heading))
-                val customAccentArgb = ThemeColorUtils.parseAccentHex(customAccentHex)
-                val customPreview = if (material2) {
-                    rememberM2PreviewPalette(
+            if (material2) {
+                val m2 = M2MaterialTheme.colors
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    ThemeSectionHeading(stringResource(R.string.theme_custom_heading))
+                    val customAccentArgb = ThemeColorUtils.parseAccentHex(customAccentHex)
+                    val customPreview = rememberM2PreviewPalette(
                         ThemeManager.COLOR_SOURCE_CUSTOM,
                         customAccentArgb,
                         dark,
                     ).scheme
-                } else {
-                    remember(customAccentHex, style, dark) {
-                        ThemeColorUtils.generateColorScheme(
-                            ThemeManager.COLOR_SOURCE_CUSTOM,
-                            dark,
-                            style,
-                            customAccentArgb,
+                    val customSwatch = customAccentArgb?.let { Color(it) } ?: customPreview.primary
+                    val customSelected = source == ThemeManager.COLOR_SOURCE_CUSTOM
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = M2Tokens.SettingsRowHeight)
+                            .selectable(
+                                selected = customSelected,
+                                role = Role.RadioButton,
+                                onClick = { onSelectSource(ThemeManager.COLOR_SOURCE_CUSTOM) },
+                            )
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(customSwatch),
                         )
+                        Spacer(Modifier.width(16.dp))
+                        M2Text(
+                            text = stringResource(R.string.theme_color_custom),
+                            style = M2MaterialTheme.typography.subtitle1,
+                            color = m2.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
+                            modifier = Modifier.weight(1f),
+                        )
+                        AppRadioButton(selected = customSelected, onClick = null)
+                    }
+                    if (customSelected) {
+                        SettingsDivider()
+                        SettingsColorEditItem(
+                            title = stringResource(R.string.title_custom_accent_hex),
+                            value = customAccentHex,
+                            onValueChanged = { value ->
+                                accentError = !ThemeManager.setCustomAccentHex(value)
+                            },
+                        )
+                        if (accentError) {
+                            Text(
+                                text = stringResource(R.string.error_invalid_accent_hex),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            )
+                        }
                     }
                 }
-                val m2Row = material2
-                val rowShape: androidx.compose.ui.graphics.Shape = if (m2Row) {
-                    RoundedCornerShape(4.dp)
-                } else {
-                    MaterialTheme.shapes.large
-                }
-                val rowSelected = source == ThemeManager.COLOR_SOURCE_CUSTOM
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .clip(rowShape)
-                        .then(
-                            if (m2Row) {
-                                Modifier.border(
-                                    1.dp,
-                                    if (rowSelected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-                                    },
-                                    rowShape,
-                                )
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .background(
-                            when {
-                                rowSelected && m2Row -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                                rowSelected -> MaterialTheme.colorScheme.secondaryContainer
-                                m2Row -> MaterialTheme.colorScheme.surfaceContainerLowest
-                                else -> MaterialTheme.colorScheme.surfaceContainerLow
-                            },
-                        )
-                        .selectable(
-                            selected = rowSelected,
-                            role = Role.RadioButton,
-                            onClick = { onSelectSource(ThemeManager.COLOR_SOURCE_CUSTOM) },
-                        )
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.theme_color_custom),
-                        color = if (m2Row) MaterialTheme.colorScheme.onSurface else Color.Unspecified,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ThemeRolePreview(
-                        customPreview.primary,
-                        customPreview.secondaryContainer,
-                        customPreview.tertiaryContainer,
-                    )
-                    if (source == ThemeManager.COLOR_SOURCE_CUSTOM) SelectionMark()
-                }
-                if (source == ThemeManager.COLOR_SOURCE_CUSTOM) {
-                    SettingsEditItem(
-                        title = stringResource(R.string.title_custom_accent_hex),
-                        value = customAccentHex,
-                        onValueChanged = { value ->
-                            accentError = !ThemeManager.setCustomAccentHex(value)
-                        },
-                    )
-                    if (accentError) {
+            } else {
+                Column(modifier = Modifier.padding(top = 16.dp)) {
+                    ThemeSectionHeading(stringResource(R.string.theme_custom_heading))
+                    val customAccentArgb = ThemeColorUtils.parseAccentHex(customAccentHex)
+                    val customPreview = if (material2) {
+                        rememberM2PreviewPalette(
+                            ThemeManager.COLOR_SOURCE_CUSTOM,
+                            customAccentArgb,
+                            dark,
+                        ).scheme
+                    } else {
+                        remember(customAccentHex, style, dark) {
+                            ThemeColorUtils.generateColorScheme(
+                                ThemeManager.COLOR_SOURCE_CUSTOM,
+                                dark,
+                                style,
+                                customAccentArgb,
+                            )
+                        }
+                    }
+                    val m2Row = material2
+                    val rowShape: androidx.compose.ui.graphics.Shape = if (m2Row) {
+                        RoundedCornerShape(4.dp)
+                    } else {
+                        MaterialTheme.shapes.large
+                    }
+                    val rowSelected = source == ThemeManager.COLOR_SOURCE_CUSTOM
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .clip(rowShape)
+                            .then(
+                                if (m2Row) {
+                                    Modifier.border(
+                                        1.dp,
+                                        if (rowSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                                        },
+                                        rowShape,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .background(
+                                when {
+                                    rowSelected && m2Row -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                    rowSelected -> MaterialTheme.colorScheme.secondaryContainer
+                                    m2Row -> MaterialTheme.colorScheme.surfaceContainerLowest
+                                    else -> MaterialTheme.colorScheme.surfaceContainerLow
+                                },
+                            )
+                            .selectable(
+                                selected = rowSelected,
+                                role = Role.RadioButton,
+                                onClick = { onSelectSource(ThemeManager.COLOR_SOURCE_CUSTOM) },
+                            )
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                         Text(
-                            text = stringResource(R.string.error_invalid_accent_hex),
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            text = stringResource(R.string.theme_color_custom),
+                            color = if (m2Row) MaterialTheme.colorScheme.onSurface else Color.Unspecified,
+                            modifier = Modifier.weight(1f),
                         )
+                        ThemeRolePreview(
+                            customPreview.primary,
+                            customPreview.secondaryContainer,
+                            customPreview.tertiaryContainer,
+                        )
+                        if (source == ThemeManager.COLOR_SOURCE_CUSTOM) SelectionMark()
+                    }
+                    if (source == ThemeManager.COLOR_SOURCE_CUSTOM) {
+                        SettingsEditItem(
+                            title = stringResource(R.string.title_custom_accent_hex),
+                            value = customAccentHex,
+                            onValueChanged = { value ->
+                                accentError = !ThemeManager.setCustomAccentHex(value)
+                            },
+                        )
+                        if (accentError) {
+                            Text(
+                                text = stringResource(R.string.error_invalid_accent_hex),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -510,14 +637,16 @@ private fun M2ThemePresetList(
     dark: Boolean,
     onSelect: (String) -> Unit,
 ) {
+    val m2 = M2MaterialTheme.colors
     Column(modifier = Modifier.fillMaxWidth()) {
-        presets.forEach { preset ->
+        presets.forEachIndexed { index, preset ->
+            if (index > 0) SettingsDivider()
             val selected = selectedSource == preset.id
             val swatchColor = if (dark) Color(preset.darkSeedArgb) else Color(preset.seedArgb)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
+                    .height(M2Tokens.SettingsRowHeight)
                     .selectable(
                         selected = selected,
                         role = Role.RadioButton,
@@ -533,10 +662,10 @@ private fun M2ThemePresetList(
                         .background(swatchColor),
                 )
                 Spacer(Modifier.width(16.dp))
-                Text(
+                M2Text(
                     text = stringResource(preset.nameRes),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = M2MaterialTheme.typography.subtitle1,
+                    color = m2.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -547,15 +676,158 @@ private fun M2ThemePresetList(
     }
 }
 
+/**
+ * TiebaLite ThemePreviewRow: fake colored top bar, two page tabs and a settings row drawn in
+ * the active M2 roles so the palette choice shows top bar, accent and selected states together.
+ */
+@Composable
+private fun M2ThemePreviewCard(modifier: Modifier = Modifier) {
+    val m2 = M2MaterialTheme.colors
+    val roles = LocalM2Roles.current
+    M2Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(M2Tokens.Corner),
+        color = m2.surface,
+        elevation = 1.dp,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .background(roles.topBar)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                M2Text(
+                    text = stringResource(R.string.app_name),
+                    color = roles.onTopBar,
+                    style = M2MaterialTheme.typography.subtitle1,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = roles.onTopBar,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(roles.divider),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp),
+            ) {
+                listOf(
+                    stringResource(R.string.title_appearance_settings),
+                    stringResource(R.string.settings_title),
+                ).forEachIndexed { index, label ->
+                    val selected = index == 0
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            M2Text(
+                                text = label,
+                                color = if (selected) {
+                                    roles.accentText
+                                } else {
+                                    m2.onSurface.copy(alpha = M2Tokens.EmphasisMedium)
+                                },
+                                style = TextStyle(
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                                    letterSpacing = 0.4.sp,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp)
+                                .background(if (selected) roles.accentText else Color.Transparent),
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Palette,
+                    contentDescription = null,
+                    tint = roles.accentText,
+                    modifier = Modifier.size(24.dp),
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    M2Text(
+                        text = stringResource(R.string.settings_title),
+                        color = m2.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
+                        style = M2MaterialTheme.typography.subtitle1,
+                    )
+                    M2Text(
+                        text = stringResource(R.string.title_theme_color_source),
+                        color = m2.onSurface.copy(alpha = M2Tokens.EmphasisMedium),
+                        style = M2MaterialTheme.typography.body2,
+                    )
+                }
+                AppRadioButton(selected = true, onClick = null)
+            }
+        }
+    }
+}
+
 @Composable
 private fun ThemeSectionHeading(title: String) {
+    if (LocalThemeStyle.current == ThemeStyle.Material2) {
+        // TiebaLite SectionHeader: 12sp Medium accent text above each flat list group.
+        M2Text(
+            text = title,
+            style = TextStyle(
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.4.sp,
+            ),
+            color = M2MaterialTheme.colors.secondary,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp),
+        )
+        return
+    }
     Text(
         text = title,
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(
-            start = if (LocalThemeStyle.current == ThemeStyle.Material2) 16.dp else 20.dp,
-            end = if (LocalThemeStyle.current == ThemeStyle.Material2) 16.dp else 20.dp,
+            start = 20.dp,
+            end = 20.dp,
             top = 20.dp,
             bottom = 8.dp,
         ),
@@ -570,48 +842,59 @@ private fun WallpaperThemeCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     val material2 = LocalThemeStyle.current == ThemeStyle.Material2
-    val shape: androidx.compose.ui.graphics.Shape = if (material2) {
-        RoundedCornerShape(4.dp)
-    } else {
-        MaterialTheme.shapes.extraLarge
+    if (material2) {
+        // TiebaLite ThemePresetRow / ThemeEntryRow: 56dp row, 28dp circular swatch, radio end.
+        val m2 = M2MaterialTheme.colors
+        val enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = M2Tokens.SettingsRowHeight)
+                .selectable(
+                    selected = selected,
+                    enabled = enabled,
+                    role = Role.RadioButton,
+                    onClick = onSelect,
+                )
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(preview.primary),
+            )
+            Spacer(Modifier.width(16.dp))
+            M2Text(
+                text = stringResource(R.string.theme_color_monet),
+                style = M2MaterialTheme.typography.subtitle1,
+                color = m2.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
+                modifier = Modifier.weight(1f),
+            )
+            AppRadioButton(selected = selected, onClick = null, enabled = enabled)
+        }
+        return
     }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .then(
-                if (material2) {
-                    Modifier.border(
-                        1.dp,
-                        if (selected) scheme.primary else scheme.onSurface.copy(alpha = 0.12f),
-                        shape,
-                    )
-                } else {
-                    Modifier
-                },
-            )
-            .background(
-                when {
-                    selected && material2 -> scheme.primary.copy(alpha = 0.12f)
-                    selected -> scheme.secondaryContainer
-                    material2 -> scheme.surfaceContainerLowest
-                    else -> scheme.surfaceContainerLow
-                },
-            )
+            .clip(MaterialTheme.shapes.extraLarge)
+            .background(if (selected) scheme.secondaryContainer else scheme.surfaceContainerLow)
             .selectable(
                 selected = selected,
                 enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                 role = Role.RadioButton,
                 onClick = onSelect,
             )
-            .padding(if (material2) 16.dp else 18.dp),
+            .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = stringResource(R.string.theme_color_monet),
                 style = MaterialTheme.typography.titleMedium,
-                color = if (material2) scheme.onSurface else Color.Unspecified,
+                color = Color.Unspecified,
                 modifier = Modifier.weight(1f),
             )
             if (selected) SelectionMark()
@@ -671,20 +954,19 @@ private fun ThemeModeGrid(
     onSelect: (String) -> Unit,
 ) {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
-        // M2 mode replaces the M3 square tiles with official MD2 choice chips (Compose
-        // Material 2 FilterChip), wrapped to as many rows as the width or font scale needs.
-        FlowRow(
+        // TiebaLite ThemeEntryRow: flat 56dp single-choice radio rows with full-width dividers.
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .selectableGroup(),
         ) {
-            entries.zip(values).forEach { (label, value) ->
-                M2ChoiceChip(
+            entries.zip(values).forEachIndexed { index, (label, value) ->
+                if (index > 0) SettingsDivider()
+                M2RadioRow(
                     label = label,
                     selected = selectedValue == value,
                     onClick = { onSelect(value) },
+                    modifier = Modifier.heightIn(min = M2Tokens.SettingsRowHeight),
                 )
             }
         }
@@ -705,7 +987,7 @@ private fun ThemeModeGrid(
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(56.dp)
+                                .height(M2Tokens.SettingsRowHeight)
                                 .clip(tileShape)
                                 .then(
                                     if (material2) {
@@ -786,7 +1068,7 @@ private fun ThemeStyleGrid(
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(56.dp)
+                                .height(M2Tokens.SettingsRowHeight)
                                 .alpha(if (enabled) 1f else 0.38f)
                                 .clip(tileShape)
                                 .then(

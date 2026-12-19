@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -27,17 +28,29 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.MaterialTheme as M2MaterialTheme
 import androidx.compose.material.RadioButton as M2RadioButton
+import androidx.compose.material.Slider as M2Slider
+import androidx.compose.material.SliderDefaults as M2SliderDefaults
 import androidx.compose.material.RadioButtonDefaults as M2RadioButtonDefaults
 import androidx.compose.material.Text as M2Text
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +83,7 @@ fun M2FixedTabRow(
     enabled: Boolean = true,
 ) {
     val colors = M2MaterialTheme.colors
+    val roles = LocalM2Roles.current
     // The 1dp divider is drawn over the bottom edge of the 48dp row so the control keeps the
     // editor panel's exact row height.
     Box(modifier = modifier.fillMaxWidth().height(M2Tokens.TabHeight)) {
@@ -84,8 +98,8 @@ fun M2FixedTabRow(
                 val selected = index == selectedIndex
                 val contentColor = when {
                     !enabled -> colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
-                    selected -> colors.secondary
-                    else -> colors.onSurface.copy(alpha = M2Tokens.EmphasisMedium)
+                    selected -> roles.accentText
+                    else -> roles.unselected
                 }
                 Box(
                     modifier = Modifier
@@ -124,7 +138,7 @@ fun M2FixedTabRow(
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .height(2.dp)
-                            .background(if (selected) colors.secondary else Color.Transparent),
+                            .background(if (selected) roles.accentText else Color.Transparent),
                     )
                 }
             }
@@ -134,7 +148,7 @@ fun M2FixedTabRow(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(colors.onSurface.copy(alpha = 0.12f)),
+                .background(roles.divider),
         )
     }
 }
@@ -154,18 +168,15 @@ fun M2ChoiceChip(
     enabled: Boolean = true,
 ) {
     val colors = M2MaterialTheme.colors
+    val roles = LocalM2Roles.current
     val shape = RoundedCornerShape(percent = 50)
-    val background = if (selected) colors.primary else colors.surface
+    val background = if (selected) roles.accentFill else roles.chip
     val contentColor = when {
         !enabled -> colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
-        selected -> colors.onPrimary
-        else -> colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
+        selected -> roles.onAccentFill
+        else -> roles.onChip
     }
-    val borderColor = if (enabled) {
-        colors.onSurface.copy(alpha = 0.12f)
-    } else {
-        colors.onSurface.copy(alpha = 0.06f)
-    }
+    val borderColor = if (enabled) roles.divider else colors.onSurface.copy(alpha = 0.06f)
     M2FilterChip(
         selected = selected,
         onClick = onClick,
@@ -174,12 +185,12 @@ fun M2ChoiceChip(
         shape = shape,
         border = if (selected) null else BorderStroke(1.dp, borderColor),
         colors = M2ChipDefaults.filterChipColors(
-            backgroundColor = background,
-            contentColor = colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
-            disabledBackgroundColor = colors.surface,
+            backgroundColor = roles.chip,
+            contentColor = roles.onChip,
+            disabledBackgroundColor = colors.onSurface.copy(alpha = 0.06f),
             disabledContentColor = colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled),
-            selectedBackgroundColor = colors.primary,
-            selectedContentColor = colors.onPrimary,
+            selectedBackgroundColor = roles.accentFill,
+            selectedContentColor = roles.onAccentFill,
         ),
         selectedIcon = if (selected) {
             {
@@ -216,10 +227,12 @@ fun M2RadioRow(
     enabled: Boolean = true,
 ) {
     val colors = M2MaterialTheme.colors
+    val roles = LocalM2Roles.current
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = M2Tokens.TouchTarget)
+            .then(if (selected) Modifier.background(roles.selectedBg) else Modifier)
             .selectable(
                 selected = selected,
                 enabled = enabled,
@@ -242,10 +255,10 @@ fun M2RadioRow(
         Spacer(modifier = Modifier.width(12.dp))
         M2Text(
             text = label,
-            color = if (enabled) {
-                colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
-            } else {
-                colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
+            color = when {
+                !enabled -> colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
+                selected -> roles.onSelectedBg
+                else -> colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
             },
             style = M2MaterialTheme.typography.subtitle1,
             maxLines = 2,
@@ -314,7 +327,7 @@ fun M2SheetHeader(title: String) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(colors.onSurface.copy(alpha = 0.12f)),
+                .background(LocalM2Roles.current.divider),
         )
     }
 }
@@ -383,5 +396,160 @@ fun M2SingleChoiceSheet(
                 }
             }
         }
+    }
+}
+
+
+/**
+ * TiebaLite SliderPref layout: 40dp title row at the 16dp keyline, then a slider row with
+ * 16dp track padding and the formatted value pinned to the trailing keyline.
+ */
+@Composable
+fun M2SliderPreference(
+    title: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueText: String,
+    modifier: Modifier = Modifier,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
+    enabled: Boolean = true,
+) {
+    val colors = M2MaterialTheme.colors
+    val roles = LocalM2Roles.current
+    Column(modifier = modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 40.dp)
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            M2Text(
+                text = title,
+                color = if (enabled) {
+                    colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
+                } else {
+                    colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
+                },
+                style = M2MaterialTheme.typography.subtitle1,
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            M2Slider(
+                value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+                onValueChange = onValueChange,
+                valueRange = valueRange,
+                steps = steps,
+                enabled = enabled,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 16.dp),
+                colors = M2SliderDefaults.colors(
+                    thumbColor = roles.accentText,
+                    activeTrackColor = roles.accentText,
+                    inactiveTrackColor = colors.onSurface.copy(alpha = 0.24f),
+                    disabledThumbColor = colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled),
+                    disabledActiveTrackColor = colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled),
+                    disabledInactiveTrackColor = colors.onSurface.copy(alpha = 0.12f),
+                ),
+            )
+            M2Text(
+                text = valueText,
+                color = if (enabled) {
+                    colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
+                } else {
+                    colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
+                },
+                style = M2MaterialTheme.typography.body2,
+                modifier = Modifier
+                    .widthIn(min = 48.dp)
+                    .padding(end = 16.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            )
+        }
+    }
+}
+
+
+/**
+ * Media tag badge. M3E keeps the M3 Badge; M2 uses TiebaLite's neutral 4dp chip roles
+ * (chip background, onChip content, 12sp Medium) so tags read on both photo extremes.
+ */
+@Composable
+fun AppBadgeChip(text: String, modifier: Modifier = Modifier) {
+    if (LocalThemeStyle.current == ThemeStyle.Material2) {
+        val roles = LocalM2Roles.current
+        Box(
+            modifier = modifier
+                .clip(RoundedCornerShape(M2Tokens.Corner))
+                .background(roles.chip)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            M2Text(
+                text = text,
+                color = roles.onChip,
+                style = M2MaterialTheme.typography.caption.copy(
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.4.sp,
+                ),
+                maxLines = 1,
+            )
+        }
+        return
+    }
+    Badge(
+        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+    ) {
+        Text(text = text, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+
+/**
+ * TiebaLite AnyPopDialog CENTER entrance: scale 0.92 -> 1 (250ms) with a 150ms fade, both on
+ * the MD2 standard easing curve. Used by the M2 dialog shells; bottom sheets already slide in
+ * from the bottom through M2 ModalBottomSheetLayout.
+ */
+@Composable
+fun M2DialogEntrance(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    val scale by animateFloatAsState(
+        targetValue = if (entered) 1f else 0.92f,
+        animationSpec = tween(
+            durationMillis = Material2Motion.DefaultDurationMs,
+            easing = Material2Motion.StandardEasing,
+        ),
+        label = "m2DialogScale",
+    )
+    val alpha by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = Material2Motion.FastDurationMs,
+            easing = Material2Motion.StandardEasing,
+        ),
+        label = "m2DialogAlpha",
+    )
+    Box(
+        modifier = modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            this.alpha = alpha
+        },
+    ) {
+        content()
     }
 }

@@ -98,6 +98,11 @@ data class AppSettingsFile(
      */
     val showScanBar: Boolean = true,
     /**
+     * M3E bottom bar style. On keeps the floating pill toolbar; off uses the official
+     * Material 3 bottom NavigationBar docked to the window edge. M2 ignores it.
+     */
+    val floatingBottomBar: Boolean = true,
+    /**
      * [MEDIA_BACKGROUND_UNSET] until the user (or the legacy viewer key) chooses a
      * matte; the viewer resolves it to follow-theme meanwhile.
      */
@@ -143,6 +148,7 @@ fun AppSettingsFile.normalized(): AppSettingsFile = copy(
     themeStyle = if (themeStyle in THEME_STYLES) themeStyle else THEME_STYLE_M3E,
     diagnosticsEnabled = diagnosticsEnabled,
     showScanBar = showScanBar,
+    floatingBottomBar = floatingBottomBar,
     mediaBackground = if (mediaBackground.isBlank()) {
         MEDIA_BACKGROUND_UNSET
     } else {
@@ -205,6 +211,10 @@ class FileAppSettingsStore(
 
     fun setShowScanBar(shown: Boolean) {
         update { it.copy(showScanBar = shown) }
+    }
+
+    fun setFloatingBottomBar(enabled: Boolean) {
+        update { it.copy(floatingBottomBar = enabled) }
     }
 
     fun setMediaBackground(mode: MediaBackgroundMode) {

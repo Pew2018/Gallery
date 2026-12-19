@@ -212,11 +212,12 @@ private fun PickerScreen(
         loading = false
     }
 
+    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding(),
+                .then(if (material2) Modifier else Modifier.statusBarsPadding()),
         ) {
             AppTopBar(
                 containerColor = MaterialTheme.colorScheme.surface,

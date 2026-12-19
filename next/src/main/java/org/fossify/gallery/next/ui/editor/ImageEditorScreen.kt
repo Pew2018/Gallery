@@ -32,6 +32,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -152,6 +154,7 @@ import org.fossify.gallery.next.ui.appSheetShape
 import org.fossify.gallery.next.ui.AppButton
 import org.fossify.gallery.next.ui.AppFilledTonalButton
 import org.fossify.gallery.next.ui.AppSwitch
+import org.fossify.gallery.next.ui.LocalM2Roles
 import org.fossify.gallery.next.ui.AppTextButton
 import org.fossify.gallery.next.ui.AppOutlinedTextField
 import org.fossify.gallery.next.ui.AppLoadingIndicator
@@ -351,8 +354,10 @@ fun ImageEditorScreen(
         onBitmapReady(bitmapReady)
         onLoadFailed(model.loadFailed)
     }
+    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+    val m2StatusBar = LocalM2Roles.current.statusBar
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
-        val material2 = LocalThemeStyle.current == ThemeStyle.Material2
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -794,6 +799,16 @@ fun ImageEditorScreen(
             }
             }
         }
+    }
+    if (material2) {
+        Spacer(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .windowInsetsTopHeight(WindowInsets.statusBars)
+                .background(m2StatusBar),
+        )
+    }
     }
     if (!controlsEnabled) {
         Box(

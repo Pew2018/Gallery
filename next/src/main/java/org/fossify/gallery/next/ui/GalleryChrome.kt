@@ -48,6 +48,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.Text
@@ -72,6 +74,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -88,6 +91,9 @@ import androidx.compose.material.MaterialTheme as M2MaterialTheme
 /** Measured floating-nav overlay height; grids add this to contentPadding.bottom. */
 val LocalFloatingNavBottomInset = compositionLocalOf { 0.dp }
 
+/** M3E only: true keeps the floating pill toolbar, false docks the official NavigationBar. */
+val LocalFloatingBottomBar = compositionLocalOf { true }
+
 @Composable
 fun ToolIconButton(
     icon: ImageVector,
@@ -99,12 +105,14 @@ fun ToolIconButton(
 ) {
     val button: @Composable () -> Unit = {
         if (LocalThemeStyle.current == ThemeStyle.Material2) {
-            // MD2 app bar actions are 48dp touch targets with high-emphasis icons.
+            // MD2 app bar actions are 48dp touch targets with high-emphasis icons; inside an
+            // M2 top bar they switch to the top-bar foreground role instead of surface ink.
             val colors = M2MaterialTheme.colors
-            val enabledColor = tint ?: colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
-            val iconColor = if (enabled) enabledColor else colors.onSurface.copy(
+            val topBarColor = LocalM2TopBarContentColor.current
+            val enabledColor = tint ?: topBarColor ?: colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
+            val iconColor = if (enabled) enabledColor else (topBarColor?.copy(
                 alpha = M2Tokens.EmphasisDisabled,
-            )
+            ) ?: colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled))
             M2IconButton(
                 onClick = onClick,
                 modifier = Modifier.size(M2Tokens.TouchTarget),
@@ -213,6 +221,10 @@ fun GalleryBottomBar(
         GalleryBottomBarM2(slots, selected, searchSelected, onSelect, onSearch)
         return
     }
+    if (!LocalFloatingBottomBar.current) {
+        GalleryBottomBarM3Docked(slots, selected, searchSelected, onSelect, onSearch)
+        return
+    }
     val scheme = MaterialTheme.colorScheme
     val barColor = scheme.surfaceContainerHighest
     val iconColor = scheme.onSurface
@@ -291,6 +303,66 @@ fun GalleryBottomBar(
 }
 
 /**
+ * M3E docked bottom bar: the official Material 3 [NavigationBar] with [NavigationBarItem]s
+ * for every saved slot plus search, edge to edge with its default tonal surface and labels.
+ * Selected slot keeps the same outlined/filled icon pair as the floating toolbar.
+ */
+@Composable
+private fun GalleryBottomBarM3Docked(
+    slots: List<HomeNavSlot>,
+    selected: HomeNavSlot?,
+    searchSelected: Boolean,
+    onSelect: (HomeNavSlot) -> Unit,
+    onSearch: () -> Unit,
+) {
+    val searchLabel = stringResource(R.string.search_open)
+    NavigationBar(modifier = Modifier.fillMaxWidth()) {
+        slots.forEach { slot ->
+            key(slot) {
+                val active = slot == selected
+                val label = navSlotLabel(slot)
+                NavigationBarItem(
+                    selected = active,
+                    onClick = { onSelect(slot) },
+                    icon = {
+                        Icon(
+                            imageVector = navSlotIcon(slot, selected = active),
+                            contentDescription = label,
+                            modifier = Modifier.size(NavIconSize),
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = label,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                )
+            }
+        }
+        NavigationBarItem(
+            selected = searchSelected,
+            onClick = onSearch,
+            icon = {
+                Icon(
+                    imageVector = if (searchSelected) Icons.Filled.Search else Icons.Outlined.Search,
+                    contentDescription = searchLabel,
+                    modifier = Modifier.size(NavIconSize),
+                )
+            },
+            label = {
+                Text(
+                    text = searchLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+        )
+    }
+}
+
+/**
  * Material 2 skin bottom bar: a real M2 [M2BottomNavigation], pinned edge to edge, with the
  * same slots, selection, search action and measured height contract as the M3E capsule.
  * It still lives inside the single outer box measured by `PredictiveBackDismiss`, so the
@@ -304,14 +376,14 @@ private fun GalleryBottomBarM2(
     onSelect: (HomeNavSlot) -> Unit,
     onSearch: () -> Unit,
 ) {
-    val m2Colors = M2MaterialTheme.colors
-    val selectedColor = m2Colors.primary
-    val unselectedColor = m2Colors.onSurface.copy(alpha = 0.6f)
+    val roles = LocalM2Roles.current
+    val selectedColor = roles.selected
+    val unselectedColor = roles.unselected
     M2BottomNavigation(
         windowInsets = WindowInsets.navigationBars,
         modifier = Modifier.fillMaxWidth(),
-        backgroundColor = m2Colors.surface,
-        contentColor = m2Colors.onSurface,
+        backgroundColor = roles.bottomBarSurface,
+        contentColor = roles.onBottomBarSurface,
         elevation = 8.dp,
     ) {
         slots.forEach { slot ->

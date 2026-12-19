@@ -697,6 +697,8 @@
     <string name="m2_theme_preset_material_blue_grey">Mavi-boz</string>
     <string name="m2_theme_preset_material_deep_orange">Tünd narıncı</string>
     <string name="m2_theme_preset_material_light_green">Açıq yaşıl</string>
+    <string name="settings_floating_bottom_bar">Üzən alt panel</string>
+    <string name="settings_floating_bottom_bar_summary">M3 üzən paneli; söndürüldükdə kənara yapışıq alt naviqasiya paneli</string>
     <string-array name="ui_mode_night">
         <item>Sistem kimi</item>
         <item>İşıq</item>

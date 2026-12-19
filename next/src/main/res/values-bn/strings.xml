@@ -697,6 +697,8 @@
     <string name="m2_theme_preset_material_blue_grey">নীল-ধূসর</string>
     <string name="m2_theme_preset_material_deep_orange">গাঢ় কমলা</string>
     <string name="m2_theme_preset_material_light_green">হালকা সবুজ</string>
+    <string name="settings_floating_bottom_bar">ভাসমান নিচের বার</string>
+    <string name="settings_floating_bottom_bar_summary">M3 ভাসমান বার; বন্ধ করলে নিচে লেগে থাকা নেভিগেশন বার</string>
     <string-array name="ui_mode_night">
         <item>সিস্টেম অনুযায়ী</item>
         <item>হালকা</item>

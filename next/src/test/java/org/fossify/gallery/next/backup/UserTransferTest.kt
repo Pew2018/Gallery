@@ -381,6 +381,26 @@ class UserTransferTest {
     }
 
     @Test
+    fun floatingBottomBarRoundTripsWithAppearanceAndOldBackupsStayOn() {
+        val off = encodeAppearanceTransfer(AppSettingsFile(floatingBottomBar = false))
+        val decoded = decodeAppearanceTransfer(off)
+        assertFalse(decoded.floatingBottomBar)
+        val applied = appearanceToAppSettings(
+            decoded,
+            AppSettingsFile(floatingBottomBar = true),
+        )
+        assertFalse(applied.floatingBottomBar)
+
+        val legacy = off.toString(Charsets.UTF_8).replace(",\"floatingBottomBar\":false", "")
+        assertFalse(legacy.contains("floatingBottomBar"))
+        val restored = appearanceToAppSettings(
+            decodeAppearanceTransfer(legacy.toByteArray()),
+            AppSettingsFile(floatingBottomBar = false),
+        )
+        assertTrue(restored.floatingBottomBar)
+    }
+
+    @Test
     fun oldBrowseFileLeavesLayoutUnset() {
         val json = """
             {"format":"fossify-gallery-settings-browse","version":1,"navSlots":["Albums","Photos"],"albumSort":"Name","albumSortDescending":false}

@@ -65,7 +65,6 @@ import androidx.compose.material.OutlinedButton as M2OutlinedButton
 import androidx.compose.material.RadioButton as M2RadioButton
 import androidx.compose.material.Slider as M2Slider
 import androidx.compose.material.SliderDefaults as M2SliderDefaults
-import androidx.compose.material.Switch as M2Switch
 import androidx.compose.material.TextButton as M2TextButton
 
 /**
@@ -95,6 +94,16 @@ private fun RowScope.ButtonLabel(
 private fun M2DisabledContent(colors: androidx.compose.material.Colors): Color =
     colors.onSurface.copy(alpha = 0.38f)
 
+/** TiebaLite MD2 buttons are flat: 4dp corners and zero elevation in every state. */
+@Composable
+private fun m2FlatButtonElevation() = M2ButtonDefaults.elevation(
+    defaultElevation = 0.dp,
+    pressedElevation = 0.dp,
+    disabledElevation = 0.dp,
+    hoveredElevation = 0.dp,
+    focusedElevation = 0.dp,
+)
+
 @Composable
 fun AppButton(
     onClick: () -> Unit,
@@ -118,7 +127,9 @@ fun AppButton(
                 onClick = onClick,
                 modifier = modifier,
                 enabled = enabled,
+                shape = RoundedCornerShape(M2Tokens.Corner),
                 colors = buttonColors,
+                elevation = m2FlatButtonElevation(),
                 contentPadding = contentPadding,
             ) {
                 ButtonLabel(foreground, content)
@@ -128,7 +139,9 @@ fun AppButton(
                 onClick = onClick,
                 modifier = modifier,
                 enabled = enabled,
+                shape = RoundedCornerShape(M2Tokens.Corner),
                 colors = buttonColors,
+                elevation = m2FlatButtonElevation(),
             ) {
                 ButtonLabel(foreground, content)
             }
@@ -162,9 +175,10 @@ fun AppFilledTonalButton(
 ) {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
         // M2 has no tonal button; the same role is a contained button in the secondary color.
+        // Labels are white, so the fill is contrast-normalized for white text.
         val colors = M2MaterialTheme.colors
-        val background = if (enabled) colors.secondary else colors.onSurface.copy(alpha = 0.12f)
-        val foreground = if (enabled) colors.onSecondary else M2DisabledContent(colors)
+        val background = if (enabled) m2WhiteTextFill(colors.secondary) else colors.onSurface.copy(alpha = 0.12f)
+        val foreground = if (enabled) Color.White else M2DisabledContent(colors)
         val buttonColors = M2ButtonDefaults.buttonColors(
             backgroundColor = background,
             contentColor = foreground,
@@ -175,7 +189,9 @@ fun AppFilledTonalButton(
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
+            shape = RoundedCornerShape(M2Tokens.Corner),
             colors = buttonColors,
+            elevation = m2FlatButtonElevation(),
         ) {
             ButtonLabel(foreground, content)
         }
@@ -204,10 +220,12 @@ fun AppOutlinedButton(
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
+            shape = RoundedCornerShape(M2Tokens.Corner),
             colors = M2ButtonDefaults.outlinedButtonColors(
                 contentColor = foreground,
                 disabledContentColor = foreground,
             ),
+            elevation = m2FlatButtonElevation(),
         ) {
             ButtonLabel(foreground, content)
         }
@@ -234,12 +252,13 @@ fun AppTextButton(
 ) {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
         val colors = M2MaterialTheme.colors
-        // Text buttons use the readable accent (MD2 accentText); explicit colors still win.
+        // Text buttons use the readable accent on surfaces, including uncolored top bars.
         val enabledColor = contentColor ?: colors.secondary
-        val foreground = if (enabled) enabledColor else M2DisabledContent(colors)
+        val disabledColor = M2DisabledContent(colors)
+        val foreground = if (enabled) enabledColor else disabledColor
         val buttonColors = M2ButtonDefaults.textButtonColors(
             contentColor = enabledColor,
-            disabledContentColor = M2DisabledContent(colors),
+            disabledContentColor = disabledColor,
         )
         val resolvedShape = shape ?: M2MaterialTheme.shapes.small
         if (contentPadding != null) {
@@ -336,11 +355,11 @@ fun AppIconButton(
 ) {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
         val colors = M2MaterialTheme.colors
-        val foreground = if (enabled) {
-            colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
-        } else {
-            colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
-        }
+        val topBarColor = LocalM2TopBarContentColor.current
+        val enabledColor = topBarColor ?: colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
+        val disabledColor = topBarColor?.copy(alpha = M2Tokens.EmphasisDisabled)
+            ?: colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
+        val foreground = if (enabled) enabledColor else disabledColor
         M2IconButton(
             onClick = onClick,
             modifier = modifier,
@@ -368,7 +387,7 @@ fun AppSwitch(
     enabled: Boolean = true,
 ) {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
-        M2Switch(
+        M2ClassicSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             modifier = modifier,
@@ -466,9 +485,9 @@ fun AppSlider(
 ) {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
         val colors = M2MaterialTheme.colors
-        val active = activeTrackColor ?: colors.primary
+        val active = activeTrackColor ?: colors.secondary
         val sliderColors = M2SliderDefaults.colors(
-            thumbColor = thumbColor ?: colors.primary,
+            thumbColor = thumbColor ?: colors.secondary,
             activeTrackColor = active,
             inactiveTrackColor = inactiveTrackColor ?: active.copy(alpha = 0.24f),
         )

@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.editor.BrushPaletteMemory
@@ -69,6 +70,7 @@ import org.fossify.gallery.next.ui.AppSlider
 import org.fossify.gallery.next.ui.AppTextButton
 import org.fossify.gallery.next.ui.AppModalBottomSheet
 import org.fossify.gallery.next.ui.AppSheetTitle
+import org.fossify.gallery.next.ui.M2SliderPreference
 import org.fossify.gallery.next.ui.settings.LocalThemeStyle
 import org.fossify.gallery.next.ui.settings.ThemeStyle
 import androidx.compose.foundation.BorderStroke
@@ -172,17 +174,28 @@ fun BrushColorSheet(
                     .align(Alignment.CenterHorizontally),
                 onChange = { hue, saturation -> applyColor(hsv.copy(hue = hue, saturation = saturation)) },
             )
-            Text(
-                text = stringResource(R.string.edit_color_brightness),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 16.dp),
-            )
-            AppSlider(
-                value = hsv.value,
-                onValueChange = { applyColor(hsv.copy(value = it)) },
-                valueRange = 0f..1f,
-            )
+            if (LocalThemeStyle.current == ThemeStyle.Material2) {
+                M2SliderPreference(
+                    title = stringResource(R.string.edit_color_brightness),
+                    value = hsv.value,
+                    onValueChange = { applyColor(hsv.copy(value = it)) },
+                    valueText = "${(hsv.value * 100f).roundToInt()}%",
+                    valueRange = 0f..1f,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.edit_color_brightness),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+                AppSlider(
+                    value = hsv.value,
+                    onValueChange = { applyColor(hsv.copy(value = it)) },
+                    valueRange = 0f..1f,
+                )
+            }
             HexField(value = hexText, onValueChange = ::applyHex)
             if (hexInvalid) {
                 Text(

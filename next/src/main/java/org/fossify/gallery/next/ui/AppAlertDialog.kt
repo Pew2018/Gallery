@@ -48,6 +48,8 @@ fun AppAlertDialog(
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
     containerColor: Color? = null,
+    /** M2 only: let text content span the full dialog width (picker rows paint edge to edge). */
+    m2FullBleedText: Boolean = false,
 ) {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
         val m2 = M2MaterialTheme
@@ -57,6 +59,7 @@ fun AppAlertDialog(
         val highEmphasis = m2.colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
         val hasBodyContent = icon != null || title != null || text != null
         Dialog(onDismissRequest = onDismissRequest) {
+            M2DialogEntrance {
             M2Surface(
                 modifier = modifier
                     .fillMaxWidth()
@@ -77,57 +80,66 @@ fun AppAlertDialog(
                             .padding(vertical = M2Tokens.DialogPadding),
                     ) {
                         if (hasBodyContent) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = M2Tokens.DialogPadding),
-                            ) {
-                                if (icon != null) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(
-                                                bottom = if (title != null) {
-                                                    M2Tokens.DialogSpacing
-                                                } else {
-                                                    0.dp
-                                                },
-                                            ),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
+                            if (icon != null || title != null) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = M2Tokens.DialogPadding),
+                                ) {
+                                    if (icon != null) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(
+                                                    bottom = if (title != null) {
+                                                        M2Tokens.DialogSpacing
+                                                    } else {
+                                                        0.dp
+                                                    },
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            CompositionLocalProvider(
+                                                LocalContentColor provides highEmphasis,
+                                            ) {
+                                                icon()
+                                            }
+                                        }
+                                    }
+                                    if (title != null) {
                                         CompositionLocalProvider(
                                             LocalContentColor provides highEmphasis,
+                                            LocalTextStyle provides m2.typography.h6,
                                         ) {
-                                            icon()
+                                            title()
                                         }
                                     }
                                 }
-                                if (title != null) {
+                            }
+                            if (text != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            top = if (title != null) {
+                                                M2Tokens.DialogSpacing
+                                            } else {
+                                                0.dp
+                                            },
+                                        )
+                                        .then(
+                                            if (m2FullBleedText) {
+                                                Modifier
+                                            } else {
+                                                Modifier.padding(horizontal = M2Tokens.DialogPadding)
+                                            },
+                                        ),
+                                ) {
                                     CompositionLocalProvider(
                                         LocalContentColor provides highEmphasis,
-                                        LocalTextStyle provides m2.typography.h6,
+                                        LocalTextStyle provides m2.typography.body1,
                                     ) {
-                                        title()
-                                    }
-                                }
-                                if (text != null) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(
-                                                top = if (title != null) {
-                                                    M2Tokens.DialogSpacing
-                                                } else {
-                                                    0.dp
-                                                },
-                                            ),
-                                    ) {
-                                        CompositionLocalProvider(
-                                            LocalContentColor provides highEmphasis,
-                                            LocalTextStyle provides m2.typography.body1,
-                                        ) {
-                                            text()
-                                        }
+                                        text()
                                     }
                                 }
                             }
@@ -159,6 +171,7 @@ fun AppAlertDialog(
                         }
                     }
                 }
+            }
             }
         }
         return

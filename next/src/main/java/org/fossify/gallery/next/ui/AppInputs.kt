@@ -1,14 +1,22 @@
 package org.fossify.gallery.next.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.MaterialTheme as M2MaterialTheme
-import androidx.compose.material.OutlinedTextField as M2OutlinedTextField
 import androidx.compose.material.TopAppBar as M2TopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
@@ -19,8 +27,16 @@ import androidx.compose.material3.TopAppBar as M3TopAppBar
 import androidx.compose.material3.TopAppBarDefaults as M3TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.ui.settings.LocalThemeStyle
@@ -51,20 +67,86 @@ fun AppOutlinedTextField(
 ) {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
         val m2Colors = M2MaterialTheme.colors
-        val wrappedLabel = label?.let(::m2WrappedSlot)
+        val roles = LocalM2Roles.current
+        var focused by remember { mutableStateOf(false) }
+        val hasLabel = label != null
+        val floating = hasLabel && (focused || value.isNotEmpty())
+        val shape = RoundedCornerShape(M2Tokens.Corner)
+        val borderColor = when {
+            isError -> m2Colors.error
+            !enabled -> m2Colors.onSurface.copy(alpha = 0.12f)
+            focused -> roles.accentText
+            else -> m2Colors.onSurface.copy(alpha = 0.42f)
+        }
+        val labelColor = when {
+            isError -> m2Colors.error
+            !enabled -> m2Colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
+            focused -> roles.accentText
+            else -> m2Colors.onSurface.copy(alpha = M2Tokens.EmphasisMedium)
+        }
+        val textColor = if (enabled) {
+            m2Colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
+        } else {
+            m2Colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
+        }
+        // Draw the MD2 4dp outlined field directly on BasicTextField instead of the M2
+        // material OutlinedTextField, which crashed when composed on the config editor.
         Column(modifier = modifier) {
-            M2OutlinedTextField(
-                value = value,
-                onValueChange = onValueChange,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = enabled,
-                readOnly = readOnly,
-                label = wrappedLabel,
-                isError = isError,
-                visualTransformation = visualTransformation,
-                keyboardOptions = keyboardOptions,
-                singleLine = singleLine,
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .onFocusChanged { focused = it.isFocused }
+                    .border(1.dp, borderColor, shape),
+            ) {
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = enabled,
+                    readOnly = readOnly,
+                    textStyle = M2MaterialTheme.typography.body1.copy(color = textColor),
+                    keyboardOptions = keyboardOptions,
+                    singleLine = singleLine,
+                    visualTransformation = visualTransformation,
+                    cursorBrush = SolidColor(if (isError) m2Colors.error else roles.accentText),
+                    decorationBox = { innerTextField ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .padding(horizontal = 16.dp, vertical = if (floating) 14.dp else 10.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            if (label != null && !floating) {
+                                CompositionLocalProvider(
+                                    LocalContentColor provides labelColor,
+                                    LocalTextStyle provides M2MaterialTheme.typography.body1,
+                                ) {
+                                    label()
+                                }
+                            }
+                            innerTextField()
+                        }
+                    },
+                )
+                if (label != null && floating) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .offset(x = 12.dp, y = (-8).dp)
+                            .background(m2Colors.surface, RoundedCornerShape(2.dp))
+                            .padding(horizontal = 4.dp),
+                    ) {
+                        CompositionLocalProvider(
+                            LocalContentColor provides labelColor,
+                            LocalTextStyle provides M2MaterialTheme.typography.caption,
+                        ) {
+                            label()
+                        }
+                    }
+                }
+            }
             if (supportingText != null) {
                 CompositionLocalProvider(
                     LocalContentColor provides if (isError) {
@@ -98,11 +180,25 @@ fun AppOutlinedTextField(
 }
 
 /**
+ * Top-bar window insets for a page. M3E keeps its existing insets (the home scaffold owns
+ * the status bar padding); M2 top bars paint their own status-bar strip, so home pages pass
+ * status-bar insets to the bar instead.
+ */
+@Composable
+internal fun appTopBarWindowInsets(default: WindowInsets): WindowInsets =
+    if (LocalThemeStyle.current == ThemeStyle.Material2) {
+        WindowInsets.statusBars
+    } else {
+        default
+    }
+
+/**
  * Small top app bar used by the albums, content grid, selection, search and folder-picker
  * screens. M3E keeps the existing [M3TopAppBar] call (surface container, same insets and slots).
- * M2 uses the real M2 [M2TopAppBar]: 56dp, surface background with 4dp elevation, and M2 h6
- * title / content-alpha emphasis. Slots are wrapped in [M2SlotLocals] so the M3 `Text`/`Icon`
- * composed by call sites read the M2 color and type style.
+ * M2 uses the real M2 [M2TopAppBar] on the neutral MD2 surface (no seed coloring): 56dp bar
+ * with 4dp elevation, 87% ink title/actions and M2 h6 type. Slots are wrapped in
+ * [M2TopBarSlotLocals] so call-site `Text`/`Icon` and the icon/text button wrappers read the
+ * top-bar foreground role.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -115,21 +211,35 @@ fun AppTopBar(
     containerColor: Color = MaterialTheme.colorScheme.surface,
 ) {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
-        val m2Colors = M2MaterialTheme.colors
-        M2TopAppBar(
-            title = { M2TopBarSlotLocals(title) },
-            windowInsets = windowInsets,
-            modifier = modifier,
-            // A null navigation icon lets M2 use the 16dp title keyline; an empty lambda
-            // would still reserve the 72dp navigation slot.
-            navigationIcon = navigationIcon?.let { icon -> m2WrappedTopBarSlot(icon) },
-            actions = {
-                M2TopBarSlotLocals { actions() }
-            },
-            backgroundColor = containerColor,
-            contentColor = m2Colors.onSurface,
-            elevation = M2Tokens.TopBarElevation,
-        )
+        val roles = LocalM2Roles.current
+        val topInsetPx = windowInsets.getTop(LocalDensity.current)
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .background(roles.topBar),
+        ) {
+            if (topInsetPx > 0) {
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsTopHeight(windowInsets)
+                        .background(roles.statusBar),
+                )
+            }
+            M2TopAppBar(
+                title = { M2TopBarSlotLocals(title) },
+                windowInsets = WindowInsets(0),
+                // A null navigation icon lets M2 use the 16dp title keyline; an empty lambda
+                // would still reserve the 72dp navigation slot.
+                navigationIcon = navigationIcon?.let { icon -> m2WrappedTopBarSlot(icon) },
+                actions = {
+                    M2TopBarSlotLocals { actions() }
+                },
+                backgroundColor = roles.topBar,
+                contentColor = roles.onTopBar,
+                elevation = M2Tokens.TopBarElevation,
+            )
+        }
         return
     }
     M3TopAppBar(

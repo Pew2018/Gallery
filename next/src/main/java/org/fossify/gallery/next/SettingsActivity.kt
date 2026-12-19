@@ -8,8 +8,10 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -84,11 +86,9 @@ import org.fossify.gallery.next.userdata.peekAppSettings
 import org.fossify.gallery.next.userdata.resolvedDateFormat
 import org.fossify.gallery.next.userdata.resolvedLanguage
 import org.fossify.gallery.next.userdata.resolvedMediaBackground
-import org.fossify.gallery.next.userdata.AlbumHomePrefs
 import org.fossify.gallery.next.ui.PickerMode
 import org.fossify.gallery.next.ui.PickerRequest
 import org.fossify.gallery.next.ui.pickerResultFrom
-import org.fossify.gallery.next.userdata.ViewerPrefs
 import org.fossify.gallery.next.viewer.FrameExportLocation
 
 /**
@@ -182,8 +182,11 @@ class SettingsActivity : FragmentActivity() {
         val page = pageFrom(intent)
         setContent {
             val appSettings by runtime.appSettingsStore.state.collectAsState()
-            val viewerPrefs by runtime.viewerPreferences.prefs.collectAsState(initial = ViewerPrefs())
-            val albumPrefs by runtime.albumHomePreferences.prefs.collectAsState(initial = AlbumHomePrefs())
+            // DataStore flows emit asynchronously after the disk read. Do not seed them with
+            // data-class defaults: AlbumHomePrefs() carries DEFAULT_NAV_SLOTS, which made the
+            // browse page flash all four slots checked before the saved selection arrived.
+            val viewerPrefs by runtime.viewerPreferences.prefs.collectAsState(initial = null)
+            val albumPrefs by runtime.albumHomePreferences.prefs.collectAsState(initial = null)
             val lockState by runtime.lockStore.locks.collectAsState()
             val lockCredential by runtime.lockStore.credential.collectAsState()
             val showMergedNote by runtime.lockStore.showMergedNote.collectAsState()
@@ -232,12 +235,25 @@ class SettingsActivity : FragmentActivity() {
                             )
                             return@Box
                         }
+                        val loadedViewerPrefs = viewerPrefs
+                        val loadedAlbumPrefs = albumPrefs
+                        if (loadedViewerPrefs == null || loadedAlbumPrefs == null) {
+                            // Hold the page until persisted preferences are available so the
+                            // first frame already shows the real saved state (e.g. nav slots).
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.background),
+                            )
+                            return@Box
+                        }
                         SettingsScreen(
                             language = appSettings.resolvedLanguage(),
                             dateFormat = appSettings.resolvedDateFormat(),
                             mediaBackground = appSettings.resolvedMediaBackground(),
                             showScanBar = appSettings.showScanBar,
-                            viewerPrefs = viewerPrefs,
+                            floatingBottomBar = appSettings.floatingBottomBar,
+                            viewerPrefs = loadedViewerPrefs,
                             preview = importPreview,
                             message = settingsMessage,
                             cacheMessage = cacheMessage,
@@ -274,6 +290,9 @@ class SettingsActivity : FragmentActivity() {
                             onShowScanBar = { shown ->
                                 runtime.appSettingsStore.setShowScanBar(shown)
                             },
+                            onFloatingBottomBar = { enabled ->
+                                runtime.appSettingsStore.setFloatingBottomBar(enabled)
+                            },
                             onViewerPrefs = { next ->
                                 lifecycleScope.launch { runtime.viewerPreferences.update { next } }
                             },
@@ -305,7 +324,7 @@ class SettingsActivity : FragmentActivity() {
                             onOpenSystemSettings = {
                                 settingsUnavailable = !openApplicationSettings()
                             },
-                            navSlots = albumPrefs.navSlots,
+                            navSlots = loadedAlbumPrefs.navSlots,
                             onNavSlots = { slots ->
                                 lifecycleScope.launch { runtime.albumHomePreferences.setNavSlots(slots) }
                             },

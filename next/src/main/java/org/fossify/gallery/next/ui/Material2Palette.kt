@@ -31,6 +31,47 @@ internal data class M2ThemePalette(
     val colors: M2Colors,
     /** M3 role bridge over [colors] so pages stay style-agnostic. */
     val scheme: ColorScheme,
+    /** TiebaLite-style MD2 semantic roles (top bars, selected surfaces, chips, progress). */
+    val roles: M2Roles,
+)
+
+/**
+ * Material 2 semantic color roles derived from the single seed. All foreground/background
+ * pairs are contrast checked: top bars and status bars stay on the neutral surface with
+ * MD2 ink content (no seed coloring), selected surfaces use the muted accent blend.
+ */
+internal data class M2Roles(
+    val topBar: Color,
+    val onTopBar: Color,
+    val onTopBarSecondary: Color,
+    val statusBar: Color,
+    val topBarSurface: Color,
+    val onTopBarSurface: Color,
+    val settingsTopBar: Color,
+    val settingsStatusBar: Color,
+    val onSettingsTopBar: Color,
+    val onSettingsTopBarSecondary: Color,
+    val accentFill: Color,
+    val onAccentFill: Color,
+    val accentText: Color,
+    val accentMuted: Color,
+    val onAccentMuted: Color,
+    val selectedBg: Color,
+    val onSelectedBg: Color,
+    val chip: Color,
+    val onChip: Color,
+    val progressColor: Color,
+    val bottomBar: Color,
+    val bottomBarSurface: Color,
+    val onBottomBarSurface: Color,
+    val card: Color,
+    val floorCard: Color,
+    val divider: Color,
+    val shadow: Color,
+    val indicator: Color,
+    val unselected: Color,
+    val placeholder: Color,
+    val selected: Color,
 )
 
 private data class Hsl(val h: Float, val s: Float, val l: Float)
@@ -79,20 +120,24 @@ internal fun dynamicM2Seeds(context: Context): M2SeedSet? {
 /** Builds the MD2 palette and its M3 role bridge for the given seeds and light/dark mode. */
 internal fun buildM2ThemePalette(seeds: M2SeedSet, isLight: Boolean): M2ThemePalette {
     val exactPreset = seeds.darkPrimaryArgb != null
-    val primary = when {
-        !exactPreset -> md2Accent(seeds.primaryArgb, isLight)
+    val rawFill = when {
+        !exactPreset -> md2Accent(seeds.primaryArgb)
         isLight -> seeds.primaryArgb
         else -> seeds.darkPrimaryArgb!!
     }
+    // Filled controls always carry white labels. When a preset seed is too light for white
+    // text, darken it along the same hue until the label clears 4.5:1 instead of flipping the
+    // label to black (which was the old source of black text on filled MD2 controls).
+    val primary = md2WhiteTextFillArgb(rawFill)
     val background = if (isLight) Md2LightBackground else Md2DarkSurface
     val surface = if (isLight) Md2LightSurface else Md2DarkSurface
     val error = if (isLight) Md2LightError else Md2DarkError
     val onBackground = if (isLight) ArgBBlack else ArgBWhite
     // One accent hue: readable variant of the active primary seed for text, outline buttons,
-    // dialog buttons, radios and selected tabs; primary itself stays the exact preset fill.
+    // dialog buttons, radios and selected tabs; primary itself is the white-label control fill.
     val accentInput = if (exactPreset && !isLight) seeds.darkPrimaryArgb!! else seeds.primaryArgb
     val secondary = md2ReadableAccent(accentInput, background, isLight)
-    val onPrimary = bestOnColor(primary)
+    val onPrimary = ArgBWhite
     val onSecondary = bestOnColor(secondary)
     val colors = M2Colors(
         primary = Color(primary),
@@ -113,9 +158,94 @@ internal fun buildM2ThemePalette(seeds: M2SeedSet, isLight: Boolean): M2ThemePal
         colors = colors,
         isLight = isLight,
         accentSeed = secondary,
-        inversePrimary = md2Accent(seeds.primaryArgb, isLight = !isLight),
+        inversePrimary = md2Accent(seeds.primaryArgb),
     )
-    return M2ThemePalette(colors = colors, scheme = scheme)
+    val roles = buildM2Roles(
+        seeds = seeds,
+        colors = colors,
+        isLight = isLight,
+        accentInput = accentInput,
+        accentTextArgb = secondary,
+    )
+    return M2ThemePalette(colors = colors, scheme = scheme, roles = roles)
+}
+
+private fun buildM2Roles(
+    seeds: M2SeedSet,
+    colors: M2Colors,
+    isLight: Boolean,
+    accentInput: Int,
+    accentTextArgb: Int,
+): M2Roles {
+    val background = colors.background.toArgbInt()
+    val surface = colors.surface.toArgbInt()
+    val onBackground = colors.onBackground.toArgbInt()
+    // Top bars stay neutral MD2 surface (white light / #121212 dark) with ink content; the
+    // status bar shares the same surface instead of a darker seed-colored strip.
+    val topBar = surface
+    val onTopBar = compositeArgb(onBackground, surface, M2Tokens.EmphasisHigh)
+    val onTopBarSecondary = compositeArgb(onBackground, surface, M2Tokens.EmphasisMedium)
+    val statusBar = surface
+    val topBarSurface = surface
+    val onTopBarSurface = compositeArgb(onBackground, surface, M2Tokens.EmphasisHigh)
+    val accentMuted = m2MutedAccentBgArgb(accentInput, background)
+    val onAccentMuted = md2ReadableAccent(accentInput, accentMuted, isLight)
+    val chip = if (isLight) {
+        0xFFF0F0F0.toInt()
+    } else {
+        compositeArgb(ArgBWhite, Md2DarkSurface, 0.10f)
+    }
+    val chipContentAlpha = if (isLight) M2Tokens.EmphasisMedium else 0.70f
+    val onChip = compositeArgb(onBackground, chip, chipContentAlpha)
+    val onSurfaceHigh = compositeArgb(onBackground, background, M2Tokens.EmphasisHigh)
+    val unselected = compositeArgb(onBackground, background, M2Tokens.EmphasisMedium)
+    val divider = compositeArgb(onBackground, background, M2Tokens.DividerAlpha)
+    val floorCard = if (isLight) 0xFFF5F5F5.toInt() else compositeArgb(ArgBWhite, Md2DarkSurface, 0.05f)
+    val placeholder = if (isLight) 0xFFE0E0E0.toInt() else compositeArgb(ArgBWhite, Md2DarkSurface, 0.14f)
+    return M2Roles(
+        topBar = Color(topBar),
+        onTopBar = Color(onTopBar),
+        onTopBarSecondary = Color(onTopBarSecondary),
+        statusBar = Color(statusBar),
+        topBarSurface = Color(topBarSurface),
+        onTopBarSurface = Color(onTopBarSurface),
+        settingsTopBar = Color(topBar),
+        settingsStatusBar = Color(statusBar),
+        onSettingsTopBar = Color(onTopBar),
+        onSettingsTopBarSecondary = Color(onTopBarSecondary),
+        accentFill = colors.primary,
+        onAccentFill = colors.onPrimary,
+        accentText = Color(accentTextArgb),
+        accentMuted = Color(accentMuted),
+        onAccentMuted = Color(onAccentMuted),
+        selectedBg = Color(accentMuted),
+        onSelectedBg = Color(onAccentMuted),
+        chip = Color(chip),
+        onChip = Color(onChip),
+        progressColor = Color(accentTextArgb),
+        bottomBar = colors.surface,
+        bottomBarSurface = colors.surface,
+        onBottomBarSurface = Color(onSurfaceHigh),
+        card = colors.surface,
+        floorCard = Color(floorCard),
+        divider = Color(divider),
+        shadow = Color(ArgBBlack),
+        indicator = Color(accentMuted),
+        unselected = Color(unselected),
+        placeholder = Color(placeholder),
+        selected = Color(accentTextArgb),
+    )
+}
+
+/** TiebaLite mutedAccentBgInt: a soft same-hue tint of the seed over the page background. */
+internal fun m2MutedAccentBgArgb(seedArgb: Int, backgroundArgb: Int): Int {
+    val towardDark = relativeLuminanceArgb(backgroundArgb) <= 0.5
+    val base = if (towardDark) {
+        blendArgb(seedArgb, ArgBBlack, 0.55f)
+    } else {
+        blendArgb(seedArgb, ArgBWhite, 0.82f)
+    }
+    return blendArgb(base, backgroundArgb, 0.55f)
 }
 
 /**
@@ -274,52 +404,66 @@ private fun md2ReadableAccent(seedArgb: Int, backgroundArgb: Int, isLight: Boole
 }
 
 /**
- * Normalizes a seed into an MD2 accent that reads on the MD2 surface and keeps its chosen
- * on-color at >= 4.5:1 contrast. Light mode picks the lightest tone that still passes white
- * text (so pastel seeds become rich 600/700-style primaries); dark mode picks the darkest
- * tone that reads on #121212 and keeps black text readable (MD2 dark primary).
+ * Normalizes a custom / wallpaper seed into an MD2 control fill that keeps its hue and white
+ * label readable. Pastel seeds become rich 600/700-style primaries; the same rule is used in
+ * light and dark mode because the control label is white in both.
  */
-private fun md2Accent(seedArgb: Int, isLight: Boolean): Int {
+private fun md2Accent(seedArgb: Int): Int {
     val seed = argbToHsl(seedArgb)
     val saturation = if (seed.s < 0.10f) {
         seed.s
     } else {
         seed.s.coerceIn(0.40f, 0.90f)
     }
-    return if (isLight) {
-        var lo = 0.12f
-        var hi = 0.74f
-        var best = lo
-        repeat(28) {
-            val mid = (lo + hi) / 2f
-            if (contrastArgb(hslToArgb(seed.h, saturation, mid), ArgBWhite) >= 4.6) {
-                best = mid
-                lo = mid
-            } else {
-                hi = mid
-            }
-        }
-        hslToArgb(seed.h, saturation, best)
-    } else {
-        var lo = 0.28f
-        var hi = 0.95f
-        var best = hi
-        repeat(28) {
-            val mid = (lo + hi) / 2f
-            val candidate = hslToArgb(seed.h, saturation, mid)
-            if (
-                contrastArgb(candidate, Md2DarkSurface) >= 4.5 &&
-                contrastArgb(candidate, ArgBBlack) >= 4.5
-            ) {
-                best = mid
-                hi = mid
-            } else {
-                lo = mid
-            }
-        }
-        hslToArgb(seed.h, saturation, best)
-    }
+    val normalized = hslToArgb(seed.h, saturation, seed.l)
+    return md2WhiteTextFillArgb(normalized)
 }
+
+/**
+ * Material 2 filled controls use white labels. Keeps [argb] when it already reaches 4.5:1
+ * against white; otherwise searches down in HSL lightness (same hue/saturation) for the
+ * lightest tone that still passes, so the fill stays as close to the theme color as possible.
+ */
+private fun md2WhiteTextFillArgb(argb: Int): Int {
+    if (contrastArgb(ArgBWhite, argb) >= 4.5) return argb
+    val hsl = argbToHsl(argb)
+    var lo = 0f
+    var hi = hsl.l
+    var best = 0f
+    repeat(28) {
+        val mid = (lo + hi) / 2f
+        if (contrastArgb(hslToArgb(hsl.h, hsl.s, mid), ArgBWhite) >= 4.5) {
+            best = mid
+            lo = mid
+        } else {
+            hi = mid
+        }
+    }
+    return hslToArgb(hsl.h, hsl.s, best)
+}
+
+/** Color overload used by wrappers that fill a control with a role color behind white text. */
+internal fun m2WhiteTextFill(color: Color): Color = Color(
+    md2WhiteTextFillArgb(
+        (0xFF shl 24) or
+            ((color.red * 255f + 0.5f).toInt().coerceIn(0, 255) shl 16) or
+            ((color.green * 255f + 0.5f).toInt().coerceIn(0, 255) shl 8) or
+            (color.blue * 255f + 0.5f).toInt().coerceIn(0, 255),
+    ),
+)
+
+/** Channel-wise blend toward [target]: amount 0 keeps [color], 1 returns [target]. */
+internal fun blendArgb(color: Int, target: Int, amount: Float): Int {
+    val a = amount.coerceIn(0f, 1f)
+    fun ch(shift: Int): Int {
+        val from = (color shr shift) and 0xFF
+        val to = (target shr shift) and 0xFF
+        return (from + (to - from) * a).roundToInt().coerceIn(0, 255)
+    }
+    return ArgBBlack or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+}
+
+internal fun darkenArgb(color: Int, amount: Float): Int = blendArgb(color, ArgBBlack, amount)
 
 private fun variantArgb(baseArgb: Int, isLight: Boolean): Int {
     val base = argbToHsl(baseArgb)

@@ -1,5 +1,6 @@
 package org.fossify.gallery.next.ui
 
+import androidx.compose.material.MaterialTheme as M2MaterialTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -139,6 +141,7 @@ fun SettingsScreen(
     dateFormat: DateFormatStyle,
     mediaBackground: MediaBackgroundMode,
     showScanBar: Boolean,
+    floatingBottomBar: Boolean,
     viewerPrefs: ViewerPrefs,
     preview: TransferPreview?,
     message: String?,
@@ -155,6 +158,7 @@ fun SettingsScreen(
     onDateFormat: (DateFormatStyle) -> Unit,
     onMediaBackground: (MediaBackgroundMode) -> Unit,
     onShowScanBar: (Boolean) -> Unit,
+    onFloatingBottomBar: (Boolean) -> Unit,
     onViewerPrefs: (ViewerPrefs) -> Unit,
     onPickFrameExportFolder: () -> Unit,
     onDiagnosticsEnabled: (Boolean) -> Unit,
@@ -205,10 +209,12 @@ fun SettingsScreen(
                     dateFormat = dateFormat,
                     mediaBackground = mediaBackground,
                     showScanBar = showScanBar,
+                    floatingBottomBar = floatingBottomBar,
                     onLanguage = onLanguage,
                     onDateFormat = onDateFormat,
                     onMediaBackground = onMediaBackground,
                     onShowScanBar = onShowScanBar,
+                    onFloatingBottomBar = onFloatingBottomBar,
                     onOpenColors = { onOpenPage(SettingsPage.ThemeColors) },
                     modifier = contentModifier,
                 )
@@ -321,7 +327,14 @@ private fun SettingsHomePage(
     onOpen: (SettingsPage) -> Unit,
 ) {
     val scrollState = rememberLazyListState()
+    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
     LazyColumn(modifier = modifier, state = scrollState) {
+        if (material2) {
+            // TiebaLite PrefsScreen starts the flat list with a 12dp top spacer.
+            item(key = "settings-home-top-spacer") {
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+        }
         item(key = "settings-home-main") {
             AppSettingsCard {
                 SettingsMenuItem(
@@ -382,6 +395,7 @@ private fun BrowseSettingsPage(
 ) {
     val scrollState = rememberLazyListState()
     val navOrder = navSlots + HomeNavSlot.entries.filter { it !in navSlots }
+    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
     LazyColumn(modifier = modifier, state = scrollState) {
         item(key = "browse-slots") {
             AppSettingsCard {
@@ -410,42 +424,92 @@ private fun BrowseSettingsPage(
                     val checked = slot in navSlots
                     val slotIndex = navSlots.indexOf(slot)
                     if (slot != navOrder.first()) SettingsDivider()
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AppCheckbox(
-                            checked = checked,
-                            onCheckedChange = { enabled ->
-                                onNavSlots(toggleNavSlot(navSlots, slot, enabled))
-                            },
-                            enabled = if (checked) navSlots.size > 2 else navSlots.size < 4,
-                        )
-                        Text(
-                            text = navSlotLabel(slot),
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        if (checked) {
-                            AppIconButton(
-                                onClick = { onNavSlots(moveNavSlot(navSlots, slotIndex, -1)) },
-                                enabled = slotIndex > 0,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.ArrowUpward,
-                                    contentDescription = stringResource(R.string.nav_move_up),
-                                )
+                    val checkboxEnabled = if (checked) navSlots.size > 2 else navSlots.size < 4
+                    if (material2) {
+                        // TiebaLite CheckBoxPref: title at the 16dp keyline, checkbox trailing.
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .padding(start = 16.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = navSlotLabel(slot),
+                                modifier = Modifier.weight(1f),
+                                style = M2MaterialTheme.typography.subtitle1,
+                                color = if (checkboxEnabled) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                },
+                            )
+                            if (checked) {
+                                AppIconButton(
+                                    onClick = { onNavSlots(moveNavSlot(navSlots, slotIndex, -1)) },
+                                    enabled = slotIndex > 0,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ArrowUpward,
+                                        contentDescription = stringResource(R.string.nav_move_up),
+                                    )
+                                }
+                                AppIconButton(
+                                    onClick = { onNavSlots(moveNavSlot(navSlots, slotIndex, 1)) },
+                                    enabled = slotIndex < navSlots.lastIndex,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ArrowDownward,
+                                        contentDescription = stringResource(R.string.nav_move_down),
+                                    )
+                                }
                             }
-                            AppIconButton(
-                                onClick = { onNavSlots(moveNavSlot(navSlots, slotIndex, 1)) },
-                                enabled = slotIndex < navSlots.lastIndex,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.ArrowDownward,
-                                    contentDescription = stringResource(R.string.nav_move_down),
-                                )
+                            AppCheckbox(
+                                checked = checked,
+                                onCheckedChange = { enabled ->
+                                    onNavSlots(toggleNavSlot(navSlots, slot, enabled))
+                                },
+                                enabled = checkboxEnabled,
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AppCheckbox(
+                                checked = checked,
+                                onCheckedChange = { enabled ->
+                                    onNavSlots(toggleNavSlot(navSlots, slot, enabled))
+                                },
+                                enabled = checkboxEnabled,
+                            )
+                            Text(
+                                text = navSlotLabel(slot),
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            if (checked) {
+                                AppIconButton(
+                                    onClick = { onNavSlots(moveNavSlot(navSlots, slotIndex, -1)) },
+                                    enabled = slotIndex > 0,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ArrowUpward,
+                                        contentDescription = stringResource(R.string.nav_move_up),
+                                    )
+                                }
+                                AppIconButton(
+                                    onClick = { onNavSlots(moveNavSlot(navSlots, slotIndex, 1)) },
+                                    enabled = slotIndex < navSlots.lastIndex,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ArrowDownward,
+                                        contentDescription = stringResource(R.string.nav_move_down),
+                                    )
+                                }
                             }
                         }
                     }
@@ -993,6 +1057,7 @@ private fun RestorePreviewDialog(
 ) {
     var selected by remember(preview) { mutableStateOf(preview.kinds) }
     val rows = TransferKind.entries.filter { it in preview.kinds || it in preview.unreadable }
+    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
     AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.settings_restore_title)) },
@@ -1005,27 +1070,66 @@ private fun RestorePreviewDialog(
                 Text(text = stringResource(R.string.settings_restore_body))
                 rows.forEach { kind ->
                     val readable = kind !in preview.unreadable
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp)
-                            .clickable(enabled = readable, role = Role.Checkbox) {
-                                selected = if (kind in selected) selected - kind else selected + kind
-                            },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AppCheckbox(
-                            checked = kind in selected && readable,
-                            onCheckedChange = null,
-                            enabled = readable,
-                        )
-                        Column(modifier = Modifier.padding(start = 8.dp)) {
-                            Text(text = transferKindLabel(kind))
-                            Text(
-                                text = transferKindSummary(kind, preview),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    val toggle = {
+                        selected = if (kind in selected) selected - kind else selected + kind
+                    }
+                    if (material2) {
+                        // TiebaLite CheckBoxPref: two-line summary row with trailing checkbox.
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .clickable(enabled = readable, role = Role.Checkbox) { toggle() },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = transferKindLabel(kind),
+                                    style = M2MaterialTheme.typography.subtitle1,
+                                    color = if (readable) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                    },
+                                )
+                                Text(
+                                    text = transferKindSummary(kind, preview),
+                                    style = M2MaterialTheme.typography.body2,
+                                    color = if (readable) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                    },
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(16.dp))
+                            AppCheckbox(
+                                checked = kind in selected && readable,
+                                onCheckedChange = null,
+                                enabled = readable,
                             )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp)
+                                .clickable(enabled = readable, role = Role.Checkbox) { toggle() },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AppCheckbox(
+                                checked = kind in selected && readable,
+                                onCheckedChange = null,
+                                enabled = readable,
+                            )
+                            Column(modifier = Modifier.padding(start = 8.dp)) {
+                                Text(text = transferKindLabel(kind))
+                                Text(
+                                    text = transferKindSummary(kind, preview),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }

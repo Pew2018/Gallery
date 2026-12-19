@@ -742,6 +742,8 @@
     <string name="m2_theme_preset_material_blue_grey">أزرق رمادي</string>
     <string name="m2_theme_preset_material_deep_orange">برتقالي داكن</string>
     <string name="m2_theme_preset_material_light_green">أخضر فاتح</string>
+    <string name="settings_floating_bottom_bar">شريط سفلي عائم</string>
+    <string name="settings_floating_bottom_bar_summary">استخدم شريط M3 العائم؛ أوقفه لاستخدام شريط تنقّل ملتصق بالأسفل</string>
     <string-array name="ui_mode_night">
         <item>حسب النظام</item>
         <item>فاتح</item>

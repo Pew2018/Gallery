@@ -96,8 +96,9 @@ fun SearchScreen(
             .background(MaterialTheme.colorScheme.surface),
     ) {
         if (LocalThemeStyle.current == ThemeStyle.Material2) {
-            // MD2 has no SearchBar component; this is a 56dp raised 4dp-corner search field
-            // with 48dp leading/trailing icon targets and 16sp body text.
+            // MD2 has no SearchBar component; this is a 56dp raised 4dp-corner white search
+            // field on the neutral page surface, with 48dp leading/trailing icon targets and
+            // 16sp body text.
             val m2 = M2MaterialTheme.colors
             M2Surface(
                 modifier = Modifier
@@ -132,7 +133,7 @@ fun SearchScreen(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         onKeyboardAction = KeyboardActionHandler { _ -> keyboard?.hide() },
                         lineLimits = TextFieldLineLimits.SingleLine,
-                        cursorBrush = SolidColor(m2.primary),
+                        cursorBrush = SolidColor(m2.secondary),
                         decorator = TextFieldDecorator { inner ->
                             Box(contentAlignment = Alignment.CenterStart) {
                                 if (textFieldState.text.isEmpty()) {

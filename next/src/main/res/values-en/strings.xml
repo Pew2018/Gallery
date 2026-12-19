@@ -706,6 +706,8 @@
     <string name="m2_theme_preset_material_blue_grey">Blue Grey</string>
     <string name="m2_theme_preset_material_deep_orange">Deep Orange</string>
     <string name="m2_theme_preset_material_light_green">Light Green</string>
+    <string name="settings_floating_bottom_bar">Floating bottom bar</string>
+    <string name="settings_floating_bottom_bar_summary">Use the floating M3 pill bar; turn off for a docked bottom navigation bar</string>
     <string-array name="ui_mode_night">
         <item>Follow system</item>
         <item>Light</item>

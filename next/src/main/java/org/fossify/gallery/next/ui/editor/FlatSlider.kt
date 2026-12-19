@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.MaterialTheme as M2MaterialTheme
 import androidx.compose.material.Slider as M2Slider
+import androidx.compose.material.SliderDefaults as M2SliderDefaults
 import androidx.compose.material3.Slider as M3Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSliderState
@@ -38,11 +40,17 @@ fun FlatSlider(
     ) {
         val shownValue = if (LocalThemeStyle.current == ThemeStyle.Material2) {
             // M2 Slider is value-driven (no state overload); the caller still owns the value.
+            val m2Colors = M2MaterialTheme.colors
             M2Slider(
                 value = value.coerceIn(valueRange.start, valueRange.endInclusive),
                 onValueChange = onValueChange,
                 valueRange = valueRange,
                 modifier = Modifier.weight(1f),
+                colors = M2SliderDefaults.colors(
+                    thumbColor = m2Colors.secondary,
+                    activeTrackColor = m2Colors.secondary,
+                    inactiveTrackColor = m2Colors.onSurface.copy(alpha = 0.24f),
+                ),
             )
             value
         } else {

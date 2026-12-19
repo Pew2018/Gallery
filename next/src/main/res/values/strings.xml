@@ -697,4 +697,6 @@
     <string name="m2_theme_preset_material_blue_grey">蓝灰</string>
     <string name="m2_theme_preset_material_deep_orange">深橙</string>
     <string name="m2_theme_preset_material_light_green">浅绿</string>
+    <string name="settings_floating_bottom_bar">悬浮底栏</string>
+    <string name="settings_floating_bottom_bar_summary">使用 M3 悬浮胶囊底栏；关闭后改用贴边的底部导航栏</string>
 </resources>

@@ -80,6 +80,8 @@ fun SelectionTopBar(
     onRestore: () -> Unit = {},
     menu: @Composable ColumnScope.() -> Unit,
 ) {
+    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+    val m2TopBar = LocalM2Roles.current.onTopBar
     AppTopBar(
         windowInsets = GridBarInsets,
         containerColor = MaterialTheme.colorScheme.surface,
@@ -104,7 +106,11 @@ fun SelectionTopBar(
                     Text(
                         text = summaryLine(summary),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (material2) {
+                            LocalM2Roles.current.onTopBarSecondary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                         maxLines = 1,
                     )
                 }
@@ -125,7 +131,15 @@ fun SelectionTopBar(
                         if (allFavorite) R.string.action_unfavorite else R.string.selection_toggle_favorite,
                     ),
                     onClick = onToggleFavorite,
-                    tint = if (allFavorite) MaterialTheme.colorScheme.tertiary else null,
+                    tint = if (allFavorite) {
+                        if (material2) {
+                            LocalM2Roles.current.accentText
+                        } else {
+                            MaterialTheme.colorScheme.tertiary
+                        }
+                    } else {
+                        null
+                    },
                 )
             }
             ToolIconButton(
@@ -140,9 +154,13 @@ fun SelectionTopBar(
                 },
                 onClick = onDelete,
                 tint = when {
-                    !deleteEnabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    !deleteEnabled -> if (material2) {
+                        m2TopBar.copy(alpha = 0.38f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    }
                     isRecycleBin -> MaterialTheme.colorScheme.error
-                    else -> MaterialTheme.colorScheme.onSurface
+                    else -> if (material2) m2TopBar else MaterialTheme.colorScheme.onSurface
                 },
             )
             // The menu is anchored here, so it opens against the bar's trailing edge.

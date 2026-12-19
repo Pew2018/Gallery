@@ -55,11 +55,14 @@ class Material2SkinTest {
                 val palette = buildM2ThemePalette(m2SeedSetForPreset(preset), isLight = light)
                 val c = palette.colors
                 val s = palette.scheme
-                // Exact TiebaLite primary seeds fill buttons/chips; light uses the light seed,
-                // dark uses the lifted dark seed.
-                val expectedPrimary = if (light) preset.seedArgb else preset.darkSeedArgb
-                if (c.primary.toArgb() != expectedPrimary) {
-                    violations += "$where primary=${Integer.toHexString(c.primary.toArgb())} expected=${Integer.toHexString(expectedPrimary)}"
+                // Filled controls always pair with white labels; when a preset seed is too
+                // light for white text the fill is darkened along the same hue until >= 4.5:1.
+                if (c.onPrimary.toArgb() != 0xFFFFFFFF.toInt()) {
+                    violations += "$where onPrimary=${Integer.toHexString(c.onPrimary.toArgb())} not white"
+                }
+                val onPrimaryRatio = contrastRatio(c.onPrimary, c.primary)
+                if (onPrimaryRatio < 4.5) {
+                    violations += "$where onPrimary/primary=${"%.2f".format(onPrimaryRatio)}"
                 }
                 // MD2 neutral surfaces: #FAFAFA background / #FFFFFF surface, or #121212 dark.
                 val expectedBackground = if (light) 0xFFFAFAFA.toInt() else 0xFF121212.toInt()
@@ -93,6 +96,27 @@ class Material2SkinTest {
                 // The readable accent (secondary) and the M3 bridge roles used as text/icons
                 // must stay >= 4.5:1 on the MD2 surface.
                 check("secondary/surface", c.secondary, c.surface)
+                // TiebaLite semantic roles: colored top bar, status bar, selected surfaces,
+                // chips and search surfaces must all keep readable foregrounds.
+                val r = palette.roles
+                check("onTopBar/topBar", r.onTopBar, r.topBar)
+                check("onTopBarSecondary/topBar", r.onTopBarSecondary, r.topBar)
+                check("onTopBarSurface/topBarSurface", r.onTopBarSurface, r.topBarSurface)
+                check("onSelectedBg/selectedBg", r.onSelectedBg, r.selectedBg)
+                check("onAccentMuted/accentMuted", r.onAccentMuted, r.accentMuted)
+                check("onChip/chip", r.onChip, r.chip)
+                check("accentText/surface", r.accentText, c.surface)
+                assertEquals(where, r.topBar, r.settingsTopBar)
+                assertEquals(where, r.statusBar, r.settingsStatusBar)
+                assertEquals(where, r.onTopBar, r.onSettingsTopBar)
+                assertEquals(where, r.accentFill, c.primary)
+                assertEquals(where, r.onAccentFill, Color.White)
+                assertEquals(where, r.selectedBg, r.accentMuted)
+                assertEquals(where, r.onSelectedBg, r.onAccentMuted)
+                assertEquals(where, r.topBar, c.surface)
+                assertEquals(where, r.statusBar, c.surface)
+                assertEquals(where, r.settingsStatusBar, c.surface)
+                assertEquals(where, r.topBarSurface, c.surface)
                 check("scheme.primary/surface", s.primary, s.surface)
                 check("scheme.secondary/surface", s.secondary, s.surface)
                 check("scheme.tertiary/surface", s.tertiary, s.surface)
@@ -137,6 +161,40 @@ class Material2SkinTest {
     }
 
     @Test
+    fun m2TopBarStaysNeutralSurfaceWithReadableInk() {
+        val defaultLight = buildM2ThemePalette(
+            m2SeedSetFor(M2ThemeColorUtils.DEFAULT_SOURCE),
+            isLight = true,
+        )
+        val roles = defaultLight.roles
+        // Top bars and status bars stay neutral surface, never the seed color.
+        assertEquals(defaultLight.colors.surface, roles.topBar)
+        assertEquals(defaultLight.colors.surface, roles.statusBar)
+        assertEquals(defaultLight.colors.surface, roles.settingsTopBar)
+        assertEquals(defaultLight.colors.surface, roles.topBarSurface)
+        assertTrue(roles.topBar.toArgb() != 0xFF2196F3.toInt())
+        assertTrue(contrastRatio(roles.onTopBar, roles.topBar) >= 4.5)
+        assertTrue(contrastRatio(roles.onTopBarSecondary, roles.topBar) >= 4.5)
+        // Muted selected surface is a soft same-hue tint, readable accent foreground.
+        assertTrue(roles.selectedBg.toArgb() != roles.topBar.toArgb())
+        assertTrue(contrastRatio(roles.onSelectedBg, roles.selectedBg) >= 4.5)
+        // Custom seeds keep the same neutral bars.
+        val custom = buildM2ThemePalette(m2SeedSetFor("custom", 0xFF00A676.toInt()), isLight = true)
+        assertEquals(custom.colors.surface, custom.roles.topBar)
+        assertEquals(custom.colors.surface, custom.roles.statusBar)
+        assertTrue(contrastRatio(custom.roles.onTopBar, custom.roles.topBar) >= 4.5)
+        assertTrue(contrastRatio(custom.roles.onTopBarSecondary, custom.roles.topBar) >= 4.5)
+        // Dark mode bars use the dark neutral surface.
+        val dark = buildM2ThemePalette(
+            m2SeedSetFor(M2ThemeColorUtils.DEFAULT_SOURCE),
+            isLight = false,
+        )
+        assertEquals(dark.colors.surface, dark.roles.topBar)
+        assertEquals(dark.colors.surface, dark.roles.statusBar)
+        assertTrue(contrastRatio(dark.roles.onTopBar, dark.roles.topBar) >= 4.5)
+    }
+
+    @Test
     fun m2SeedsCoverClassicPresetsCustomAndSystemTheme() {
         val system = M2SeedSet(0xFF1A73E8.toInt())
         assertEquals(system, m2SeedSetFor("monet", dynamicSeeds = system))
@@ -169,6 +227,15 @@ class Material2SkinTest {
         // Custom seeds still normalize their readable accent against the surface.
         val customPalette = buildM2ThemePalette(custom, isLight = true)
         assertTrue(contrastRatio(customPalette.colors.secondary, customPalette.colors.surface) >= 4.5)
+        // Default Material blue (#2196F3) previously picked black labels by max-contrast;
+        // now its fill is darkened for white labels instead.
+        val defaultLight = buildM2ThemePalette(
+            m2SeedSetFor(M2ThemeColorUtils.DEFAULT_SOURCE),
+            isLight = true,
+        )
+        assertEquals(0xFFFFFFFF.toInt(), defaultLight.colors.onPrimary.toArgb())
+        assertTrue(defaultLight.colors.primary.toArgb() != 0xFF2196F3.toInt())
+        assertTrue(contrastRatio(defaultLight.colors.onPrimary, defaultLight.colors.primary) >= 4.5)
     }
 
     @Test
@@ -206,6 +273,12 @@ class Material2SkinTest {
         assertEquals(2, M2Tokens.DialogButtonCorner.value.toInt())
         assertEquals(12, M2Tokens.DialogButtonHorizontalPadding.value.toInt())
         assertEquals(4, M2Tokens.DialogButtonVerticalPadding.value.toInt())
+        // TiebaLite settings row/icon/divider specs.
+        assertEquals(56, M2Tokens.SettingsRowHeight.value.toInt())
+        assertEquals(72, M2Tokens.SettingsDualRowHeight.value.toInt())
+        assertEquals(56, M2Tokens.SettingsIconSlot.value.toInt())
+        assertEquals(36, M2Tokens.SettingsIconSize.value.toInt())
+        assertEquals(0.12f, M2Tokens.DividerAlpha)
 
         // MD2 menus use 14sp Medium at high emphasis, not M2's 16sp subtitle1.
         assertEquals(14.sp, M2MenuTextStyle.fontSize)

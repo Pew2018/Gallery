@@ -135,7 +135,7 @@ private fun M2MenuDivider(modifier: Modifier = Modifier) {
             .padding(vertical = 8.dp)
             .fillMaxWidth()
             .height(1.dp)
-            .background(M2MaterialTheme.colors.onSurface.copy(alpha = 0.12f)),
+            .background(LocalM2Roles.current.divider),
     )
 }
 
@@ -190,7 +190,7 @@ private fun RowScope.M2MenuRow(
     val labelColor = when {
         !enabled -> disabled
         color != null -> color
-        checked -> m2.primary
+        checked -> LocalM2Roles.current.accentText
         else -> m2.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
     }
     val iconColor = when {
@@ -220,7 +220,7 @@ private fun RowScope.M2MenuRow(
         M2Icon(
             imageVector = Icons.Filled.Check,
             contentDescription = null,
-            tint = if (enabled) m2.primary else disabled,
+            tint = if (enabled) LocalM2Roles.current.accentText else disabled,
             modifier = Modifier.size(18.dp),
         )
     }

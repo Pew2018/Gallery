@@ -2377,12 +2377,7 @@ private fun MediaBadges(item: MediaItem, modifier: Modifier = Modifier) {
 
 @Composable
 private fun BadgeChip(text: String) {
-    Badge(
-        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
-        contentColor = MaterialTheme.colorScheme.onPrimary,
-    ) {
-        Text(text = text, style = MaterialTheme.typography.labelSmall)
-    }
+    AppBadgeChip(text)
 }
 
 /** Gap between square thumbnails. Date headers add [GridHeaderGapRestore] back onto this. */
@@ -2424,6 +2419,8 @@ private fun FileSearchTopBar(
             if (typed != query) onQueryChange(typed)
         }
     }
+    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+    val m2Roles = LocalM2Roles.current
     AppTopBar(
         windowInsets = GridBarInsets,
         navigationIcon = {
@@ -2440,19 +2437,25 @@ private fun FileSearchTopBar(
                     .fillMaxWidth()
                     .focusRequester(focusRequester),
                 textStyle = MaterialTheme.typography.titleLarge.copy(
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = if (material2) m2Roles.onTopBar else MaterialTheme.colorScheme.onSurface,
                 ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 onKeyboardAction = KeyboardActionHandler { _ -> keyboard?.hide() },
                 lineLimits = TextFieldLineLimits.SingleLine,
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                cursorBrush = SolidColor(
+                    if (material2) m2Roles.accentText else MaterialTheme.colorScheme.primary,
+                ),
                 decorator = TextFieldDecorator { inner ->
                     Box {
                         if (textFieldState.text.isEmpty()) {
                             Text(
                                 text = hint,
                                 style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (material2) {
+                                    m2Roles.onTopBarSecondary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

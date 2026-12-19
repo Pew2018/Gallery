@@ -253,4 +253,17 @@ class AppSettingsTest {
         assertTrue(File(dir, APP_SETTINGS_FILE_NAME).readText().contains("\"showScanBar\":true"))
         assertTrue(FileAppSettingsStore(dir).state.value.showScanBar)
     }
+
+    @Test
+    fun floatingBottomBarDefaultsOnAndPersists() {
+        val dir = temp.newFolder("userdata-floating-bottom-bar")
+        File(dir, APP_SETTINGS_FILE_NAME).writeText("""{"schemaVersion":1}""")
+        val store = FileAppSettingsStore(dir)
+        assertTrue(store.state.value.floatingBottomBar)
+        store.setFloatingBottomBar(false)
+        assertFalse(FileAppSettingsStore(dir).state.value.floatingBottomBar)
+        assertTrue(File(dir, APP_SETTINGS_FILE_NAME).readText().contains("\"floatingBottomBar\":false"))
+        store.setFloatingBottomBar(true)
+        assertTrue(FileAppSettingsStore(dir).state.value.floatingBottomBar)
+    }
 }

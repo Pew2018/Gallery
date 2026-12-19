@@ -724,6 +724,8 @@
     <string name="m2_theme_preset_material_blue_grey">Сине-серый</string>
     <string name="m2_theme_preset_material_deep_orange">Тёмно-оранжевый</string>
     <string name="m2_theme_preset_material_light_green">Светло-зелёный</string>
+    <string name="settings_floating_bottom_bar">Плавающая нижняя панель</string>
+    <string name="settings_floating_bottom_bar_summary">Плавающая M3-панель; выключите для закреплённой нижней навигации</string>
     <string-array name="ui_mode_night">
         <item>Как в системе</item>
         <item>Светлая</item>

@@ -845,6 +845,7 @@ internal fun GalleryLibrary(
     CompositionLocalProvider(
         LocalDateFormatStyle provides appSettings.resolvedDateFormat(),
         LocalShowScanBar provides appSettings.showScanBar,
+        LocalFloatingBottomBar provides appSettings.floatingBottomBar,
         LocalRestoreLibraryPlaces provides restorePlaces,
         LocalViewerLanding provides viewerLanding,
         LocalWindowBounds provides windowBounds,

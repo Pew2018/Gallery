@@ -697,6 +697,8 @@
     <string name="m2_theme_preset_material_blue_grey">Xám xanh</string>
     <string name="m2_theme_preset_material_deep_orange">Cam đậm</string>
     <string name="m2_theme_preset_material_light_green">Xanh lá nhạt</string>
+    <string name="settings_floating_bottom_bar">Thanh dưới nổi</string>
+    <string name="settings_floating_bottom_bar_summary">Dùng thanh nổi M3; tắt để dùng thanh điều hướng sát đáy</string>
     <string-array name="ui_mode_night">
         <item>Theo hệ thống</item>
         <item>Sáng</item>

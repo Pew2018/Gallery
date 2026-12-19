@@ -1,6 +1,7 @@
 package org.fossify.gallery.next.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,6 +37,7 @@ import androidx.compose.material.Surface as M2Surface
 import androidx.compose.material.Text as M2Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,8 +70,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.ui.AppRadioButton
 import org.fossify.gallery.next.ui.AppSwitch
@@ -77,7 +84,9 @@ import org.fossify.gallery.next.ui.AppAlertDialog
 import org.fossify.gallery.next.ui.AppDialogButton
 import org.fossify.gallery.next.ui.AppOutlinedTextField
 import org.fossify.gallery.next.ui.AppIconButton
+import org.fossify.gallery.next.ui.LocalM2Roles
 import org.fossify.gallery.next.ui.M2Tokens
+import org.fossify.gallery.next.ui.M2TopBarSlotLocals
 
 /**
  * Top-bar back. A present controller plays that card's settle.
@@ -104,42 +113,47 @@ fun AppTopBar(
 ) {
     val dismissController = LocalHierarchicalDismissController.current
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
-        // MD2 standard app bar: 56dp high, 4dp elevation, 48dp navigation target and a
-        // 20sp Medium 87% title on the 72dp keyline when a back icon is present.
-        val m2Colors = M2MaterialTheme.colors
+        // MD2 standard app bar on the neutral surface (no seed coloring): 56dp bar with 4dp
+        // elevation, 48dp navigation target and a 20sp Medium ink title on the 72dp keyline.
+        val roles = LocalM2Roles.current
         M2Surface(
-            color = containerColor,
-            contentColor = m2Colors.onSurface,
+            color = roles.settingsTopBar,
+            contentColor = roles.onSettingsTopBar,
             elevation = M2Tokens.TopBarElevation,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding(),
-            ) {
-                Row(
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Spacer(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(M2Tokens.TopBarHeight)
-                        .padding(start = 4.dp, end = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AppIconButton(onClick = { dispatchSettingsUp(dismissController, onBackClick) }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.settings_back),
+                        .windowInsetsTopHeight(WindowInsets.statusBars)
+                        .background(roles.settingsStatusBar),
+                )
+                M2TopBarSlotLocals {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(M2Tokens.TopBarHeight)
+                            .background(roles.settingsTopBar)
+                            .padding(start = 4.dp, end = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppIconButton(onClick = { dispatchSettingsUp(dismissController, onBackClick) }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.settings_back),
+                            )
+                        }
+                        M2Text(
+                            text = title,
+                            style = M2MaterialTheme.typography.h6,
+                            color = roles.onSettingsTopBar,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 20.dp),
                         )
                     }
-                    M2Text(
-                        text = title,
-                        style = M2MaterialTheme.typography.h6,
-                        color = m2Colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 20.dp),
-                    )
                 }
             }
         }
@@ -172,23 +186,19 @@ fun AppSettingsCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
-    val cardColor = if (material2) {
-        if (LocalDarkTheme.current) {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLowest
-        }
-    } else {
-        MaterialTheme.colorScheme.surfaceContainer
+    if (LocalThemeStyle.current == ThemeStyle.Material2) {
+        // TiebaLite-style Material 2 settings are a flat list on the page surface: section
+        // headers and dividers carry the grouping instead of raised rounded cards.
+        Column(modifier = modifier.fillMaxWidth(), content = content)
+        return
     }
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = if (material2) RoundedCornerShape(4.dp) else MaterialTheme.shapes.extraLarge,
-        color = cardColor,
-        shadowElevation = if (material2) 1.dp else 0.dp,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shadowElevation = 0.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth(), content = content)
     }
@@ -201,9 +211,8 @@ fun SettingsDivider(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp)
             .height(1.dp)
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
+            .background(LocalM2Roles.current.divider),
     )
 }
 
@@ -214,13 +223,26 @@ fun NavigationBarsSpacer(modifier: Modifier = Modifier) {
 
 @Composable
 fun PreferenceGroupHeader(title: String, modifier: Modifier = Modifier) {
+    if (LocalThemeStyle.current == ThemeStyle.Material2) {
+        // TiebaLite GroupHeader: 12sp Medium accent label above each flat settings group.
+        M2Text(
+            text = title,
+            style = TextStyle(
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.4.sp,
+            ),
+            color = LocalM2Roles.current.accentText,
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+        )
+        return
+    }
     Text(
         text = title,
-        style = if (LocalThemeStyle.current == ThemeStyle.Material2) {
-            MaterialTheme.typography.labelLarge
-        } else {
-            MaterialTheme.typography.titleSmall
-        },
+        style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
         modifier = modifier
             .fillMaxWidth()
@@ -262,49 +284,75 @@ private fun SettingsItemRow(
         else -> Modifier
     }
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
-        // M2 settings row: plain primary icon, 16dp leading padding, 16sp title over 14sp
-        // summary. Same click/toggle semantics and callbacks as the M3 ListItem below.
+        // TiebaLite PrefsListItem: 56/72dp row, 16dp outer padding, a 36dp accent glyph in a
+        // 56dp keyline slot, 16sp subtitle1 title over 14sp body2 summary and a 24dp gap before
+        // trailing controls. Same click/toggle semantics and callbacks as the M3 ListItem.
+        val m2 = M2MaterialTheme.colors
+        val m2TitleColor = if (enabled) {
+            m2.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
+        } else {
+            m2.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
+        }
+        val m2DescriptionColor = if (enabled) {
+            m2.onSurface.copy(alpha = M2Tokens.EmphasisMedium)
+        } else {
+            m2.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
+        }
         Row(
             modifier = modifier
                 .fillMaxWidth()
                 .then(rowInteraction)
-                .heightIn(min = if (description.isNullOrEmpty()) 56.dp else 72.dp)
-                .padding(
-                    horizontal = 16.dp,
-                    vertical = if (description.isNullOrEmpty()) 8.dp else 10.dp,
-                ),
+                .heightIn(
+                    min = if (description.isNullOrEmpty()) {
+                        M2Tokens.SettingsRowHeight
+                    } else {
+                        M2Tokens.SettingsDualRowHeight
+                    },
+                )
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) {
-                if (iconWell) {
-                    SettingsIconWellIcon(image = icon, enabled = enabled)
-                } else {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp),
-                        tint = if (enabled) MaterialTheme.colorScheme.primary else titleColor,
-                    )
+                Box(
+                    modifier = Modifier.width(M2Tokens.SettingsIconSlot),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Box(
+                        modifier = Modifier.size(M2Tokens.SettingsIconSize),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp),
+                            tint = if (enabled) {
+                                m2.secondary
+                            } else {
+                                m2.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
+                            },
+                        )
+                    }
                 }
-                Spacer(modifier = Modifier.width(16.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(
+                M2Text(
                     text = title,
-                    color = titleColor,
-                    style = MaterialTheme.typography.bodyLarge,
+                    color = m2TitleColor,
+                    style = M2MaterialTheme.typography.subtitle1,
                 )
                 if (!description.isNullOrEmpty()) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
+                    Spacer(modifier = Modifier.height(3.dp))
+                    M2Text(
                         text = description,
-                        color = descriptionColor,
-                        style = MaterialTheme.typography.bodyMedium,
+                        color = m2DescriptionColor,
+                        style = M2MaterialTheme.typography.body2,
                         maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
             if (trailing != null) {
+                Spacer(modifier = Modifier.width(24.dp))
                 trailing()
             }
         }
@@ -426,6 +474,7 @@ fun SettingsListItem(
     val options = entries.zip(values)
     val selectedOption = options.find { it.second == selectedValue } ?: options.firstOrNull()
     val summary = selectedOption?.first.orEmpty()
+    val showChevron = showNavigationChevron && LocalThemeStyle.current != ThemeStyle.Material2
     SettingsItemRow(
         icon = icon,
         title = title,
@@ -437,7 +486,7 @@ fun SettingsListItem(
             null
         },
         modifier = modifier,
-        trailing = if (showNavigationChevron) {
+        trailing = if (showChevron) {
             {
                 Box(modifier = Modifier.width(52.dp), contentAlignment = Alignment.Center) {
                     Icon(
@@ -638,68 +687,106 @@ fun <T> SelectListDialog(
     selectedOption: T? = null,
     showRadio: Boolean = false,
 ) {
+    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
     AppAlertDialog(
         onDismissRequest = onDismiss,
         title = title?.let { { Text(it) } },
         text = {
-            LazyColumn(modifier = Modifier.heightIn(max = 480.dp)) {
-                items(options) { option ->
-                    val isSelected = option == selectedOption
-                    val rowModifier = if (showRadio) {
-                        Modifier.selectable(
-                            selected = isSelected,
-                            onClick = { onSelected(option) },
-                            role = Role.RadioButton,
-                        )
-                    } else {
-                        Modifier.clickable { onSelected(option) }
-                    }
-                    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
-                    val selectedBackground = showRadio && isSelected && !material2
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(
-                                if (material2) {
-                                    Modifier.heightIn(min = 48.dp)
-                                } else {
-                                    Modifier.padding(vertical = 2.dp)
-                                },
+            if (material2) {
+                // TiebaLite ListSinglePicker: 56dp rows, 10% accent highlight on the current
+                // item, accent bold label and a trailing check instead of a radio column.
+                val m2 = M2MaterialTheme.colors
+                val roles = LocalM2Roles.current
+                val accent = roles.accentText
+                LazyColumn(modifier = Modifier.heightIn(max = 480.dp)) {
+                    items(options) { option ->
+                        val isSelected = showRadio && option == selectedOption
+                        val rowModifier = if (showRadio) {
+                            Modifier.selectable(
+                                selected = isSelected,
+                                onClick = { onSelected(option) },
+                                role = Role.RadioButton,
                             )
-                            .clip(
-                                if (material2) {
-                                    RoundedCornerShape(4.dp)
-                                } else {
-                                    MaterialTheme.shapes.large
-                                },
-                            )
-                            .background(
-                                if (selectedBackground) {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                } else {
-                                    Color.Transparent
-                                },
-                            )
-                            .then(rowModifier)
-                            .padding(
-                                vertical = if (material2) 0.dp else 10.dp,
-                                horizontal = if (material2) 0.dp else 8.dp,
-                            ),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (showRadio) {
-                            AppRadioButton(selected = isSelected, onClick = null)
-                            Spacer(modifier = Modifier.width(if (material2) 12.dp else 8.dp))
+                        } else {
+                            Modifier.clickable { onSelected(option) }
                         }
-                        Text(
-                            text = optionText(option),
-                            style = if (material2) {
-                                MaterialTheme.typography.bodyLarge
-                            } else {
-                                MaterialTheme.typography.bodyMedium
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    if (isSelected) roles.selectedBg else Color.Transparent,
+                                )
+                                .then(rowModifier)
+                                .padding(horizontal = 24.dp, vertical = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            M2Text(
+                                text = optionText(option),
+                                color = if (isSelected) {
+                                    roles.onSelectedBg
+                                } else {
+                                    m2.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
+                                },
+                                style = TextStyle(
+                                    fontSize = 16.sp,
+                                    lineHeight = 24.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    letterSpacing = 0.15.sp,
+                                ),
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (isSelected) {
+                                Spacer(modifier = Modifier.width(16.dp))
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(modifier = Modifier.heightIn(max = 480.dp)) {
+                    items(options) { option ->
+                        val isSelected = option == selectedOption
+                        val rowModifier = if (showRadio) {
+                            Modifier.selectable(
+                                selected = isSelected,
+                                onClick = { onSelected(option) },
+                                role = Role.RadioButton,
+                            )
+                        } else {
+                            Modifier.clickable { onSelected(option) }
+                        }
+                        val selectedBackground = showRadio && isSelected
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp)
+                                .clip(MaterialTheme.shapes.large)
+                                .background(
+                                    if (selectedBackground) {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                )
+                                .then(rowModifier)
+                                .padding(vertical = 10.dp, horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (showRadio) {
+                                AppRadioButton(selected = isSelected, onClick = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+                            Text(
+                                text = optionText(option),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             }
@@ -711,5 +798,92 @@ fun <T> SelectListDialog(
             }
         },
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        m2FullBleedText = material2,
     )
+}
+
+
+/**
+ * TiebaLite CustomColorPickerContent: a 40dp circular preview beside the HEX field, with
+ * inline validation. The row itself follows the flat settings list.
+ */
+@Composable
+fun SettingsColorEditItem(
+    title: String,
+    value: String,
+    onValueChanged: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showDialog by remember { mutableStateOf(false) }
+    SettingsItemRow(
+        icon = null,
+        title = title,
+        description = value.ifEmpty { null },
+        enabled = true,
+        onClick = { showDialog = true },
+        modifier = modifier,
+    )
+    if (showDialog) {
+        var text by remember(value) { mutableStateOf(value) }
+        val parsed = ThemeColorUtils.parseAccentHex(text)
+        val m2 = M2MaterialTheme.colors
+        AppAlertDialog(
+            onDismissRequest = { showDialog = false },
+            title = { Text(title) },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val preview = parsed?.let { Color(it) } ?: m2.onSurface.copy(alpha = 0.12f)
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(preview)
+                                .border(
+                                    width = 1.dp,
+                                    color = m2.onSurface.copy(alpha = 0.12f),
+                                    shape = CircleShape,
+                                ),
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        AppOutlinedTextField(
+                            value = text,
+                            onValueChange = { text = it },
+                            label = { Text(stringResource(R.string.edit_color_hex)) },
+                            singleLine = true,
+                            isError = text.isNotEmpty() && parsed == null,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (text.isNotEmpty() && parsed == null) {
+                        Text(
+                            text = stringResource(R.string.error_invalid_accent_hex),
+                            color = m2.error,
+                            style = M2MaterialTheme.typography.caption,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                AppDialogButton(
+                    onClick = {
+                        showDialog = false
+                        onValueChanged(text)
+                    },
+                    enabled = parsed != null,
+                ) {
+                    Text(stringResource(R.string.action_ok))
+                }
+            },
+            dismissButton = {
+                AppDialogButton(onClick = { showDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
 }

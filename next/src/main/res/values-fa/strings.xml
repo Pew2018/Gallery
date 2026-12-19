@@ -697,6 +697,8 @@
     <string name="m2_theme_preset_material_blue_grey">آبی‌خاکستری</string>
     <string name="m2_theme_preset_material_deep_orange">نارنجی تیره</string>
     <string name="m2_theme_preset_material_light_green">سبز روشن</string>
+    <string name="settings_floating_bottom_bar">نوار پایین شناور</string>
+    <string name="settings_floating_bottom_bar_summary">نوار شناور M3؛ برای نوار ناوبری چسبیده به پایین خاموش کنید</string>
     <string-array name="ui_mode_night">
         <item>مثل سیستم</item>
         <item>روشن</item>
