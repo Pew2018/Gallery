@@ -182,6 +182,7 @@ fun AppearanceSettingsPage(
                     showNavigationChevron = true,
                     onSelected = { onLanguage(AppLanguage.fromCode(it)) },
                 )
+                SettingsDivider()
                 SettingsListItem(
                     title = stringResource(R.string.settings_section_date),
                     entries = dateEntries,
@@ -190,6 +191,7 @@ fun AppearanceSettingsPage(
                     showNavigationChevron = true,
                     onSelected = { onDateFormat(dateFormatStyle(it)) },
                 )
+                SettingsDivider()
                 SettingsListItem(
                     title = stringResource(R.string.settings_media_background),
                     entries = mediaBackgroundEntries,
@@ -206,6 +208,7 @@ fun AppearanceSettingsPage(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
+                SettingsDivider()
                 SettingsSwitchItem(
                     title = stringResource(R.string.settings_scan_bar),
                     summary = stringResource(R.string.settings_scan_bar_summary),

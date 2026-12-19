@@ -24,7 +24,6 @@ import org.fossify.gallery.next.ui.settings.LocalThemeStyle
 import org.fossify.gallery.next.ui.settings.ThemeStyle
 import androidx.compose.material.MaterialTheme as M2MaterialTheme
 import androidx.compose.material.Surface as M2Surface
-import androidx.compose.material.contentColorFor as m2ContentColorFor
 
 /**
  * Dialog shell shared by every alert in the app. The M3E branch forwards to the same
@@ -52,14 +51,10 @@ fun AppAlertDialog(
 ) {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
         val m2 = M2MaterialTheme
-        val background = containerColor ?: m2.colors.surface
-        val resolvedContent = m2ContentColorFor(background)
-        val contentColor = if (resolvedContent == Color.Unspecified) {
-            m2.colors.onSurface
-        } else {
-            resolvedContent
-        }
-        val highEmphasis = contentColor.copy(alpha = M2Tokens.EmphasisHigh)
+        // MD2 dialogs sit on the neutral surface regardless of the M3 containerColor
+        // (callers still pass surfaceContainerHigh for the untouched M3E dialog).
+        val background = m2.colors.surface
+        val highEmphasis = m2.colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
         val hasBodyContent = icon != null || title != null || text != null
         Dialog(onDismissRequest = onDismissRequest) {
             M2Surface(

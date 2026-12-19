@@ -28,6 +28,7 @@ import androidx.compose.material3.TextButton
 import org.fossify.gallery.next.ui.settings.AppSettingsCard
 import org.fossify.gallery.next.ui.settings.NavigationBarsSpacer
 import org.fossify.gallery.next.ui.settings.PreferenceGroupHeader
+import org.fossify.gallery.next.ui.settings.SettingsDivider
 import org.fossify.gallery.next.ui.settings.SettingsMenuItem
 import org.fossify.gallery.next.ui.settings.SettingsSwitchItem
 import androidx.compose.runtime.Composable
@@ -60,6 +61,10 @@ import org.fossify.gallery.next.security.isEngaged
 import org.fossify.gallery.next.security.isValidPattern
 import org.fossify.gallery.next.security.isValidPin
 import org.fossify.gallery.next.security.lockOf
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 typealias BiometricRequest = (
     onSuccess: () -> Unit,
     onNegative: () -> Unit,
@@ -176,7 +181,8 @@ internal fun SecuritySettingsContent(
         item(key = "security-switches") {
             AppSettingsCard {
                 PreferenceGroupHeader(title = stringResource(R.string.security_switches_section))
-                LockKind.entries.forEach { kind ->
+                LockKind.entries.forEachIndexed { index, kind ->
+                    if (index > 0) SettingsDivider()
                     SettingsSwitchItem(
                         title = lockKindLabel(kind),
                         summary = kindHint(kind),
@@ -408,11 +414,20 @@ private fun CredentialSetup(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { method = option },
+                            .heightIn(min = 48.dp)
+                            .selectable(
+                                selected = method == option,
+                                role = Role.RadioButton,
+                                onClick = { method = option },
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AppRadioButton(selected = method == option, onClick = { method = option })
-                        Text(text = methodOptionLabel(option))
+                        AppRadioButton(selected = method == option, onClick = null)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = methodOptionLabel(option),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
                     }
                 }
                 if (method == LockMethod.Biometric) {
@@ -420,18 +435,30 @@ private fun CredentialSetup(
                     Text(
                         text = stringResource(R.string.security_backup_title),
                         style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        AppRadioButton(
-                            selected = backup == BackupMethod.Pin,
-                            onClick = { backup = BackupMethod.Pin },
-                        )
-                        Text(text = stringResource(R.string.security_backup_pin))
-                        AppRadioButton(
-                            selected = backup == BackupMethod.Pattern,
-                            onClick = { backup = BackupMethod.Pattern },
-                        )
-                        Text(text = stringResource(R.string.security_backup_pattern))
+                    listOf(
+                        BackupMethod.Pin to R.string.security_backup_pin,
+                        BackupMethod.Pattern to R.string.security_backup_pattern,
+                    ).forEach { (option, labelRes) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .selectable(
+                                    selected = backup == option,
+                                    role = Role.RadioButton,
+                                    onClick = { backup = option },
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AppRadioButton(selected = backup == option, onClick = null)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = stringResource(labelRes),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))

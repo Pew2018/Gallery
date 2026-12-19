@@ -34,6 +34,11 @@ import org.fossify.gallery.next.index.Folder
 import org.fossify.gallery.next.userdata.PhotoConfig
 import org.fossify.gallery.next.userdata.photoConfigSourceLabels
 import org.fossify.gallery.next.ui.AppIconButton
+import androidx.compose.foundation.lazy.itemsIndexed
+import org.fossify.gallery.next.ui.settings.LocalThemeStyle
+import org.fossify.gallery.next.ui.settings.SettingsDivider
+import org.fossify.gallery.next.ui.settings.ThemeStyle
+import androidx.compose.foundation.layout.heightIn
 
 @Composable
 fun PhotoConfigsHome(
@@ -51,13 +56,20 @@ fun PhotoConfigsHome(
 ) {
     var pendingDelete by remember { mutableStateOf<String?>(null) }
     val navInset = floatingNavBottomInset()
+    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
     val favoritesLabel = stringResource(R.string.photo_source_favorites)
     val folderNameByPath = remember(folders) { folders.associate { it.path to it.name } }
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .then(
+                    if (material2) {
+                        Modifier.heightIn(min = 56.dp).padding(horizontal = 8.dp)
+                    } else {
+                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    },
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onNavigateUp != null) {
@@ -70,8 +82,15 @@ fun PhotoConfigsHome(
             }
             Text(
                 text = stringResource(R.string.nav_photos),
-                style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.weight(1f),
+                style = if (material2) {
+                    MaterialTheme.typography.titleLarge
+                } else {
+                    MaterialTheme.typography.headlineMedium
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = if (material2 && onNavigateUp == null) 8.dp else 0.dp),
+                maxLines = 1,
             )
             if (onOpenSettings != null) {
                 ToolIconButton(
@@ -103,8 +122,9 @@ fun PhotoConfigsHome(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = navInset),
                 ) {
-                    items(configs, key = { it.id }) { config ->
+                    itemsIndexed(configs, key = { _, config -> config.id }) { index, config ->
                         val resolved = resolvedById[config.id]
+                        if (material2 && index > 0) SettingsDivider()
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()

@@ -104,25 +104,24 @@ fun AppTopBar(
 ) {
     val dismissController = LocalHierarchicalDismissController.current
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
-        // M2 large app bar: a 4dp-elevated surface with a 64dp action row over a large title,
-        // keeping the M3 shell's 152dp expanded height plus status-bar inset.
+        // MD2 standard app bar: 56dp high, 4dp elevation, 48dp navigation target and a
+        // 20sp Medium 87% title on the 72dp keyline when a back icon is present.
         val m2Colors = M2MaterialTheme.colors
         M2Surface(
             color = containerColor,
             contentColor = m2Colors.onSurface,
-            elevation = 4.dp,
+            elevation = M2Tokens.TopBarElevation,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .statusBarsPadding()
-                    .height(152.dp),
+                    .statusBarsPadding(),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(64.dp)
-                        .padding(start = 4.dp),
+                        .height(M2Tokens.TopBarHeight)
+                        .padding(start = 4.dp, end = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AppIconButton(onClick = { dispatchSettingsUp(dismissController, onBackClick) }) {
@@ -131,20 +130,15 @@ fun AppTopBar(
                             contentDescription = stringResource(R.string.settings_back),
                         )
                     }
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
-                    contentAlignment = Alignment.BottomStart,
-                ) {
                     M2Text(
                         text = title,
-                        style = M2MaterialTheme.typography.h4,
+                        style = M2MaterialTheme.typography.h6,
                         color = m2Colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 20.dp),
                     )
                 }
             }
@@ -194,10 +188,23 @@ fun AppSettingsCard(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         shape = if (material2) RoundedCornerShape(4.dp) else MaterialTheme.shapes.extraLarge,
         color = cardColor,
-        shadowElevation = if (material2) 2.dp else 0.dp,
+        shadowElevation = if (material2) 1.dp else 0.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth(), content = content)
     }
+}
+
+/** MD2 1dp 12% divider between settings rows; a no-op for the M3E skin. */
+@Composable
+fun SettingsDivider(modifier: Modifier = Modifier) {
+    if (LocalThemeStyle.current != ThemeStyle.Material2) return
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp)
+            .height(1.dp)
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
+    )
 }
 
 @Composable
@@ -261,7 +268,11 @@ private fun SettingsItemRow(
             modifier = modifier
                 .fillMaxWidth()
                 .then(rowInteraction)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .heightIn(min = if (description.isNullOrEmpty()) 56.dp else 72.dp)
+                .padding(
+                    horizontal = 16.dp,
+                    vertical = if (description.isNullOrEmpty()) 8.dp else 10.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) {
@@ -643,13 +654,20 @@ fun <T> SelectListDialog(
                     } else {
                         Modifier.clickable { onSelected(option) }
                     }
-                    val selectedBackground = showRadio && isSelected
+                    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+                    val selectedBackground = showRadio && isSelected && !material2
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 2.dp)
+                            .then(
+                                if (material2) {
+                                    Modifier.heightIn(min = 48.dp)
+                                } else {
+                                    Modifier.padding(vertical = 2.dp)
+                                },
+                            )
                             .clip(
-                                if (LocalThemeStyle.current == ThemeStyle.Material2) {
+                                if (material2) {
                                     RoundedCornerShape(4.dp)
                                 } else {
                                     MaterialTheme.shapes.large
@@ -663,16 +681,23 @@ fun <T> SelectListDialog(
                                 },
                             )
                             .then(rowModifier)
-                            .padding(vertical = 10.dp, horizontal = 8.dp),
+                            .padding(
+                                vertical = if (material2) 0.dp else 10.dp,
+                                horizontal = if (material2) 0.dp else 8.dp,
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (showRadio) {
                             AppRadioButton(selected = isSelected, onClick = null)
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(if (material2) 12.dp else 8.dp))
                         }
                         Text(
                             text = optionText(option),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = if (material2) {
+                                MaterialTheme.typography.bodyLarge
+                            } else {
+                                MaterialTheme.typography.bodyMedium
+                            },
                             modifier = Modifier.weight(1f),
                         )
                     }

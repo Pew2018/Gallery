@@ -100,6 +100,8 @@ import org.fossify.gallery.next.ui.AppOutlinedTextField
 import org.fossify.gallery.next.ui.AppTopBar
 import org.fossify.gallery.next.ui.AppLinearProgressIndicator
 import org.fossify.gallery.next.ui.AppIconButton
+import org.fossify.gallery.next.ui.settings.LocalThemeStyle
+import org.fossify.gallery.next.ui.settings.ThemeStyle
 
 /**
  * Full-screen folder/file picker (D057).
@@ -549,7 +551,15 @@ private fun PickerActionBar(
     onNewFolder: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+    Surface(
+        color = if (material2) {
+            MaterialTheme.colorScheme.surfaceContainerLowest
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
+        shadowElevation = if (material2) 8.dp else 0.dp,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

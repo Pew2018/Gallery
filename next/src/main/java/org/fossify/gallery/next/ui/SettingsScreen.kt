@@ -88,6 +88,7 @@ import org.fossify.gallery.next.ui.settings.AppSettingsCard
 import org.fossify.gallery.next.ui.settings.AppTopBar
 import org.fossify.gallery.next.ui.settings.NavigationBarsSpacer
 import org.fossify.gallery.next.ui.settings.PreferenceGroupHeader
+import org.fossify.gallery.next.ui.settings.SettingsDivider
 import org.fossify.gallery.next.ui.settings.SettingsListItem
 import org.fossify.gallery.next.ui.settings.SettingsMenuItem
 import org.fossify.gallery.next.ui.settings.SelectListDialog
@@ -330,6 +331,7 @@ private fun SettingsHomePage(
                     iconWell = true,
                     onClick = { onOpen(SettingsPage.Appearance) },
                 )
+                SettingsDivider()
                 SettingsMenuItem(
                     title = stringResource(R.string.title_browse_settings),
                     subtitle = stringResource(R.string.summary_browse_settings),
@@ -337,6 +339,7 @@ private fun SettingsHomePage(
                     iconWell = true,
                     onClick = { onOpen(SettingsPage.Browse) },
                 )
+                SettingsDivider()
                 SettingsMenuItem(
                     title = stringResource(R.string.title_view_settings),
                     subtitle = stringResource(R.string.summary_view_settings),
@@ -344,6 +347,7 @@ private fun SettingsHomePage(
                     iconWell = true,
                     onClick = { onOpen(SettingsPage.View) },
                 )
+                SettingsDivider()
                 SettingsMenuItem(
                     title = stringResource(R.string.title_security_settings),
                     subtitle = stringResource(R.string.summary_security_settings),
@@ -351,6 +355,7 @@ private fun SettingsHomePage(
                     iconWell = true,
                     onClick = { onOpen(SettingsPage.Security) },
                 )
+                SettingsDivider()
                 SettingsMenuItem(
                     title = stringResource(R.string.title_data_settings),
                     subtitle = stringResource(R.string.summary_data_settings),
@@ -404,6 +409,7 @@ private fun BrowseSettingsPage(
                 navOrder.forEach { slot ->
                     val checked = slot in navSlots
                     val slotIndex = navSlots.indexOf(slot)
+                    if (slot != navOrder.first()) SettingsDivider()
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -467,36 +473,43 @@ private fun ViewSettingsPage(
                     checked = viewerPrefs.allowZoom,
                     onCheckedChange = { onViewerPrefs(viewerPrefs.copy(allowZoom = it)) },
                 )
+                SettingsDivider()
                 SettingsSwitchItem(
                     title = stringResource(R.string.settings_viewer_double_tap),
                     checked = viewerPrefs.allowDoubleTap,
                     onCheckedChange = { onViewerPrefs(viewerPrefs.copy(allowDoubleTap = it)) },
                 )
+                SettingsDivider()
                 SettingsSwitchItem(
                     title = stringResource(R.string.settings_viewer_one_to_one),
                     checked = viewerPrefs.allowOneToOne,
                     onCheckedChange = { onViewerPrefs(viewerPrefs.copy(allowOneToOne = it)) },
                 )
+                SettingsDivider()
                 SettingsSwitchItem(
                     title = stringResource(R.string.settings_viewer_rotate),
                     checked = viewerPrefs.allowRotate,
                     onCheckedChange = { onViewerPrefs(viewerPrefs.copy(allowRotate = it)) },
                 )
+                SettingsDivider()
                 SettingsSwitchItem(
                     title = stringResource(R.string.settings_viewer_swipe_down),
                     checked = viewerPrefs.allowSwipeDownClose,
                     onCheckedChange = { onViewerPrefs(viewerPrefs.copy(allowSwipeDownClose = it)) },
                 )
+                SettingsDivider()
                 SettingsSwitchItem(
                     title = stringResource(R.string.settings_viewer_max_brightness),
                     checked = viewerPrefs.maxBrightness,
                     onCheckedChange = { onViewerPrefs(viewerPrefs.copy(maxBrightness = it)) },
                 )
+                SettingsDivider()
                 SettingsSwitchItem(
                     title = stringResource(R.string.settings_viewer_keep_screen_on),
                     checked = viewerPrefs.keepScreenOn,
                     onCheckedChange = { onViewerPrefs(viewerPrefs.copy(keepScreenOn = it)) },
                 )
+                SettingsDivider()
                 SettingsSwitchItem(
                     title = stringResource(R.string.settings_viewer_cutout),
                     checked = viewerPrefs.showInCutout,
@@ -521,21 +534,25 @@ private fun ViewSettingsPage(
                     checked = viewerPrefs.useSystemVideoPlayer,
                     onCheckedChange = { onViewerPrefs(viewerPrefs.copy(useSystemVideoPlayer = it)) },
                 )
+                SettingsDivider()
                 SettingsSwitchItem(
                     title = stringResource(R.string.settings_viewer_video_autostart),
                     checked = viewerPrefs.videoAutostart,
                     onCheckedChange = { onViewerPrefs(viewerPrefs.copy(videoAutostart = it)) },
                 )
+                SettingsDivider()
                 SettingsSwitchItem(
                     title = stringResource(R.string.settings_viewer_video_loop),
                     checked = viewerPrefs.videoLoop,
                     onCheckedChange = { onViewerPrefs(viewerPrefs.copy(videoLoop = it)) },
                 )
+                SettingsDivider()
                 SettingsSwitchItem(
                     title = stringResource(R.string.settings_viewer_video_muted),
                     checked = viewerPrefs.videoMuted,
                     onCheckedChange = { onViewerPrefs(viewerPrefs.copy(videoMuted = it)) },
                 )
+                SettingsDivider()
                 FrameExportLocationRow(
                     prefs = viewerPrefs,
                     onViewerPrefs = onViewerPrefs,
@@ -912,6 +929,7 @@ private fun DataSettingsPage(
                     checked = diagnosticsEnabled,
                     onCheckedChange = onDiagnosticsEnabled,
                 )
+                SettingsDivider()
                 AppTextButton(
                     onClick = onExportDiagnostics,
                     modifier = Modifier
