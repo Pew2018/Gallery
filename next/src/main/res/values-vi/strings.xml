@@ -265,6 +265,11 @@
     <string name="security_excluded_empty">Không có mục loại trừ</string>
     <string name="security_excluded_remove">Bỏ loại trừ</string>
     <string name="security_excluded_unlock">Mở khóa</string>
+    <string name="security_hidden_folders_title">Thư mục bị ẩn</string>
+    <string name="security_hidden_folders_locked">Danh sách thư mục bị ẩn đã khóa. Mở khóa để xem hoặc sửa.</string>
+    <string name="security_hidden_folders_note">Các thư mục này không hiện trong album. Bỏ ẩn để đưa chúng trở lại.</string>
+    <string name="security_hidden_folders_empty">Không có thư mục bị ẩn</string>
+    <string name="security_hidden_folders_unlock">Mở khóa mục ẩn</string>
     <string name="system_pick_hint">Chạm một mục để trả tệp đó.</string>
     <string name="system_wallpaper_hint">Chạm một ảnh để đặt làm hình nền.</string>
     <string name="system_wallpaper_failed">Không đặt được hình nền</string>

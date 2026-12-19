@@ -265,6 +265,11 @@
     <string name="security_excluded_empty">چیزی حذف نشده</string>
     <string name="security_excluded_remove">برگرداندن</string>
     <string name="security_excluded_unlock">رفع قفل</string>
+    <string name="security_hidden_folders_title">پوشه‌های پنهان</string>
+    <string name="security_hidden_folders_locked">فهرست پوشه‌های پنهان قفل است. برای دیدن یا تغییر قفل را باز کنید.</string>
+    <string name="security_hidden_folders_note">این پوشه‌ها در آلبوم‌ها دیده نمی‌شوند. برای برگرداندن، پنهان‌سازی را بردارید.</string>
+    <string name="security_hidden_folders_empty">پوشه پنهانی وجود ندارد</string>
+    <string name="security_hidden_folders_unlock">رفع قفل موارد پنهان</string>
     <string name="system_pick_hint">یک مورد را بزنید تا همان فایل برگردانده شود.</string>
     <string name="system_wallpaper_hint">یک عکس را بزنید تا پس‌زمینه شود.</string>
     <string name="system_wallpaper_failed">پس‌زمینه تنظیم نشد</string>

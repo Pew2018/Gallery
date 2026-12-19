@@ -157,6 +157,7 @@ class SecurityTest {
         assertNull(changeBlocked(MediaChange.DeleteEmptyFolders(listOf("/a")), locks, unlocked))
         assertNull(changeBlocked(MediaChange.Exclude(listOf("/a")), locks, unlocked))
         assertNull(changeBlocked(MediaChange.EmptyRecycle, locks, unlocked))
+        assertNull(changeBlocked(MediaChange.Unhide(listOf("/a")), locks, unlocked))
         assertFalse(accessBlocked(locks.lockOf(LockKind.App), unlocked = false))
         assertFalse(accessBlocked(locks.lockOf(LockKind.Favorites), unlocked = false))
         assertFalse(accessBlocked(locks.lockOf(LockKind.PhotoConfigs), unlocked = false))
@@ -189,6 +190,22 @@ class SecurityTest {
         val open: (LockKind) -> Boolean = { it == LockKind.Delete }
         assertNull(changeBlocked(MediaChange.DeleteToRecycle(listOf("/a")), locks, open))
         assertNull(changeBlocked(MediaChange.DeletePermanently(listOf("/a")), locks, open))
+    }
+
+    @Test
+    fun hiddenLockBlocksUnhideOnlyUntilUnlocked() {
+        val locks = locksOff().toMutableMap()
+        locks[LockKind.Hidden] = LockConfig(method = LockMethod.Pin, pin = "1234")
+        val locked: (LockKind) -> Boolean = { false }
+        assertEquals(
+            LockKind.Hidden,
+            changeBlocked(MediaChange.Unhide(listOf("/sdcard/Secret")), locks, locked),
+        )
+        assertNull(changeBlocked(MediaChange.Hide(listOf("/sdcard/Visible")), locks, locked))
+        assertNull(
+            changeBlocked(MediaChange.Unhide(listOf("/sdcard/Secret")), locks) { it == LockKind.Hidden },
+        )
+        assertNull(changeBlocked(MediaChange.Unhide(listOf("/sdcard/Secret")), locksOff(), locked))
     }
 
     @Test

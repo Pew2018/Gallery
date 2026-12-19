@@ -265,6 +265,11 @@
     <string name="security_excluded_empty">没有排除前缀</string>
     <string name="security_excluded_remove">取消排除</string>
     <string name="security_excluded_unlock">解锁排除项</string>
+    <string name="security_hidden_folders_title">隐藏的文件夹</string>
+    <string name="security_hidden_folders_locked">隐藏文件夹列表已锁定。解锁后才能查看和更改。</string>
+    <string name="security_hidden_folders_note">这些文件夹不会出现在相册里。取消隐藏后会重新出现在相册中。</string>
+    <string name="security_hidden_folders_empty">没有隐藏的文件夹</string>
+    <string name="security_hidden_folders_unlock">解锁隐藏项</string>
     <string name="system_pick_hint">点按一项，把这个文件返回给应用。</string>
     <string name="system_wallpaper_hint">点按一张图片，设为壁纸。</string>
     <string name="system_wallpaper_failed">无法设置壁纸</string>

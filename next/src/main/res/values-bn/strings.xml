@@ -265,6 +265,11 @@
     <string name="security_excluded_empty">কিছু বাদ দেওয়া নেই</string>
     <string name="security_excluded_remove">ফেরান</string>
     <string name="security_excluded_unlock">আনলক</string>
+    <string name="security_hidden_folders_title">লুকানো ফোল্ডার</string>
+    <string name="security_hidden_folders_locked">লুকানো ফোল্ডারগুলো লক করা। দেখতে বা বদলাতে আনলক করুন।</string>
+    <string name="security_hidden_folders_note">এই ফোল্ডারগুলো অ্যালবামে দেখা যায় না। ফেরাতে আনহাইড করুন।</string>
+    <string name="security_hidden_folders_empty">কোনো লুকানো ফোল্ডার নেই</string>
+    <string name="security_hidden_folders_unlock">লুকানো আইটেম আনলক করুন</string>
     <string name="system_pick_hint">ফাইলটি ফেরাতে একটি আইটেমে ট্যাপ করুন।</string>
     <string name="system_wallpaper_hint">ওয়ালপেপার করতে একটি ছবিতে ট্যাপ করুন।</string>
     <string name="system_wallpaper_failed">ওয়ালপেপার সেট করা যায়নি</string>

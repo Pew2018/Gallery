@@ -1333,13 +1333,13 @@ internal fun GalleryLibrary(
                         },
                         hiddenPaths = userState.hiddenPaths,
                         onHideAlbum = { album -> dispatch(MediaChange.Hide(listOf(album.path))) },
-                        onUnhideAlbum = { album -> dispatch(MediaChange.Unhide(listOf(album.path))) },
+                        onUnhideAlbum = { album -> requestChange(MediaChange.Unhide(listOf(album.path))) },
                         onExcludeAlbum = { album -> requestChange(MediaChange.Exclude(listOf(album.path))) },
                         onHideAlbums = { paths ->
                             if (paths.isNotEmpty()) dispatch(MediaChange.Hide(paths))
                         },
                         onUnhideAlbums = { paths ->
-                            if (paths.isNotEmpty()) dispatch(MediaChange.Unhide(paths))
+                            if (paths.isNotEmpty()) requestChange(MediaChange.Unhide(paths))
                         },
                         onExcludeAlbums = { paths ->
                             if (paths.isNotEmpty()) requestChange(MediaChange.Exclude(paths))

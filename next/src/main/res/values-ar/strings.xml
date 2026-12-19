@@ -265,6 +265,11 @@
     <string name="security_excluded_empty">لا شيء مستبعد</string>
     <string name="security_excluded_remove">إعادة الإدراج</string>
     <string name="security_excluded_unlock">فتح القفل</string>
+    <string name="security_hidden_folders_title">المجلدات المخفية</string>
+    <string name="security_hidden_folders_locked">المجلدات المخفية مقفلة. افتح القفل لعرضها أو تعديلها.</string>
+    <string name="security_hidden_folders_note">هذه المجلدات لا تظهر في الألبومات. أزل الإخفاء لإعادتها.</string>
+    <string name="security_hidden_folders_empty">لا توجد مجلدات مخفية</string>
+    <string name="security_hidden_folders_unlock">فتح قفل العناصر المخفية</string>
     <string name="system_pick_hint">اضغط عنصرًا لإرجاع ذلك الملف.</string>
     <string name="system_wallpaper_hint">اضغط صورة لتعيينها خلفية.</string>
     <string name="system_wallpaper_failed">تعذّر تعيين الخلفية</string>

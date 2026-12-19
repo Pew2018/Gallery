@@ -265,6 +265,11 @@
     <string name="security_excluded_empty">Xaric edilən yoxdur</string>
     <string name="security_excluded_remove">Geri qaytar</string>
     <string name="security_excluded_unlock">Kilidi aç</string>
+    <string name="security_hidden_folders_title">Gizli qovluqlar</string>
+    <string name="security_hidden_folders_locked">Gizli qovluqlar kilidlidir. Görmək və dəyişmək üçün kilidi aç.</string>
+    <string name="security_hidden_folders_note">Bu qovluqlar albomlarda görünmür. Geri qaytarmaq üçün gizlətməni götürün.</string>
+    <string name="security_hidden_folders_empty">Gizli qovluq yoxdur</string>
+    <string name="security_hidden_folders_unlock">Gizli elementləri aç</string>
     <string name="system_pick_hint">Faylı qaytarmaq üçün bir elementə toxun.</string>
     <string name="system_wallpaper_hint">Divar kağızı üçün bir şəklə toxun.</string>
     <string name="system_wallpaper_failed">Divar kağızı qoyula bilmədi</string>

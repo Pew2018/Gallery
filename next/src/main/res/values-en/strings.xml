@@ -265,6 +265,11 @@
     <string name="security_excluded_empty">Nothing excluded</string>
     <string name="security_excluded_remove">Include again</string>
     <string name="security_excluded_unlock">Unlock</string>
+    <string name="security_hidden_folders_title">Hidden folders</string>
+    <string name="security_hidden_folders_locked">Hidden folders are locked. Unlock to view or change them.</string>
+    <string name="security_hidden_folders_note">These folders don\'t appear in albums. Unhide one to bring it back.</string>
+    <string name="security_hidden_folders_empty">No hidden folders</string>
+    <string name="security_hidden_folders_unlock">Unlock hidden items</string>
     <string name="system_pick_hint">Tap an item to return that file.</string>
     <string name="system_wallpaper_hint">Tap a photo to set it as wallpaper.</string>
     <string name="system_wallpaper_failed">Couldn\'t set wallpaper</string>

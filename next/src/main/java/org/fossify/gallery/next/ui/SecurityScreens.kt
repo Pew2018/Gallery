@@ -75,6 +75,7 @@ internal fun SecuritySettingsContent(
     credential: LockConfig,
     locks: Map<LockKind, LockConfig>,
     showMergedNote: Boolean,
+    hiddenFolders: List<String> = emptyList(),
     excludedPrefixes: List<String>,
     unlockedKinds: Set<LockKind>,
     settingsUnavailable: Boolean,
@@ -83,6 +84,7 @@ internal fun SecuritySettingsContent(
     onSetEnabled: (LockKind, Boolean) -> Unit,
     onAcknowledgeMerged: () -> Unit,
     onRequestUnlock: (LockKind) -> Unit,
+    onUnhide: (String) -> Unit = {},
     onUnexclude: (String) -> Unit,
     onOpenSystemSettings: () -> Unit,
     onRequestBiometric: BiometricRequest,
@@ -185,23 +187,25 @@ internal fun SecuritySettingsContent(
                     )
                 }
                 val hidden = locks.lockOf(LockKind.Hidden)
-                if (hidden.isEngaged) {
+                if (hidden.isEngaged && LockKind.Hidden in unlockedKinds) {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                        if (LockKind.Hidden in unlockedKinds) {
-                            Text(
-                                text = stringResource(R.string.security_hidden_shown),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        } else {
-                            Button(
-                                onClick = { onRequestUnlock(LockKind.Hidden) },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(text = stringResource(R.string.security_reveal_hidden))
-                            }
-                        }
+                        Text(
+                            text = stringResource(R.string.security_hidden_shown),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
                     }
                 }
+            }
+        }
+        item(key = "security-hidden") {
+            AppSettingsCard {
+                HiddenFoldersSection(
+                    locked = locks.lockOf(LockKind.Hidden).isEngaged &&
+                        LockKind.Hidden !in unlockedKinds,
+                    paths = hiddenFolders,
+                    onUnlock = { onRequestUnlock(LockKind.Hidden) },
+                    onUnhide = onUnhide,
+                )
             }
         }
         item(key = "security-excluded") {
@@ -237,51 +241,100 @@ internal fun SecuritySettingsContent(
 }
 
 @Composable
+private fun HiddenFoldersSection(
+    locked: Boolean,
+    paths: List<String>,
+    onUnlock: () -> Unit,
+    onUnhide: (String) -> Unit,
+) {
+    SecurityPathListSection(
+        title = stringResource(R.string.security_hidden_folders_title),
+        lockedText = stringResource(R.string.security_hidden_folders_locked),
+        note = stringResource(R.string.security_hidden_folders_note),
+        emptyText = stringResource(R.string.security_hidden_folders_empty),
+        actionLabel = stringResource(R.string.action_unhide),
+        unlockLabel = stringResource(R.string.security_hidden_folders_unlock),
+        locked = locked,
+        paths = paths,
+        onUnlock = onUnlock,
+        onAction = onUnhide,
+    )
+}
+
+@Composable
 private fun ExcludedSection(
     locked: Boolean,
     prefixes: List<String>,
     onUnlock: () -> Unit,
     onUnexclude: (String) -> Unit,
 ) {
+    SecurityPathListSection(
+        title = stringResource(R.string.security_excluded_title),
+        lockedText = stringResource(R.string.security_excluded_locked),
+        note = stringResource(R.string.security_excluded_note),
+        emptyText = stringResource(R.string.security_excluded_empty),
+        actionLabel = stringResource(R.string.security_excluded_remove),
+        unlockLabel = stringResource(R.string.security_excluded_unlock),
+        locked = locked,
+        paths = prefixes,
+        onUnlock = onUnlock,
+        onAction = onUnexclude,
+    )
+}
+
+/** Shared card body for the hidden-folder and excluded-prefix lists. */
+@Composable
+private fun SecurityPathListSection(
+    title: String,
+    lockedText: String,
+    note: String,
+    emptyText: String,
+    actionLabel: String,
+    unlockLabel: String,
+    locked: Boolean,
+    paths: List<String>,
+    onUnlock: () -> Unit,
+    onAction: (String) -> Unit,
+) {
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text(
-            text = stringResource(R.string.security_excluded_title),
+            text = title,
             style = MaterialTheme.typography.titleMedium,
         )
         Spacer(modifier = Modifier.height(8.dp))
         if (locked) {
             Text(
-                text = stringResource(R.string.security_excluded_locked),
+                text = lockedText,
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(modifier = Modifier.height(8.dp))
             Button(onClick = onUnlock, modifier = Modifier.fillMaxWidth()) {
-                Text(text = stringResource(R.string.security_excluded_unlock))
+                Text(text = unlockLabel)
             }
         } else {
             Text(
-                text = stringResource(R.string.security_excluded_note),
+                text = note,
                 style = MaterialTheme.typography.bodySmall,
             )
             Spacer(modifier = Modifier.height(8.dp))
-            if (prefixes.isEmpty()) {
+            if (paths.isEmpty()) {
                 Text(
-                    text = stringResource(R.string.security_excluded_empty),
+                    text = emptyText,
                     style = MaterialTheme.typography.bodyMedium,
                 )
             } else {
-                prefixes.forEach { prefix ->
+                paths.forEach { path ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = prefix,
+                            text = path,
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        TextButton(onClick = { onUnexclude(prefix) }) {
-                            Text(text = stringResource(R.string.security_excluded_remove))
+                        TextButton(onClick = { onAction(path) }) {
+                            Text(text = actionLabel)
                         }
                     }
                 }

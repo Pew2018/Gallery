@@ -265,6 +265,11 @@
     <string name="security_excluded_empty">沒有排除字首</string>
     <string name="security_excluded_remove">取消排除</string>
     <string name="security_excluded_unlock">解鎖排除項</string>
+    <string name="security_hidden_folders_title">隱藏的資料夾</string>
+    <string name="security_hidden_folders_locked">隱藏資料夾列表已鎖定。解鎖後才能檢視和更改。</string>
+    <string name="security_hidden_folders_note">這些資料夾不會出現在相簿裡。取消隱藏後會重新出現在相簿中。</string>
+    <string name="security_hidden_folders_empty">沒有隱藏的資料夾</string>
+    <string name="security_hidden_folders_unlock">解鎖隱藏項</string>
     <string name="system_pick_hint">點按一項，把這個檔案返回給應用。</string>
     <string name="system_wallpaper_hint">點按一張圖片，設為桌布。</string>
     <string name="system_wallpaper_failed">無法設定桌布</string>

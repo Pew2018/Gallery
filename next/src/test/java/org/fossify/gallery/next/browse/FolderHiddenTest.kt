@@ -49,6 +49,37 @@ class FolderHiddenTest {
     }
 
     @Test
+    fun hiddenFolderPathsKeepsOnlyExistingFoldersSorted() {
+        val hidden = setOf(
+            "/sdcard/Trip/photo.jpg",
+            "/sdcard/Trip2",
+            "/sdcard/Trip",
+            "/sdcard/Gone",
+            "/sdcard/Parent/Child",
+            "/sdcard/Parent",
+        )
+        val folders = listOf(
+            "/sdcard/Parent/",
+            "/sdcard/Trip/",
+            "/sdcard/Trip2",
+            "/sdcard/Visible",
+        )
+        assertEquals(
+            listOf("/sdcard/Parent", "/sdcard/Trip", "/sdcard/Trip2"),
+            hiddenFolderPaths(hidden, folders),
+        )
+    }
+
+    @Test
+    fun hiddenFolderPathsLeavesOutAncestorCoveredChildrenAndMedia() {
+        val hidden = setOf("/sdcard/Parent", "/sdcard/DCIM/a.jpg")
+        val folders = listOf("/sdcard/Parent", "/sdcard/Parent/Child", "/sdcard/DCIM")
+        assertEquals(listOf("/sdcard/Parent"), hiddenFolderPaths(hidden, folders))
+        assertTrue(hiddenFolderPaths(emptySet(), folders).isEmpty())
+        assertTrue(hiddenFolderPaths(hidden, emptyList()).isEmpty())
+    }
+
+    @Test
     fun splitNormalizesBeforeComparing() {
         val split = splitHiddenSelectedFolders(
             listOf("/sdcard/Trip/", "/sdcard/Day"),

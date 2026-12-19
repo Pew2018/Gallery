@@ -11,15 +11,18 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -58,6 +61,7 @@ import org.fossify.gallery.next.backup.selecting
 import org.fossify.gallery.next.backup.toFolderUserState
 import org.fossify.gallery.next.backup.toPhotoConfigs
 import org.fossify.gallery.next.browse.AlbumLayout
+import org.fossify.gallery.next.browse.hiddenFolderPaths
 import org.fossify.gallery.next.backup.wrapAppLanguage
 import org.fossify.gallery.next.files.MediaChange
 import org.fossify.gallery.next.security.BiometricAuthenticator
@@ -66,6 +70,7 @@ import org.fossify.gallery.next.security.SecurityViewModel
 import org.fossify.gallery.next.security.changeBlocked
 import org.fossify.gallery.next.security.accessBlocked
 import org.fossify.gallery.next.security.lockOf
+import org.fossify.gallery.next.system.FolderWidgetProvider
 import org.fossify.gallery.next.ui.LocalDateFormatStyle
 import org.fossify.gallery.next.ui.AppUnlockPage
 import org.fossify.gallery.next.ui.UnlockDialog
@@ -183,11 +188,26 @@ class SettingsActivity : FragmentActivity() {
             val lockCredential by runtime.lockStore.credential.collectAsState()
             val showMergedNote by runtime.lockStore.showMergedNote.collectAsState()
             val userState by runtime.folderUserStore.state.collectAsState()
+            val index by runtime.repository.snapshot.collectAsState()
             val unlockGen by securityViewModel.generation.collectAsState()
-            val nowMs = System.currentTimeMillis()
+            var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+            // Hidden reveal expires after five minutes; relock the hidden-folder list on time.
+            val hiddenDeadline = if (unlockGen >= 0) securityViewModel.unlockUntil(LockKind.Hidden) else null
+            LaunchedEffect(hiddenDeadline) {
+                val until = hiddenDeadline ?: return@LaunchedEffect
+                if (until == Long.MAX_VALUE) return@LaunchedEffect
+                nowMs = System.currentTimeMillis()
+                val wait = until - nowMs
+                if (wait > 0) delay(wait)
+                nowMs = System.currentTimeMillis()
+            }
             val unlockedKinds = LockKind.entries.mapNotNull { kind ->
                 if (unlockGen >= 0 && securityViewModel.isUnlocked(kind, nowMs)) kind else null
             }.toSet()
+            val hiddenFolders = hiddenFolderPaths(
+                hiddenPaths = userState.hiddenPaths,
+                folderPaths = index.folders.map { it.path },
+            )
             // Settings can clear every lock, so it must not be a way around the app
             // lock. This activity is exported for APPLICATION_PREFERENCES as well.
             val appBlocked = accessBlocked(
@@ -292,6 +312,7 @@ class SettingsActivity : FragmentActivity() {
                             locks = lockState,
                             credential = lockCredential,
                             showMergedNote = showMergedNote,
+                            hiddenFolders = hiddenFolders,
                             excludedPrefixes = userState.excludedPrefixes,
                             unlockedKinds = unlockedKinds,
                             onSetCredential = { config ->
@@ -319,6 +340,7 @@ class SettingsActivity : FragmentActivity() {
                             onGrantLock = { kind ->
                                 securityViewModel.grant(kind, System.currentTimeMillis())
                             },
+                            onUnhide = { path -> requestChange(MediaChange.Unhide(listOf(path))) },
                             onUnexclude = { prefix -> requestChange(MediaChange.Unexclude(listOf(prefix))) },
                             onRequestBiometric = ::requestBiometric,
                             onCancelBiometric = { biometric.cancel() },
@@ -381,6 +403,9 @@ class SettingsActivity : FragmentActivity() {
             runtime.repository.applyChange(change)
             if (change is MediaChange.Unexclude || change is MediaChange.Exclude) {
                 runtime.repository.refresh()
+            }
+            if (change is MediaChange.Hide || change is MediaChange.Unhide) {
+                FolderWidgetProvider.refreshAll(this@SettingsActivity)
             }
         }
     }

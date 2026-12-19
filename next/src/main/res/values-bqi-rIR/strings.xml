@@ -265,6 +265,11 @@
     <string name="security_excluded_empty">چیزی حذف نبو</string>
     <string name="security_excluded_remove">وارگرداندن</string>
     <string name="security_excluded_unlock">رفع قفل</string>
+    <string name="security_hidden_folders_title">پوشه‌های پنهو</string>
+    <string name="security_hidden_folders_locked">پوشه‌های پنهو قفل ایسن. سی دیدن یا عوض کردن قفل ره وا کوین.</string>
+    <string name="security_hidden_folders_note">ای پوشه‌ها آلبومل دله پیدا نینن. سی وارگرداندن، پنهو بوی ره بردارید.</string>
+    <string name="security_hidden_folders_empty">پوشه پنهویی نیس</string>
+    <string name="security_hidden_folders_unlock">رفع قفل موارد پنهو</string>
     <string name="system_pick_hint">یه مورد ره بزنید تا همو فایل وارگرده.</string>
     <string name="system_wallpaper_hint">یه عکس ره بزنید تا والپیپر بوه.</string>
     <string name="system_wallpaper_failed">والپیپر تنظیم نبو</string>

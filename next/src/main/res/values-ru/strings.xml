@@ -265,6 +265,11 @@
     <string name="security_excluded_empty">Ничего не исключено</string>
     <string name="security_excluded_remove">Вернуть</string>
     <string name="security_excluded_unlock">Разблокировать</string>
+    <string name="security_hidden_folders_title">Скрытые папки</string>
+    <string name="security_hidden_folders_locked">Скрытые папки заблокированы. Разблокируйте для просмотра и изменений.</string>
+    <string name="security_hidden_folders_note">Эти папки не видны в альбомах. Снимите скрытие, чтобы вернуть их.</string>
+    <string name="security_hidden_folders_empty">Нет скрытых папок</string>
+    <string name="security_hidden_folders_unlock">Разблокировать скрытые</string>
     <string name="system_pick_hint">Коснитесь элемента, чтобы вернуть файл.</string>
     <string name="system_wallpaper_hint">Коснитесь фото, чтобы поставить обои.</string>
     <string name="system_wallpaper_failed">Не удалось поставить обои</string>

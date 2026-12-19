@@ -191,6 +191,11 @@ fun changeBlocked(
     if (isDeleteChange(change) && accessBlocked(locks.lockOf(LockKind.Delete), unlocked(LockKind.Delete))) {
         return LockKind.Delete
     }
+    if (change is MediaChange.Unhide &&
+        accessBlocked(locks.lockOf(LockKind.Hidden), unlocked(LockKind.Hidden))
+    ) {
+        return LockKind.Hidden
+    }
     if (isExclusionChange(change) &&
         accessBlocked(locks.lockOf(LockKind.ExcludedVisible), unlocked(LockKind.ExcludedVisible))
     ) {
