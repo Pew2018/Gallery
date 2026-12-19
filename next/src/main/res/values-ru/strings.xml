@@ -699,6 +699,31 @@
     <string name="viewer_detail_group_media">Медиа</string>
     <string name="time_picker_hour">Час</string>
     <string name="time_picker_minute">Минута</string>
+    <string name="m2_theme_group_oxygen">Классические цвета</string>
+    <string name="m2_theme_group_material">Цвета Material Design</string>
+    <string name="m2_theme_preset_oxygen_blue">Ясное небо</string>
+    <string name="m2_theme_preset_oxygen_deep_sea_blue">Глубокий синий</string>
+    <string name="m2_theme_preset_oxygen_golden">Золотисто-оранжевый</string>
+    <string name="m2_theme_preset_oxygen_lemon_yellow">Лимонно-жёлтый</string>
+    <string name="m2_theme_preset_oxygen_grass_green">Травяной зелёный</string>
+    <string name="m2_theme_preset_oxygen_jade_green">Изумрудно-зелёный</string>
+    <string name="m2_theme_preset_oxygen_charm_purple">Очаровательный фиолетовый</string>
+    <string name="m2_theme_preset_oxygen_indigo_blue">Индиго</string>
+    <string name="m2_theme_preset_oxygen_sky_blue">Небесно-голубой</string>
+    <string name="m2_theme_preset_oxygen_vigour_red">Ярко-красный</string>
+    <string name="m2_theme_preset_oxygen_fashion_pink">Розовый фэшн</string>
+    <string name="m2_theme_preset_material_blue">Синий</string>
+    <string name="m2_theme_preset_material_teal">Бирюзовый</string>
+    <string name="m2_theme_preset_material_green">Зелёный</string>
+    <string name="m2_theme_preset_material_red">Красный</string>
+    <string name="m2_theme_preset_material_orange">Оранжевый</string>
+    <string name="m2_theme_preset_material_purple">Фиолетовый</string>
+    <string name="m2_theme_preset_material_cyan">Голубой</string>
+    <string name="m2_theme_preset_material_indigo">Индиго</string>
+    <string name="m2_theme_preset_material_pink">Розовый</string>
+    <string name="m2_theme_preset_material_blue_grey">Сине-серый</string>
+    <string name="m2_theme_preset_material_deep_orange">Тёмно-оранжевый</string>
+    <string name="m2_theme_preset_material_light_green">Светло-зелёный</string>
     <string-array name="ui_mode_night">
         <item>Как в системе</item>
         <item>Светлая</item>

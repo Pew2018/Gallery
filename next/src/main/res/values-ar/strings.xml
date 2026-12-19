@@ -717,6 +717,31 @@
     <string name="viewer_detail_group_media">الوسائط</string>
     <string name="time_picker_hour">الساعة</string>
     <string name="time_picker_minute">الدقيقة</string>
+    <string name="m2_theme_group_oxygen">ألوان كلاسيكية</string>
+    <string name="m2_theme_group_material">ألوان Material Design</string>
+    <string name="m2_theme_preset_oxygen_blue">أزرق السماء الصافية</string>
+    <string name="m2_theme_preset_oxygen_deep_sea_blue">أزرق أعماق البحر</string>
+    <string name="m2_theme_preset_oxygen_golden">برتقالي ذهبي</string>
+    <string name="m2_theme_preset_oxygen_lemon_yellow">أصفر ليموني</string>
+    <string name="m2_theme_preset_oxygen_grass_green">أخضر عشبي</string>
+    <string name="m2_theme_preset_oxygen_jade_green">أخضر يشمي</string>
+    <string name="m2_theme_preset_oxygen_charm_purple">بنفسجي ساحر</string>
+    <string name="m2_theme_preset_oxygen_indigo_blue">أزرق نيلي</string>
+    <string name="m2_theme_preset_oxygen_sky_blue">أزرق سماوي</string>
+    <string name="m2_theme_preset_oxygen_vigour_red">أحمر نابض بالحياة</string>
+    <string name="m2_theme_preset_oxygen_fashion_pink">وردي عصري</string>
+    <string name="m2_theme_preset_material_blue">أزرق</string>
+    <string name="m2_theme_preset_material_teal">أزرق مخضر</string>
+    <string name="m2_theme_preset_material_green">أخضر</string>
+    <string name="m2_theme_preset_material_red">أحمر</string>
+    <string name="m2_theme_preset_material_orange">برتقالي</string>
+    <string name="m2_theme_preset_material_purple">بنفسجي</string>
+    <string name="m2_theme_preset_material_cyan">سماوي</string>
+    <string name="m2_theme_preset_material_indigo">نيلي</string>
+    <string name="m2_theme_preset_material_pink">وردي</string>
+    <string name="m2_theme_preset_material_blue_grey">أزرق رمادي</string>
+    <string name="m2_theme_preset_material_deep_orange">برتقالي داكن</string>
+    <string name="m2_theme_preset_material_light_green">أخضر فاتح</string>
     <string-array name="ui_mode_night">
         <item>حسب النظام</item>
         <item>فاتح</item>

@@ -198,7 +198,8 @@ fun AppOutlinedButton(
 ) {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
         val colors = M2MaterialTheme.colors
-        val foreground = if (enabled) colors.primary else M2DisabledContent(colors)
+        // Readable accent, not the exact primary fill: outline labels sit on the surface.
+        val foreground = if (enabled) colors.secondary else M2DisabledContent(colors)
         M2OutlinedButton(
             onClick = onClick,
             modifier = modifier,
@@ -227,21 +228,26 @@ fun AppTextButton(
     enabled: Boolean = true,
     contentPadding: PaddingValues? = null,
     contentColor: Color? = null,
+    /** M2-only corner override; null keeps the M2 default 4dp. M3E ignores it. */
+    shape: Shape? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
         val colors = M2MaterialTheme.colors
-        val enabledColor = contentColor ?: colors.primary
+        // Text buttons use the readable accent (MD2 accentText); explicit colors still win.
+        val enabledColor = contentColor ?: colors.secondary
         val foreground = if (enabled) enabledColor else M2DisabledContent(colors)
         val buttonColors = M2ButtonDefaults.textButtonColors(
             contentColor = enabledColor,
             disabledContentColor = M2DisabledContent(colors),
         )
+        val resolvedShape = shape ?: M2MaterialTheme.shapes.small
         if (contentPadding != null) {
             M2TextButton(
                 onClick = onClick,
                 modifier = modifier,
                 enabled = enabled,
+                shape = resolvedShape,
                 colors = buttonColors,
                 contentPadding = contentPadding,
             ) {
@@ -252,6 +258,7 @@ fun AppTextButton(
                 onClick = onClick,
                 modifier = modifier,
                 enabled = enabled,
+                shape = resolvedShape,
                 colors = buttonColors,
             ) {
                 ButtonLabel(foreground, content)

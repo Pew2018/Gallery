@@ -14,6 +14,7 @@ import org.fossify.gallery.next.browse.defaultAlbumSortDescending
 import org.fossify.gallery.next.browse.sanitizeNavSlots
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.userdata.AlbumHomePreferences
+import org.fossify.gallery.next.ui.settings.M2ThemeColorUtils
 import org.fossify.gallery.next.ui.settings.ThemeColorUtils
 import org.fossify.gallery.next.userdata.APP_SETTINGS_SCHEMA_VERSION
 import org.fossify.gallery.next.userdata.AppLanguage
@@ -52,6 +53,7 @@ data class AppearanceTransfer(
     val version: Int = TRANSFER_VERSION,
     val uiModeNight: String = UI_MODE_FOLLOW_SYSTEM,
     val themeColorSource: String = THEME_SOURCE_MONET,
+    val m2ThemeColorSource: String = M2ThemeColorUtils.DEFAULT_SOURCE,
     val themePaletteStyle: String = ThemeColorUtils.DEFAULT_STYLE,
     val customAccentHex: String = THEME_ACCENT_DEFAULT,
     /** Missing in older backup files: those restore as the M3E default. */
@@ -140,6 +142,7 @@ fun encodeAppearanceTransfer(settings: AppSettingsFile): ByteArray {
     val payload = AppearanceTransfer(
         uiModeNight = n.uiModeNight,
         themeColorSource = n.themeColorSource,
+        m2ThemeColorSource = n.m2ThemeColorSource,
         themePaletteStyle = n.themePaletteStyle,
         customAccentHex = n.customAccentHex,
         themeStyle = n.themeStyle,
@@ -162,6 +165,9 @@ fun decodeAppearanceTransfer(bytes: ByteArray): AppearanceTransfer {
     if (decoded.uiModeNight !in UI_MODES) throw BackupCorruptException("appearance uiMode")
     if (ThemeColorUtils.restoreSavedSource(decoded.themeColorSource) == null) {
         throw BackupCorruptException("appearance theme source")
+    }
+    if (M2ThemeColorUtils.restoreSavedSource(decoded.m2ThemeColorSource) == null) {
+        throw BackupCorruptException("appearance m2 theme source")
     }
     if (!ThemeColorUtils.isValidPaletteStyle(decoded.themePaletteStyle)) {
         throw BackupCorruptException("appearance palette")
@@ -189,6 +195,7 @@ fun appearanceToAppSettings(transfer: AppearanceTransfer, base: AppSettingsFile)
         schemaVersion = APP_SETTINGS_SCHEMA_VERSION,
         uiModeNight = transfer.uiModeNight,
         themeColorSource = transfer.themeColorSource,
+        m2ThemeColorSource = transfer.m2ThemeColorSource,
         themePaletteStyle = transfer.themePaletteStyle,
         customAccentHex = transfer.customAccentHex,
         themeStyle = transfer.themeStyle,

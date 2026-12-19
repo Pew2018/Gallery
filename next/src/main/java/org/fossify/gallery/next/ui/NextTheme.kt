@@ -41,7 +41,7 @@ import org.fossify.gallery.next.userdata.THEME_STYLE_M2
  */
 @Composable
 internal fun rememberM2ThemePalette(darkTheme: Boolean): M2ThemePalette {
-    val colorSource by ThemeManager.colorSource.collectAsState()
+    val colorSource by ThemeManager.m2ColorSource.collectAsState()
     val customAccentHex by ThemeManager.customAccentHex.collectAsState()
     val context = LocalContext.current
     val customAccentArgb = ThemeColorUtils.parseAccentHex(customAccentHex)

@@ -79,6 +79,13 @@ internal object M2Tokens {
     val ButtonHeight = 36.dp
     val ChipHeight = 32.dp
     val TabHeight = 48.dp
+    // Classic MD2 dialog metrics (reused from TiebaLite's Compose Dialog wrapper).
+    val DialogMaxWidth = 310.dp
+    val DialogPadding = 24.dp
+    val DialogSpacing = 16.dp
+    val DialogButtonCorner = 2.dp
+    val DialogButtonHorizontalPadding = 12.dp
+    val DialogButtonVerticalPadding = 4.dp
 }
 
 /** M2 button text style; Latin label tracking is 1.25sp per MD2 (CJK uses 0.4sp). */

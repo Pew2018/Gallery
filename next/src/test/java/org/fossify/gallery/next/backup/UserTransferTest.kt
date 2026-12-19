@@ -337,6 +337,29 @@ class UserTransferTest {
     }
 
     @Test
+    fun m2ThemeColorSourceRoundTripsAndOldBackupsUseDefault() {
+        val bytes = encodeAppearanceTransfer(
+            AppSettingsFile(m2ThemeColorSource = "m2_oxygen_blue"),
+        )
+        val decoded = decodeAppearanceTransfer(bytes)
+        assertEquals("m2_oxygen_blue", decoded.m2ThemeColorSource)
+        val applied = appearanceToAppSettings(decoded, AppSettingsFile())
+        assertEquals("m2_oxygen_blue", applied.m2ThemeColorSource)
+
+        val legacy = bytes.toString(Charsets.UTF_8).replace(",\"m2ThemeColorSource\":\"m2_oxygen_blue\"", "")
+        assertFalse(legacy.contains("m2ThemeColorSource"))
+        assertEquals("m2_material_blue", decodeAppearanceTransfer(legacy.toByteArray()).m2ThemeColorSource)
+
+        val corrupt = bytes.toString(Charsets.UTF_8)
+            .replace("\"m2ThemeColorSource\":\"m2_oxygen_blue\"", "\"m2ThemeColorSource\":\"strawberry_cream\"")
+        try {
+            decodeAppearanceTransfer(corrupt.toByteArray())
+            throw AssertionError("invalid m2 theme color source must be rejected")
+        } catch (_: BackupCorruptException) {
+        }
+    }
+
+    @Test
     fun scanBarRoundTripsWithAppearanceAndOldBackupsStayOn() {
         val off = encodeAppearanceTransfer(AppSettingsFile(showScanBar = false, diagnosticsEnabled = false))
         val decoded = decodeAppearanceTransfer(off)

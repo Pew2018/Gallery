@@ -681,6 +681,31 @@
     <string name="viewer_detail_group_media">Media</string>
     <string name="time_picker_hour">Hour</string>
     <string name="time_picker_minute">Minute</string>
+    <string name="m2_theme_group_oxygen">Classic colors</string>
+    <string name="m2_theme_group_material">Material Design colors</string>
+    <string name="m2_theme_preset_oxygen_blue">Clear Sky Blue</string>
+    <string name="m2_theme_preset_oxygen_deep_sea_blue">Deep Sea Blue</string>
+    <string name="m2_theme_preset_oxygen_golden">Golden Orange</string>
+    <string name="m2_theme_preset_oxygen_lemon_yellow">Lemon Yellow</string>
+    <string name="m2_theme_preset_oxygen_grass_green">Grass Green</string>
+    <string name="m2_theme_preset_oxygen_jade_green">Jade Green</string>
+    <string name="m2_theme_preset_oxygen_charm_purple">Charm Purple</string>
+    <string name="m2_theme_preset_oxygen_indigo_blue">Indigo Blue</string>
+    <string name="m2_theme_preset_oxygen_sky_blue">Sky Blue</string>
+    <string name="m2_theme_preset_oxygen_vigour_red">Vivid Red</string>
+    <string name="m2_theme_preset_oxygen_fashion_pink">Fashion Pink</string>
+    <string name="m2_theme_preset_material_blue">Blue</string>
+    <string name="m2_theme_preset_material_teal">Teal</string>
+    <string name="m2_theme_preset_material_green">Green</string>
+    <string name="m2_theme_preset_material_red">Red</string>
+    <string name="m2_theme_preset_material_orange">Orange</string>
+    <string name="m2_theme_preset_material_purple">Purple</string>
+    <string name="m2_theme_preset_material_cyan">Cyan</string>
+    <string name="m2_theme_preset_material_indigo">Indigo</string>
+    <string name="m2_theme_preset_material_pink">Pink</string>
+    <string name="m2_theme_preset_material_blue_grey">Blue Grey</string>
+    <string name="m2_theme_preset_material_deep_orange">Deep Orange</string>
+    <string name="m2_theme_preset_material_light_green">Light Green</string>
     <string-array name="ui_mode_night">
         <item>Follow system</item>
         <item>Light</item>

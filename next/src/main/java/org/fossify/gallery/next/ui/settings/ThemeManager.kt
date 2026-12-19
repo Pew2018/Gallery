@@ -167,6 +167,9 @@ object ThemeManager {
     private val _colorSource = MutableStateFlow(COLOR_SOURCE_MONET)
     val colorSource: StateFlow<String> = _colorSource.asStateFlow()
 
+    private val _m2ColorSource = MutableStateFlow(M2ThemeColorUtils.DEFAULT_SOURCE)
+    val m2ColorSource: StateFlow<String> = _m2ColorSource.asStateFlow()
+
     private val _paletteStyleId = MutableStateFlow(ThemeColorUtils.DEFAULT_STYLE)
     val paletteStyleId: StateFlow<String> = _paletteStyleId.asStateFlow()
 
@@ -192,6 +195,12 @@ object ThemeManager {
         store?.setThemeColorSource(resolved)
         _dynamicColorEnabled.value = resolved == COLOR_SOURCE_MONET
         _colorSource.value = resolved
+    }
+
+    fun setM2ColorSource(source: String) {
+        val resolved = M2ThemeColorUtils.restoreSavedSource(source) ?: return
+        store?.setM2ThemeColorSource(resolved)
+        _m2ColorSource.value = resolved
     }
 
     fun setPaletteStyle(id: String) {
@@ -221,6 +230,7 @@ object ThemeManager {
         val settings = store?.state?.value ?: return
         _themeMode.value = settings.uiModeNight
         _colorSource.value = settings.themeColorSource
+        _m2ColorSource.value = settings.m2ThemeColorSource
         _dynamicColorEnabled.value = settings.themeColorSource == COLOR_SOURCE_MONET
         _paletteStyleId.value = settings.themePaletteStyle
         _customAccentHex.value = settings.customAccentHex

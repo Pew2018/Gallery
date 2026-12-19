@@ -672,6 +672,31 @@
     <string name="viewer_detail_group_media">媒體</string>
     <string name="time_picker_hour">時</string>
     <string name="time_picker_minute">分</string>
+    <string name="m2_theme_group_oxygen">經典配色</string>
+    <string name="m2_theme_group_material">Material Design 配色</string>
+    <string name="m2_theme_preset_oxygen_blue">晴空藍</string>
+    <string name="m2_theme_preset_oxygen_deep_sea_blue">深海藍</string>
+    <string name="m2_theme_preset_oxygen_golden">流金橙</string>
+    <string name="m2_theme_preset_oxygen_lemon_yellow">檸檬黃</string>
+    <string name="m2_theme_preset_oxygen_grass_green">青草綠</string>
+    <string name="m2_theme_preset_oxygen_jade_green">碧玉綠</string>
+    <string name="m2_theme_preset_oxygen_charm_purple">魅力紫</string>
+    <string name="m2_theme_preset_oxygen_indigo_blue">靛青藍</string>
+    <string name="m2_theme_preset_oxygen_sky_blue">天空藍</string>
+    <string name="m2_theme_preset_oxygen_vigour_red">活力紅</string>
+    <string name="m2_theme_preset_oxygen_fashion_pink">時尚粉</string>
+    <string name="m2_theme_preset_material_blue">藍</string>
+    <string name="m2_theme_preset_material_teal">青綠</string>
+    <string name="m2_theme_preset_material_green">綠</string>
+    <string name="m2_theme_preset_material_red">紅</string>
+    <string name="m2_theme_preset_material_orange">橙</string>
+    <string name="m2_theme_preset_material_purple">紫</string>
+    <string name="m2_theme_preset_material_cyan">青</string>
+    <string name="m2_theme_preset_material_indigo">靛藍</string>
+    <string name="m2_theme_preset_material_pink">粉</string>
+    <string name="m2_theme_preset_material_blue_grey">藍灰</string>
+    <string name="m2_theme_preset_material_deep_orange">深橙</string>
+    <string name="m2_theme_preset_material_light_green">淺綠</string>
     <string-array name="ui_mode_night">
         <item>跟隨系統</item>
         <item>淺色</item>

@@ -672,6 +672,31 @@
     <string name="viewer_detail_group_media">মিডিয়া</string>
     <string name="time_picker_hour">ঘণ্টা</string>
     <string name="time_picker_minute">মিনিট</string>
+    <string name="m2_theme_group_oxygen">ক্লাসিক রং</string>
+    <string name="m2_theme_group_material">Material Design রং</string>
+    <string name="m2_theme_preset_oxygen_blue">পরিষ্কার আকাশ নীল</string>
+    <string name="m2_theme_preset_oxygen_deep_sea_blue">গভীর সমুদ্র নীল</string>
+    <string name="m2_theme_preset_oxygen_golden">সোনালি কমলা</string>
+    <string name="m2_theme_preset_oxygen_lemon_yellow">লেবু হলুদ</string>
+    <string name="m2_theme_preset_oxygen_grass_green">ঘাস সবুজ</string>
+    <string name="m2_theme_preset_oxygen_jade_green">জেড সবুজ</string>
+    <string name="m2_theme_preset_oxygen_charm_purple">আকর্ষণীয় বেগুনি</string>
+    <string name="m2_theme_preset_oxygen_indigo_blue">ইন্ডিগো নীল</string>
+    <string name="m2_theme_preset_oxygen_sky_blue">আকাশি নীল</string>
+    <string name="m2_theme_preset_oxygen_vigour_red">প্রাণবন্ত লাল</string>
+    <string name="m2_theme_preset_oxygen_fashion_pink">ফ্যাশন গোলাপি</string>
+    <string name="m2_theme_preset_material_blue">নীল</string>
+    <string name="m2_theme_preset_material_teal">টিল</string>
+    <string name="m2_theme_preset_material_green">সবুজ</string>
+    <string name="m2_theme_preset_material_red">লাল</string>
+    <string name="m2_theme_preset_material_orange">কমলা</string>
+    <string name="m2_theme_preset_material_purple">বেগুনি</string>
+    <string name="m2_theme_preset_material_cyan">সায়ান</string>
+    <string name="m2_theme_preset_material_indigo">ইন্ডিগো</string>
+    <string name="m2_theme_preset_material_pink">গোলাপি</string>
+    <string name="m2_theme_preset_material_blue_grey">নীল-ধূসর</string>
+    <string name="m2_theme_preset_material_deep_orange">গাঢ় কমলা</string>
+    <string name="m2_theme_preset_material_light_green">হালকা সবুজ</string>
     <string-array name="ui_mode_night">
         <item>সিস্টেম অনুযায়ী</item>
         <item>হালকা</item>

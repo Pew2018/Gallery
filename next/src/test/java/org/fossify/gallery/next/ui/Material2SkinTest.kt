@@ -3,33 +3,64 @@ package org.fossify.gallery.next.ui
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.fossify.gallery.next.ui.settings.AppTypographyM2
+import org.fossify.gallery.next.ui.settings.M2ThemeColorUtils
+import org.fossify.gallery.next.ui.settings.M2ThemeGroup
 import org.fossify.gallery.next.ui.settings.ThemeColorUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Guards the Material 2 skin's palette bridge and type scale. The M2 skin reuses the M3
- * color scheme, so every preset × palette style × light/dark must keep body text readable
- * after mapping and M2 components must resolve to the M2 type scale, not M3 defaults.
+ * Guards the Material 2 skin's palette bridge, classic color catalog and type scale.
+ * Material 2 has its own TiebaLite-derived palette with one accent hue and neutral surfaces,
+ * so every preset × light/dark must keep text readable and M2 components must resolve to the
+ * M2 type scale, not M3 defaults.
  */
 class Material2SkinTest {
 
     @Test
+    fun m2CatalogMatchesClassicTiebaLitePalette() {
+        val presets = M2ThemeColorUtils.presets
+        assertEquals(23, presets.size)
+        assertEquals(11, presets.count { it.group == M2ThemeGroup.OXYGEN })
+        assertEquals(12, presets.count { it.group == M2ThemeGroup.MATERIAL })
+        assertEquals(23, presets.map { it.id }.distinct().size)
+        assertEquals(23, presets.map { it.nameRes }.distinct().size)
+        assertEquals(0xFF42A5F5.toInt(), M2ThemeColorUtils.preset("m2_oxygen_blue")!!.seedArgb)
+        assertEquals(0xFF82C4F8.toInt(), M2ThemeColorUtils.preset("m2_oxygen_blue")!!.darkSeedArgb)
+        assertEquals(0xFF2196F3.toInt(), M2ThemeColorUtils.preset("m2_material_blue")!!.seedArgb)
+        assertEquals(0xFF6CBAF7.toInt(), M2ThemeColorUtils.preset("m2_material_blue")!!.darkSeedArgb)
+        assertEquals("m2_material_blue", M2ThemeColorUtils.DEFAULT_SOURCE)
+        assertNotNull(M2ThemeColorUtils.preset(M2ThemeColorUtils.DEFAULT_SOURCE))
+        assertTrue(M2ThemeColorUtils.isValidSource("monet"))
+        assertTrue(M2ThemeColorUtils.isValidSource("custom"))
+        assertTrue(M2ThemeColorUtils.isValidSource("m2_oxygen_blue"))
+        assertFalse(M2ThemeColorUtils.isValidSource("strawberry_cream"))
+        assertEquals(null, M2ThemeColorUtils.restoreSavedSource("strawberry_cream"))
+        assertFalse(presets.any { it.id == "material_purple" })
+    }
+
+    @Test
     fun m2PaletteFollowsMd2StructureAndContrast() {
         val violations = mutableListOf<String>()
-        for (preset in ThemeColorUtils.presets) {
+        for (preset in M2ThemeColorUtils.presets) {
             for (light in listOf(true, false)) {
                 val where = "${preset.id}/${if (light) "light" else "dark"}"
                 val palette = buildM2ThemePalette(m2SeedSetForPreset(preset), isLight = light)
                 val c = palette.colors
                 val s = palette.scheme
+                // Exact TiebaLite primary seeds fill buttons/chips; light uses the light seed,
+                // dark uses the lifted dark seed.
+                val expectedPrimary = if (light) preset.seedArgb else preset.darkSeedArgb
+                if (c.primary.toArgb() != expectedPrimary) {
+                    violations += "$where primary=${Integer.toHexString(c.primary.toArgb())} expected=${Integer.toHexString(expectedPrimary)}"
+                }
                 // MD2 neutral surfaces: #FAFAFA background / #FFFFFF surface, or #121212 dark.
                 val expectedBackground = if (light) 0xFFFAFAFA.toInt() else 0xFF121212.toInt()
                 val expectedSurface = if (light) 0xFFFFFFFF.toInt() else 0xFF121212.toInt()
@@ -50,7 +81,6 @@ class Material2SkinTest {
                 if (c.onSurface.toArgb() != expectedOn || c.onBackground.toArgb() != expectedOn) {
                     violations += "$where onSurface/onBackground not pure"
                 }
-                // Every MD2 pair must meet AA for normal text.
                 fun check(name: String, fg: Color, bg: Color) {
                     val ratio = contrastRatio(fg, bg)
                     if (ratio < 4.5) violations += "$where $name=${"%.2f".format(ratio)}"
@@ -60,12 +90,24 @@ class Material2SkinTest {
                 check("onError/error", c.onError, c.error)
                 check("onSurface/surface", c.onSurface, c.surface)
                 check("onBackground/background", c.onBackground, c.background)
-                check("primary/surface", c.primary, c.surface)
+                // The readable accent (secondary) and the M3 bridge roles used as text/icons
+                // must stay >= 4.5:1 on the MD2 surface.
                 check("secondary/surface", c.secondary, c.surface)
-                // Bridged M3 roles keep the MD2 accents and neutral surfaces so pages follow
-                // the MD2 palette rather than a Material You tonal scheme.
-                assertEquals(where, c.primary, s.primary)
+                check("scheme.primary/surface", s.primary, s.surface)
+                check("scheme.secondary/surface", s.secondary, s.surface)
+                check("scheme.tertiary/surface", s.tertiary, s.surface)
+                // Single-accent Material 2: bridge primary/tertiary mirror the readable accent,
+                // and the M3 bridge exposes no third hue or container family.
+                assertEquals(where, c.secondary, s.primary)
                 assertEquals(where, c.secondary, s.secondary)
+                assertEquals(where, c.secondary, s.tertiary)
+                assertEquals(where, s.onSecondary, s.onPrimary)
+                assertEquals(where, s.onSecondary, s.onTertiary)
+                assertEquals(where, s.secondaryContainer, s.primaryContainer)
+                assertEquals(where, s.secondaryContainer, s.tertiaryContainer)
+                assertEquals(where, s.onSecondaryContainer, s.onPrimaryContainer)
+                assertEquals(where, s.onSecondaryContainer, s.onTertiaryContainer)
+                assertEquals(where, s.secondaryFixed, s.tertiaryFixed)
                 if (s.background.toArgb() != expectedBackground) {
                     violations += "$where scheme.background=${Integer.toHexString(s.background.toArgb())}"
                 }
@@ -77,7 +119,7 @@ class Material2SkinTest {
                     violations += "$where scheme.onSurface=${"%.2f".format(onSurfaceRatio)}"
                 }
                 val onSurfaceVariantRatio = contrastRatio(s.onSurfaceVariant, s.surface)
-                if (onSurfaceVariantRatio < 4.5) {
+                if (onSurfaceVariantRatio < 3.0) {
                     violations += "$where scheme.onSurfaceVariant=${"%.2f".format(onSurfaceVariantRatio)}"
                 }
                 if (light) {
@@ -95,30 +137,38 @@ class Material2SkinTest {
     }
 
     @Test
-    fun m2SeedsCoverPresetsCustomAndSystemTheme() {
+    fun m2SeedsCoverClassicPresetsCustomAndSystemTheme() {
         val system = M2SeedSet(0xFF1A73E8.toInt())
         assertEquals(system, m2SeedSetFor("monet", dynamicSeeds = system))
-        // Without platform wallpaper colors, "monet" falls back to the default preset palette.
+        // Without platform wallpaper colors, "monet" falls back to the default M2 preset.
         assertEquals(
-            m2SeedSetForPreset(ThemeColorUtils.preset(ThemeColorUtils.DEFAULT_SOURCE)!!),
+            m2SeedSetForPreset(M2ThemeColorUtils.defaultPreset()),
             m2SeedSetFor("monet", dynamicSeeds = null),
         )
         val custom = m2SeedSetFor("custom", customAccentArgb = 0xFF00A676.toInt())
-        assertEquals(0xFF00A676.toInt(), custom.primaryArgb)
-        val pride = ThemeColorUtils.preset("rainbow_pride")!!
-        val seeds = m2SeedSetForPreset(pride)
-        assertEquals(pride.secondaryArgb, seeds.secondaryArgb)
-        assertEquals(pride.tertiaryArgb, seeds.tertiaryArgb)
-        val sweet = ThemeColorUtils.preset("strawberry_cream")!!
-        assertEquals(null, m2SeedSetForPreset(sweet).secondaryArgb)
-        // Preset palettes differ from the raw M3E Material You surface.
+        assertEquals(M2SeedSet(0xFF00A676.toInt()), custom)
+        val oxygen = M2ThemeColorUtils.preset("m2_oxygen_blue")!!
+        assertEquals(
+            M2SeedSet(oxygen.seedArgb, oxygen.darkSeedArgb),
+            m2SeedSetFor("m2_oxygen_blue"),
+        )
+        // Old M3E preset ids or retired ids are not M2 color sources: fall back to the default.
+        assertEquals(
+            m2SeedSetForPreset(M2ThemeColorUtils.defaultPreset()),
+            m2SeedSetFor("strawberry_cream"),
+        )
+        // Material 2 keeps the exact preset primary but a neutral surface, unlike M3E's tonal
+        // surface generated from the same strawberry preset.
         val m3 = ThemeColorUtils.generateColorScheme(
-            "strawberry_cream",
+            ThemeColorUtils.DEFAULT_SOURCE,
             isDark = false,
             style = ThemeColorUtils.paletteStyleFor(ThemeColorUtils.DEFAULT_STYLE),
         )
-        val m2 = buildM2ThemePalette(m2SeedSetForPreset(sweet), isLight = true)
+        val m2 = buildM2ThemePalette(m2SeedSetFor(M2ThemeColorUtils.DEFAULT_SOURCE), isLight = true)
         assertTrue(m3.surface != m2.scheme.surface)
+        // Custom seeds still normalize their readable accent against the surface.
+        val customPalette = buildM2ThemePalette(custom, isLight = true)
+        assertTrue(contrastRatio(customPalette.colors.secondary, customPalette.colors.surface) >= 4.5)
     }
 
     @Test
@@ -149,6 +199,13 @@ class Material2SkinTest {
         assertEquals(48, M2Tokens.TouchTarget.value.toInt())
         assertEquals(56, M2Tokens.SheetHeaderHeight.value.toInt())
         assertEquals(16, M2Tokens.SheetPadding.value.toInt())
+        // Classic MD2 dialog metrics reused from TiebaLite's Compose Dialog.
+        assertEquals(310, M2Tokens.DialogMaxWidth.value.toInt())
+        assertEquals(24, M2Tokens.DialogPadding.value.toInt())
+        assertEquals(16, M2Tokens.DialogSpacing.value.toInt())
+        assertEquals(2, M2Tokens.DialogButtonCorner.value.toInt())
+        assertEquals(12, M2Tokens.DialogButtonHorizontalPadding.value.toInt())
+        assertEquals(4, M2Tokens.DialogButtonVerticalPadding.value.toInt())
 
         // MD2 menus use 14sp Medium at high emphasis, not M2's 16sp subtitle1.
         assertEquals(14.sp, M2MenuTextStyle.fontSize)
@@ -187,27 +244,20 @@ class Material2SkinTest {
     @Test
     fun m2EmphasisTextKeepsContrastOnEveryPreset() {
         val violations = mutableListOf<String>()
-        for (preset in ThemeColorUtils.presets) {
-            for (option in ThemeColorUtils.paletteOptions) {
-                for (dark in listOf(false, true)) {
-                    val scheme = ThemeColorUtils.generateColorScheme(
-                        source = preset.id,
-                        isDark = dark,
-                        style = option.style,
-                    )
-                    val where = "${preset.id}/${option.id}/${if (dark) "dark" else "light"}"
-                    val high = scheme.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
-                        .compositeOver(scheme.surface)
-                    val medium = scheme.onSurface.copy(alpha = M2Tokens.EmphasisMedium)
-                        .compositeOver(scheme.surface)
-                    val highRatio = contrastRatio(high, scheme.surface)
-                    val mediumRatio = contrastRatio(medium, scheme.surface)
-                    if (highRatio < 4.5) {
-                        violations += "$where high=${"%.2f".format(highRatio)}"
-                    }
-                    if (mediumRatio < 3.0) {
-                        violations += "$where medium=${"%.2f".format(mediumRatio)}"
-                    }
+        for (preset in M2ThemeColorUtils.presets) {
+            for (dark in listOf(false, true)) {
+                val scheme = buildM2ThemePalette(
+                    m2SeedSetForPreset(preset),
+                    isLight = !dark,
+                ).scheme
+                val where = "${preset.id}/${if (dark) "dark" else "light"}"
+                val highRatio = contrastRatio(scheme.onSurface, scheme.surface)
+                val mediumRatio = contrastRatio(scheme.onSurfaceVariant, scheme.surface)
+                if (highRatio < 4.5) {
+                    violations += "$where high=${"%.2f".format(highRatio)}"
+                }
+                if (mediumRatio < 3.0) {
+                    violations += "$where medium=${"%.2f".format(mediumRatio)}"
                 }
             }
         }

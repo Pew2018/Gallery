@@ -7,24 +7,24 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import org.fossify.gallery.next.ui.settings.ThemeColorUtils
-import org.fossify.gallery.next.ui.settings.ThemeFamily
-import org.fossify.gallery.next.ui.settings.ThemePreset
+import org.fossify.gallery.next.ui.settings.M2ThemeColorUtils
+import org.fossify.gallery.next.ui.settings.M2ThemePreset
+import org.fossify.gallery.next.ui.settings.ThemeManager
 
 /**
  * Material 2 color system.
  *
  * The M3E skin uses Material You tonal palettes (tinted surfaces, pastel secondary/tertiary
- * roles). Material 2 does not: it expects a strong primary/accent pair on neutral
- * white/#FAFAFA or #121212 surfaces, with emphasis carried by content alpha rather than by
- * tonal roles. So every preset, custom accent and wallpaper-derived system theme gets its own
- * MD2 palette instead of copying the M3 scheme, and the M3 role names pages still read are
- * bridged from that MD2 palette.
+ * roles). Material 2 does not: classic MD2 themes (the TiebaLite 经典配色 / Material Design
+ * 配色 catalog) use one accent hue: the exact seed for primary fills and a readable variant of
+ * the same hue for accent text / controls, on neutral #FAFAFA / #FFFFFF or #121212 surfaces.
+ * There is no third accent hue. The M3 role names pages still read are bridged from that MD2
+ * palette, with `tertiary` and its containers aliased to the single accent.
  */
 internal data class M2SeedSet(
     val primaryArgb: Int,
-    val secondaryArgb: Int? = null,
-    val tertiaryArgb: Int? = null,
+    /** Exact dark-mode primary from a classic M2 preset; null derives one from the seed. */
+    val darkPrimaryArgb: Int? = null,
 )
 
 internal data class M2ThemePalette(
@@ -49,61 +49,51 @@ internal fun m2SeedSetFor(
     customAccentArgb: Int? = null,
     dynamicSeeds: M2SeedSet? = null,
 ): M2SeedSet {
-    if (source == "monet") {
+    if (source == ThemeManager.COLOR_SOURCE_MONET) {
         if (dynamicSeeds != null) return dynamicSeeds
-        return m2SeedSetForPreset(
-            ThemeColorUtils.preset(ThemeColorUtils.DEFAULT_SOURCE)
-                ?: error("default preset missing"),
-        )
+        return m2SeedSetForPreset(M2ThemeColorUtils.defaultPreset())
     }
-    val preset = ThemeColorUtils.preset(source)
+    if (source == ThemeManager.COLOR_SOURCE_CUSTOM && customAccentArgb != null) {
+        return M2SeedSet(customAccentArgb)
+    }
+    val preset = M2ThemeColorUtils.preset(source)
     if (preset != null) return m2SeedSetForPreset(preset)
-    if (source == "custom" && customAccentArgb != null) return M2SeedSet(customAccentArgb)
-    return m2SeedSetForPreset(
-        ThemeColorUtils.preset(ThemeColorUtils.DEFAULT_SOURCE) ?: error("default preset missing"),
-    )
+    return m2SeedSetForPreset(M2ThemeColorUtils.defaultPreset())
 }
 
-internal fun m2SeedSetForPreset(preset: ThemePreset): M2SeedSet {
-    // Only multi-color pride flags provide real secondary/tertiary seeds; ordinary presets
-    // derive a contrasting MD2 accent from the primary hue.
-    val multifamily = preset.family == ThemeFamily.PRIDE
-    return M2SeedSet(
-        primaryArgb = preset.seedArgb,
-        secondaryArgb = if (multifamily) preset.secondaryArgb else null,
-        tertiaryArgb = if (multifamily) preset.tertiaryArgb else null,
-    )
-}
+internal fun m2SeedSetForPreset(preset: M2ThemePreset): M2SeedSet =
+    M2SeedSet(primaryArgb = preset.seedArgb, darkPrimaryArgb = preset.darkSeedArgb)
 
 /**
- * Wallpaper accents on Android 12+. Uses the wallpaper's base accents (not its Material You
- * tonal roles) so the MD2 palette keeps neutral MD2 surfaces while following wallpaper hue.
- * Returns null below API 31 or if the platform resources are unavailable.
+ * Wallpaper accents on Android 12+. Uses the wallpaper's base accent (not its Material You
+ * tonal roles) as the single MD2 accent seed so the MD2 palette keeps neutral surfaces while
+ * following wallpaper hue. Returns null below API 31 or if the platform resource is unavailable.
  */
 internal fun dynamicM2Seeds(context: Context): M2SeedSet? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
     return runCatching {
-        M2SeedSet(
-            primaryArgb = context.getColor(android.R.color.system_accent1_500),
-            secondaryArgb = null,
-            tertiaryArgb = context.getColor(android.R.color.system_accent3_500),
-        )
+        M2SeedSet(primaryArgb = context.getColor(android.R.color.system_accent1_500))
     }.getOrNull()
 }
 
 /** Builds the MD2 palette and its M3 role bridge for the given seeds and light/dark mode. */
 internal fun buildM2ThemePalette(seeds: M2SeedSet, isLight: Boolean): M2ThemePalette {
-    val seedHsl = argbToHsl(seeds.primaryArgb)
-    val primary = md2Accent(seeds.primaryArgb, isLight)
-    val secondarySeed = seeds.secondaryArgb ?: derivedAccentArgb(seedHsl, shift = 160f)
-    val secondary = md2Accent(secondarySeed, isLight)
-    val tertiarySeed = seeds.tertiaryArgb ?: derivedAccentArgb(seedHsl, shift = 60f)
-    val tertiary = md2Accent(tertiarySeed, isLight)
-
+    val exactPreset = seeds.darkPrimaryArgb != null
+    val primary = when {
+        !exactPreset -> md2Accent(seeds.primaryArgb, isLight)
+        isLight -> seeds.primaryArgb
+        else -> seeds.darkPrimaryArgb!!
+    }
     val background = if (isLight) Md2LightBackground else Md2DarkSurface
     val surface = if (isLight) Md2LightSurface else Md2DarkSurface
     val error = if (isLight) Md2LightError else Md2DarkError
     val onBackground = if (isLight) ArgBBlack else ArgBWhite
+    // One accent hue: readable variant of the active primary seed for text, outline buttons,
+    // dialog buttons, radios and selected tabs; primary itself stays the exact preset fill.
+    val accentInput = if (exactPreset && !isLight) seeds.darkPrimaryArgb!! else seeds.primaryArgb
+    val secondary = md2ReadableAccent(accentInput, background, isLight)
+    val onPrimary = bestOnColor(primary)
+    val onSecondary = bestOnColor(secondary)
     val colors = M2Colors(
         primary = Color(primary),
         primaryVariant = Color(variantArgb(primary, isLight)),
@@ -112,10 +102,8 @@ internal fun buildM2ThemePalette(seeds: M2SeedSet, isLight: Boolean): M2ThemePal
         background = Color(background),
         surface = Color(surface),
         error = Color(error),
-        // Light accents are normalized dark enough for white labels; dark accents are
-        // pastel enough for black labels (same pairing MD2 uses for its dark themes).
-        onPrimary = Color(if (isLight) ArgBWhite else ArgBBlack),
-        onSecondary = Color(if (isLight) ArgBWhite else ArgBBlack),
+        onPrimary = Color(onPrimary),
+        onSecondary = Color(onSecondary),
         onBackground = Color(onBackground),
         onSurface = Color(onBackground),
         onError = Color(if (isLight) ArgBWhite else ArgBBlack),
@@ -124,9 +112,7 @@ internal fun buildM2ThemePalette(seeds: M2SeedSet, isLight: Boolean): M2ThemePal
     val scheme = m3SchemeFromM2(
         colors = colors,
         isLight = isLight,
-        primarySeed = primary,
-        secondarySeed = secondary,
-        tertiarySeed = tertiary,
+        accentSeed = secondary,
         inversePrimary = md2Accent(seeds.primaryArgb, isLight = !isLight),
     )
     return M2ThemePalette(colors = colors, scheme = scheme)
@@ -136,14 +122,14 @@ internal fun buildM2ThemePalette(seeds: M2SeedSet, isLight: Boolean): M2ThemePal
  * Bridges the MD2 palette into the Material 3 role names pages use. Surfaces are neutral
  * (no tonal tinting), on-surface roles are pre-composited to MD2's 87%/60% emphasis because
  * page code reads them as solid colors, and container roles are simple alpha composites of
- * the MD2 accents over the MD2 surface.
+ * the single MD2 accent over the MD2 surface. The bridge's primary/secondary/tertiary roles
+ * all use the readable accent so page text and icons stay at >= 4.5:1 on the MD2 surface;
+ * M2 components read the exact primary fill from [M2Colors.primary] instead.
  */
 private fun m3SchemeFromM2(
     colors: M2Colors,
     isLight: Boolean,
-    primarySeed: Int,
-    secondarySeed: Int,
-    tertiarySeed: Int,
+    accentSeed: Int,
     inversePrimary: Int,
 ): ColorScheme {
     val surface = colors.surface.toArgbInt()
@@ -154,23 +140,11 @@ private fun m3SchemeFromM2(
     val onBackgroundHigh = compositeArgb(onBackgroundRaw, background, M2Tokens.EmphasisHigh)
     val onSurfaceMedium = compositeArgb(onSurfaceRaw, surface, M2Tokens.EmphasisMedium)
     val containerAlpha = if (isLight) 0.12f else 0.22f
-    val primaryContainer = compositeArgb(primarySeed, surface, containerAlpha)
-    val secondaryContainer = compositeArgb(secondarySeed, surface, containerAlpha)
-    val tertiaryContainer = compositeArgb(tertiarySeed, surface, containerAlpha)
-    val onPrimaryContainer = if (isLight) {
-        variantArgb(primarySeed, isLight = true)
+    val accentContainer = compositeArgb(accentSeed, surface, containerAlpha)
+    val onAccentContainer = if (isLight) {
+        variantArgb(accentSeed, isLight = true)
     } else {
-        compositeArgb(ArgBWhite, primaryContainer, M2Tokens.EmphasisHigh)
-    }
-    val onSecondaryContainer = if (isLight) {
-        variantArgb(secondarySeed, isLight = true)
-    } else {
-        compositeArgb(ArgBWhite, secondaryContainer, M2Tokens.EmphasisHigh)
-    }
-    val onTertiaryContainer = if (isLight) {
-        variantArgb(tertiarySeed, isLight = true)
-    } else {
-        compositeArgb(ArgBWhite, tertiaryContainer, M2Tokens.EmphasisHigh)
+        compositeArgb(ArgBWhite, accentContainer, M2Tokens.EmphasisHigh)
     }
     val errorContainer = compositeArgb(colors.error.toArgbInt(), surface, containerAlpha)
     val onErrorContainer = if (isLight) {
@@ -194,24 +168,26 @@ private fun m3SchemeFromM2(
     val surfaceContainerHighest = if (isLight) 0xFFE0E0E0.toInt() else compositeArgb(ArgBWhite, Md2DarkSurface, 0.14f)
     val outline = compositeArgb(onSurfaceRaw, surface, M2Tokens.EmphasisDisabled)
     val outlineVariant = compositeArgb(onSurfaceRaw, surface, 0.12f)
-    val primaryFixed = md2Accent(primarySeed, isLight = true)
-    val secondaryFixed = md2Accent(secondarySeed, isLight = true)
-    val tertiaryFixed = md2Accent(tertiarySeed, isLight = true)
+    val fixedAccent = accentSeed
+    val fixedAccentDim = variantArgb(fixedAccent, isLight = true)
+    val onFixedAccent = colors.onSecondary.toArgbInt()
 
     return ColorScheme(
-        primary = colors.primary,
-        onPrimary = colors.onPrimary,
-        primaryContainer = Color(primaryContainer),
-        onPrimaryContainer = Color(onPrimaryContainer),
+        // Page text/icons read the readable accent; M2 fills read M2Colors.primary exact seed.
+        primary = colors.secondary,
+        onPrimary = colors.onSecondary,
+        primaryContainer = Color(accentContainer),
+        onPrimaryContainer = Color(onAccentContainer),
         inversePrimary = Color(inversePrimary),
         secondary = colors.secondary,
         onSecondary = colors.onSecondary,
-        secondaryContainer = Color(secondaryContainer),
-        onSecondaryContainer = Color(onSecondaryContainer),
-        tertiary = Color(tertiarySeed),
-        onTertiary = Color(if (isLight) ArgBWhite else ArgBBlack),
-        tertiaryContainer = Color(tertiaryContainer),
-        onTertiaryContainer = Color(onTertiaryContainer),
+        secondaryContainer = Color(accentContainer),
+        onSecondaryContainer = Color(onAccentContainer),
+        // No third accent hue in Material 2: tertiary mirrors the single accent family.
+        tertiary = colors.secondary,
+        onTertiary = colors.onSecondary,
+        tertiaryContainer = Color(accentContainer),
+        onTertiaryContainer = Color(onAccentContainer),
         background = colors.background,
         onBackground = Color(onBackgroundHigh),
         surface = colors.background,
@@ -235,19 +211,66 @@ private fun m3SchemeFromM2(
         surfaceContainerHighest = Color(surfaceContainerHighest),
         surfaceContainerLow = Color(surfaceContainerLow),
         surfaceContainerLowest = Color(surfaceContainerLowest),
-        primaryFixed = Color(primaryFixed),
-        primaryFixedDim = Color(variantArgb(primaryFixed, isLight = true)),
-        onPrimaryFixed = Color(ArgBWhite),
-        onPrimaryFixedVariant = Color(ArgBWhite),
-        secondaryFixed = Color(secondaryFixed),
-        secondaryFixedDim = Color(variantArgb(secondaryFixed, isLight = true)),
-        onSecondaryFixed = Color(ArgBWhite),
-        onSecondaryFixedVariant = Color(ArgBWhite),
-        tertiaryFixed = Color(tertiaryFixed),
-        tertiaryFixedDim = Color(variantArgb(tertiaryFixed, isLight = true)),
-        onTertiaryFixed = Color(ArgBWhite),
-        onTertiaryFixedVariant = Color(ArgBWhite),
+        primaryFixed = Color(fixedAccent),
+        primaryFixedDim = Color(fixedAccentDim),
+        onPrimaryFixed = Color(onFixedAccent),
+        onPrimaryFixedVariant = Color(onFixedAccent),
+        secondaryFixed = Color(fixedAccent),
+        secondaryFixedDim = Color(fixedAccentDim),
+        onSecondaryFixed = Color(onFixedAccent),
+        onSecondaryFixedVariant = Color(onFixedAccent),
+        tertiaryFixed = Color(fixedAccent),
+        tertiaryFixedDim = Color(fixedAccentDim),
+        onTertiaryFixed = Color(onFixedAccent),
+        onTertiaryFixedVariant = Color(onFixedAccent),
     )
+}
+
+/** Picks pure white or pure black for the higher contrast (MD2 on-color pairing). */
+private fun bestOnColor(backgroundArgb: Int): Int =
+    if (contrastArgb(ArgBWhite, backgroundArgb) >= contrastArgb(ArgBBlack, backgroundArgb)) {
+        ArgBWhite
+    } else {
+        ArgBBlack
+    }
+
+/**
+ * Readable accent text for the single MD2 accent hue: keeps the seed when it already reaches
+ * 4.6:1 on [backgroundArgb], otherwise moves lightness toward the opposite end while keeping
+ * hue and saturation (the same rule TiebaLite uses for accentText).
+ */
+private fun md2ReadableAccent(seedArgb: Int, backgroundArgb: Int, isLight: Boolean): Int {
+    if (contrastArgb(seedArgb, backgroundArgb) >= 4.6) return seedArgb
+    val seed = argbToHsl(seedArgb)
+    return if (isLight) {
+        var lo = 0f
+        var hi = seed.l
+        var best = 0f
+        repeat(24) {
+            val mid = (lo + hi) / 2f
+            if (contrastArgb(hslToArgb(seed.h, seed.s, mid), backgroundArgb) >= 4.6) {
+                best = mid
+                lo = mid
+            } else {
+                hi = mid
+            }
+        }
+        hslToArgb(seed.h, seed.s, best)
+    } else {
+        var lo = seed.l
+        var hi = 1f
+        var best = 1f
+        repeat(24) {
+            val mid = (lo + hi) / 2f
+            if (contrastArgb(hslToArgb(seed.h, seed.s, mid), backgroundArgb) >= 4.6) {
+                best = mid
+                hi = mid
+            } else {
+                lo = mid
+            }
+        }
+        hslToArgb(seed.h, seed.s, best)
+    }
 }
 
 /**
@@ -296,17 +319,6 @@ private fun md2Accent(seedArgb: Int, isLight: Boolean): Int {
         }
         hslToArgb(seed.h, saturation, best)
     }
-}
-
-/** Secondary/tertiary accent derived from the primary hue when no explicit seed exists. */
-private fun derivedAccentArgb(primary: Hsl, shift: Float): Int {
-    val hue = (primary.h + shift) % 360f
-    val saturation = if (primary.s < 0.12f) {
-        0.55f
-    } else {
-        (primary.s * 0.95f).coerceIn(0.45f, 0.90f)
-    }
-    return hslToArgb(hue, saturation, 0.5f)
 }
 
 private fun variantArgb(baseArgb: Int, isLight: Boolean): Int {

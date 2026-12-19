@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -63,6 +65,7 @@ import org.fossify.gallery.next.userdata.THEME_STYLE_M3E
 import org.fossify.gallery.next.userdata.mediaBackgroundModeOf
 import org.fossify.gallery.next.ui.rememberM2PreviewPalette
 import androidx.compose.foundation.layout.FlowRow
+import org.fossify.gallery.next.ui.AppRadioButton
 import org.fossify.gallery.next.ui.M2ChoiceChip
 
 @Composable
@@ -79,6 +82,7 @@ fun AppearanceSettingsPage(
     modifier: Modifier = Modifier,
 ) {
     val themeColorSource by ThemeManager.colorSource.collectAsStateWithLifecycle()
+    val m2ColorSource by ThemeManager.m2ColorSource.collectAsStateWithLifecycle()
     val paletteStyleId by ThemeManager.paletteStyleId.collectAsStateWithLifecycle()
     val uiModeNight by ThemeManager.themeMode.collectAsStateWithLifecycle()
     val themeStyle by ThemeManager.themeStyle.collectAsStateWithLifecycle()
@@ -107,10 +111,29 @@ fun AppearanceSettingsPage(
 
     val scrollState = rememberLazyListState()
     LazyColumn(modifier = modifier, state = scrollState) {
+        // Skin switch sits first so M3E / M2 is the first choice on the appearance page.
+        item(key = "appearance-group-skin") {
+            AppSettingsCard {
+                PreferenceGroupHeader(title = stringResource(R.string.theme_skin_heading))
+                ThemeModeGrid(
+                    entries = listOf(
+                        stringResource(R.string.theme_skin_m3e),
+                        stringResource(R.string.theme_skin_m2),
+                    ),
+                    values = listOf(THEME_STYLE_M3E, THEME_STYLE_M2),
+                    selectedValue = themeStyle,
+                    onSelect = ThemeManager::setThemeStyle,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+        }
         item(key = "appearance-group-theme") {
             AppSettingsCard {
                 PreferenceGroupHeader(title = stringResource(R.string.appearance_group_theme))
-                ThemeCurrentPreview(themeColorSource, onOpenColors)
+                ThemeCurrentPreview(
+                    source = if (themeStyle == THEME_STYLE_M2) m2ColorSource else themeColorSource,
+                    onOpenColors = onOpenColors,
+                )
             }
         }
         // Material 2 has its own MD2 palette system; the M3 tonal palette styles do not
@@ -134,21 +157,6 @@ fun AppearanceSettingsPage(
                     }
                     Spacer(Modifier.height(8.dp))
                 }
-            }
-        }
-        item(key = "appearance-group-skin") {
-            AppSettingsCard {
-                PreferenceGroupHeader(title = stringResource(R.string.theme_skin_heading))
-                ThemeModeGrid(
-                    entries = listOf(
-                        stringResource(R.string.theme_skin_m3e),
-                        stringResource(R.string.theme_skin_m2),
-                    ),
-                    values = listOf(THEME_STYLE_M3E, THEME_STYLE_M2),
-                    selectedValue = themeStyle,
-                    onSelect = ThemeManager::setThemeStyle,
-                )
-                Spacer(Modifier.height(8.dp))
             }
         }
         item(key = "appearance-group-dark-mode") {
@@ -221,13 +229,16 @@ fun AppearanceSettingsPage(
 private fun ThemeCurrentPreview(source: String, onOpenColors: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val openLabel = stringResource(R.string.theme_choose_colors_action)
+    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
     val label = when (source) {
         ThemeManager.COLOR_SOURCE_MONET -> stringResource(R.string.theme_color_monet)
         ThemeManager.COLOR_SOURCE_CUSTOM -> stringResource(R.string.theme_color_custom)
-        else -> ThemeColorUtils.preset(source)?.let { stringResource(it.nameRes) }
-            ?: stringResource(R.string.theme_color_monet)
+        else -> (if (material2) {
+            M2ThemeColorUtils.preset(source)?.let { stringResource(it.nameRes) }
+        } else {
+            ThemeColorUtils.preset(source)?.let { stringResource(it.nameRes) }
+        }) ?: stringResource(R.string.theme_color_monet)
     }
-    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
     val shape: androidx.compose.ui.graphics.Shape = if (material2) {
         RoundedCornerShape(4.dp)
     } else {
@@ -279,7 +290,12 @@ private fun ThemeCurrentPreview(source: String, onOpenColors: () -> Unit) {
             modifier = Modifier.clearAndSetSemantics { },
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            listOf(scheme.primary, scheme.secondaryContainer, scheme.tertiaryContainer).forEach { color ->
+            val swatches = if (material2) {
+                listOf(scheme.primary, scheme.secondaryContainer)
+            } else {
+                listOf(scheme.primary, scheme.secondaryContainer, scheme.tertiaryContainer)
+            }
+            swatches.forEach { color ->
                 Box(
                     modifier = Modifier
                         .size(width = 20.dp, height = 28.dp)
@@ -299,7 +315,8 @@ private fun ThemeCurrentPreview(source: String, onOpenColors: () -> Unit) {
 
 @Composable
 fun ThemeColorsPage(modifier: Modifier = Modifier) {
-    val source by ThemeManager.colorSource.collectAsStateWithLifecycle()
+    val m3eSource by ThemeManager.colorSource.collectAsStateWithLifecycle()
+    val m2Source by ThemeManager.m2ColorSource.collectAsStateWithLifecycle()
     val customAccentHex by ThemeManager.customAccentHex.collectAsStateWithLifecycle()
     val paletteStyleId by ThemeManager.paletteStyleId.collectAsStateWithLifecycle()
     val themeStyle by ThemeManager.themeStyle.collectAsStateWithLifecycle()
@@ -307,6 +324,12 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
     val dark = LocalDarkTheme.current
     val context = LocalContext.current
     val material2 = themeStyle == THEME_STYLE_M2
+    val source = if (material2) m2Source else m3eSource
+    val onSelectSource: (String) -> Unit = if (material2) {
+        { ThemeManager.setM2ColorSource(it) }
+    } else {
+        { ThemeManager.setColorSource(it) }
+    }
     var accentError by remember { mutableStateOf(false) }
     val wallpaperScheme = if (material2) {
         rememberM2PreviewPalette(ThemeManager.COLOR_SOURCE_MONET, null, dark).scheme
@@ -322,42 +345,60 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
                 WallpaperThemeCard(
                     selected = source == ThemeManager.COLOR_SOURCE_MONET,
                     preview = wallpaperScheme,
-                    onSelect = { ThemeManager.setColorSource(ThemeManager.COLOR_SOURCE_MONET) },
+                    onSelect = { onSelectSource(ThemeManager.COLOR_SOURCE_MONET) },
                 )
             }
         }
-        listOf(
-            ThemeFamily.SWEET to R.string.theme_category_sweet,
-            ThemeFamily.NATURE to R.string.theme_category_nature,
-            ThemeFamily.DREAM to R.string.theme_category_dream,
-        ).forEach { (family, titleRes) ->
-            item(key = "heading-${family.name}") {
-                ThemeSectionHeading(stringResource(titleRes))
+        if (material2) {
+            // Material 2 offers the classic TiebaLite palette: 经典配色 + Material Design 配色
+            // as 56dp radio rows with a 28dp circular swatch, instead of M3E's pastel cards.
+            M2ThemeGroup.entries.forEach { group ->
+                item(key = "m2-heading-${group.name}") {
+                    ThemeSectionHeading(stringResource(group.titleRes))
+                }
+                item(key = "m2-list-${group.name}") {
+                    M2ThemePresetList(
+                        presets = M2ThemeColorUtils.presets.filter { it.group == group },
+                        selectedSource = source,
+                        dark = dark,
+                        onSelect = onSelectSource,
+                    )
+                }
             }
-            item(key = "grid-${family.name}") {
+        } else {
+            listOf(
+                ThemeFamily.SWEET to R.string.theme_category_sweet,
+                ThemeFamily.NATURE to R.string.theme_category_nature,
+                ThemeFamily.DREAM to R.string.theme_category_dream,
+            ).forEach { (family, titleRes) ->
+                item(key = "heading-${family.name}") {
+                    ThemeSectionHeading(stringResource(titleRes))
+                }
+                item(key = "grid-${family.name}") {
+                    ThemePresetGrid(
+                        presets = ThemeColorUtils.presets.filter { it.family == family },
+                        selectedSource = source,
+                        style = style,
+                        dark = dark,
+                        material2 = false,
+                        onSelect = onSelectSource,
+                    )
+                }
+            }
+            item(key = "heading-pride") {
+                ThemeSectionHeading(stringResource(R.string.theme_category_pride))
+            }
+            item(key = "grid-pride") {
                 ThemePresetGrid(
-                    presets = ThemeColorUtils.presets.filter { it.family == family },
+                    presets = ThemeColorUtils.presets.filter { it.family == ThemeFamily.PRIDE },
                     selectedSource = source,
                     style = style,
                     dark = dark,
-                    material2 = material2,
-                    onSelect = ThemeManager::setColorSource,
+                    material2 = false,
+                    onSelect = onSelectSource,
+                    isPride = true,
                 )
             }
-        }
-        item(key = "heading-pride") {
-            ThemeSectionHeading(stringResource(R.string.theme_category_pride))
-        }
-        item(key = "grid-pride") {
-            ThemePresetGrid(
-                presets = ThemeColorUtils.presets.filter { it.family == ThemeFamily.PRIDE },
-                selectedSource = source,
-                style = style,
-                dark = dark,
-                material2 = material2,
-                onSelect = ThemeManager::setColorSource,
-                isPride = true,
-            )
         }
         item(key = "custom") {
             Column(modifier = Modifier.padding(top = 16.dp)) {
@@ -417,7 +458,7 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
                         .selectable(
                             selected = rowSelected,
                             role = Role.RadioButton,
-                            onClick = { ThemeManager.setColorSource(ThemeManager.COLOR_SOURCE_CUSTOM) },
+                            onClick = { onSelectSource(ThemeManager.COLOR_SOURCE_CUSTOM) },
                         )
                         .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -455,6 +496,51 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
             }
         }
         item(key = "theme-colors-bottom") { NavigationBarsSpacer() }
+    }
+}
+
+/** M2 preset rows, following TiebaLite's 56dp row with a 28dp circular swatch + radio. */
+@Composable
+private fun M2ThemePresetList(
+    presets: List<M2ThemePreset>,
+    selectedSource: String,
+    dark: Boolean,
+    onSelect: (String) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        presets.forEach { preset ->
+            val selected = selectedSource == preset.id
+            val swatchColor = if (dark) Color(preset.darkSeedArgb) else Color(preset.seedArgb)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .selectable(
+                        selected = selected,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(preset.id) },
+                    )
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(swatchColor),
+                )
+                Spacer(Modifier.width(16.dp))
+                Text(
+                    text = stringResource(preset.nameRes),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                AppRadioButton(selected = selected, onClick = null)
+            }
+        }
     }
 }
 
@@ -558,11 +644,12 @@ private fun ThemeRolePreview(
     large: Boolean = false,
 ) {
     val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+    val colors = if (material2) listOf(primary, secondary) else listOf(primary, secondary, tertiary)
     Row(
         modifier = Modifier.clearAndSetSemantics { },
         horizontalArrangement = Arrangement.spacedBy(if (large) 8.dp else 5.dp),
     ) {
-        listOf(primary, secondary, tertiary).forEach { color ->
+        colors.forEach { color ->
             Box(
                 Modifier
                     .size(if (large) 38.dp else 24.dp)

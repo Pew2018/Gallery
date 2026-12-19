@@ -672,6 +672,31 @@
     <string name="viewer_detail_group_media">مدیا</string>
     <string name="time_picker_hour">ساعت</string>
     <string name="time_picker_minute">دقیقه</string>
+    <string name="m2_theme_group_oxygen">رنگ‌های کلاسیک</string>
+    <string name="m2_theme_group_material">رنگ‌های Material Design</string>
+    <string name="m2_theme_preset_oxygen_blue">آسمون آبی روشن</string>
+    <string name="m2_theme_preset_oxygen_deep_sea_blue">آبی دریای عمیق</string>
+    <string name="m2_theme_preset_oxygen_golden">نارنجی طلایی</string>
+    <string name="m2_theme_preset_oxygen_lemon_yellow">زرد لیمویی</string>
+    <string name="m2_theme_preset_oxygen_grass_green">سبز چمنی</string>
+    <string name="m2_theme_preset_oxygen_jade_green">سبز یشمی</string>
+    <string name="m2_theme_preset_oxygen_charm_purple">بنفش دلربا</string>
+    <string name="m2_theme_preset_oxygen_indigo_blue">آبی نیلی</string>
+    <string name="m2_theme_preset_oxygen_sky_blue">آبی آسمونی</string>
+    <string name="m2_theme_preset_oxygen_vigour_red">قرمز شاداب</string>
+    <string name="m2_theme_preset_oxygen_fashion_pink">صورتی مد روز</string>
+    <string name="m2_theme_preset_material_blue">آبی</string>
+    <string name="m2_theme_preset_material_teal">سبزآبی</string>
+    <string name="m2_theme_preset_material_green">سبز</string>
+    <string name="m2_theme_preset_material_red">قرمز</string>
+    <string name="m2_theme_preset_material_orange">نارنجی</string>
+    <string name="m2_theme_preset_material_purple">بنفش</string>
+    <string name="m2_theme_preset_material_cyan">فیروزه‌ای</string>
+    <string name="m2_theme_preset_material_indigo">نیلی</string>
+    <string name="m2_theme_preset_material_pink">صورتی</string>
+    <string name="m2_theme_preset_material_blue_grey">آبی‌خاکستری</string>
+    <string name="m2_theme_preset_material_deep_orange">نارنجی تیره</string>
+    <string name="m2_theme_preset_material_light_green">سبز روشن</string>
     <string-array name="ui_mode_night">
         <item>مثل سیستم</item>
         <item>روشن</item>

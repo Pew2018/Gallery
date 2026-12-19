@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import org.fossify.gallery.next.ui.settings.M2ThemeColorUtils
 import org.fossify.gallery.next.ui.settings.ThemeColorUtils
 
 const val APP_SETTINGS_SCHEMA_VERSION = 1
@@ -84,6 +85,8 @@ data class AppSettingsFile(
     val loadPriority: String = LOAD_PRIORITY_PHASE2,
     val uiModeNight: String = UI_MODE_FOLLOW_SYSTEM,
     val themeColorSource: String = THEME_SOURCE_MONET,
+    /** Material 2 color source; separate so each skin keeps its own selected theme color. */
+    val m2ThemeColorSource: String = M2ThemeColorUtils.DEFAULT_SOURCE,
     val themePaletteStyle: String = ThemeColorUtils.DEFAULT_STYLE,
     val customAccentHex: String = THEME_ACCENT_DEFAULT,
     /** Missing in files written before the M2 skin existed; those stay on M3E. */
@@ -132,6 +135,8 @@ fun AppSettingsFile.normalized(): AppSettingsFile = copy(
     loadPriority = LOAD_PRIORITY_PHASE2,
     uiModeNight = if (uiModeNight in UI_MODES) uiModeNight else UI_MODE_FOLLOW_SYSTEM,
     themeColorSource = ThemeColorUtils.restoreSavedSource(themeColorSource) ?: THEME_SOURCE_MONET,
+    m2ThemeColorSource = M2ThemeColorUtils.restoreSavedSource(m2ThemeColorSource)
+        ?: M2ThemeColorUtils.DEFAULT_SOURCE,
     themePaletteStyle = themePaletteStyle.takeIf(ThemeColorUtils::isValidPaletteStyle)
         ?: ThemeColorUtils.DEFAULT_STYLE,
     customAccentHex = ThemeColorUtils.normalizeAccentHex(customAccentHex) ?: THEME_ACCENT_DEFAULT,
@@ -163,6 +168,10 @@ class FileAppSettingsStore(
 
     fun setThemeColorSource(source: String) {
         update { it.copy(themeColorSource = source) }
+    }
+
+    fun setM2ThemeColorSource(source: String) {
+        update { it.copy(m2ThemeColorSource = source) }
     }
 
     fun setThemePaletteStyle(style: String) {

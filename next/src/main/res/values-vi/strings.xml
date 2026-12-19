@@ -672,6 +672,31 @@
     <string name="viewer_detail_group_media">Phương tiện</string>
     <string name="time_picker_hour">Giờ</string>
     <string name="time_picker_minute">Phút</string>
+    <string name="m2_theme_group_oxygen">Bảng màu cổ điển</string>
+    <string name="m2_theme_group_material">Màu Material Design</string>
+    <string name="m2_theme_preset_oxygen_blue">Xanh trời trong</string>
+    <string name="m2_theme_preset_oxygen_deep_sea_blue">Xanh biển sâu</string>
+    <string name="m2_theme_preset_oxygen_golden">Cam vàng óng</string>
+    <string name="m2_theme_preset_oxygen_lemon_yellow">Vàng chanh</string>
+    <string name="m2_theme_preset_oxygen_grass_green">Xanh cỏ</string>
+    <string name="m2_theme_preset_oxygen_jade_green">Xanh ngọc bích</string>
+    <string name="m2_theme_preset_oxygen_charm_purple">Tím quyến rũ</string>
+    <string name="m2_theme_preset_oxygen_indigo_blue">Xanh chàm</string>
+    <string name="m2_theme_preset_oxygen_sky_blue">Xanh da trời</string>
+    <string name="m2_theme_preset_oxygen_vigour_red">Đỏ rực rỡ</string>
+    <string name="m2_theme_preset_oxygen_fashion_pink">Hồng thời trang</string>
+    <string name="m2_theme_preset_material_blue">Xanh dương</string>
+    <string name="m2_theme_preset_material_teal">Xanh mòng két</string>
+    <string name="m2_theme_preset_material_green">Xanh lá</string>
+    <string name="m2_theme_preset_material_red">Đỏ</string>
+    <string name="m2_theme_preset_material_orange">Cam</string>
+    <string name="m2_theme_preset_material_purple">Tím</string>
+    <string name="m2_theme_preset_material_cyan">Xanh lơ</string>
+    <string name="m2_theme_preset_material_indigo">Chàm</string>
+    <string name="m2_theme_preset_material_pink">Hồng</string>
+    <string name="m2_theme_preset_material_blue_grey">Xám xanh</string>
+    <string name="m2_theme_preset_material_deep_orange">Cam đậm</string>
+    <string name="m2_theme_preset_material_light_green">Xanh lá nhạt</string>
     <string-array name="ui_mode_night">
         <item>Theo hệ thống</item>
         <item>Sáng</item>

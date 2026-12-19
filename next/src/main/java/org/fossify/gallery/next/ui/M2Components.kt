@@ -84,7 +84,7 @@ fun M2FixedTabRow(
                 val selected = index == selectedIndex
                 val contentColor = when {
                     !enabled -> colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
-                    selected -> colors.primary
+                    selected -> colors.secondary
                     else -> colors.onSurface.copy(alpha = M2Tokens.EmphasisMedium)
                 }
                 Box(
@@ -124,7 +124,7 @@ fun M2FixedTabRow(
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .height(2.dp)
-                            .background(if (selected) colors.primary else Color.Transparent),
+                            .background(if (selected) colors.secondary else Color.Transparent),
                     )
                 }
             }
@@ -234,7 +234,7 @@ fun M2RadioRow(
             onClick = null,
             enabled = enabled,
             colors = M2RadioButtonDefaults.colors(
-                selectedColor = colors.primary,
+                selectedColor = colors.secondary,
                 unselectedColor = colors.onSurface.copy(alpha = M2Tokens.EmphasisMedium),
                 disabledColor = colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled),
             ),

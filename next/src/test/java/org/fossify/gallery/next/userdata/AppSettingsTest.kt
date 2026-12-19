@@ -113,6 +113,7 @@ class AppSettingsTest {
         assertEquals(DateFormatStyle.Ymd, store.state.value.resolvedDateFormat())
         assertEquals(UI_MODE_FOLLOW_SYSTEM, store.state.value.uiModeNight)
         assertEquals(THEME_SOURCE_MONET, store.state.value.themeColorSource)
+        assertEquals("m2_material_blue", store.state.value.m2ThemeColorSource)
         assertEquals("expressive", store.state.value.themePaletteStyle)
         assertEquals(THEME_ACCENT_DEFAULT, store.state.value.customAccentHex)
         store.setDateFormat(DateFormatStyle.Mdy)
@@ -212,6 +213,32 @@ class AppSettingsTest {
         assertEquals(THEME_STYLE_M3E, fallback.state.value.themeStyle)
         fallback.setThemeStyle("garbage")
         assertEquals(THEME_STYLE_M3E, fallback.state.value.themeStyle)
+    }
+
+    @Test
+    fun m2ThemeColorSourceDefaultsNormalizesAndPersists() {
+        val dir = temp.newFolder("userdata-m2-color")
+        File(dir, APP_SETTINGS_FILE_NAME).writeText("""{"schemaVersion":1}""")
+        assertEquals("m2_material_blue", FileAppSettingsStore(dir).state.value.m2ThemeColorSource)
+
+        val store = FileAppSettingsStore(dir)
+        store.setM2ThemeColorSource("m2_oxygen_blue")
+        assertEquals("m2_oxygen_blue", FileAppSettingsStore(dir).state.value.m2ThemeColorSource)
+        store.setM2ThemeColorSource("custom")
+        assertEquals("custom", FileAppSettingsStore(dir).state.value.m2ThemeColorSource)
+        store.setM2ThemeColorSource("monet")
+        assertEquals("monet", FileAppSettingsStore(dir).state.value.m2ThemeColorSource)
+        // M3E preset ids and retired ids are not valid M2 sources.
+        store.setM2ThemeColorSource("strawberry_cream")
+        assertEquals("m2_material_blue", store.state.value.m2ThemeColorSource)
+        store.setM2ThemeColorSource("material_purple")
+        assertEquals("m2_material_blue", store.state.value.m2ThemeColorSource)
+
+        File(dir, APP_SETTINGS_FILE_NAME).writeText(
+            """{"schemaVersion":1,"m2ThemeColorSource":"not_a_source"}""",
+        )
+        val fallback = FileAppSettingsStore(dir)
+        assertEquals("m2_material_blue", fallback.state.value.m2ThemeColorSource)
     }
 
     @Test

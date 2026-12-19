@@ -653,3 +653,28 @@ viewer_detail_group_time	查看器	时间	Time	時間	Thời gian	Время	ز�
 viewer_detail_group_media	查看器	媒体	Media	媒體	Phương tiện	Медиа	رسانه	الوسائط	Media	মিডিয়া	مدیا
 time_picker_hour	操作与删除	时	Hour	時	Giờ	Час	ساعت	الساعة	Saat	ঘণ্টা	ساعت
 time_picker_minute	操作与删除	分	Minute	分	Phút	Минута	دقیقه	الدقيقة	Dəqiqə	মিনিট	دقیقه
+m2_theme_group_oxygen	外观与主题	经典配色	Classic colors	經典配色	Bảng màu cổ điển	Классические цвета	رنگ‌های کلاسیک	ألوان كلاسيكية	Klassik rənglər	ক্লাসিক রং	رنگ‌های کلاسیک
+m2_theme_group_material	外观与主题	Material Design 配色	Material Design colors	Material Design 配色	Màu Material Design	Цвета Material Design	رنگ‌های Material Design	ألوان Material Design	Material Design rəngləri	Material Design রং	رنگ‌های Material Design
+m2_theme_preset_oxygen_blue	外观与主题	晴空蓝	Clear Sky Blue	晴空藍	Xanh trời trong	Ясное небо	آسمان آبی	أزرق السماء الصافية	Açıq səma mavisi	পরিষ্কার আকাশ নীল	آسمون آبی روشن
+m2_theme_preset_oxygen_deep_sea_blue	外观与主题	深海蓝	Deep Sea Blue	深海藍	Xanh biển sâu	Глубокий синий	آبی دریای عمیق	أزرق أعماق البحر	Dərin dəniz mavisi	গভীর সমুদ্র নীল	آبی دریای عمیق
+m2_theme_preset_oxygen_golden	外观与主题	流金橙	Golden Orange	流金橙	Cam vàng óng	Золотисто-оранжевый	نارنجی طلایی	برتقالي ذهبي	Qızılı narıncı	সোনালি কমলা	نارنجی طلایی
+m2_theme_preset_oxygen_lemon_yellow	外观与主题	柠檬黄	Lemon Yellow	檸檬黃	Vàng chanh	Лимонно-жёлтый	زرد لیمویی	أصفر ليموني	Limon sarısı	লেবু হলুদ	زرد لیمویی
+m2_theme_preset_oxygen_grass_green	外观与主题	青草绿	Grass Green	青草綠	Xanh cỏ	Травяной зелёный	سبز چمنی	أخضر عشبي	Çəmən yaşılı	ঘাস সবুজ	سبز چمنی
+m2_theme_preset_oxygen_jade_green	外观与主题	碧玉绿	Jade Green	碧玉綠	Xanh ngọc bích	Изумрудно-зелёный	سبز یشمی	أخضر يشمي	Yəşim yaşılı	জেড সবুজ	سبز یشمی
+m2_theme_preset_oxygen_charm_purple	外观与主题	魅力紫	Charm Purple	魅力紫	Tím quyến rũ	Очаровательный фиолетовый	بنفش دلربا	بنفسجي ساحر	Cazibəli bənövşəyi	আকর্ষণীয় বেগুনি	بنفش دلربا
+m2_theme_preset_oxygen_indigo_blue	外观与主题	靛青蓝	Indigo Blue	靛青藍	Xanh chàm	Индиго	آبی نیلی	أزرق نيلي	İndiqo mavisi	ইন্ডিগো নীল	آبی نیلی
+m2_theme_preset_oxygen_sky_blue	外观与主题	天空蓝	Sky Blue	天空藍	Xanh da trời	Небесно-голубой	آبی آسمانی	أزرق سماوي	Səma mavisi	আকাশি নীল	آبی آسمونی
+m2_theme_preset_oxygen_vigour_red	外观与主题	活力红	Vivid Red	活力紅	Đỏ rực rỡ	Ярко-красный	قرمز پرانرژی	أحمر نابض بالحياة	Canlı qırmızı	প্রাণবন্ত লাল	قرمز شاداب
+m2_theme_preset_oxygen_fashion_pink	外观与主题	时尚粉	Fashion Pink	時尚粉	Hồng thời trang	Розовый фэшн	صورتی مد روز	وردي عصري	Dəbli çəhrayı	ফ্যাশন গোলাপি	صورتی مد روز
+m2_theme_preset_material_blue	外观与主题	蓝	Blue	藍	Xanh dương	Синий	آبی	أزرق	Mavi	নীল	آبی
+m2_theme_preset_material_teal	外观与主题	青绿	Teal	青綠	Xanh mòng két	Бирюзовый	سبزآبی	أزرق مخضر	Tünd firuzəyi	টিল	سبزآبی
+m2_theme_preset_material_green	外观与主题	绿	Green	綠	Xanh lá	Зелёный	سبز	أخضر	Yaşıl	সবুজ	سبز
+m2_theme_preset_material_red	外观与主题	红	Red	紅	Đỏ	Красный	قرمز	أحمر	Qırmızı	লাল	قرمز
+m2_theme_preset_material_orange	外观与主题	橙	Orange	橙	Cam	Оранжевый	نارنجی	برتقالي	Narıncı	কমলা	نارنجی
+m2_theme_preset_material_purple	外观与主题	紫	Purple	紫	Tím	Фиолетовый	بنفش	بنفسجي	Bənövşəyi	বেগুনি	بنفش
+m2_theme_preset_material_cyan	外观与主题	青	Cyan	青	Xanh lơ	Голубой	فیروزه‌ای	سماوي	Firuzəyi	সায়ান	فیروزه‌ای
+m2_theme_preset_material_indigo	外观与主题	靛蓝	Indigo	靛藍	Chàm	Индиго	نیلی	نيلي	İndiqo	ইন্ডিগো	نیلی
+m2_theme_preset_material_pink	外观与主题	粉	Pink	粉	Hồng	Розовый	صورتی	وردي	Çəhrayı	গোলাপি	صورتی
+m2_theme_preset_material_blue_grey	外观与主题	蓝灰	Blue Grey	藍灰	Xám xanh	Сине-серый	آبی‌خاکستری	أزرق رمادي	Mavi-boz	নীল-ধূসর	آبی‌خاکستری
+m2_theme_preset_material_deep_orange	外观与主题	深橙	Deep Orange	深橙	Cam đậm	Тёмно-оранжевый	نارنجی تیره	برتقالي داكن	Tünd narıncı	গাঢ় কমলা	نارنجی تیره
+m2_theme_preset_material_light_green	外观与主题	浅绿	Light Green	淺綠	Xanh lá nhạt	Светло-зелёный	سبز روشن	أخضر فاتح	Açıq yaşıl	হালকা সবুজ	سبز روشن

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -64,7 +65,7 @@ fun AppAlertDialog(
             M2Surface(
                 modifier = modifier
                     .fillMaxWidth()
-                    .widthIn(min = 280.dp, max = 560.dp),
+                    .widthIn(min = 280.dp, max = M2Tokens.DialogMaxWidth),
                 shape = RoundedCornerShape(M2Tokens.Corner),
                 color = background,
                 elevation = 24.dp,
@@ -72,18 +73,31 @@ fun AppAlertDialog(
                 // Dialogs opened from a top bar action inherit that slot's content alpha;
                 // reset the content locals at the dialog root like the other M2 layers.
                 M2LayerLocals {
-                    Column(modifier = Modifier.fillMaxWidth()) {
+                    // Classic MD2 dialog metrics reused from TiebaLite's Compose Dialog:
+                    // 24dp outer vertical padding, 24dp horizontal content padding, 16dp
+                    // between title/content/buttons, right-aligned action row.
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = M2Tokens.DialogPadding),
+                    ) {
                         if (hasBodyContent) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 24.dp, end = 24.dp, top = 24.dp),
+                                    .padding(horizontal = M2Tokens.DialogPadding),
                             ) {
                                 if (icon != null) {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(bottom = if (title != null) 16.dp else 0.dp),
+                                            .padding(
+                                                bottom = if (title != null) {
+                                                    M2Tokens.DialogSpacing
+                                                } else {
+                                                    0.dp
+                                                },
+                                            ),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         CompositionLocalProvider(
@@ -105,11 +119,17 @@ fun AppAlertDialog(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(top = if (title != null) 16.dp else 0.dp),
+                                            .padding(
+                                                top = if (title != null) {
+                                                    M2Tokens.DialogSpacing
+                                                } else {
+                                                    0.dp
+                                                },
+                                            ),
                                     ) {
                                         CompositionLocalProvider(
                                             LocalContentColor provides highEmphasis,
-                                            LocalTextStyle provides m2.typography.body2,
+                                            LocalTextStyle provides m2.typography.body1,
                                         ) {
                                             text()
                                         }
@@ -117,17 +137,19 @@ fun AppAlertDialog(
                                 }
                             }
                         }
-                        // MD2 actions: dismiss on the left, confirm on the right, 8dp apart,
-                        // 8dp from the bottom/right edges; wraps on narrow screens or long
-                        // translations instead of clipping.
+                        // MD2 actions: dismiss on the left, confirm on the right, inside the
+                        // 24dp keyline; wraps on narrow screens or long translations.
                         FlowRow(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    start = 8.dp,
-                                    end = 8.dp,
-                                    top = if (hasBodyContent) 20.dp else 8.dp,
-                                    bottom = 8.dp,
+                                    start = M2Tokens.DialogPadding,
+                                    end = M2Tokens.DialogPadding,
+                                    top = if (hasBodyContent) {
+                                        M2Tokens.DialogSpacing
+                                    } else {
+                                        0.dp
+                                    },
                                 ),
                             horizontalArrangement = Arrangement.spacedBy(
                                 space = 8.dp,
@@ -173,6 +195,15 @@ fun AppDialogButton(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
+        contentPadding = PaddingValues(
+            horizontal = M2Tokens.DialogButtonHorizontalPadding,
+            vertical = M2Tokens.DialogButtonVerticalPadding,
+        ),
+        shape = if (LocalThemeStyle.current == ThemeStyle.Material2) {
+            RoundedCornerShape(M2Tokens.DialogButtonCorner)
+        } else {
+            null
+        },
         content = content,
     )
 }
