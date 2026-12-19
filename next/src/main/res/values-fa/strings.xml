@@ -663,6 +663,10 @@
     <string name="viewer_frame_previous">فریم قبلی</string>
     <string name="viewer_frame_unwritable">نوشتن در این پوشه ممکن نیست</string>
     <string name="viewer_frame_wrong_size">خروجی فریم با وضوح اصلی ممکن نشد</string>
+    <string name="theme_skin_heading">سبک ظاهری</string>
+    <string name="theme_skin_m3e">Material 3 Expressive</string>
+    <string name="theme_skin_m2">Material 2</string>
+    <string name="theme_skin_m2_summary">Material 2 ظاهر قلم، دکمه‌ها، کلیدها، لغزنده‌ها، فیلدهای ورودی، ردیف‌های تنظیمات، نوار بالا، منوها، نوار پایین، پنجره‌ها، نوار اعلان و برگه‌ها را عوض می‌کند و برگه‌ها حرکت M2 می‌گیرند؛ انتخاب چندتایی، شبکه، ناوبری و نوار کشیدن همان‌طور می‌مانند.</string>
     <string-array name="ui_mode_night">
         <item>مثل سیستم</item>
         <item>روشن</item>

@@ -54,7 +54,6 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -343,7 +342,7 @@ fun FolderListHome(
                 )
             }
             }
-            if (bar == AlbumBarMode.Title) TopAppBar(
+            if (bar == AlbumBarMode.Title) AppTopBar(
                 windowInsets = AlbumBarInsets,
                 title = {
                     Text(
@@ -631,7 +630,7 @@ fun FolderListHome(
     albumDeleteSelected?.let { paths ->
         val count = paths.size
         val unlock = deleteUnlockSession()
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { albumDeleteSelected = null },
             title = { Text(text = stringResource(R.string.action_delete_confirm_title)) },
             text = {
@@ -650,7 +649,7 @@ fun FolderListHome(
                 }
             },
             confirmButton = {
-                TextButton(
+                AppDialogButton(
                     onClick = {
                         val run = {
                             albumDeleteSelected = null
@@ -675,7 +674,7 @@ fun FolderListHome(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { albumDeleteSelected = null }) {
+                AppDialogButton(onClick = { albumDeleteSelected = null }) {
                     Text(text = stringResource(R.string.album_cancel))
                 }
             },
@@ -684,7 +683,7 @@ fun FolderListHome(
 
     pendingDeleteAlbum?.let { album ->
         val unlock = deleteUnlockSession()
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { pendingDeleteAlbum = null },
             title = { Text(text = stringResource(R.string.album_delete_confirm_title)) },
             text = {
@@ -697,7 +696,7 @@ fun FolderListHome(
                 }
             },
             confirmButton = {
-                TextButton(
+                AppDialogButton(
                     onClick = {
                         val run = {
                             val target = album
@@ -725,7 +724,7 @@ fun FolderListHome(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDeleteAlbum = null }) {
+                AppDialogButton(onClick = { pendingDeleteAlbum = null }) {
                     Text(text = stringResource(R.string.album_cancel))
                 }
             },
@@ -735,7 +734,7 @@ fun FolderListHome(
     val destAlbum = folderDestAlbum
     val destAction = folderDestAction
     if (destAlbum != null && destAction != null) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = {
                 folderDestAlbum = null
                 folderDestAction = null
@@ -748,7 +747,7 @@ fun FolderListHome(
                 )
             },
             text = {
-                OutlinedTextField(
+                AppOutlinedTextField(
                     value = folderDestPath,
                     onValueChange = { folderDestPath = it },
                     label = { Text(text = stringResource(R.string.album_folder_dest_hint)) },
@@ -757,10 +756,10 @@ fun FolderListHome(
                 )
             },
             confirmButton = {
-                TextButton(
+                AppDialogButton(
                     onClick = {
                         val target = folderDestPath.trim()
-                        if (target.isEmpty()) return@TextButton
+                        if (target.isEmpty()) return@AppDialogButton
                         if (destAction == "copy") onCopyAlbum(destAlbum, target) else onMoveAlbum(destAlbum, target)
                         folderDestAlbum = null
                         folderDestAction = null
@@ -770,7 +769,7 @@ fun FolderListHome(
                 }
             },
             dismissButton = {
-                TextButton(
+                AppDialogButton(
                     onClick = {
                         folderDestAlbum = null
                         folderDestAction = null
@@ -784,7 +783,7 @@ fun FolderListHome(
 
     propertiesAlbum?.let { album ->
         val props = folderProperties(album)
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { propertiesAlbum = null },
             title = { Text(text = stringResource(R.string.album_properties)) },
             text = {
@@ -807,7 +806,7 @@ fun FolderListHome(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { propertiesAlbum = null }) {
+                AppDialogButton(onClick = { propertiesAlbum = null }) {
                     Text(text = stringResource(R.string.album_cancel))
                 }
             },
@@ -969,7 +968,7 @@ private fun EmptyFolders(
                     text = stringResource(R.string.folders_empty_need_all_files),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                TextButton(onClick = onOpenAllFilesSettings) {
+                AppTextButton(onClick = onOpenAllFilesSettings) {
                     Text(text = stringResource(R.string.access_open_all_files))
                 }
                 if (allFilesSettingsUnavailable) {

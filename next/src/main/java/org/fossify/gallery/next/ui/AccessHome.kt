@@ -541,7 +541,7 @@ private fun AccessExplanation(
                 )
             }
             Spacer(modifier = Modifier.height(16.dp))
-            Button(
+            AppButton(
                 onClick = onRequestMedia,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -557,7 +557,7 @@ private fun AccessExplanation(
             }
             if (sdkInt >= 30) {
                 Spacer(modifier = Modifier.height(8.dp))
-                TextButton(
+                AppTextButton(
                     onClick = onOpenAllFilesSettings,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -577,7 +577,7 @@ private fun AccessExplanation(
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                TextButton(
+                AppTextButton(
                     onClick = onOpenAppSettings,
                     modifier = Modifier.fillMaxWidth(),
                 ) {

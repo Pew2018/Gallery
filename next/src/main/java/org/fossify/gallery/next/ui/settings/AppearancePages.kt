@@ -57,6 +57,8 @@ import org.fossify.gallery.next.userdata.DATE_FORMAT_SYSTEM
 import org.fossify.gallery.next.userdata.DATE_FORMAT_YMD
 import org.fossify.gallery.next.userdata.DateFormatStyle
 import org.fossify.gallery.next.userdata.MediaBackgroundMode
+import org.fossify.gallery.next.userdata.THEME_STYLE_M2
+import org.fossify.gallery.next.userdata.THEME_STYLE_M3E
 import org.fossify.gallery.next.userdata.mediaBackgroundModeOf
 
 @Composable
@@ -75,6 +77,7 @@ fun AppearanceSettingsPage(
     val themeColorSource by ThemeManager.colorSource.collectAsStateWithLifecycle()
     val paletteStyleId by ThemeManager.paletteStyleId.collectAsStateWithLifecycle()
     val uiModeNight by ThemeManager.themeMode.collectAsStateWithLifecycle()
+    val themeStyle by ThemeManager.themeStyle.collectAsStateWithLifecycle()
 
     val languageValues = stringArrayResource(R.array.language_select_value).toList()
     val followSystemLabel = stringResource(R.string.settings_language_system)
@@ -122,6 +125,27 @@ fun AppearanceSettingsPage(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                 }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+        item(key = "appearance-group-skin") {
+            AppSettingsCard {
+                PreferenceGroupHeader(title = stringResource(R.string.theme_skin_heading))
+                ThemeModeGrid(
+                    entries = listOf(
+                        stringResource(R.string.theme_skin_m3e),
+                        stringResource(R.string.theme_skin_m2),
+                    ),
+                    values = listOf(THEME_STYLE_M3E, THEME_STYLE_M2),
+                    selectedValue = themeStyle,
+                    onSelect = ThemeManager::setThemeStyle,
+                )
+                Text(
+                    text = stringResource(R.string.theme_skin_m2_summary),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
                 Spacer(Modifier.height(8.dp))
             }
         }

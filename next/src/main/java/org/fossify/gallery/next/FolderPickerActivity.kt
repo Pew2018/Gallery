@@ -93,6 +93,12 @@ import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.media.extensionOf
 import org.fossify.gallery.next.ui.floatingNavBottomInset
 import java.io.File
+import org.fossify.gallery.next.ui.AppButton
+import org.fossify.gallery.next.ui.AppCheckbox
+import org.fossify.gallery.next.ui.AppTextButton
+import org.fossify.gallery.next.ui.AppOutlinedTextField
+import org.fossify.gallery.next.ui.AppTopBar
+import org.fossify.gallery.next.ui.AppLinearProgressIndicator
 
 /**
  * Full-screen folder/file picker (D057).
@@ -209,8 +215,8 @@ private fun PickerScreen(
                 .fillMaxSize()
                 .statusBarsPadding(),
         ) {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+            AppTopBar(
+                containerColor = MaterialTheme.colorScheme.surface,
                 navigationIcon = {
                     IconButton(onClick = onCancel) {
                         Icon(
@@ -242,7 +248,7 @@ private fun PickerScreen(
                 },
             )
             if (pathInputOpen) {
-                OutlinedTextField(
+                AppOutlinedTextField(
                     value = pathText,
                     onValueChange = { pathText = it },
                     label = { Text(text = stringResource(R.string.picker_path_input)) },
@@ -258,10 +264,10 @@ private fun PickerScreen(
                         .padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    TextButton(onClick = { pathInputOpen = false }) {
+                    AppTextButton(onClick = { pathInputOpen = false }) {
                         Text(text = stringResource(R.string.album_cancel))
                     }
-                    TextButton(
+                    AppTextButton(
                         onClick = {
                             val typed = runCatching { normalizeAbsolutePath(pathText.trim()) }.getOrNull()
                             if (typed == null || !File(typed).isDirectory) {
@@ -285,7 +291,7 @@ private fun PickerScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 )
-                TextButton(
+                AppTextButton(
                     onClick = { state = state.copy(chosenFolders = emptyList(), chosenFiles = emptyList(), error = null) },
                     modifier = Modifier.padding(horizontal = 8.dp),
                 ) {
@@ -301,7 +307,7 @@ private fun PickerScreen(
                 )
             }
             if (loading) {
-                LinearProgressIndicator(
+                AppLinearProgressIndicator(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
@@ -353,7 +359,7 @@ private fun PickerScreen(
                                     .padding(horizontal = 16.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                OutlinedTextField(
+                                AppOutlinedTextField(
                                     value = newFolderText,
                                     onValueChange = {
                                         newFolderText = it
@@ -368,7 +374,7 @@ private fun PickerScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                TextButton(
+                                AppTextButton(
                                     onClick = {
                                         when (val result = createFolder(state.cursor, newFolderText)) {
                                             is CreateFolderResult.Created -> {
@@ -444,7 +450,7 @@ private fun BreadcrumbBar(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                TextButton(onClick = { onGo(path) }) {
+                AppTextButton(onClick = { onGo(path) }) {
                     Text(
                         text = if (path == root) path.substringAfterLast('/').ifEmpty { path } else path.substringAfterLast('/'),
                         maxLines = 1,
@@ -452,7 +458,7 @@ private fun BreadcrumbBar(
                 }
             }
         }
-        TextButton(onClick = onInputPath) {
+        AppTextButton(onClick = onInputPath) {
             Text(text = stringResource(R.string.picker_path_input))
         }
     }
@@ -485,7 +491,7 @@ private fun PickerRow(
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+        AppCheckbox(checked = checked, onCheckedChange = null, enabled = enabled)
         Spacer(modifier = Modifier.width(12.dp))
         Icon(
             imageVector = if (entry.isFolder) Icons.Filled.Folder else Icons.Filled.InsertDriveFile,
@@ -562,7 +568,7 @@ private fun PickerActionBar(
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onNewFolder) {
+                AppTextButton(onClick = onNewFolder) {
                     Icon(
                         imageVector = Icons.Filled.CreateNewFolder,
                         contentDescription = null,
@@ -572,7 +578,7 @@ private fun PickerActionBar(
                     Text(text = stringResource(R.string.picker_new_folder))
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                Button(
+                AppButton(
                     onClick = onConfirm,
                     enabled = confirm.enabled,
                     modifier = Modifier.heightIn(min = 48.dp),

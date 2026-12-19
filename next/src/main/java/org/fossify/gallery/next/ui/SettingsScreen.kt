@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Checkbox
@@ -409,7 +408,7 @@ private fun BrowseSettingsPage(
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(
+                        AppCheckbox(
                             checked = checked,
                             onCheckedChange = { enabled ->
                                 onNavSlots(toggleNavSlot(navSlots, slot, enabled))
@@ -619,16 +618,7 @@ private fun OrientationPicker(
         ViewerOrientationMode.AspectRatio to stringResource(R.string.settings_viewer_orient_aspect),
     )
     val fixedLabel = stringResource(R.string.settings_viewer_orient_fixed)
-    // D052: all four colours are explicit. The old call only set the containers, so the
-    // checked label fell back to a default content role that rendered at 1.15:1 on the
-    // checked container — visible in the report as white-on-peach. The selected state also
-    // carries a check mark, so it no longer depends on colour alone.
-    val optionColors = ToggleButtonDefaults.colors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-        checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-    )
+    // The selected state carries a check mark, so it does not rest on colour alone (D052).
     @Composable
     fun OptionLabel(label: String, checked: Boolean) {
         Row(
@@ -655,26 +645,25 @@ private fun OrientationPicker(
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .selectableGroup(),
-        verticalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        verticalArrangement = Arrangement.spacedBy(appConnectedButtonSpacing()),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+            horizontalArrangement = Arrangement.spacedBy(appConnectedButtonSpacing()),
         ) {
             primaryOptions.take(2).forEachIndexed { index, (option, label) ->
                 val checked = mode == option
-                ToggleButton(
+                AppToggleButton(
                     checked = checked,
                     onCheckedChange = { if (it) onMode(option) },
                     modifier = Modifier
                         .weight(1f)
                         .semantics { role = Role.RadioButton },
-                    shapes = if (index == 0) {
-                        ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    position = if (index == 0) {
+                        ConnectedButtonPosition.Leading
                     } else {
-                        ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        ConnectedButtonPosition.Trailing
                     },
-                    colors = optionColors,
                 ) {
                     OptionLabel(label = label, checked = checked)
                 }
@@ -682,21 +671,20 @@ private fun OrientationPicker(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+            horizontalArrangement = Arrangement.spacedBy(appConnectedButtonSpacing()),
         ) {
             val aspect = primaryOptions[2]
-            ToggleButton(
+            AppToggleButton(
                 checked = mode == aspect.first,
                 onCheckedChange = { if (it) onMode(aspect.first) },
                 modifier = Modifier
                     .weight(1f)
                     .semantics { role = Role.RadioButton },
-                shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-                colors = optionColors,
+                position = ConnectedButtonPosition.Leading,
             ) {
                 OptionLabel(label = aspect.second, checked = mode == aspect.first)
             }
-            ToggleButton(
+            AppToggleButton(
                 checked = fixedSelected,
                 onCheckedChange = {
                     if (it) {
@@ -708,8 +696,7 @@ private fun OrientationPicker(
                 modifier = Modifier
                     .weight(1f)
                     .semantics { role = Role.RadioButton },
-                shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                colors = optionColors,
+                position = ConnectedButtonPosition.Trailing,
             ) {
                 OptionLabel(label = fixedLabel, checked = fixedSelected)
             }
@@ -750,7 +737,7 @@ private fun SettingsRadioRow(label: String, selected: Boolean, onClick: () -> Un
             .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = null)
+        AppRadioButton(selected = selected, onClick = null)
         Text(
             text = label,
             style = MaterialTheme.typography.bodyLarge,
@@ -822,10 +809,10 @@ private fun DataSettingsPage(
                 Column(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
-                    Button(onClick = onExportAll, modifier = Modifier.fillMaxWidth()) {
+                    AppButton(onClick = onExportAll, modifier = Modifier.fillMaxWidth()) {
                         Text(text = stringResource(R.string.settings_export_all))
                     }
-                    FilledTonalButton(
+                    AppFilledTonalButton(
                         onClick = { showExportKinds = true },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -833,7 +820,7 @@ private fun DataSettingsPage(
                     ) {
                         Text(text = stringResource(R.string.settings_export_pick))
                     }
-                    FilledTonalButton(
+                    AppFilledTonalButton(
                         onClick = { showImportKinds = true },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -841,7 +828,7 @@ private fun DataSettingsPage(
                     ) {
                         Text(text = stringResource(R.string.settings_import_pick))
                     }
-                    OutlinedButton(
+                    AppOutlinedButton(
                         onClick = onImport,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -862,7 +849,7 @@ private fun DataSettingsPage(
         item(key = "data-cache") {
             AppSettingsCard {
                 PreferenceGroupHeader(title = stringResource(R.string.settings_section_cache))
-                OutlinedButton(
+                AppOutlinedButton(
                     onClick = onClearThumbs,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -887,7 +874,7 @@ private fun DataSettingsPage(
                     checked = diagnosticsEnabled,
                     onCheckedChange = onDiagnosticsEnabled,
                 )
-                TextButton(
+                AppTextButton(
                     onClick = onExportDiagnostics,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -907,13 +894,13 @@ private fun TransferCategoryDialog(
     onPick: (TransferPickCategory) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = title) },
         text = {
             Column {
                 TransferPickCategory.entries.forEach { category ->
-                    TextButton(
+                    AppDialogButton(
                         onClick = { onPick(category) },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -924,7 +911,7 @@ private fun TransferCategoryDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            AppDialogButton(onClick = onDismiss) {
                 Text(text = stringResource(R.string.action_cancel))
             }
         },
@@ -950,7 +937,7 @@ private fun RestorePreviewDialog(
 ) {
     var selected by remember(preview) { mutableStateOf(preview.kinds) }
     val rows = TransferKind.entries.filter { it in preview.kinds || it in preview.unreadable }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.settings_restore_title)) },
         text = {
@@ -971,7 +958,7 @@ private fun RestorePreviewDialog(
                             },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(
+                        AppCheckbox(
                             checked = kind in selected && readable,
                             onCheckedChange = null,
                             enabled = readable,
@@ -989,7 +976,7 @@ private fun RestorePreviewDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            AppDialogButton(
                 onClick = { onConfirm(selected) },
                 enabled = selected.isNotEmpty(),
             ) {
@@ -997,7 +984,7 @@ private fun RestorePreviewDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            AppDialogButton(onClick = onDismiss) {
                 Text(text = stringResource(R.string.album_cancel))
             }
         },

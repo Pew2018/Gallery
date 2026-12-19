@@ -663,6 +663,10 @@
     <string name="viewer_frame_previous">Khung trước</string>
     <string name="viewer_frame_unwritable">Không ghi được vào thư mục này</string>
     <string name="viewer_frame_wrong_size">Không xuất được khung ở độ phân giải gốc</string>
+    <string name="theme_skin_heading">Kiểu giao diện</string>
+    <string name="theme_skin_m3e">Material 3 Expressive</string>
+    <string name="theme_skin_m2">Material 2</string>
+    <string name="theme_skin_m2_summary">Material 2 đổi giao diện chữ, nút, công tắc, thanh trượt, ô nhập, hàng cài đặt, thanh trên, menu, thanh dưới, hộp thoại, thanh thông báo và bảng trượt, đồng thời dùng chuyển động M2 cho bảng trượt; chọn nhiều, lưới, điều hướng và thanh kéo giữ nguyên.</string>
     <string-array name="ui_mode_night">
         <item>Theo hệ thống</item>
         <item>Sáng</item>

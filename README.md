@@ -57,7 +57,7 @@ Biometrics always keep a PIN or pattern as a backup. An unlock lasts until you l
 
 ## Look and language
 
-**Settings → Appearance** covers light or dark mode, theme color, color style, language, and date format. Theme color can follow the wallpaper, use a preset, or take a custom color you enter.
+**Settings → Appearance** covers light or dark mode, theme color, color style, theme style, language, and date format. Theme color can follow the wallpaper, use a preset, or take a custom color you enter. Theme style offers Material 3 Expressive (default) or a Material 2 skin for the type, buttons, switches, sliders, text fields, settings rows, top bars, menus, bottom bar, dialogs, snackbar, and bottom sheets.
 
 ## Home screen and other apps
 

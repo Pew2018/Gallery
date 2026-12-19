@@ -102,7 +102,6 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -804,7 +803,7 @@ fun ContentGridScreen(
             )
             }
             if (bar == GridBarMode.Title) {
-            TopAppBar(
+            AppTopBar(
                 windowInsets = GridBarInsets,
                 navigationIcon = {
                     if (onNavigateUp != null) {
@@ -1410,7 +1409,7 @@ fun ContentGridScreen(
             }
             if (unlock == null) run() else unlock.primary(run)
         }
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { deleteSurface = DeleteSurface.None },
             title = {
                 Text(
@@ -1452,7 +1451,7 @@ fun ContentGridScreen(
             // The recoverable action holds the trailing edge.
             confirmButton = {
                 if (singleConfirm) {
-                    TextButton(
+                    AppDialogButton(
                         onClick = {
                             commit(if (recycleOnly) DeleteCommit.ToRecycle else DeleteCommit.Permanent)
                         },
@@ -1469,7 +1468,7 @@ fun ContentGridScreen(
                     }
                 } else if (unlock != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(
+                        AppDialogButton(
                             onClick = { commit(DeleteCommit.Permanent) },
                             enabled = unlock.buttonEnabled,
                         ) {
@@ -1478,7 +1477,7 @@ fun ContentGridScreen(
                                 color = MaterialTheme.colorScheme.error,
                             )
                         }
-                        TextButton(
+                        AppDialogButton(
                             onClick = { commit(DeleteCommit.ToRecycle) },
                             enabled = unlock.buttonEnabled,
                         ) {
@@ -1487,7 +1486,7 @@ fun ContentGridScreen(
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(
+                        AppDialogButton(
                             onClick = { deleteSurface = DeleteSurface.Permanent },
                         ) {
                             Text(
@@ -1495,7 +1494,7 @@ fun ContentGridScreen(
                                 color = MaterialTheme.colorScheme.error,
                             )
                         }
-                        TextButton(
+                        AppDialogButton(
                             onClick = { commit(DeleteCommit.ToRecycle) },
                         ) {
                             Text(text = stringResource(R.string.action_delete_to_recycle))
@@ -1505,7 +1504,7 @@ fun ContentGridScreen(
             },
             dismissButton = if (permanentStep || recycleOnly) {
                 {
-                    TextButton(onClick = { deleteSurface = DeleteSurface.None }) {
+                    AppDialogButton(onClick = { deleteSurface = DeleteSurface.None }) {
                         Text(text = stringResource(R.string.album_cancel))
                     }
                 }
@@ -1516,7 +1515,7 @@ fun ContentGridScreen(
     }
     if (confirmEmpty) {
         val unlock = deleteUnlockSession()
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { confirmEmpty = false },
             title = { Text(text = stringResource(R.string.action_empty_recycle_title)) },
             text = if (unlock == null) {
@@ -1525,7 +1524,7 @@ fun ContentGridScreen(
                 { UnlockCredential(unlock) }
             },
             confirmButton = {
-                TextButton(
+                AppDialogButton(
                     onClick = {
                         val run = {
                             confirmEmpty = false
@@ -1546,14 +1545,14 @@ fun ContentGridScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmEmpty = false }) {
+                AppDialogButton(onClick = { confirmEmpty = false }) {
                     Text(text = stringResource(R.string.album_cancel))
                 }
             },
         )
     }
     if (shortcutsOpen) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { shortcutsOpen = false },
             title = { Text(text = stringResource(R.string.content_shortcuts_config)) },
             text = {
@@ -1585,7 +1584,7 @@ fun ContentGridScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Checkbox(
+                                AppCheckbox(
                                     checked = checked,
                                     onCheckedChange = { on ->
                                         shortcutDraft = if (on) {
@@ -1602,12 +1601,12 @@ fun ContentGridScreen(
                 }
             },
             confirmButton = {
-                TextButton(
+                AppDialogButton(
                     onClick = {
                         val sanitized = sanitizeContentShortcutsForSave(shortcutDraft)
                         if (sanitized == null) {
                             shortcutError = true
-                            return@TextButton
+                            return@AppDialogButton
                         }
                         onSetShortcuts(sanitized)
                         shortcutsOpen = false
@@ -1618,7 +1617,7 @@ fun ContentGridScreen(
             },
             dismissButton = {
                 Row {
-                    TextButton(
+                    AppDialogButton(
                         onClick = {
                             onResetShortcuts()
                             shortcutsOpen = false
@@ -1626,7 +1625,7 @@ fun ContentGridScreen(
                     ) {
                         Text(text = stringResource(R.string.content_shortcuts_reset))
                     }
-                    TextButton(onClick = { shortcutsOpen = false }) {
+                    AppDialogButton(onClick = { shortcutsOpen = false }) {
                         Text(text = stringResource(R.string.album_cancel))
                     }
                 }
@@ -1634,12 +1633,12 @@ fun ContentGridScreen(
         )
     }
     renameTarget?.let { target ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { renameTarget = null },
             title = { Text(text = stringResource(R.string.action_rename)) },
             text = {
                 Column {
-                    OutlinedTextField(
+                    AppOutlinedTextField(
                         value = renameText,
                         onValueChange = { renameText = it },
                         label = { Text(text = stringResource(R.string.action_rename_label)) },
@@ -1656,7 +1655,7 @@ fun ContentGridScreen(
                 }
             },
             confirmButton = {
-                TextButton(
+                AppDialogButton(
                     onClick = {
                         renameTarget = null
                         // One dialog for the whole selection: the typed name becomes the base
@@ -1670,7 +1669,7 @@ fun ContentGridScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { renameTarget = null }) {
+                AppDialogButton(onClick = { renameTarget = null }) {
                     Text(text = stringResource(R.string.album_cancel))
                 }
             },
@@ -2137,14 +2136,12 @@ private fun GroupHeader(
         )
         if (selecting) {
             val selectGroupLabel = stringResource(R.string.content_select_group)
-            Checkbox(
+            AppCheckbox(
                 checked = groupSelected,
                 onCheckedChange = { onToggleGroup() },
                 // Same primary / onPrimary pair as the thumbnail's circular mark.
-                colors = CheckboxDefaults.colors(
-                    checkedColor = MaterialTheme.colorScheme.primary,
-                    checkmarkColor = MaterialTheme.colorScheme.onPrimary,
-                ),
+                checkedColor = MaterialTheme.colorScheme.primary,
+                checkmarkColor = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.semantics { contentDescription = selectGroupLabel },
             )
         }
@@ -2375,7 +2372,7 @@ private fun FileSearchTopBar(
             if (typed != query) onQueryChange(typed)
         }
     }
-    TopAppBar(
+    AppTopBar(
         windowInsets = GridBarInsets,
         navigationIcon = {
             ToolIconButton(

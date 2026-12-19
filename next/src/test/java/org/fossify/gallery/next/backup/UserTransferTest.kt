@@ -315,6 +315,28 @@ class UserTransferTest {
     }
 
     @Test
+    fun themeStyleRoundTripsAndOldBackupsStayOnM3e() {
+        val bytes = encodeAppearanceTransfer(
+            AppSettingsFile(themeStyle = org.fossify.gallery.next.userdata.THEME_STYLE_M2),
+        )
+        val decoded = decodeAppearanceTransfer(bytes)
+        assertEquals("m2", decoded.themeStyle)
+        val applied = appearanceToAppSettings(decoded, AppSettingsFile())
+        assertEquals("m2", applied.themeStyle)
+
+        val legacy = bytes.toString(Charsets.UTF_8).replace(",\"themeStyle\":\"m2\"", "")
+        assertFalse(legacy.contains("themeStyle"))
+        assertEquals("m3e", decodeAppearanceTransfer(legacy.toByteArray()).themeStyle)
+
+        val corrupt = bytes.toString(Charsets.UTF_8).replace("\"themeStyle\":\"m2\"", "\"themeStyle\":\"material2\"")
+        try {
+            decodeAppearanceTransfer(corrupt.toByteArray())
+            throw AssertionError("invalid themeStyle must be rejected")
+        } catch (_: BackupCorruptException) {
+        }
+    }
+
+    @Test
     fun scanBarRoundTripsWithAppearanceAndOldBackupsStayOn() {
         val off = encodeAppearanceTransfer(AppSettingsFile(showScanBar = false, diagnosticsEnabled = false))
         val decoded = decodeAppearanceTransfer(off)

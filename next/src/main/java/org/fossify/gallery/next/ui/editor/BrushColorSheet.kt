@@ -61,6 +61,13 @@ import org.fossify.gallery.next.editor.brushContentOn
 import org.fossify.gallery.next.editor.formatBrushHex
 import org.fossify.gallery.next.editor.hsvToArgb
 import org.fossify.gallery.next.editor.parseBrushHex
+import org.fossify.gallery.next.ui.appSheetContainerColor
+import org.fossify.gallery.next.ui.appSheetDragHandle
+import org.fossify.gallery.next.ui.appSheetShape
+import org.fossify.gallery.next.ui.AppButton
+import org.fossify.gallery.next.ui.AppSlider
+import org.fossify.gallery.next.ui.AppTextButton
+import org.fossify.gallery.next.ui.AppModalBottomSheet
 
 /**
  * Custom brush colour: an HSV wheel, a brightness slider and a hex field (D054).
@@ -77,7 +84,6 @@ fun BrushColorSheet(
     onDismiss: () -> Unit,
     onPick: (Int) -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var hsv by remember { mutableStateOf(argbToHsv(initialArgb)) }
     var hexText by remember { mutableStateOf(formatBrushHex(initialArgb)) }
     var hexInvalid by remember { mutableStateOf(false) }
@@ -103,10 +109,12 @@ fun BrushColorSheet(
         hsv = if (fromHex.saturation == 0f) hsv.copy(saturation = 0f, value = fromHex.value) else fromHex
     }
 
-    ModalBottomSheet(
+    AppModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        skipPartiallyExpanded = true,
+        shape = appSheetShape(),
+        containerColor = appSheetContainerColor(MaterialTheme.colorScheme.surfaceContainerLow),
+        dragHandle = appSheetDragHandle(),
     ) {
         Column(
             modifier = Modifier
@@ -162,7 +170,7 @@ fun BrushColorSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 16.dp),
             )
-            Slider(
+            AppSlider(
                 value = hsv.value,
                 onValueChange = { applyColor(hsv.copy(value = it)) },
                 valueRange = 0f..1f,
@@ -214,11 +222,11 @@ fun BrushColorSheet(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onDismiss) {
+                AppTextButton(onClick = onDismiss) {
                     Text(text = stringResource(R.string.album_cancel))
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Button(
+                AppButton(
                     onClick = {
                         BrushPaletteMemory.remember(argb)
                         onPick(argb)

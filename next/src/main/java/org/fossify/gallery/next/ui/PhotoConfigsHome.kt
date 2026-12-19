@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -80,7 +79,7 @@ fun PhotoConfigsHome(
                     onClick = onOpenSettings,
                 )
             }
-            TextButton(onClick = { onEdit(null) }) {
+            AppTextButton(onClick = { onEdit(null) }) {
                 Text(text = stringResource(R.string.photo_new))
             }
         }
@@ -137,10 +136,10 @@ fun PhotoConfigsHome(
                                 )
                             }
                             Row {
-                                TextButton(onClick = { onEdit(config) }) {
+                                AppTextButton(onClick = { onEdit(config) }) {
                                     Text(text = stringResource(R.string.photo_edit))
                                 }
-                                TextButton(onClick = { pendingDelete = config.id }) {
+                                AppTextButton(onClick = { pendingDelete = config.id }) {
                                     Text(text = stringResource(R.string.photo_delete))
                                 }
                             }
@@ -151,12 +150,12 @@ fun PhotoConfigsHome(
         }
     }
     pendingDelete?.let { id ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text(text = stringResource(R.string.photo_delete)) },
             text = { Text(text = stringResource(R.string.photo_delete_confirm)) },
             confirmButton = {
-                TextButton(
+                AppDialogButton(
                     onClick = {
                         pendingDelete = null
                         onDelete(id)
@@ -166,7 +165,7 @@ fun PhotoConfigsHome(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) {
+                AppDialogButton(onClick = { pendingDelete = null }) {
                     Text(text = stringResource(R.string.album_cancel))
                 }
             },

@@ -48,11 +48,12 @@ fun ConflictSheet(
 ) {
     var policy by remember { mutableStateOf(ConflictPolicy.Rename) }
     var applyAll by remember { mutableStateOf(true) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    AppModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        skipPartiallyExpanded = true,
+        shape = appSheetShape(),
+        containerColor = appSheetContainerColor(MaterialTheme.colorScheme.surfaceContainerLow),
+        dragHandle = appSheetDragHandle(),
     ) {
         Column(
             modifier = Modifier
@@ -102,7 +103,7 @@ fun ConflictSheet(
                         .padding(top = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Checkbox(checked = applyAll, onCheckedChange = { applyAll = it })
+                    AppCheckbox(checked = applyAll, onCheckedChange = { applyAll = it })
                     Text(
                         text = stringResource(R.string.conflict_apply_all, count),
                         style = MaterialTheme.typography.bodyLarge,
@@ -116,11 +117,11 @@ fun ConflictSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Spacer(modifier = Modifier.weight(1f))
-                TextButton(onClick = onDismiss) {
+                AppTextButton(onClick = onDismiss) {
                     Text(text = stringResource(R.string.album_cancel))
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Button(onClick = { onDecide(policy, applyAll) }) {
+                AppButton(onClick = { onDecide(policy, applyAll) }) {
                     Text(text = stringResource(R.string.conflict_continue))
                 }
             }
@@ -142,7 +143,7 @@ private fun PolicyRow(
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        RadioButton(selected = selected, onClick = onSelect)
+        AppRadioButton(selected = selected, onClick = onSelect)
         Column(modifier = Modifier.padding(top = 12.dp)) {
             Text(
                 text = title,

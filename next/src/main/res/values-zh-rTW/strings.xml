@@ -663,6 +663,10 @@
     <string name="viewer_frame_previous">上一幀</string>
     <string name="viewer_frame_unwritable">無法寫入這個資料夾</string>
     <string name="viewer_frame_wrong_size">無法以原始解析度匯出目前幀</string>
+    <string name="theme_skin_heading">主題風格</string>
+    <string name="theme_skin_m3e">Material 3 Expressive</string>
+    <string name="theme_skin_m2">Material 2</string>
+    <string name="theme_skin_m2_summary">Material 2 更換字體、按鈕、開關、滑桿、輸入框、設定列、頂欄、選單、底欄、對話框、提示列與底部彈層的外觀與彈層行為；多選、網格、導覽與拖曳條維持原樣。</string>
     <string-array name="ui_mode_night">
         <item>跟隨系統</item>
         <item>淺色</item>

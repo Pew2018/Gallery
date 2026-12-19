@@ -663,6 +663,10 @@
     <string name="viewer_frame_previous">আগের ফ্রেম</string>
     <string name="viewer_frame_unwritable">এই ফোল্ডারে লেখা যায়নি</string>
     <string name="viewer_frame_wrong_size">আসল রেজোলিউশনে ফ্রেম রপ্তানি করা যায়নি</string>
+    <string name="theme_skin_heading">থিম শৈলী</string>
+    <string name="theme_skin_m3e">Material 3 Expressive</string>
+    <string name="theme_skin_m2">Material 2</string>
+    <string name="theme_skin_m2_summary">Material 2 ফন্ট, বোতাম, সুইচ, স্লাইডার, টেক্সট ফিল্ড, সেটিংস সারি, উপরের বার, মেনু, নিচের বার, ডায়ালগ, স্ন্যাকবার ও বটম শিটের চেহারা বদলায় এবং শিটে M2 গতি দেয়; মাল্টি-সিলেক্ট, গ্রিড, নেভিগেশন ও স্ক্রাব্যার আগের মতোই থাকে।</string>
     <string-array name="ui_mode_night">
         <item>সিস্টেম অনুযায়ী</item>
         <item>হালকা</item>

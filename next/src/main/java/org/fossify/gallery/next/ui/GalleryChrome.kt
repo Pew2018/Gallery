@@ -18,10 +18,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -75,6 +77,12 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.browse.HomeNavSlot
+import org.fossify.gallery.next.ui.settings.LocalThemeStyle
+import org.fossify.gallery.next.ui.settings.ThemeStyle
+import androidx.compose.material.BottomNavigation as M2BottomNavigation
+import androidx.compose.material.BottomNavigationItem as M2BottomNavigationItem
+import androidx.compose.material.Icon as M2Icon
+import androidx.compose.material.MaterialTheme as M2MaterialTheme
 
 /** Measured floating-nav overlay height; grids add this to contentPadding.bottom. */
 val LocalFloatingNavBottomInset = compositionLocalOf { 0.dp }
@@ -180,6 +188,10 @@ fun GalleryBottomBar(
     onSelect: (HomeNavSlot) -> Unit,
     onSearch: () -> Unit,
 ) {
+    if (LocalThemeStyle.current == ThemeStyle.Material2) {
+        GalleryBottomBarM2(slots, selected, searchSelected, onSelect, onSearch)
+        return
+    }
     val scheme = MaterialTheme.colorScheme
     val barColor = scheme.surfaceContainerHighest
     val iconColor = scheme.onSurface
@@ -258,6 +270,68 @@ fun GalleryBottomBar(
 }
 
 /**
+ * Material 2 skin bottom bar: a real M2 [M2BottomNavigation], pinned edge to edge, with the
+ * same slots, selection, search action and measured height contract as the M3E capsule.
+ * It still lives inside the single outer box measured by `PredictiveBackDismiss`, so the
+ * grid inset follows the taller/shorter bar without any other screen knowing the skin.
+ */
+@Composable
+private fun GalleryBottomBarM2(
+    slots: List<HomeNavSlot>,
+    selected: HomeNavSlot?,
+    searchSelected: Boolean,
+    onSelect: (HomeNavSlot) -> Unit,
+    onSearch: () -> Unit,
+) {
+    val m2Colors = M2MaterialTheme.colors
+    val selectedColor = m2Colors.primary
+    val unselectedColor = m2Colors.onSurface.copy(alpha = 0.6f)
+    M2BottomNavigation(
+        windowInsets = WindowInsets.navigationBars,
+        modifier = Modifier.fillMaxWidth(),
+        backgroundColor = m2Colors.surface,
+        contentColor = m2Colors.onSurface,
+        elevation = 8.dp,
+    ) {
+        slots.forEach { slot ->
+            key(slot) {
+                val active = slot == selected
+                M2BottomNavigationItem(
+                    selected = active,
+                    onClick = { onSelect(slot) },
+                    icon = {
+                        M2Icon(
+                            imageVector = navSlotIcon(slot, selected = active),
+                            contentDescription = navSlotLabel(slot),
+                            modifier = Modifier.size(NavIconSize),
+                        )
+                    },
+                    label = null,
+                    alwaysShowLabel = false,
+                    selectedContentColor = selectedColor,
+                    unselectedContentColor = unselectedColor,
+                )
+            }
+        }
+        M2BottomNavigationItem(
+            selected = searchSelected,
+            onClick = onSearch,
+            icon = {
+                M2Icon(
+                    imageVector = if (searchSelected) Icons.Filled.Search else Icons.Outlined.Search,
+                    contentDescription = stringResource(R.string.search_open),
+                    modifier = Modifier.size(NavIconSize),
+                )
+            },
+            label = null,
+            alwaysShowLabel = false,
+            selectedContentColor = selectedColor,
+            unselectedContentColor = unselectedColor,
+        )
+    }
+}
+
+/**
  * Icon row for the browse-settings preview. Same glyphs and indicator colors as
  * the live bar, painted in place. [ShortNavigationBarItem] always animates, so
  * the preview does not use it: reordering the leftmost slot must not play one.
@@ -300,6 +374,12 @@ private fun NavPreviewSlot(
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+    val pill = when {
+        material2 -> Color.Transparent
+        selected -> scheme.secondaryContainer
+        else -> Color.Transparent
+    }
     val selection = if (interactive) {
         Modifier.selectable(
             selected = selected,
@@ -313,7 +393,7 @@ private fun NavPreviewSlot(
         modifier = Modifier
             .size(NavIndicatorWidth, NavIndicatorHeight)
             .clip(CircleShape)
-            .background(if (selected) scheme.secondaryContainer else Color.Transparent)
+            .background(pill)
             .then(selection),
         contentAlignment = Alignment.Center,
     ) {
@@ -321,7 +401,12 @@ private fun NavPreviewSlot(
             imageVector = navSlotIcon(slot, selected = selected),
             contentDescription = label,
             modifier = Modifier.size(NavIconSize),
-            tint = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
+            tint = when {
+                material2 && selected -> scheme.primary
+                material2 -> scheme.onSurface.copy(alpha = 0.6f)
+                selected -> scheme.onSecondaryContainer
+                else -> scheme.onSurface
+            },
         )
     }
 }
@@ -353,7 +438,7 @@ internal fun LibraryLoading(modifier: Modifier = Modifier) {
     }
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         if (visible) {
-            ContainedLoadingIndicator()
+            AppContainedLoadingIndicator()
         }
     }
 }
@@ -465,7 +550,7 @@ private fun LibraryLoadSlow(onRetry: (() -> Unit)?) {
                 textAlign = TextAlign.Center,
             )
             if (onRetry != null) {
-                Button(
+                AppButton(
                     onClick = onRetry,
                     modifier = Modifier.padding(top = 8.dp),
                 ) {
@@ -588,7 +673,7 @@ internal fun LibraryScanBar(
             .height(ScanBarSlotHeight),
     ) {
         if (alpha.value > 0.001f) {
-            LinearProgressIndicator(
+            AppLinearProgressIndicator(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.Center)

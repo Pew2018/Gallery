@@ -144,7 +144,7 @@ fun VideoPlaybackBar(
                     softWrap = false,
                     overflow = TextOverflow.Clip,
                 )
-                Slider(
+                AppSlider(
                     value = positionMs.toFloat().coerceIn(0f, if (hasDuration) durationMs.toFloat() else 0f),
                     onValueChange = { value -> if (hasDuration) onSeek(value.toLong()) },
                     onValueChangeFinished = onSeekFinished,
@@ -153,11 +153,9 @@ fun VideoPlaybackBar(
                     // track reads as a control that has not shown up yet, then pops to
                     // the real one a moment later.
                     enabled = true,
-                    colors = SliderDefaults.colors(
-                        thumbColor = scheme.primary,
-                        activeTrackColor = scheme.primary,
-                        inactiveTrackColor = scheme.outlineVariant,
-                    ),
+                    thumbColor = scheme.primary,
+                    activeTrackColor = scheme.primary,
+                    inactiveTrackColor = scheme.outlineVariant,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
@@ -182,13 +180,11 @@ fun VideoPlaybackBar(
                     playing -> PlayGlyph.Pause
                     else -> PlayGlyph.Play
                 }
-                FilledIconButton(
+                AppFilledIconButton(
                     onClick = onTogglePlay,
                     modifier = Modifier.size(PlayButtonSize),
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = scheme.primary,
-                        contentColor = scheme.onPrimary,
-                    ),
+                    containerColor = scheme.primary,
+                    contentColor = scheme.onPrimary,
                 ) {
                     Crossfade(
                         targetState = playGlyph,
@@ -239,13 +235,11 @@ fun VideoPlaybackBar(
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 Box {
-                    TextButton(
+                    AppTextButton(
                         onClick = { speedMenuOpen = true },
                         modifier = Modifier.widthIn(min = 56.dp),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        colors = ButtonDefaults.textButtonColors(
-                            contentColor = scheme.onSurfaceVariant,
-                        ),
+                        contentColor = scheme.onSurfaceVariant,
                     ) {
                         Text(
                             text = stringResource(R.string.viewer_video_speed, selectedSpeed),

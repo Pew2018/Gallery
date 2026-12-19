@@ -70,7 +70,6 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
@@ -1285,7 +1284,7 @@ fun ViewerScreen(
             }
         }
 
-        SnackbarHost(
+        AppSnackbarHost(
             hostState = frameSnackbar,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -1559,9 +1558,11 @@ fun ViewerScreen(
         }
 
         if (detailsOpen) {
-            ModalBottomSheet(
+            AppModalBottomSheet(
                 onDismissRequest = { detailsOpen = false },
-                containerColor = MaterialTheme.colorScheme.surface,
+                shape = appSheetShape(),
+                containerColor = appSheetContainerColor(MaterialTheme.colorScheme.surface),
+                dragHandle = appSheetDragHandle(),
             ) {
                 Column(
                     modifier = Modifier
@@ -1584,7 +1585,7 @@ fun ViewerScreen(
                                 .padding(vertical = 32.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            ContainedLoadingIndicator()
+                            AppContainedLoadingIndicator()
                         }
                     } else if (d == null) {
                         Text(text = stringResource(R.string.viewer_details_unavailable))
@@ -1610,7 +1611,7 @@ fun ViewerScreen(
                         DetailLine(stringResource(R.string.viewer_detail_artist), d.artist ?: "—")
                         DetailLine(stringResource(R.string.viewer_detail_album), d.album ?: "—")
                         if (d.latitude != null && d.longitude != null) {
-                            TextButton(onClick = {
+                            AppTextButton(onClick = {
                                 val uri = Uri.parse("geo:${d.latitude},${d.longitude}")
                                 try {
                                     context.startActivity(Intent(Intent.ACTION_VIEW, uri))
@@ -1651,7 +1652,7 @@ fun ViewerScreen(
             }
             if (unlock == null) run() else unlock.primary(run)
         }
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { deleteSurface = DeleteSurface.None },
             title = {
                 Text(
@@ -1691,7 +1692,7 @@ fun ViewerScreen(
             },
             confirmButton = {
                 if (singleConfirm) {
-                    TextButton(
+                    AppDialogButton(
                         onClick = {
                             commit(if (recycleOnly) DeleteCommit.ToRecycle else DeleteCommit.Permanent)
                         },
@@ -1708,7 +1709,7 @@ fun ViewerScreen(
                     }
                 } else if (unlock != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(
+                        AppDialogButton(
                             onClick = { commit(DeleteCommit.Permanent) },
                             enabled = unlock.buttonEnabled,
                         ) {
@@ -1717,7 +1718,7 @@ fun ViewerScreen(
                                 color = MaterialTheme.colorScheme.error,
                             )
                         }
-                        TextButton(
+                        AppDialogButton(
                             onClick = { commit(DeleteCommit.ToRecycle) },
                             enabled = unlock.buttonEnabled,
                         ) {
@@ -1726,13 +1727,13 @@ fun ViewerScreen(
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { deleteSurface = DeleteSurface.Permanent }) {
+                        AppDialogButton(onClick = { deleteSurface = DeleteSurface.Permanent }) {
                             Text(
                                 text = stringResource(R.string.action_delete_permanent),
                                 color = MaterialTheme.colorScheme.error,
                             )
                         }
-                        TextButton(onClick = { commit(DeleteCommit.ToRecycle) }) {
+                        AppDialogButton(onClick = { commit(DeleteCommit.ToRecycle) }) {
                             Text(text = stringResource(R.string.action_delete_to_recycle))
                         }
                     }
@@ -1740,7 +1741,7 @@ fun ViewerScreen(
             },
             dismissButton = if (permanentStep || recycleOnly) {
                 {
-                    TextButton(onClick = { deleteSurface = DeleteSurface.None }) {
+                    AppDialogButton(onClick = { deleteSurface = DeleteSurface.None }) {
                         Text(text = stringResource(R.string.album_cancel))
                     }
                 }
@@ -1751,10 +1752,10 @@ fun ViewerScreen(
     }
 
     if (mapUnavailable) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { mapUnavailable = false },
             confirmButton = {
-                TextButton(onClick = { mapUnavailable = false }) {
+                AppDialogButton(onClick = { mapUnavailable = false }) {
                     Text(text = stringResource(R.string.album_cancel))
                 }
             },
@@ -3053,7 +3054,7 @@ private fun VideoPage(
                 modifier = Modifier.then(mediaRect),
             )
             if (chromeVisible) {
-                TextButton(onClick = { openSystemVideo(context, item, prefs) }) {
+                AppTextButton(onClick = { openSystemVideo(context, item, prefs) }) {
                     Text(text = stringResource(R.string.viewer_play_system))
                 }
             }

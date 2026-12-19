@@ -20,10 +20,14 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowCompat
 import org.fossify.gallery.next.ui.settings.AppTypography
+import org.fossify.gallery.next.ui.settings.AppTypographyM2
 import org.fossify.gallery.next.ui.settings.LocalDarkTheme
+import org.fossify.gallery.next.ui.settings.LocalThemeStyle
 import org.fossify.gallery.next.ui.settings.ThemeColorUtils
 import org.fossify.gallery.next.ui.settings.ThemeManager
+import org.fossify.gallery.next.ui.settings.ThemeStyle
 import org.fossify.gallery.next.ui.settings.resolveDarkTheme
+import org.fossify.gallery.next.userdata.THEME_STYLE_M2
 
 /**
  * The app palette for this theme mode. Exposed on its own because the media viewer
@@ -60,6 +64,12 @@ fun NextTheme(
     content: @Composable () -> Unit,
 ) {
     val colorScheme = rememberAppColorScheme(darkTheme)
+    val themeStyleCode by ThemeManager.themeStyle.collectAsState()
+    val themeStyle = if (themeStyleCode == THEME_STYLE_M2) {
+        ThemeStyle.Material2
+    } else {
+        ThemeStyle.Material3Expressive
+    }
     val view = LocalView.current
     if (!view.isInEditMode) {
         // The window background comes from a resource that follows the *system*
@@ -85,12 +95,21 @@ fun NextTheme(
             // expressive one, but a silent upstream default change would move
             // every spring in the app. D040.
             motionScheme = MotionScheme.expressive(),
-            typography = AppTypography,
+            typography = if (themeStyle == ThemeStyle.Material2) AppTypographyM2 else AppTypography,
         ) {
             // Pages paint a surface without a Surface composable, so text and
             // icons would otherwise stay the default black in dark mode.
-            CompositionLocalProvider(LocalContentColor provides colorScheme.onSurface) {
-                content()
+            CompositionLocalProvider(
+                LocalContentColor provides colorScheme.onSurface,
+                LocalThemeStyle provides themeStyle,
+            ) {
+                // M3E is the untouched default path. Material 2 only nests its own theme
+                // inside this one, so the M3 color scheme and motion scheme stay shared.
+                if (themeStyle == ThemeStyle.Material2) {
+                    Material2Theme(darkTheme) { content() }
+                } else {
+                    content()
+                }
             }
         }
     }

@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.fossify.gallery.next.userdata.FileAppSettingsStore
+import org.fossify.gallery.next.userdata.THEME_STYLE_M2
+import org.fossify.gallery.next.userdata.THEME_STYLE_M3E
 
 /**
  * Explicit typography scale: large top app bar and group titles read clearly heavier
@@ -53,6 +55,79 @@ internal val AppTypography = Typography(
         fontSize = 14.sp,
         lineHeight = 20.sp,
         fontWeight = FontWeight.Normal,
+    ),
+)
+
+/**
+ * Material 2 skin's own type scale. Same M3 token names as [AppTypography] so pages
+ * keep reading `MaterialTheme.typography.*`; only the sizes, weights and tracking change.
+ */
+internal val AppTypographyM2 = Typography(
+    headlineMedium = TextStyle(
+        fontSize = 28.sp,
+        lineHeight = 36.sp,
+        fontWeight = FontWeight.Normal,
+        letterSpacing = 0.sp,
+    ),
+    headlineSmall = TextStyle(
+        fontSize = 24.sp,
+        lineHeight = 32.sp,
+        fontWeight = FontWeight.Normal,
+        letterSpacing = 0.sp,
+    ),
+    titleLarge = TextStyle(
+        fontSize = 20.sp,
+        lineHeight = 24.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.15.sp,
+    ),
+    titleMedium = TextStyle(
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.15.sp,
+    ),
+    titleSmall = TextStyle(
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.1.sp,
+    ),
+    bodyLarge = TextStyle(
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
+        fontWeight = FontWeight.Normal,
+        letterSpacing = 0.5.sp,
+    ),
+    bodyMedium = TextStyle(
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.Normal,
+        letterSpacing = 0.25.sp,
+    ),
+    bodySmall = TextStyle(
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Normal,
+        letterSpacing = 0.4.sp,
+    ),
+    labelLarge = TextStyle(
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.4.sp,
+    ),
+    labelMedium = TextStyle(
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.5.sp,
+    ),
+    labelSmall = TextStyle(
+        fontSize = 11.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.5.sp,
     ),
 )
 
@@ -98,6 +173,9 @@ object ThemeManager {
     private val _customAccentHex = MutableStateFlow("#D97197")
     val customAccentHex: StateFlow<String> = _customAccentHex.asStateFlow()
 
+    private val _themeStyle = MutableStateFlow(THEME_STYLE_M3E)
+    val themeStyle: StateFlow<String> = _themeStyle.asStateFlow()
+
     fun bind(store: FileAppSettingsStore) {
         this.store = store
         refresh()
@@ -133,6 +211,12 @@ object ThemeManager {
         return true
     }
 
+    fun setThemeStyle(style: String) {
+        val resolved = if (style == THEME_STYLE_M2) THEME_STYLE_M2 else THEME_STYLE_M3E
+        store?.setThemeStyle(resolved)
+        _themeStyle.value = resolved
+    }
+
     fun refresh() {
         val settings = store?.state?.value ?: return
         _themeMode.value = settings.uiModeNight
@@ -140,6 +224,7 @@ object ThemeManager {
         _dynamicColorEnabled.value = settings.themeColorSource == COLOR_SOURCE_MONET
         _paletteStyleId.value = settings.themePaletteStyle
         _customAccentHex.value = settings.customAccentHex
+        _themeStyle.value = settings.themeStyle
     }
 }
 
@@ -154,3 +239,8 @@ fun resolveDarkTheme(): Boolean {
 }
 
 val LocalDarkTheme = compositionLocalOf { false }
+
+/** Selected skin. Only the centered wrappers in `ui/` read this; pages stay style-agnostic. */
+enum class ThemeStyle { Material3Expressive, Material2 }
+
+val LocalThemeStyle = compositionLocalOf { ThemeStyle.Material3Expressive }

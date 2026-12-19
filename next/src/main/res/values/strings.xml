@@ -663,4 +663,8 @@
     <string name="viewer_frame_previous">上一帧</string>
     <string name="viewer_frame_unwritable">无法写入这个文件夹</string>
     <string name="viewer_frame_wrong_size">无法按原始分辨率导出当前帧</string>
+    <string name="theme_skin_heading">主题风格</string>
+    <string name="theme_skin_m3e">Material 3 Expressive</string>
+    <string name="theme_skin_m2">Material 2</string>
+    <string name="theme_skin_m2_summary">Material 2 更换字体、按钮、开关、滑杆、输入框、设置行、顶栏、菜单、底栏、对话框、提示条和底部弹层的外观与弹层行为；多选、网格、导航和拖动条保持原样。</string>
 </resources>

@@ -197,6 +197,24 @@ class AppSettingsTest {
     }
 
     @Test
+    fun themeStyleDefaultsToM3eNormalizesAndPersists() {
+        val dir = temp.newFolder("userdata-theme-style")
+        File(dir, APP_SETTINGS_FILE_NAME).writeText("""{"schemaVersion":1}""")
+        assertEquals(THEME_STYLE_M3E, FileAppSettingsStore(dir).state.value.themeStyle)
+        val store = FileAppSettingsStore(dir)
+        store.setThemeStyle(THEME_STYLE_M2)
+        assertEquals(THEME_STYLE_M2, FileAppSettingsStore(dir).state.value.themeStyle)
+        store.setThemeStyle("material2")
+        assertEquals(THEME_STYLE_M2, store.state.value.themeStyle)
+
+        File(dir, APP_SETTINGS_FILE_NAME).writeText("""{"schemaVersion":1,"themeStyle":"nope"}""")
+        val fallback = FileAppSettingsStore(dir)
+        assertEquals(THEME_STYLE_M3E, fallback.state.value.themeStyle)
+        fallback.setThemeStyle("garbage")
+        assertEquals(THEME_STYLE_M3E, fallback.state.value.themeStyle)
+    }
+
+    @Test
     fun scanBarDefaultsOnAndPersists() {
         val dir = temp.newFolder("userdata-scan-bar")
         File(dir, APP_SETTINGS_FILE_NAME).writeText("""{"schemaVersion":1}""")

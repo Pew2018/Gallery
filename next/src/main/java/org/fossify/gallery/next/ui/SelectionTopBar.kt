@@ -28,8 +28,6 @@ import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuPopup
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
@@ -46,6 +44,8 @@ import org.fossify.gallery.next.browse.ContentShortcutAction
 import org.fossify.gallery.next.browse.SelectionActions
 import org.fossify.gallery.next.browse.SelectionScope
 import org.fossify.gallery.next.browse.SelectionSummary
+import org.fossify.gallery.next.ui.settings.LocalThemeStyle
+import org.fossify.gallery.next.ui.settings.ThemeStyle
 
 /** No system insets: the bar sits inside the page, under the existing status-bar inset. */
 private val GridBarInsets = WindowInsets(0, 0, 0, 0)
@@ -80,11 +80,9 @@ fun SelectionTopBar(
     onRestore: () -> Unit = {},
     menu: @Composable ColumnScope.() -> Unit,
 ) {
-    TopAppBar(
+    AppTopBar(
         windowInsets = GridBarInsets,
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-        ),
+        containerColor = MaterialTheme.colorScheme.surface,
         navigationIcon = {
             ToolIconButton(
                 icon = Icons.Filled.Close,
@@ -157,7 +155,7 @@ fun SelectionTopBar(
                         description = stringResource(R.string.selection_more),
                         onClick = { if (!menuExpanded) onMenuOpen() },
                     )
-                    DropdownMenuPopup(
+                    AppDropdownMenuPopup(
                         expanded = menuExpanded,
                         onDismissRequest = onMenuDismiss,
                         content = menu,
@@ -219,18 +217,11 @@ fun SelectionOverflowMenu(
     val rowCount = shown.sumOf { it.rows.size }
     val maxHeight = (LocalConfiguration.current.screenHeightDp - 88).dp.coerceAtLeast(240.dp)
     val scrollState = rememberScrollState()
-    DropdownMenuGroup(
-        shapes = MenuDefaults.groupShape(index = 0, count = 1),
-        modifier = Modifier
-            .heightIn(max = maxHeight)
-            .verticalScroll(scrollState),
-    ) {
+    val content: @Composable ColumnScope.() -> Unit = {
         var index = 0
         shown.forEachIndexed { sectionIndex, section ->
             if (sectionIndex > 0) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(MenuDefaults.HorizontalDividerPadding),
-                )
+                ExpressiveMenuSectionDivider()
             }
             section.rows.forEach { row ->
                 ExpressiveActionItem(
@@ -245,6 +236,22 @@ fun SelectionOverflowMenu(
                 index++
             }
         }
+    }
+    if (LocalThemeStyle.current == ThemeStyle.Material2) {
+        Column(
+            modifier = Modifier
+                .heightIn(max = maxHeight)
+                .verticalScroll(scrollState),
+            content = content,
+        )
+    } else {
+        DropdownMenuGroup(
+            shapes = MenuDefaults.groupShape(index = 0, count = 1),
+            modifier = Modifier
+                .heightIn(max = maxHeight)
+                .verticalScroll(scrollState),
+            content = content,
+        )
     }
 }
 

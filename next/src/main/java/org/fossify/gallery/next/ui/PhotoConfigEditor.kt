@@ -100,7 +100,7 @@ fun PhotoConfigEditor(
             },
             style = MaterialTheme.typography.headlineSmall,
         )
-        OutlinedTextField(
+        AppOutlinedTextField(
             value = name,
             onValueChange = { name = it },
             label = { Text(text = stringResource(R.string.photo_name)) },
@@ -123,7 +123,7 @@ fun PhotoConfigEditor(
                 .fillMaxWidth()
                 .clickable { includeFavorites = !includeFavorites },
         ) {
-            Checkbox(
+            AppCheckbox(
                 checked = includeFavorites,
                 onCheckedChange = { includeFavorites = it },
             )
@@ -136,7 +136,7 @@ fun PhotoConfigEditor(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.clickable { favoritesProtected = !favoritesProtected },
                 ) {
-                    Checkbox(
+                    AppCheckbox(
                         checked = favoritesProtected,
                         onCheckedChange = { favoritesProtected = it },
                     )
@@ -167,7 +167,7 @@ fun PhotoConfigEditor(
                             }
                         },
                 ) {
-                    Checkbox(
+                    AppCheckbox(
                         checked = selected,
                         onCheckedChange = { checked ->
                             selectedFolders = if (checked) {
@@ -195,7 +195,7 @@ fun PhotoConfigEditor(
                                 protectedByPath = protectedByPath + (folder.path to !on)
                             },
                         ) {
-                            Checkbox(
+                            AppCheckbox(
                                 checked = protectedByPath[folder.path] == true,
                                 onCheckedChange = { on ->
                                     protectedByPath = protectedByPath + (folder.path to on)
@@ -208,13 +208,13 @@ fun PhotoConfigEditor(
             }
         }
         Row {
-            TextButton(onClick = onCancel) {
+            AppTextButton(onClick = onCancel) {
                 Text(text = stringResource(R.string.album_cancel))
             }
-            TextButton(
+            AppTextButton(
                 onClick = {
                     submitAttempted = true
-                    if (photoConfigSaveErrors(name, sourceCount).isNotEmpty()) return@TextButton
+                    if (photoConfigSaveErrors(name, sourceCount).isNotEmpty()) return@AppTextButton
                     val sources = ArrayList<PhotoSource>()
                     if (includeFavorites) {
                         sources.add(

@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -373,7 +372,7 @@ internal fun UnlockDialog(
         slot = kind,
     )
     val scroll = rememberScrollState()
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = {
             onCancelBiometric()
             onCancel()
@@ -403,7 +402,7 @@ internal fun UnlockDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = {
+            AppDialogButton(onClick = {
                 onCancelBiometric()
                 onCancel()
             }) {
@@ -480,12 +479,12 @@ private fun UnlockPage(
                 UnlockPrimaryButton(session = session, onClick = { session.primary() })
             }
             if (session.showFallback) {
-                TextButton(onClick = session::useFallback, enabled = !session.isLocked()) {
+                AppTextButton(onClick = session::useFallback, enabled = !session.isLocked()) {
                     Text(text = stringResource(R.string.security_use_backup))
                 }
             }
             if (allowCancel) {
-                TextButton(onClick = onCancel) {
+                AppTextButton(onClick = onCancel) {
                     Text(text = stringResource(R.string.security_cancel))
                 }
             }
@@ -524,7 +523,7 @@ internal fun UnlockCredential(session: UnlockSession) {
             Spacer(modifier = Modifier.height(8.dp))
         }
         if (session.showPin) {
-            OutlinedTextField(
+            AppOutlinedTextField(
                 value = session.pin,
                 onValueChange = session::onPinChange,
                 enabled = !session.isLocked(),
@@ -556,7 +555,7 @@ internal fun UnlockCredential(session: UnlockSession) {
 
 @Composable
 private fun UnlockPrimaryButton(session: UnlockSession, onClick: () -> Unit) {
-    Button(
+    AppButton(
         onClick = onClick,
         enabled = session.buttonEnabled,
         modifier = Modifier.heightIn(min = 56.dp),
@@ -575,7 +574,7 @@ private fun UnlockPrimaryButton(session: UnlockSession, onClick: () -> Unit) {
 @Composable
 private fun UnlockTextButton(session: UnlockSession, danger: Boolean, onClick: () -> Unit) {
     val color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-    TextButton(onClick = onClick, enabled = session.buttonEnabled) {
+    AppTextButton(onClick = onClick, enabled = session.buttonEnabled) {
         Crossfade(
             targetState = session.buttonLabel,
             animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),

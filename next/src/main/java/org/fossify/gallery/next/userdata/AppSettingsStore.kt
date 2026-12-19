@@ -40,6 +40,11 @@ const val UI_MODE_DARK = "2"
 const val THEME_SOURCE_MONET = "monet"
 const val THEME_ACCENT_DEFAULT = "#D97197"
 
+/** Theme skin. [THEME_STYLE_M3E] is the untouched default; M2 is the opt-in skin. */
+const val THEME_STYLE_M3E = "m3e"
+const val THEME_STYLE_M2 = "m2"
+private val THEME_STYLES = setOf(THEME_STYLE_M3E, THEME_STYLE_M2)
+
 private val UI_MODES = setOf(UI_MODE_FOLLOW_SYSTEM, UI_MODE_LIGHT, UI_MODE_DARK)
 
 /**
@@ -81,6 +86,8 @@ data class AppSettingsFile(
     val themeColorSource: String = THEME_SOURCE_MONET,
     val themePaletteStyle: String = ThemeColorUtils.DEFAULT_STYLE,
     val customAccentHex: String = THEME_ACCENT_DEFAULT,
+    /** Missing in files written before the M2 skin existed; those stay on M3E. */
+    val themeStyle: String = THEME_STYLE_M3E,
     val diagnosticsEnabled: Boolean = true,
     /**
      * Library scan bar. Off hides the indicator only; scanning still runs.
@@ -128,6 +135,7 @@ fun AppSettingsFile.normalized(): AppSettingsFile = copy(
     themePaletteStyle = themePaletteStyle.takeIf(ThemeColorUtils::isValidPaletteStyle)
         ?: ThemeColorUtils.DEFAULT_STYLE,
     customAccentHex = ThemeColorUtils.normalizeAccentHex(customAccentHex) ?: THEME_ACCENT_DEFAULT,
+    themeStyle = if (themeStyle in THEME_STYLES) themeStyle else THEME_STYLE_M3E,
     diagnosticsEnabled = diagnosticsEnabled,
     showScanBar = showScanBar,
     mediaBackground = if (mediaBackground.isBlank()) {
@@ -159,6 +167,11 @@ class FileAppSettingsStore(
 
     fun setThemePaletteStyle(style: String) {
         update { it.copy(themePaletteStyle = style) }
+    }
+
+    fun setThemeStyle(style: String) {
+        if (style !in THEME_STYLES) return
+        update { it.copy(themeStyle = style) }
     }
 
     fun setCustomAccentHex(hex: String): Boolean {

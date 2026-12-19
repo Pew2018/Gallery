@@ -47,7 +47,6 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ButtonGroup
@@ -145,6 +144,19 @@ import org.fossify.gallery.next.media.extensionOf
 import androidx.activity.compose.PredictiveBackHandler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
+import org.fossify.gallery.next.ui.AppAlertDialog
+import org.fossify.gallery.next.ui.AppDialogButton
+import org.fossify.gallery.next.ui.appSheetContainerColor
+import org.fossify.gallery.next.ui.appSheetDragHandle
+import org.fossify.gallery.next.ui.appSheetShape
+import org.fossify.gallery.next.ui.AppButton
+import org.fossify.gallery.next.ui.AppFilledTonalButton
+import org.fossify.gallery.next.ui.AppSwitch
+import org.fossify.gallery.next.ui.AppTextButton
+import org.fossify.gallery.next.ui.AppOutlinedTextField
+import org.fossify.gallery.next.ui.AppLoadingIndicator
+import org.fossify.gallery.next.ui.AppButtonGroup
+import org.fossify.gallery.next.ui.AppModalBottomSheet
 
 /**
  * Full-screen editor. [LoadingIndicator] is still an experimental material3 API in
@@ -247,16 +259,16 @@ fun ImageEditorScreen(
     }
 
     if (confirmOverwrite) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { confirmOverwrite = false },
             title = { Text(text = stringResource(R.string.edit_overwrite)) },
             text = { Text(text = stringResource(R.string.edit_overwrite_confirm, model.outputLongEdge())) },
             confirmButton = {
-                TextButton(onClick = {
+                AppDialogButton(onClick = {
                     confirmOverwrite = false
                     if (!model.hasEditsToWrite()) {
                         Toast.makeText(context, nothingMessage, Toast.LENGTH_SHORT).show()
-                        return@TextButton
+                        return@AppDialogButton
                     }
                     scope.launch {
                         val file = File(path)
@@ -273,7 +285,7 @@ fun ImageEditorScreen(
                 }) { Text(text = stringResource(R.string.action_confirm)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmOverwrite = false }) {
+                AppDialogButton(onClick = { confirmOverwrite = false }) {
                     Text(text = stringResource(R.string.album_cancel))
                 }
             },
@@ -291,7 +303,12 @@ fun ImageEditorScreen(
     }
     if (aboutOpen) {
         @OptIn(ExperimentalMaterial3Api::class)
-        ModalBottomSheet(onDismissRequest = { aboutOpen = false }) {
+        AppModalBottomSheet(
+            onDismissRequest = { aboutOpen = false },
+            shape = appSheetShape(),
+            containerColor = appSheetContainerColor(),
+            dragHandle = appSheetDragHandle(),
+        ) {
             Column(modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
                 Text(text = aboutTitle, style = MaterialTheme.typography.titleLarge)
                 Text(
@@ -339,7 +356,7 @@ fun ImageEditorScreen(
                         contentDescription = stringResource(R.string.edit_about),
                     )
                 }
-                TextButton(onClick = requestClose, enabled = !model.saving) {
+                AppTextButton(onClick = requestClose, enabled = !model.saving) {
                     Text(text = stringResource(R.string.system_close))
                 }
             }
@@ -366,7 +383,7 @@ fun ImageEditorScreen(
                 when {
                     !showPhoto && !model.loadFailed -> Unit
                     model.loading && shown == null -> {
-                        LoadingIndicator(modifier = Modifier.align(Alignment.Center))
+                        AppLoadingIndicator(modifier = Modifier.align(Alignment.Center))
                     }
                     model.loadFailed || shown == null -> {
                         Text(
@@ -495,7 +512,7 @@ fun ImageEditorScreen(
                             )
                         }
                         if (model.saving) {
-                            LoadingIndicator(modifier = Modifier.align(Alignment.Center))
+                            AppLoadingIndicator(modifier = Modifier.align(Alignment.Center))
                         }
                     }
                 }
@@ -698,7 +715,7 @@ fun ImageEditorScreen(
                     }
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Button(
+                AppButton(
                     onClick = { if (outputUri != null) saveToOutput() else saveToFolder() },
                     enabled = canSave,
                 ) {
@@ -741,7 +758,7 @@ fun VideoEditRejectedScreen(onClose: () -> Unit) {
                     text = stringResource(R.string.edit_video_rejected_body),
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                TextButton(onClick = onClose) {
+                AppTextButton(onClick = onClose) {
                     Text(text = stringResource(R.string.system_close))
                 }
             }
@@ -816,10 +833,7 @@ private fun EditorToolPicker(
     // the two tools that still have a panel.
     val crop = stringResource(R.string.edit_tool_crop)
     val draw = stringResource(R.string.edit_tool_draw)
-    ButtonGroup(
-        overflowIndicator = { menuState ->
-            ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
-        },
+    AppButtonGroup(
         modifier = modifier,
     ) {
         toggleableItem(
@@ -895,10 +909,7 @@ private fun CropControls(
             modifier = Modifier.fillMaxWidth().height(editorRow()),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ButtonGroup(
-                overflowIndicator = { menuState ->
-                    ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
-                },
+            AppButtonGroup(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(editorRow()),
@@ -924,7 +935,7 @@ private fun CropControls(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(modifier = Modifier.weight(1f))
-            TextButton(onClick = { resizeOpen = true }, enabled = enabled) {
+            AppTextButton(onClick = { resizeOpen = true }, enabled = enabled) {
                 Text(text = stringResource(R.string.edit_resize_open))
             }
         }
@@ -933,24 +944,24 @@ private fun CropControls(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            TextButton(onClick = onReset, enabled = enabled) {
+            AppTextButton(onClick = onReset, enabled = enabled) {
                 Text(text = stringResource(R.string.edit_crop_reset))
             }
             Spacer(modifier = Modifier.weight(1f))
-            TextButton(onClick = onRotate, enabled = enabled) {
+            AppTextButton(onClick = onRotate, enabled = enabled) {
                 Text(text = stringResource(R.string.edit_rotate))
             }
-            TextButton(onClick = onFlipH, enabled = enabled) {
+            AppTextButton(onClick = onFlipH, enabled = enabled) {
                 Text(text = stringResource(R.string.edit_flip_h))
             }
-            TextButton(onClick = onFlipV, enabled = enabled) {
+            AppTextButton(onClick = onFlipV, enabled = enabled) {
                 Text(text = stringResource(R.string.edit_flip_v))
             }
         }
         // One primary action, filled and full width. "Apply crop" used to be the first of
         // four equal text buttons, so the destructive-looking row hid the only step that
         // finishes the job.
-        FilledTonalButton(
+        AppFilledTonalButton(
             onClick = onApplyCrop,
             enabled = enabled,
             modifier = Modifier
@@ -1012,9 +1023,11 @@ private fun ResizeSheet(
         val height = text.trim().toIntOrNull() ?: return
         onWidth((height * aspect).roundToInt().coerceAtLeast(1).toString())
     }
-    ModalBottomSheet(
+    AppModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = appSheetShape(),
+        containerColor = appSheetContainerColor(MaterialTheme.colorScheme.surfaceContainerLow),
+        dragHandle = appSheetDragHandle(),
     ) {
         Column(
             modifier = Modifier
@@ -1032,7 +1045,7 @@ private fun ResizeSheet(
                     .padding(top = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OutlinedTextField(
+                AppOutlinedTextField(
                     value = widthText,
                     onValueChange = ::linkFromWidth,
                     label = { Text(text = stringResource(R.string.edit_resize_width)) },
@@ -1040,7 +1053,7 @@ private fun ResizeSheet(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1f),
                 )
-                OutlinedTextField(
+                AppOutlinedTextField(
                     value = heightText,
                     onValueChange = ::linkFromHeight,
                     label = { Text(text = stringResource(R.string.edit_resize_height)) },
@@ -1060,7 +1073,7 @@ private fun ResizeSheet(
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 Spacer(modifier = Modifier.weight(1f))
-                Switch(checked = locked, onCheckedChange = { locked = it })
+                AppSwitch(checked = locked, onCheckedChange = { locked = it })
             }
             Row(
                 modifier = Modifier
@@ -1069,11 +1082,11 @@ private fun ResizeSheet(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onDismiss) {
+                AppTextButton(onClick = onDismiss) {
                     Text(text = stringResource(R.string.album_cancel))
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Button(onClick = onApply) {
+                AppButton(onClick = onApply) {
                     Text(text = stringResource(R.string.edit_resize_apply))
                 }
             }
@@ -1131,10 +1144,7 @@ private fun DrawControls(
             modifier = Modifier.fillMaxWidth().height(editorRow()),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ButtonGroup(
-                overflowIndicator = { menuState ->
-                    ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
-                },
+            AppButtonGroup(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(editorRow()),

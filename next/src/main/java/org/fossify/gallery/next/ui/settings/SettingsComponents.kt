@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,15 +26,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.MaterialTheme as M2MaterialTheme
+import androidx.compose.material.Surface as M2Surface
+import androidx.compose.material.Text as M2Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,8 +69,13 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
+import org.fossify.gallery.next.ui.AppRadioButton
+import org.fossify.gallery.next.ui.AppSwitch
 import org.fossify.gallery.next.ui.HierarchicalDismissController
 import org.fossify.gallery.next.ui.LocalHierarchicalDismissController
+import org.fossify.gallery.next.ui.AppAlertDialog
+import org.fossify.gallery.next.ui.AppDialogButton
+import org.fossify.gallery.next.ui.AppOutlinedTextField
 
 /**
  * Top-bar back. A present controller plays that card's settle.
@@ -90,6 +101,54 @@ fun AppTopBar(
     containerColor: Color = MaterialTheme.colorScheme.surface,
 ) {
     val dismissController = LocalHierarchicalDismissController.current
+    if (LocalThemeStyle.current == ThemeStyle.Material2) {
+        // M2 large app bar: a 4dp-elevated surface with a 64dp action row over a large title,
+        // keeping the M3 shell's 152dp expanded height plus status-bar inset.
+        val m2Colors = M2MaterialTheme.colors
+        M2Surface(
+            color = containerColor,
+            contentColor = m2Colors.onSurface,
+            elevation = 4.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .height(152.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .padding(start = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { dispatchSettingsUp(dismissController, onBackClick) }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.settings_back),
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
+                    contentAlignment = Alignment.BottomStart,
+                ) {
+                    M2Text(
+                        text = title,
+                        style = M2MaterialTheme.typography.h4,
+                        color = m2Colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        return
+    }
     LargeTopAppBar(
         expandedHeight = 152.dp,
         title = { Text(text = title) },
@@ -117,12 +176,23 @@ fun AppSettingsCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+    val cardColor = if (material2) {
+        if (LocalDarkTheme.current) {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLowest
+        }
+    } else {
+        MaterialTheme.colorScheme.surfaceContainer
+    }
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = if (material2) RoundedCornerShape(4.dp) else MaterialTheme.shapes.extraLarge,
+        color = cardColor,
+        shadowElevation = if (material2) 2.dp else 0.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth(), content = content)
     }
@@ -137,7 +207,11 @@ fun NavigationBarsSpacer(modifier: Modifier = Modifier) {
 fun PreferenceGroupHeader(title: String, modifier: Modifier = Modifier) {
     Text(
         text = title,
-        style = MaterialTheme.typography.titleSmall,
+        style = if (LocalThemeStyle.current == ThemeStyle.Material2) {
+            MaterialTheme.typography.labelLarge
+        } else {
+            MaterialTheme.typography.titleSmall
+        },
         color = MaterialTheme.colorScheme.primary,
         modifier = modifier
             .fillMaxWidth()
@@ -177,6 +251,51 @@ private fun SettingsItemRow(
         )
         onClick != null -> Modifier.clickable(enabled = enabled, onClick = onClick, role = clickRole)
         else -> Modifier
+    }
+    if (LocalThemeStyle.current == ThemeStyle.Material2) {
+        // M2 settings row: plain primary icon, 16dp leading padding, 16sp title over 14sp
+        // summary. Same click/toggle semantics and callbacks as the M3 ListItem below.
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .then(rowInteraction)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) {
+                if (iconWell) {
+                    SettingsIconWellIcon(image = icon, enabled = enabled)
+                } else {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
+                        tint = if (enabled) MaterialTheme.colorScheme.primary else titleColor,
+                    )
+                }
+                Spacer(modifier = Modifier.width(16.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = titleColor,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                if (!description.isNullOrEmpty()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = description,
+                        color = descriptionColor,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 2,
+                    )
+                }
+            }
+            if (trailing != null) {
+                trailing()
+            }
+        }
+        return
     }
     ListItem(
         modifier = modifier
@@ -366,6 +485,20 @@ private fun SettingsIconWellIcon(
     image: ImageVector,
     enabled: Boolean,
 ) {
+    if (LocalThemeStyle.current == ThemeStyle.Material2) {
+        // M2 settings icons are plain primary glyphs, not tonal circles.
+        Icon(
+            imageVector = image,
+            contentDescription = null,
+            modifier = Modifier.size(24.dp),
+            tint = if (enabled) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+            },
+        )
+        return
+    }
     val scheme = MaterialTheme.colorScheme
     val container = scheme.secondaryContainer
     val content = scheme.onSecondaryContainer
@@ -410,7 +543,7 @@ fun SettingsSwitchItem(
         clickRole = Role.Switch,
         toggleState = checked,
         trailing = {
-            Switch(
+            AppSwitch(
                 checked = checked,
                 onCheckedChange = null,
                 enabled = enabled,
@@ -444,7 +577,7 @@ fun InputDialog(
             onConfirm()
         }
     }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -457,7 +590,7 @@ fun InputDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 fields.forEachIndexed { index, field ->
-                    OutlinedTextField(
+                    AppOutlinedTextField(
                         value = field.value,
                         onValueChange = { onFieldChange(index, it) },
                         label = { Text(field.label) },
@@ -469,10 +602,10 @@ fun InputDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = confirmOnce) { Text(confirmText) }
+            AppDialogButton(onClick = confirmOnce) { Text(confirmText) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(dismissText) }
+            AppDialogButton(onClick = onDismiss) { Text(dismissText) }
         },
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     )
@@ -492,7 +625,7 @@ fun <T> SelectListDialog(
     selectedOption: T? = null,
     showRadio: Boolean = false,
 ) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = title?.let { { Text(it) } },
         text = {
@@ -513,7 +646,13 @@ fun <T> SelectListDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 2.dp)
-                            .clip(MaterialTheme.shapes.large)
+                            .clip(
+                                if (LocalThemeStyle.current == ThemeStyle.Material2) {
+                                    RoundedCornerShape(4.dp)
+                                } else {
+                                    MaterialTheme.shapes.large
+                                },
+                            )
                             .background(
                                 if (selectedBackground) {
                                     MaterialTheme.colorScheme.secondaryContainer
@@ -526,7 +665,7 @@ fun <T> SelectListDialog(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (showRadio) {
-                            RadioButton(selected = isSelected, onClick = null)
+                            AppRadioButton(selected = isSelected, onClick = null)
                             Spacer(modifier = Modifier.width(8.dp))
                         }
                         Text(
@@ -540,7 +679,7 @@ fun <T> SelectListDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            AppDialogButton(onClick = onDismiss) {
                 Text(stringResource(R.string.action_cancel))
             }
         },

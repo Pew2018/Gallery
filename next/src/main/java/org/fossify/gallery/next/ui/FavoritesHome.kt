@@ -38,7 +38,6 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material.icons.outlined.PhotoAlbum
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -281,30 +280,22 @@ private fun FavoritesViewToggle(
     onShowFiles: () -> Unit,
     onShowFolders: () -> Unit,
 ) {
-    val colors = ToggleButtonDefaults.colors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-        checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-    )
     Row(
         modifier = Modifier.selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        horizontalArrangement = Arrangement.spacedBy(appConnectedButtonSpacing()),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         FavoritesViewToggleButton(
             checked = !showingFolders,
             onSelect = onShowFiles,
-            shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-            colors = colors,
+            position = ConnectedButtonPosition.Leading,
             icon = if (showingFolders) Icons.Outlined.Photo else Icons.Filled.Photo,
             description = stringResource(R.string.favorites_files),
         )
         FavoritesViewToggleButton(
             checked = showingFolders,
             onSelect = onShowFolders,
-            shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-            colors = colors,
+            position = ConnectedButtonPosition.Trailing,
             icon = if (showingFolders) Icons.Filled.PhotoAlbum else Icons.Outlined.PhotoAlbum,
             description = stringResource(R.string.favorites_folders),
         )
@@ -315,19 +306,17 @@ private fun FavoritesViewToggle(
 private fun FavoritesViewToggleButton(
     checked: Boolean,
     onSelect: () -> Unit,
-    shapes: ToggleButtonShapes,
-    colors: ToggleButtonColors,
+    position: ConnectedButtonPosition,
     icon: ImageVector,
     description: String,
 ) {
-    ToggleButton(
+    AppToggleButton(
         checked = checked,
         onCheckedChange = { if (it) onSelect() },
         modifier = Modifier
             .size(FavoritesViewToggleExtent)
             .semantics { role = Role.RadioButton },
-        shapes = shapes,
-        colors = colors,
+        position = position,
         elevation = null,
         contentPadding = PaddingValues(0.dp),
     ) {
@@ -348,7 +337,7 @@ private fun FavoritesFolderBar(
     modifier: Modifier = Modifier,
 ) {
     var viewMenuOpen by remember { mutableStateOf(false) }
-    TopAppBar(
+    AppTopBar(
         modifier = modifier,
         windowInsets = WindowInsets(0, 0, 0, 0),
         title = { viewToggle() },
@@ -713,7 +702,7 @@ private fun UnavailableFoldersHeader(
             modifier = Modifier.weight(1f),
         )
         if (count >= 2) {
-            TextButton(onClick = onRemoveAll) {
+            AppTextButton(onClick = onRemoveAll) {
                 Text(text = stringResource(R.string.favorites_remove_unavailable_all))
             }
         }
@@ -840,17 +829,17 @@ private fun UnavailableRemovalDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.action_unfavorite)) },
         text = { Text(text = message) },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            AppDialogButton(onClick = onConfirm) {
                 Text(text = stringResource(R.string.action_confirm))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            AppDialogButton(onClick = onDismiss) {
                 Text(text = stringResource(R.string.album_cancel))
             }
         },

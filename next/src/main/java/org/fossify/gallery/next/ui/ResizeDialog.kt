@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -101,7 +100,7 @@ fun ResizeDialog(
     val height = heightText.toIntOrNull()
     val valid = width != null && height != null &&
         width in 1..MaxResizeEdge && height in 1..MaxResizeEdge
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.action_resize)) },
         text = {
@@ -110,7 +109,7 @@ fun ResizeDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    OutlinedTextField(
+                    AppOutlinedTextField(
                         value = widthText,
                         onValueChange = ::linkFromWidth,
                         label = { Text(text = stringResource(R.string.edit_resize_width)) },
@@ -119,7 +118,7 @@ fun ResizeDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                     )
-                    OutlinedTextField(
+                    AppOutlinedTextField(
                         value = heightText,
                         onValueChange = ::linkFromHeight,
                         label = { Text(text = stringResource(R.string.edit_resize_height)) },
@@ -140,7 +139,7 @@ fun ResizeDialog(
                         style = MaterialTheme.typography.bodyLarge,
                     )
                     Spacer(modifier = Modifier.weight(1f))
-                    Switch(
+                    AppSwitch(
                         checked = locked,
                         onCheckedChange = { checked ->
                             locked = checked
@@ -161,7 +160,7 @@ fun ResizeDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            AppDialogButton(
                 enabled = valid,
                 onClick = { if (width != null && height != null) onApply(width, height) },
             ) {
@@ -169,7 +168,7 @@ fun ResizeDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            AppDialogButton(onClick = onDismiss) {
                 Text(text = stringResource(R.string.album_cancel))
             }
         },

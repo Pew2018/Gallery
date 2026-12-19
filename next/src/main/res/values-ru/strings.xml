@@ -690,6 +690,10 @@
     <string name="viewer_frame_previous">Предыдущий кадр</string>
     <string name="viewer_frame_unwritable">Не удаётся записать в эту папку</string>
     <string name="viewer_frame_wrong_size">Не удалось экспортировать кадр в исходном разрешении</string>
+    <string name="theme_skin_heading">Стиль интерфейса</string>
+    <string name="theme_skin_m3e">Material 3 Expressive</string>
+    <string name="theme_skin_m2">Material 2</string>
+    <string name="theme_skin_m2_summary">Material 2 меняет оформление шрифта, кнопок, переключателей, ползунков, полей ввода, строк настроек, верхней панели, меню, нижней панели, диалогов, снекбара и шторок, а шторки получают анимацию M2; множественный выбор, сетка, навигация и полоса прокрутки остаются прежними.</string>
     <string-array name="ui_mode_night">
         <item>Как в системе</item>
         <item>Светлая</item>

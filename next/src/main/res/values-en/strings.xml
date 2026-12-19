@@ -672,6 +672,10 @@
     <string name="viewer_frame_previous">Previous frame</string>
     <string name="viewer_frame_unwritable">Can\'t write to this folder</string>
     <string name="viewer_frame_wrong_size">Couldn\'t export the frame at its original resolution</string>
+    <string name="theme_skin_heading">Theme style</string>
+    <string name="theme_skin_m3e">Material 3 Expressive</string>
+    <string name="theme_skin_m2">Material 2</string>
+    <string name="theme_skin_m2_summary">Material 2 restyles the type, buttons, switches, sliders, text fields, settings rows, top bars, menus, bottom bar, dialogs, snackbar and bottom sheets, and gives sheets M2 motion; selection, grid, navigation and scrubber stay as they are.</string>
     <string-array name="ui_mode_night">
         <item>Follow system</item>
         <item>Light</item>

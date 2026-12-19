@@ -42,7 +42,7 @@ fun ExternalViewFailedScreen(onClose: () -> Unit) {
                 text = stringResource(R.string.system_view_failed_body),
                 style = MaterialTheme.typography.bodyLarge,
             )
-            TextButton(onClick = onClose) {
+            AppTextButton(onClick = onClose) {
                 Text(text = stringResource(R.string.system_close))
             }
         }
@@ -84,24 +84,24 @@ fun WidgetConfigureScreen(
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                Switch(checked = showName, onCheckedChange = onShowNameChange)
+                AppSwitch(checked = showName, onCheckedChange = onShowNameChange)
             }
             if (!foldersReady) {
-                LoadingIndicator()
+                AppLoadingIndicator()
             } else if (albums.isEmpty()) {
                 Text(
                     text = stringResource(R.string.widget_no_folders),
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 if (onRequestAccess != null) {
-                    Button(onClick = onRequestAccess) {
+                    AppButton(onClick = onRequestAccess) {
                         Text(text = stringResource(R.string.access_request_media))
                     }
                 }
             } else {
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
                     items(albums, key = { it.path }) { album ->
-                        TextButton(
+                        AppTextButton(
                             onClick = { onPickFolder(album) },
                             modifier = Modifier.fillMaxWidth(),
                         ) {

@@ -82,7 +82,7 @@ fun FixTakenAtDialog(
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(
+            AppTextButton(
                 enabled = pickedDay != null,
                 onClick = {
                     if (!pickingTime) {
@@ -102,7 +102,7 @@ fun FixTakenAtDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            AppTextButton(onClick = onDismiss) {
                 Text(text = stringResource(R.string.album_cancel))
             }
         },
@@ -168,11 +168,11 @@ private fun Header(
             modifier = Modifier.weight(1f),
         )
         if (pickingTime) {
-            TextButton(onClick = onBackToCalendar) {
+            AppTextButton(onClick = onBackToCalendar) {
                 Text(text = stringResource(R.string.search_back))
             }
         } else {
-            TextButton(onClick = onToggleTyping) {
+            AppTextButton(onClick = onToggleTyping) {
                 Text(
                     text = stringResource(
                         if (typing) R.string.search_back else R.string.action_fix_taken_manual,
@@ -239,7 +239,7 @@ private fun TypedStep(
                     'M' -> { next -> onChange(typed.copy(month = next.take(2))) }
                     else -> { next -> onChange(typed.copy(day = next.take(2))) }
                 }
-                OutlinedTextField(
+                AppOutlinedTextField(
                     value = value,
                     onValueChange = onValueChange,
                     modifier = Modifier.weight(if (symbol == 'y') 1.5f else 1f),
@@ -297,7 +297,7 @@ private fun ClockStep(
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
-            Switch(checked = setModifiedTime, onCheckedChange = onSetModifiedTime)
+            AppSwitch(checked = setModifiedTime, onCheckedChange = onSetModifiedTime)
         }
     }
 }

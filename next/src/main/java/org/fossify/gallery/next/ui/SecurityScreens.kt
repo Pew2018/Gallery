@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -94,12 +93,12 @@ internal fun SecuritySettingsContent(
     // Turning every lock off deletes the only credential, so it costs a second tap.
     var confirmClear by remember { mutableStateOf(false) }
     if (confirmClear) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text(text = stringResource(R.string.security_clear_confirm_title)) },
             text = { Text(text = stringResource(R.string.security_clear_confirm_body)) },
             confirmButton = {
-                TextButton(
+                AppDialogButton(
                     onClick = {
                         confirmClear = false
                         onClearCredential()
@@ -112,19 +111,19 @@ internal fun SecuritySettingsContent(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmClear = false }) {
+                AppDialogButton(onClick = { confirmClear = false }) {
                     Text(text = stringResource(R.string.security_cancel))
                 }
             },
         )
     }
     if (showMergedNote) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = onAcknowledgeMerged,
             title = { Text(text = stringResource(R.string.security_merged_title)) },
             text = { Text(text = stringResource(R.string.security_merged_body)) },
             confirmButton = {
-                TextButton(onClick = onAcknowledgeMerged) {
+                AppDialogButton(onClick = onAcknowledgeMerged) {
                     Text(text = stringResource(R.string.security_merged_ack))
                 }
             },
@@ -148,7 +147,7 @@ internal fun SecuritySettingsContent(
             AppSettingsCard {
                 PreferenceGroupHeader(title = stringResource(R.string.security_credential_section))
                 if (!hasCredential) {
-                    Button(
+                    AppButton(
                         onClick = { editing = true },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -163,10 +162,10 @@ internal fun SecuritySettingsContent(
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = { editing = true }) {
+                            AppTextButton(onClick = { editing = true }) {
                                 Text(text = stringResource(R.string.security_change_credential))
                             }
-                            TextButton(onClick = { confirmClear = true }) {
+                            AppTextButton(onClick = { confirmClear = true }) {
                                 Text(text = stringResource(R.string.security_clear_credential))
                             }
                         }
@@ -308,7 +307,7 @@ private fun SecurityPathListSection(
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Button(onClick = onUnlock, modifier = Modifier.fillMaxWidth()) {
+            AppButton(onClick = onUnlock, modifier = Modifier.fillMaxWidth()) {
                 Text(text = unlockLabel)
             }
         } else {
@@ -333,7 +332,7 @@ private fun SecurityPathListSection(
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        TextButton(onClick = { onAction(path) }) {
+                        AppTextButton(onClick = { onAction(path) }) {
                             Text(text = actionLabel)
                         }
                     }
@@ -412,7 +411,7 @@ private fun CredentialSetup(
                             .clickable { method = option },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(selected = method == option, onClick = { method = option })
+                        AppRadioButton(selected = method == option, onClick = { method = option })
                         Text(text = methodOptionLabel(option))
                     }
                 }
@@ -423,12 +422,12 @@ private fun CredentialSetup(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(
+                        AppRadioButton(
                             selected = backup == BackupMethod.Pin,
                             onClick = { backup = BackupMethod.Pin },
                         )
                         Text(text = stringResource(R.string.security_backup_pin))
-                        RadioButton(
+                        AppRadioButton(
                             selected = backup == BackupMethod.Pattern,
                             onClick = { backup = BackupMethod.Pattern },
                         )
@@ -436,7 +435,7 @@ private fun CredentialSetup(
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                Button(
+                AppButton(
                     onClick = {
                         error = null
                         firstPin = null
@@ -448,7 +447,7 @@ private fun CredentialSetup(
                 ) {
                     Text(text = stringResource(R.string.security_continue))
                 }
-                TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+                AppTextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
                     Text(text = stringResource(R.string.security_cancel))
                 }
             }
@@ -516,7 +515,7 @@ private fun CredentialSetup(
                         }
                     }
                 }
-                TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+                AppTextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
                     Text(text = stringResource(R.string.security_cancel))
                 }
             }
@@ -526,7 +525,7 @@ private fun CredentialSetup(
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                Button(
+                AppButton(
                     onClick = {
                         onRequestBiometric(
                             {
@@ -554,7 +553,7 @@ private fun CredentialSetup(
                 ) {
                     Text(text = stringResource(R.string.security_verify_biometric))
                 }
-                TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+                AppTextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
                     Text(text = stringResource(R.string.security_cancel))
                 }
             }
@@ -570,7 +569,7 @@ private fun PinForm(
     onSubmit: (String) -> Unit,
 ) {
     var pin by remember(resetKey) { mutableStateOf("") }
-    OutlinedTextField(
+    AppOutlinedTextField(
         value = pin,
         onValueChange = { next ->
             pin = next.filter { it in '0'..'9' }.take(MAX_PIN_LENGTH)
@@ -589,7 +588,7 @@ private fun PinForm(
         },
     )
     Spacer(modifier = Modifier.height(12.dp))
-    Button(
+    AppButton(
         onClick = { onSubmit(pin) },
         enabled = enabled && isValidPin(pin),
         modifier = Modifier.fillMaxWidth(),

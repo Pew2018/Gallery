@@ -4,13 +4,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
+import androidx.compose.material.Slider as M2Slider
+import androidx.compose.material3.Slider as M3Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import org.fossify.gallery.next.ui.settings.LocalThemeStyle
+import org.fossify.gallery.next.ui.settings.ThemeStyle
 import kotlin.math.roundToInt
 
 /**
@@ -29,30 +32,42 @@ fun FlatSlider(
     @Suppress("UNUSED_PARAMETER") tickMarkCount: Int = 45,
     valueFormat: (Float) -> String = { it.roundToInt().toString() },
 ) {
-    // tickMarkCount stays for existing call sites. It used to draw ticks;
-    // Slider.steps would quantize the value, so the track stays continuous.
-    val sliderState = rememberSliderState(
-        value = value,
-        steps = 0,
-        trackRange = valueRange,
-    )
-    if (sliderState.value != value) {
-        sliderState.value = value
-    }
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Slider(
-            state = sliderState,
-            onValueChange = { next ->
-                sliderState.value = next
-                onValueChange(next)
-            },
-            modifier = Modifier.weight(1f),
-        )
+        val shownValue = if (LocalThemeStyle.current == ThemeStyle.Material2) {
+            // M2 Slider is value-driven (no state overload); the caller still owns the value.
+            M2Slider(
+                value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+                onValueChange = onValueChange,
+                valueRange = valueRange,
+                modifier = Modifier.weight(1f),
+            )
+            value
+        } else {
+            // tickMarkCount stays for existing call sites. It used to draw ticks;
+            // Slider.steps would quantize the value, so the track stays continuous.
+            val sliderState = rememberSliderState(
+                value = value,
+                steps = 0,
+                trackRange = valueRange,
+            )
+            if (sliderState.value != value) {
+                sliderState.value = value
+            }
+            M3Slider(
+                state = sliderState,
+                onValueChange = { next ->
+                    sliderState.value = next
+                    onValueChange(next)
+                },
+                modifier = Modifier.weight(1f),
+            )
+            sliderState.value
+        }
         Text(
-            text = valueFormat(sliderState.value),
+            text = valueFormat(shownValue),
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.padding(start = 8.dp),
         )
