@@ -68,6 +68,10 @@ import org.fossify.gallery.next.ui.AppButton
 import org.fossify.gallery.next.ui.AppSlider
 import org.fossify.gallery.next.ui.AppTextButton
 import org.fossify.gallery.next.ui.AppModalBottomSheet
+import org.fossify.gallery.next.ui.AppSheetTitle
+import org.fossify.gallery.next.ui.settings.LocalThemeStyle
+import org.fossify.gallery.next.ui.settings.ThemeStyle
+import androidx.compose.foundation.BorderStroke
 
 /**
  * Custom brush colour: an HSV wheel, a brightness slider and a hex field (D054).
@@ -120,12 +124,9 @@ fun BrushColorSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = if (LocalThemeStyle.current == ThemeStyle.Material2) 16.dp else 24.dp),
         ) {
-            Text(
-                text = stringResource(R.string.edit_color_title),
-                style = MaterialTheme.typography.titleLarge,
-            )
+            AppSheetTitle(text = stringResource(R.string.edit_color_title))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -305,13 +306,24 @@ private fun ColorWheel(
 
 @Composable
 private fun HexField(value: String, onValueChange: (String) -> Unit) {
+    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+    val shape = RoundedCornerShape(if (material2) 4.dp else 16.dp)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .height(56.dp)
             .padding(top = 4.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        shape = shape,
+        color = if (material2) {
+            MaterialTheme.colorScheme.surface
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHighest
+        },
+        border = if (material2) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+        } else {
+            null
+        },
     ) {
         Row(
             modifier = Modifier

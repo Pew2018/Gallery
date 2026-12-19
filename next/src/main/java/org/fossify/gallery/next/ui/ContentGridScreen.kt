@@ -218,6 +218,8 @@ import org.fossify.gallery.next.browse.sanitizeContentShortcutsForSave
 import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.userdata.ContentViewPrefs
+import org.fossify.gallery.next.ui.settings.LocalThemeStyle
+import org.fossify.gallery.next.ui.settings.ThemeStyle
 
 private enum class GridBarMode { None, Title, Search, Selection }
 
@@ -805,12 +807,12 @@ fun ContentGridScreen(
             if (bar == GridBarMode.Title) {
             AppTopBar(
                 windowInsets = GridBarInsets,
-                navigationIcon = {
-                    if (onNavigateUp != null) {
+                navigationIcon = onNavigateUp?.let { up ->
+                    {
                         ToolIconButton(
                             icon = Icons.AutoMirrored.Filled.ArrowBack,
                             description = stringResource(R.string.search_back),
-                            onClick = onNavigateUp,
+                            onClick = up,
                         )
                     }
                 },
@@ -865,6 +867,55 @@ fun ContentGridScreen(
                         description = stringResource(R.string.album_sort),
                         onClick = { sortOpen = true },
                     )
+                    if (LocalThemeStyle.current == ThemeStyle.Material2) {
+                        if (sortOpen) {
+                            val modes = ContentSortMode.entries
+                            val showDirection = contentSortAllowsDirection(prefs.sort)
+                            M2SingleChoiceSheet(
+                                title = stringResource(R.string.album_sort),
+                                onDismissRequest = { sortOpen = false },
+                                sections = buildList {
+                                    add(
+                                        modes.map { mode ->
+                                            M2SheetChoice(
+                                                label = contentSortLabel(mode),
+                                                selected = prefs.sort == mode,
+                                                onSelect = {
+                                                    when (val decision = contentSortDirectionDecision(
+                                                        prefs.sort,
+                                                        prefs.sortDescending,
+                                                        mode,
+                                                    )) {
+                                                        SortDirectionDecision.Reshuffle -> onReshuffleRandom()
+                                                        is SortDirectionDecision.Apply -> onSetSort(
+                                                            mode,
+                                                            decision.descending,
+                                                        )
+                                                    }
+                                                },
+                                            )
+                                        },
+                                    )
+                                    if (showDirection) {
+                                        add(
+                                            listOf(
+                                                M2SheetChoice(
+                                                    label = stringResource(R.string.sort_ascending),
+                                                    selected = !prefs.sortDescending,
+                                                    onSelect = { onSetSort(prefs.sort, false) },
+                                                ),
+                                                M2SheetChoice(
+                                                    label = stringResource(R.string.sort_descending),
+                                                    selected = prefs.sortDescending,
+                                                    onSelect = { onSetSort(prefs.sort, true) },
+                                                ),
+                                            ),
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                    } else {
                     ExpressiveDropdownMenu(
                         expanded = sortOpen,
                         onDismissRequest = { sortOpen = false },
@@ -910,6 +961,7 @@ fun ContentGridScreen(
                                 onDirection = { descending -> onSetSort(prefs.sort, descending) },
                             )
                         }
+                    }
                     }
                 }
                 if (showGroupControl) {

@@ -99,6 +99,8 @@ import org.fossify.gallery.next.userdata.MediaBackgroundMode
 import org.fossify.gallery.next.userdata.ViewerOrientationMode
 import org.fossify.gallery.next.userdata.ViewerPrefs
 import org.fossify.gallery.next.viewer.FrameExportLocation
+import org.fossify.gallery.next.ui.settings.LocalThemeStyle
+import org.fossify.gallery.next.ui.settings.ThemeStyle
 
 enum class SettingsPage {
     Home,
@@ -421,7 +423,7 @@ private fun BrowseSettingsPage(
                             style = MaterialTheme.typography.bodyLarge,
                         )
                         if (checked) {
-                            IconButton(
+                            AppIconButton(
                                 onClick = { onNavSlots(moveNavSlot(navSlots, slotIndex, -1)) },
                                 enabled = slotIndex > 0,
                             ) {
@@ -430,7 +432,7 @@ private fun BrowseSettingsPage(
                                     contentDescription = stringResource(R.string.nav_move_up),
                                 )
                             }
-                            IconButton(
+                            AppIconButton(
                                 onClick = { onNavSlots(moveNavSlot(navSlots, slotIndex, 1)) },
                                 enabled = slotIndex < navSlots.lastIndex,
                             ) {
@@ -618,6 +620,42 @@ private fun OrientationPicker(
         ViewerOrientationMode.AspectRatio to stringResource(R.string.settings_viewer_orient_aspect),
     )
     val fixedLabel = stringResource(R.string.settings_viewer_orient_fixed)
+    if (LocalThemeStyle.current == ThemeStyle.Material2) {
+        // MD2 single-choice list: 48dp radio rows with primary radios, no filled toggle blocks.
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp)
+                .selectableGroup(),
+        ) {
+            primaryOptions.forEach { (option, label) ->
+                M2RadioRow(
+                    label = label,
+                    selected = mode == option,
+                    onClick = { onMode(option) },
+                )
+            }
+            M2RadioRow(
+                label = fixedLabel,
+                selected = fixedSelected,
+                onClick = {
+                    onMode(if (fixedSelected) mode else ViewerOrientationMode.Portrait)
+                },
+            )
+            if (fixedSelected) {
+                Column(modifier = Modifier.padding(start = 16.dp)) {
+                    fixedModes.forEach { option ->
+                        M2RadioRow(
+                            label = orientationLabel(option),
+                            selected = mode == option,
+                            onClick = { onMode(option) },
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
     // The selected state carries a check mark, so it does not rest on colour alone (D052).
     @Composable
     fun OptionLabel(label: String, checked: Boolean) {

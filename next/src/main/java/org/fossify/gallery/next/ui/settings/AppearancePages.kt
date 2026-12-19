@@ -2,6 +2,7 @@ package org.fossify.gallery.next.ui.settings
 
 import android.os.Build
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -493,6 +494,8 @@ private fun ThemeModeGrid(
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         val columns = if (maxWidth < 360.dp || LocalDensity.current.fontScale >= 1.3f) 2 else 3
+        val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+        val tileShape = if (material2) RoundedCornerShape(4.dp) else MaterialTheme.shapes.large
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             entries.zip(values).chunked(columns).forEach { row ->
                 Row(
@@ -505,12 +508,29 @@ private fun ThemeModeGrid(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(56.dp)
-                                .clip(MaterialTheme.shapes.large)
-                                .background(
-                                    if (chosen) {
-                                        MaterialTheme.colorScheme.secondaryContainer
+                                .clip(tileShape)
+                                .then(
+                                    if (material2) {
+                                        Modifier.border(
+                                            1.dp,
+                                            if (chosen) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                                            },
+                                            tileShape,
+                                        )
                                     } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                        Modifier
+                                    },
+                                )
+                                .background(
+                                    when {
+                                        chosen && material2 ->
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                        chosen -> MaterialTheme.colorScheme.secondaryContainer
+                                        material2 -> Color.Transparent
+                                        else -> MaterialTheme.colorScheme.surfaceContainerHigh
                                     },
                                 )
                                 .selectable(
@@ -525,10 +545,12 @@ private fun ThemeModeGrid(
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (chosen) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
+                                color = when {
+                                    chosen && material2 ->
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.87f)
+                                    chosen -> MaterialTheme.colorScheme.onSecondaryContainer
+                                    material2 -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.87f)
+                                    else -> MaterialTheme.colorScheme.onSurface
                                 },
                                 maxLines = 2,
                                 modifier = Modifier.weight(1f),
@@ -553,6 +575,8 @@ private fun ThemeStyleGrid(
     val items = ThemeColorUtils.paletteOptions
     BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         val columns = if (maxWidth < 360.dp || LocalDensity.current.fontScale >= 1.3f) 2 else 3
+        val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+        val tileShape = if (material2) RoundedCornerShape(4.dp) else MaterialTheme.shapes.large
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items.chunked(columns).forEach { row ->
                 Row(
@@ -566,12 +590,29 @@ private fun ThemeStyleGrid(
                                 .weight(1f)
                                 .height(56.dp)
                                 .alpha(if (enabled) 1f else 0.38f)
-                                .clip(MaterialTheme.shapes.large)
-                                .background(
-                                    if (chosen) {
-                                        MaterialTheme.colorScheme.secondaryContainer
+                                .clip(tileShape)
+                                .then(
+                                    if (material2) {
+                                        Modifier.border(
+                                            1.dp,
+                                            if (chosen) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                                            },
+                                            tileShape,
+                                        )
                                     } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                        Modifier
+                                    },
+                                )
+                                .background(
+                                    when {
+                                        chosen && material2 ->
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                        chosen -> MaterialTheme.colorScheme.secondaryContainer
+                                        material2 -> Color.Transparent
+                                        else -> MaterialTheme.colorScheme.surfaceContainerHigh
                                     },
                                 )
                                 .selectable(
@@ -587,10 +628,12 @@ private fun ThemeStyleGrid(
                             Text(
                                 text = stringResource(option.nameRes),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (chosen) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
+                                color = when {
+                                    chosen && material2 ->
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.87f)
+                                    chosen -> MaterialTheme.colorScheme.onSecondaryContainer
+                                    material2 -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.87f)
+                                    else -> MaterialTheme.colorScheme.onSurface
                                 },
                                 maxLines = 2,
                                 modifier = Modifier.weight(1f),

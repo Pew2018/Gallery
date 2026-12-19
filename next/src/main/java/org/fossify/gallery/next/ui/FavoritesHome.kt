@@ -64,6 +64,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -93,6 +94,14 @@ import org.fossify.gallery.next.index.Folder
 import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.userdata.ContentViewPrefs
 import org.fossify.gallery.next.userdata.FavoriteFolderPrefs
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.MaterialTheme as M2MaterialTheme
+import org.fossify.gallery.next.ui.settings.LocalThemeStyle
+import org.fossify.gallery.next.ui.settings.ThemeStyle
 
 @Composable
 fun FavoritesHome(
@@ -280,6 +289,35 @@ private fun FavoritesViewToggle(
     onShowFiles: () -> Unit,
     onShowFolders: () -> Unit,
 ) {
+    if (LocalThemeStyle.current == ThemeStyle.Material2) {
+        // MD2 icon tabs: 48dp targets, 2dp primary indicator under the active tab, no filled
+        // blocks. Height matches the 56dp M2 top bar so the indicator sits on its bottom edge.
+        val colors = M2MaterialTheme.colors
+        Row(
+            modifier = Modifier
+                .height(56.dp)
+                .selectableGroup(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FavoritesM2Tab(
+                selected = !showingFolders,
+                icon = if (showingFolders) Icons.Outlined.Photo else Icons.Filled.Photo,
+                description = stringResource(R.string.favorites_files),
+                activeColor = colors.primary,
+                inactiveColor = colors.onSurface.copy(alpha = M2Tokens.EmphasisMedium),
+                onClick = onShowFiles,
+            )
+            FavoritesM2Tab(
+                selected = showingFolders,
+                icon = if (showingFolders) Icons.Filled.PhotoAlbum else Icons.Outlined.PhotoAlbum,
+                description = stringResource(R.string.favorites_folders),
+                activeColor = colors.primary,
+                inactiveColor = colors.onSurface.copy(alpha = M2Tokens.EmphasisMedium),
+                onClick = onShowFolders,
+            )
+        }
+        return
+    }
     Row(
         modifier = Modifier.selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(appConnectedButtonSpacing()),
@@ -299,6 +337,45 @@ private fun FavoritesViewToggle(
             icon = if (showingFolders) Icons.Filled.PhotoAlbum else Icons.Outlined.PhotoAlbum,
             description = stringResource(R.string.favorites_folders),
         )
+    }
+}
+
+@Composable
+private fun FavoritesM2Tab(
+    selected: Boolean,
+    icon: ImageVector,
+    description: String,
+    activeColor: Color,
+    inactiveColor: Color,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .width(M2Tokens.TouchTarget)
+            .fillMaxHeight()
+            .selectable(
+                selected = selected,
+                role = Role.Tab,
+                onClick = onClick,
+            ),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = if (selected) activeColor else inactiveColor,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(24.dp),
+        )
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(activeColor),
+            )
+        }
     }
 }
 

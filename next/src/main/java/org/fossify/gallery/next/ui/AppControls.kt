@@ -27,6 +27,7 @@ import androidx.compose.material3.Checkbox as M3Checkbox
 import androidx.compose.material3.CheckboxDefaults as M3CheckboxDefaults
 import androidx.compose.material3.FilledIconButton as M3FilledIconButton
 import androidx.compose.material3.FilledTonalButton as M3FilledTonalButton
+import androidx.compose.material3.IconButton as M3IconButton
 import androidx.compose.material3.IconButtonDefaults as M3IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -81,9 +82,10 @@ private fun RowScope.ButtonLabel(
     color: Color,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val labelStyle = m2ButtonTextStyle()
     CompositionLocalProvider(
         LocalContentColor provides color,
-        LocalTextStyle provides Material2ButtonTextStyle,
+        LocalTextStyle provides labelStyle,
     ) {
         content()
     }
@@ -310,6 +312,43 @@ fun AppFilledIconButton(
             containerColor = containerColor,
             contentColor = contentColor,
         ),
+        content = content,
+    )
+}
+
+/**
+ * Plain icon button. M2 uses a 48dp touch target with 87% high-emphasis icon content (38%
+ * disabled); M3E forwards the untouched M3 IconButton.
+ */
+@Composable
+fun AppIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    if (LocalThemeStyle.current == ThemeStyle.Material2) {
+        val colors = M2MaterialTheme.colors
+        val foreground = if (enabled) {
+            colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
+        } else {
+            colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
+        }
+        M2IconButton(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+        ) {
+            CompositionLocalProvider(LocalContentColor provides foreground) {
+                content()
+            }
+        }
+        return
+    }
+    M3IconButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
         content = content,
     )
 }

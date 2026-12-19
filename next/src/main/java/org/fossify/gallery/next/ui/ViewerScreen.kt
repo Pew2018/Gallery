@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.navigationBars
@@ -257,6 +258,10 @@ import org.fossify.gallery.next.viewer.zoomedPhotoRect
 import org.fossify.gallery.next.viewer.PINCH_MAX_SCALE
 import org.fossify.gallery.next.viewer.volumeAfterVerticalDrag
 import pl.droidsonroids.gif.GifDrawable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.platform.LocalConfiguration
+import org.fossify.gallery.next.ui.settings.LocalThemeStyle
+import org.fossify.gallery.next.ui.settings.ThemeStyle
 
 /** Page a fling is heading for, otherwise the page that is settled. */
 internal fun viewerActionPage(scrollInProgress: Boolean, targetPage: Int, currentPage: Int): Int =
@@ -1564,6 +1569,22 @@ fun ViewerScreen(
                 containerColor = appSheetContainerColor(MaterialTheme.colorScheme.surface),
                 dragHandle = appSheetDragHandle(),
             ) {
+                if (LocalThemeStyle.current == ThemeStyle.Material2) {
+                    val d = details
+                    M2ViewerDetailsContent(
+                        loading = detailsLoading,
+                        details = d,
+                        error = detailsError,
+                        onOpenMap = { item ->
+                            val uri = Uri.parse("geo:${item.latitude},${item.longitude}")
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                            } catch (_: ActivityNotFoundException) {
+                                mapUnavailable = true
+                            }
+                        },
+                    )
+                } else {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1626,6 +1647,7 @@ fun ViewerScreen(
                             Text(text = stringResource(R.string.viewer_details_partial_error))
                         }
                     }
+                }
                 }
             }
         }
@@ -1775,6 +1797,214 @@ fun ViewerScreen(
             onRevealViewer = { editorRevealViewer = true },
         )
     }
+}
+
+@Composable
+private fun M2ViewerDetailsContent(
+    loading: Boolean,
+    details: MediaDetails?,
+    error: Boolean,
+    onOpenMap: (MediaDetails) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.85f).dp
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = maxHeight)
+            .verticalScroll(rememberScrollState()),
+    ) {
+        M2SheetHeader(title = stringResource(R.string.viewer_details))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp, bottom = 16.dp),
+        ) {
+            if (loading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AppContainedLoadingIndicator()
+                }
+            } else if (details == null) {
+                Text(
+                    text = stringResource(R.string.viewer_details_unavailable),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
+                    modifier = Modifier.padding(vertical = 16.dp),
+                )
+            } else {
+                M2DetailSection(
+                    title = stringResource(R.string.viewer_detail_group_file),
+                    rows = listOf(
+                        M2DetailItem(
+                            stringResource(R.string.viewer_detail_name),
+                            details.displayName,
+                        ),
+                        M2DetailItem(
+                            stringResource(R.string.viewer_detail_path),
+                            details.path,
+                            maxLines = 2,
+                        ),
+                        M2DetailItem(
+                            stringResource(R.string.viewer_detail_size),
+                            "${details.sizeBytes} B",
+                        ),
+                    ),
+                )
+                M2DetailDivider()
+                M2DetailSection(
+                    title = stringResource(R.string.viewer_detail_group_image),
+                    rows = listOf(
+                        M2DetailItem(
+                            stringResource(R.string.viewer_detail_resolution),
+                            if (details.width != null && details.height != null) {
+                                "${details.width}×${details.height}"
+                            } else {
+                                "—"
+                            },
+                        ),
+                        M2DetailItem(
+                            stringResource(R.string.viewer_detail_camera),
+                            details.camera ?: "—",
+                        ),
+                        M2DetailItem(
+                            stringResource(R.string.viewer_detail_exposure),
+                            details.exposure ?: "—",
+                        ),
+                        M2DetailItem(
+                            stringResource(R.string.viewer_detail_aperture),
+                            details.aperture ?: "—",
+                        ),
+                        M2DetailItem(
+                            stringResource(R.string.viewer_detail_iso),
+                            details.iso ?: "—",
+                        ),
+                        M2DetailItem(
+                            stringResource(R.string.viewer_detail_focal),
+                            details.focalLength ?: "—",
+                        ),
+                    ),
+                )
+                M2DetailDivider()
+                M2DetailSection(
+                    title = stringResource(R.string.viewer_detail_group_time),
+                    rows = listOf(
+                        M2DetailItem(
+                            stringResource(R.string.viewer_detail_modified),
+                            formatEpochMillis(details.modifiedAt),
+                        ),
+                        M2DetailItem(
+                            stringResource(R.string.viewer_detail_taken),
+                            details.takenAt?.let { formatEpochMillis(it) } ?: "—",
+                        ),
+                    ),
+                )
+                M2DetailDivider()
+                M2DetailSection(
+                    title = stringResource(R.string.viewer_detail_group_media),
+                    rows = listOf(
+                        M2DetailItem(
+                            stringResource(R.string.viewer_detail_duration),
+                            details.durationMs?.toString() ?: "—",
+                        ),
+                        M2DetailItem(
+                            stringResource(R.string.viewer_detail_artist),
+                            details.artist ?: "—",
+                        ),
+                        M2DetailItem(
+                            stringResource(R.string.viewer_detail_album),
+                            details.album ?: "—",
+                        ),
+                    ),
+                )
+                if (details.latitude != null && details.longitude != null) {
+                    AppTextButton(
+                        onClick = { onOpenMap(details) },
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) {
+                        Text(text = stringResource(R.string.viewer_open_map))
+                    }
+                }
+                if (error) {
+                    Text(
+                        text = stringResource(R.string.viewer_details_partial_error),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurface.copy(alpha = M2Tokens.EmphasisMedium),
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private data class M2DetailItem(
+    val label: String,
+    val value: String,
+    val maxLines: Int = 1,
+)
+
+@Composable
+private fun M2DetailSection(
+    title: String,
+    rows: List<M2DetailItem>,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = M2Tokens.EmphasisMedium),
+            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+        )
+        rows.forEach { row ->
+            M2DetailRow(label = row.label, value = row.value, maxLines = row.maxLines)
+        }
+    }
+}
+
+@Composable
+private fun M2DetailRow(label: String, value: String, maxLines: Int = 1) {
+    val empty = value == "—"
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 40.dp)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = M2Tokens.EmphasisMedium),
+            modifier = Modifier.width(96.dp).padding(top = 2.dp),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface.copy(
+                alpha = if (empty) M2Tokens.EmphasisDisabled else M2Tokens.EmphasisHigh,
+            ),
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun M2DetailDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+            .height(1.dp)
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
+    )
 }
 
 @Composable

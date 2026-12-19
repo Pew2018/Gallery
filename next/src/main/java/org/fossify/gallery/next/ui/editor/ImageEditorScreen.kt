@@ -157,6 +157,18 @@ import org.fossify.gallery.next.ui.AppOutlinedTextField
 import org.fossify.gallery.next.ui.AppLoadingIndicator
 import org.fossify.gallery.next.ui.AppButtonGroup
 import org.fossify.gallery.next.ui.AppModalBottomSheet
+import org.fossify.gallery.next.ui.M2SheetBodyStyle
+import org.fossify.gallery.next.ui.AppTopBar
+import org.fossify.gallery.next.ui.AppIconButton
+import org.fossify.gallery.next.ui.M2FixedTabRow
+import org.fossify.gallery.next.ui.M2TabItem
+import org.fossify.gallery.next.ui.M2ChoiceChip
+import org.fossify.gallery.next.ui.M2Tokens
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.PaddingValues
+import org.fossify.gallery.next.ui.settings.LocalThemeStyle
+import org.fossify.gallery.next.ui.settings.ThemeStyle
+import org.fossify.gallery.next.ui.AppSheetTitle
 
 /**
  * Full-screen editor. [LoadingIndicator] is still an experimental material3 API in
@@ -309,14 +321,27 @@ fun ImageEditorScreen(
             containerColor = appSheetContainerColor(),
             dragHandle = appSheetDragHandle(),
         ) {
-            Column(modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
-                Text(text = aboutTitle, style = MaterialTheme.typography.titleLarge)
-                Text(
-                    text = aboutBody,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
+            val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+            Column(
+                modifier = Modifier
+                    .padding(horizontal = if (material2) 16.dp else 24.dp)
+                    .padding(bottom = if (material2) 16.dp else 24.dp),
+            ) {
+                AppSheetTitle(text = aboutTitle)
+                if (material2) {
+                    Text(
+                        text = aboutBody,
+                        style = M2SheetBodyStyle,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
+                    )
+                } else {
+                    Text(
+                        text = aboutBody,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
             }
         }
     }
@@ -327,12 +352,56 @@ fun ImageEditorScreen(
         onLoadFailed(model.loadFailed)
     }
     Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
+        val material2 = LocalThemeStyle.current == ThemeStyle.Material2
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .then(
+                    if (material2) {
+                        Modifier
+                    } else {
+                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    },
+                ),
         ) {
+            if (material2) {
+                AppTopBar(
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    title = {
+                        Text(
+                            text = stringResource(R.string.edit_title),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    actions = {
+                        AppIconButton(
+                            onClick = { aboutOpen = true },
+                            enabled = !model.saving,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Info,
+                                contentDescription = stringResource(R.string.edit_about),
+                            )
+                        }
+                        AppTextButton(onClick = requestClose, enabled = !model.saving) {
+                            Text(text = stringResource(R.string.system_close))
+                        }
+                    },
+                )
+            }
+            Column(
+                modifier = if (material2) {
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                } else {
+                    Modifier.fillMaxSize()
+                },
+            ) {
+            if (!material2) {
             // D063: the caption that used to sit here explained a promise ("saving keeps the
             // capture info, pixels are already upright") the user cannot act on. It cost a
             // line of canvas on every visit, so it is gone; the promise is now said once, when
@@ -359,6 +428,7 @@ fun ImageEditorScreen(
                 AppTextButton(onClick = requestClose, enabled = !model.saving) {
                     Text(text = stringResource(R.string.system_close))
                 }
+            }
             }
             Box(
                 modifier = Modifier
@@ -660,7 +730,7 @@ fun ImageEditorScreen(
                     .height(56.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(
+                AppIconButton(
                     onClick = { model.undo() },
                     enabled = model.undoAvailable && !model.saving,
                 ) {
@@ -671,7 +741,7 @@ fun ImageEditorScreen(
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 Box {
-                    IconButton(
+                    AppIconButton(
                         onClick = { saveMenuOpen = true },
                         enabled = canSave,
                     ) {
@@ -721,6 +791,7 @@ fun ImageEditorScreen(
                 ) {
                     Text(text = if (outputUri != null) saveOutputLabel else saveCopyLabel)
                 }
+            }
             }
         }
     }
@@ -833,6 +904,24 @@ private fun EditorToolPicker(
     // the two tools that still have a panel.
     val crop = stringResource(R.string.edit_tool_crop)
     val draw = stringResource(R.string.edit_tool_draw)
+    if (LocalThemeStyle.current == ThemeStyle.Material2) {
+        M2FixedTabRow(
+            tabs = listOf(
+                M2TabItem(
+                    label = crop,
+                    icon = { EditorToolIcon(R.drawable.photos_ic_crop_18dp) },
+                ),
+                M2TabItem(
+                    label = draw,
+                    icon = { EditorToolIcon(R.drawable.photos_ic_gesture_18dp) },
+                ),
+            ),
+            selectedIndex = if (tool == EditorTool.Crop) 0 else 1,
+            onSelect = { index -> onTool(if (index == 0) EditorTool.Crop else EditorTool.Draw) },
+            modifier = modifier,
+        )
+        return
+    }
     AppButtonGroup(
         modifier = modifier,
     ) {
@@ -909,6 +998,23 @@ private fun CropControls(
             modifier = Modifier.fillMaxWidth().height(editorRow()),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (LocalThemeStyle.current == ThemeStyle.Material2) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    aspectLabels.forEach { (option, label) ->
+                        M2ChoiceChip(
+                            label = label,
+                            selected = aspect == option,
+                            onClick = { onAspect(option) },
+                            enabled = enabled,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            } else {
             AppButtonGroup(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -923,6 +1029,7 @@ private fun CropControls(
                         enabled = enabled,
                     )
                 }
+            }
             }
         }
         Row(
@@ -939,6 +1046,42 @@ private fun CropControls(
                 Text(text = stringResource(R.string.edit_resize_open))
             }
         }
+        if (LocalThemeStyle.current == ThemeStyle.Material2) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(editorRow()),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val actions = listOf(
+                    stringResource(R.string.edit_crop_reset) to onReset,
+                    stringResource(R.string.edit_rotate) to onRotate,
+                    stringResource(R.string.edit_flip_h) to onFlipH,
+                    stringResource(R.string.edit_flip_v) to onFlipV,
+                )
+                actions.forEach { (label, action) ->
+                    AppTextButton(
+                        onClick = action,
+                        enabled = enabled,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = label,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            AppButton(
+                onClick = onApplyCrop,
+                enabled = enabled,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(EditorActionRow),
+            ) {
+                Text(text = stringResource(R.string.edit_crop_apply))
+            }
+        } else {
         Row(
             modifier = Modifier.fillMaxWidth().height(editorRow()),
             verticalAlignment = Alignment.CenterVertically,
@@ -969,6 +1112,7 @@ private fun CropControls(
                 .height(EditorActionRow),
         ) {
             Text(text = stringResource(R.string.edit_crop_apply))
+        }
         }
     }
     if (resizeOpen) {
@@ -1033,12 +1177,9 @@ private fun ResizeSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = if (LocalThemeStyle.current == ThemeStyle.Material2) 16.dp else 24.dp),
         ) {
-            Text(
-                text = stringResource(R.string.edit_resize_title),
-                style = MaterialTheme.typography.titleLarge,
-            )
+            AppSheetTitle(text = stringResource(R.string.edit_resize_title))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1144,6 +1285,22 @@ private fun DrawControls(
             modifier = Modifier.fillMaxWidth().height(editorRow()),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (LocalThemeStyle.current == ThemeStyle.Material2) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    modeLabels.forEach { (option, label) ->
+                        M2ChoiceChip(
+                            label = label,
+                            selected = mode == option,
+                            onClick = { onMode(option) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            } else {
             AppButtonGroup(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1158,6 +1315,7 @@ private fun DrawControls(
                         weight = 1f,
                     )
                 }
+            }
             }
         }
         Row(

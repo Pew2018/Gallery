@@ -667,6 +667,10 @@
     <string name="theme_skin_m3e">Material 3 Expressive</string>
     <string name="theme_skin_m2">Material 2</string>
     <string name="theme_skin_m2_summary">Material 2 şriftin, düymələrin, açarın, sürgülərin, daxiletmə sahələrinin, ayar sətirlərinin, üst panelin, menyuların, alt panelin, dialoqların, bildiriş zolağının və vərəqlərin görünüşünü dəyişir və vərəqlərə M2 hərəkəti verir; çoxseçim, şəbəkə, naviqasiya və sürüşdürmə zolağı olduğu kimi qalır.</string>
+    <string name="viewer_detail_group_file">Fayl</string>
+    <string name="viewer_detail_group_image">Şəkil</string>
+    <string name="viewer_detail_group_time">Vaxt</string>
+    <string name="viewer_detail_group_media">Media</string>
     <string-array name="ui_mode_night">
         <item>Sistem kimi</item>
         <item>İşıq</item>

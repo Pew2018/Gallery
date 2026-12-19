@@ -31,6 +31,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.files.ConflictPolicy
+import org.fossify.gallery.next.ui.settings.LocalThemeStyle
+import org.fossify.gallery.next.ui.settings.ThemeStyle
 
 /**
  * One decision for every conflicting name in this operation (D058).
@@ -60,12 +62,11 @@ fun ConflictSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp)
+                .padding(horizontal = if (LocalThemeStyle.current == ThemeStyle.Material2) 16.dp else 24.dp)
                 .padding(bottom = 16.dp),
         ) {
-            Text(
+            AppSheetTitle(
                 text = stringResource(R.string.conflict_title, count),
-                style = MaterialTheme.typography.titleLarge,
                 maxLines = 2,
             )
             Text(

@@ -667,6 +667,10 @@
     <string name="theme_skin_m3e">Material 3 Expressive</string>
     <string name="theme_skin_m2">Material 2</string>
     <string name="theme_skin_m2_summary">Material 2 đổi giao diện chữ, nút, công tắc, thanh trượt, ô nhập, hàng cài đặt, thanh trên, menu, thanh dưới, hộp thoại, thanh thông báo và bảng trượt, đồng thời dùng chuyển động M2 cho bảng trượt; chọn nhiều, lưới, điều hướng và thanh kéo giữ nguyên.</string>
+    <string name="viewer_detail_group_file">Tệp</string>
+    <string name="viewer_detail_group_image">Hình ảnh</string>
+    <string name="viewer_detail_group_time">Thời gian</string>
+    <string name="viewer_detail_group_media">Phương tiện</string>
     <string-array name="ui_mode_night">
         <item>Theo hệ thống</item>
         <item>Sáng</item>

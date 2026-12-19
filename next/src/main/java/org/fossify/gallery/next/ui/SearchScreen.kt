@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.browse.PresentedAlbum
 import org.fossify.gallery.next.browse.filterAlbumsByName
+import org.fossify.gallery.next.ui.AppIconButton
 
 /** Folder-name search. A blank query lists nothing. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -86,7 +87,7 @@ fun SearchScreen(
                 .focusRequester(focusRequester),
             placeholder = { Text(text = stringResource(R.string.album_search_hint)) },
             leadingIcon = {
-                IconButton(onClick = onClose) {
+                AppIconButton(onClick = onClose) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = stringResource(R.string.search_back),
@@ -95,7 +96,7 @@ fun SearchScreen(
             },
             trailingIcon = {
                 if (textFieldState.text.isNotEmpty()) {
-                    IconButton(onClick = { textFieldState.clearText() }) {
+                    AppIconButton(onClick = { textFieldState.clearText() }) {
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = stringResource(R.string.search_clear),

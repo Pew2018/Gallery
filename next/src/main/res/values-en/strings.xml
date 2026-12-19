@@ -676,6 +676,10 @@
     <string name="theme_skin_m3e">Material 3 Expressive</string>
     <string name="theme_skin_m2">Material 2</string>
     <string name="theme_skin_m2_summary">Material 2 restyles the type, buttons, switches, sliders, text fields, settings rows, top bars, menus, bottom bar, dialogs, snackbar and bottom sheets, and gives sheets M2 motion; selection, grid, navigation and scrubber stay as they are.</string>
+    <string name="viewer_detail_group_file">File</string>
+    <string name="viewer_detail_group_image">Image</string>
+    <string name="viewer_detail_group_time">Time</string>
+    <string name="viewer_detail_group_media">Media</string>
     <string-array name="ui_mode_night">
         <item>Follow system</item>
         <item>Light</item>

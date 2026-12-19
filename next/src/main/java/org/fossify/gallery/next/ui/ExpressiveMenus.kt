@@ -1,9 +1,12 @@
 package org.fossify.gallery.next.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,13 +29,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.ui.settings.LocalThemeStyle
 import org.fossify.gallery.next.ui.settings.ThemeStyle
-import androidx.compose.material.Divider as M2Divider
 import androidx.compose.material.DropdownMenu as M2DropdownMenu
 import androidx.compose.material.DropdownMenuItem as M2DropdownMenuItem
 import androidx.compose.material.Icon as M2Icon
+import androidx.compose.material.MaterialTheme as M2MaterialTheme
 import androidx.compose.material.Text as M2Text
 
 /**
@@ -53,7 +57,9 @@ fun ExpressiveDropdownMenu(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
         ) {
-            content()
+            // Popups inherit the composition locals of the call site; reset them so a menu
+            // opened from a top bar action does not inherit that slot's content alpha.
+            M2LayerLocals { content() }
         }
         return
     }
@@ -95,7 +101,7 @@ fun AppDropdownMenuPopup(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
         ) {
-            content()
+            M2LayerLocals { content() }
         }
     } else {
         DropdownMenuPopup(
@@ -123,9 +129,20 @@ fun ExpressiveMenuGroup(
 }
 
 @Composable
+private fun M2MenuDivider(modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .padding(vertical = 8.dp)
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(M2MaterialTheme.colors.onSurface.copy(alpha = 0.12f)),
+    )
+}
+
+@Composable
 fun ExpressiveMenuGroupGap() {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
-        M2Divider(modifier = Modifier.padding(vertical = 8.dp))
+        M2MenuDivider()
         return
     }
     Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
@@ -135,7 +152,7 @@ fun ExpressiveMenuGroupGap() {
 @Composable
 internal fun ExpressiveMenuSectionDivider() {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
-        M2Divider(modifier = Modifier.padding(vertical = 8.dp))
+        M2MenuDivider()
     } else {
         HorizontalDivider(
             modifier = Modifier.padding(MenuDefaults.HorizontalDividerPadding),
@@ -165,29 +182,46 @@ private fun RowScope.M2MenuRow(
     enabled: Boolean = true,
     color: Color? = null,
     checked: Boolean = false,
+    /** Checkable/selectable rows drop the category icon; the check is the state. */
+    showLeadingIcon: Boolean = true,
 ) {
-    val base = color ?: LocalContentColor.current
-    val tint = if (enabled) base else base.copy(alpha = 0.38f)
-    if (icon != null) {
+    val m2 = M2MaterialTheme.colors
+    val disabled = m2.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
+    val labelColor = when {
+        !enabled -> disabled
+        color != null -> color
+        checked -> m2.primary
+        else -> m2.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
+    }
+    val iconColor = when {
+        !enabled -> disabled
+        color != null -> color
+        else -> m2.onSurface.copy(alpha = M2Tokens.EmphasisMedium)
+    }
+    if (showLeadingIcon && icon != null) {
         M2Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+            tint = iconColor,
+            modifier = Modifier.size(24.dp),
         )
         Spacer(modifier = Modifier.width(12.dp))
     }
     M2Text(
         text = text,
-        color = tint,
+        color = labelColor,
+        style = M2MenuTextStyle,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier.weight(1f),
     )
     if (checked) {
+        Spacer(modifier = Modifier.width(12.dp))
         M2Icon(
             imageVector = Icons.Filled.Check,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp),
+            tint = if (enabled) m2.primary else disabled,
+            modifier = Modifier.size(18.dp),
         )
     }
 }
@@ -203,7 +237,7 @@ fun ExpressiveCheckableItem(
 ) {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
         M2DropdownMenuItem(onClick = { onCheckedChange(!checked) }) {
-            M2MenuRow(text = text, icon = icon, checked = checked)
+            M2MenuRow(text = text, icon = null, checked = checked)
         }
         return
     }
@@ -228,7 +262,7 @@ fun ExpressiveSelectableItem(
 ) {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
         M2DropdownMenuItem(onClick = onClick) {
-            M2MenuRow(text = text, icon = icon, checked = selected)
+            M2MenuRow(text = text, icon = null, checked = selected)
         }
         return
     }

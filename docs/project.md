@@ -70,7 +70,7 @@ AccessSnapshot
 - 外部 `VIEW` 只打开解析出的那一个文件。`PICK` / `GET_CONTENT` 用 FileProvider 返回所选路径。`EDIT` / `CROP` 打开编辑器。可以设壁纸。没有打开系统相机的入口，也没有动态「相机」快捷方式。
 - 桌面小部件绑定一个文件夹，封面用自动封面。目录没了就显示空状态。
 - 设置分外观、浏览、查看、安全、数据。主题立即生效。语言会重建 Activity。导入导出按类别，坏文件不覆盖该类。不读、不写旧的 `gallery.db`。
-- 外观里可选主题风格：`m3e`（默认，Material 3 Expressive，现有界面不变）或 `m2`（Material 2 皮肤）。M2 是叠在 M3E 根主题下的一层嵌套 `MaterialTheme`，沿用同一套配色与 `ThemeManager`，替换字体、右上角菜单、底栏、对话框、底部弹层、顶栏（含设置页大标题栏）、输入框、加载与进度指示、提示条，以及按钮、开关、复选/单选框、滑块、切换按钮组和设置卡片/行的外观；底部弹层使用 M2 的滑入/遮罩/拖拽关闭形态。业务屏幕、多选、浏览导航、网格、拖动条、索引和查看器转场不读风格。M2 分叉只写在 `ui/Material2Skin.kt`、`ui/AppControls.kt`、`ui/AppInputs.kt`、`ui/AppFeedback.kt`、`ui/AppSheet.kt`、`ui/AppAlertDialog.kt`、`ui/ExpressiveMenus.kt`、`ui/GalleryChrome.kt`、`ui/SelectionTopBar.kt`、`ui/settings/SettingsComponents.kt` 等包装层里。
+- 外观里可选主题风格：`m3e`（默认，Material 3 Expressive，现有界面不变）或 `m2`（Material 2 皮肤）。M2 是叠在 M3E 根主题下的一层嵌套 `MaterialTheme`，沿用同一套配色与 `ThemeManager`，替换字体、右上角菜单、底栏、对话框、底部弹层、顶栏（含设置页大标题栏）、输入框、加载与进度指示、提示条，以及按钮、开关、复选/单选框、滑块、设置卡片/行、编辑器工具 tabs 与 chips、收藏双视图 icon tabs、设置方向单选行的外观；菜单使用 MD2 的 14sp/87% 强调层级，排序等长单选组走列表式 bottom sheet，详情/关于等弹层使用 56dp header 与 16dp 内边距；底部弹层使用 M2 的滑入/遮罩/拖拽关闭形态。业务屏幕、多选、浏览导航、网格、拖动条、索引和查看器转场不读风格。M2 分叉只写在 `ui/Material2Skin.kt`、`ui/AppControls.kt`、`ui/AppInputs.kt`、`ui/AppFeedback.kt`、`ui/AppSheet.kt`、`ui/AppAlertDialog.kt`、`ui/ExpressiveMenus.kt`、`ui/M2Components.kt`、`ui/GalleryChrome.kt`、`ui/SelectionTopBar.kt`、`ui/settings/SettingsComponents.kt` 等包装层里；MD2 token 集中在 `M2Tokens`，不再在调用点写死透明度/圆角。
 
 ## 存在哪里
 

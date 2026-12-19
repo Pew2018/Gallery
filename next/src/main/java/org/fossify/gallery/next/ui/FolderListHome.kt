@@ -102,6 +102,8 @@ import org.fossify.gallery.next.browse.albumSortAllowsDirection
 import org.fossify.gallery.next.browse.albumSortDirectionDecision
 import org.fossify.gallery.next.userdata.AlbumHomePrefs
 import org.fossify.gallery.next.viewer.THUMB_CORNER_DP
+import org.fossify.gallery.next.ui.settings.LocalThemeStyle
+import org.fossify.gallery.next.ui.settings.ThemeStyle
 
 private enum class AlbumBarMode { Title, Selection }
 
@@ -359,6 +361,55 @@ fun FolderListHome(
                         onClick = { sortMenuOpen = true },
                         tooltip = stringResource(R.string.album_sort),
                     )
+                    if (LocalThemeStyle.current == ThemeStyle.Material2) {
+                        if (sortMenuOpen) {
+                            val modes = AlbumSortMode.entries
+                            val showDirection = albumSortAllowsDirection(prefs.sort)
+                            M2SingleChoiceSheet(
+                                title = stringResource(R.string.album_sort),
+                                onDismissRequest = { sortMenuOpen = false },
+                                sections = buildList {
+                                    add(
+                                        modes.map { mode ->
+                                            M2SheetChoice(
+                                                label = sortLabel(mode),
+                                                selected = prefs.sort == mode,
+                                                onSelect = {
+                                                    when (val decision = albumSortDirectionDecision(
+                                                        prefs.sort,
+                                                        prefs.sortDescending,
+                                                        mode,
+                                                    )) {
+                                                        SortDirectionDecision.Reshuffle -> onReshuffleRandom()
+                                                        is SortDirectionDecision.Apply -> onSetSort(
+                                                            mode,
+                                                            decision.descending,
+                                                        )
+                                                    }
+                                                },
+                                            )
+                                        },
+                                    )
+                                    if (showDirection) {
+                                        add(
+                                            listOf(
+                                                M2SheetChoice(
+                                                    label = stringResource(R.string.sort_ascending),
+                                                    selected = !prefs.sortDescending,
+                                                    onSelect = { onSetSort(prefs.sort, false) },
+                                                ),
+                                                M2SheetChoice(
+                                                    label = stringResource(R.string.sort_descending),
+                                                    selected = prefs.sortDescending,
+                                                    onSelect = { onSetSort(prefs.sort, true) },
+                                                ),
+                                            ),
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                    } else {
                     ExpressiveDropdownMenu(
                         expanded = sortMenuOpen,
                         onDismissRequest = { sortMenuOpen = false },
@@ -404,6 +455,7 @@ fun FolderListHome(
                                 onDirection = { descending -> onSetSort(prefs.sort, descending) },
                             )
                         }
+                    }
                     }
                 }
                 Box {

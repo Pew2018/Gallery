@@ -1,6 +1,7 @@
 package org.fossify.gallery.next.ui
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import org.fossify.gallery.next.ui.settings.AppTypographyM2
@@ -66,6 +67,60 @@ class Material2SkinTest {
         assertEquals(14.sp, m2.button.fontSize)
         assertEquals(1.25.sp, m2.button.letterSpacing)
         assertFalse(m2.subtitle1.fontSize == 36.sp)
+    }
+
+    @Test
+    fun m2RefinementTokensMatchMaterialDesign2() {
+        assertEquals(0.87f, M2Tokens.EmphasisHigh)
+        assertEquals(0.60f, M2Tokens.EmphasisMedium)
+        assertEquals(0.38f, M2Tokens.EmphasisDisabled)
+        assertEquals(4, M2Tokens.Corner.value.toInt())
+        assertEquals(56, M2Tokens.TopBarHeight.value.toInt())
+        assertEquals(48, M2Tokens.MenuItemHeight.value.toInt())
+        assertEquals(48, M2Tokens.TouchTarget.value.toInt())
+        assertEquals(56, M2Tokens.SheetHeaderHeight.value.toInt())
+        assertEquals(16, M2Tokens.SheetPadding.value.toInt())
+
+        // MD2 menus use 14sp Medium at high emphasis, not M2's 16sp subtitle1.
+        assertEquals(14.sp, M2MenuTextStyle.fontSize)
+        assertEquals(20.sp, M2MenuTextStyle.lineHeight)
+        assertEquals(FontWeight.Medium, M2MenuTextStyle.fontWeight)
+        assertEquals(16.sp, M2SheetTitleStyle.fontSize)
+        assertEquals(FontWeight.Medium, M2SheetTitleStyle.fontWeight)
+        assertEquals(16.sp, M2SheetBodyStyle.fontSize)
+        assertEquals(FontWeight.Normal, M2SheetBodyStyle.fontWeight)
+        assertEquals(14.sp, M2TabTextStyle.fontSize)
+        assertEquals(FontWeight.Medium, M2TabTextStyle.fontWeight)
+    }
+
+    @Test
+    fun m2EmphasisTextKeepsContrastOnEveryPreset() {
+        val violations = mutableListOf<String>()
+        for (preset in ThemeColorUtils.presets) {
+            for (option in ThemeColorUtils.paletteOptions) {
+                for (dark in listOf(false, true)) {
+                    val scheme = ThemeColorUtils.generateColorScheme(
+                        source = preset.id,
+                        isDark = dark,
+                        style = option.style,
+                    )
+                    val where = "${preset.id}/${option.id}/${if (dark) "dark" else "light"}"
+                    val high = scheme.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
+                        .compositeOver(scheme.surface)
+                    val medium = scheme.onSurface.copy(alpha = M2Tokens.EmphasisMedium)
+                        .compositeOver(scheme.surface)
+                    val highRatio = contrastRatio(high, scheme.surface)
+                    val mediumRatio = contrastRatio(medium, scheme.surface)
+                    if (highRatio < 4.5) {
+                        violations += "$where high=${"%.2f".format(highRatio)}"
+                    }
+                    if (mediumRatio < 3.0) {
+                        violations += "$where medium=${"%.2f".format(mediumRatio)}"
+                    }
+                }
+            }
+        }
+        assertTrue(violations.joinToString("\n"), violations.isEmpty())
     }
 
     private fun contrastRatio(a: Color, b: Color): Double {

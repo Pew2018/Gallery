@@ -33,6 +33,7 @@ import org.fossify.gallery.next.browse.SourceStatus
 import org.fossify.gallery.next.index.Folder
 import org.fossify.gallery.next.userdata.PhotoConfig
 import org.fossify.gallery.next.userdata.photoConfigSourceLabels
+import org.fossify.gallery.next.ui.AppIconButton
 
 @Composable
 fun PhotoConfigsHome(
@@ -60,7 +61,7 @@ fun PhotoConfigsHome(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onNavigateUp != null) {
-                IconButton(onClick = onNavigateUp) {
+                AppIconButton(onClick = onNavigateUp) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = stringResource(R.string.search_back),

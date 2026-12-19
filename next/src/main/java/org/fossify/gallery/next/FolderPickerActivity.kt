@@ -99,6 +99,7 @@ import org.fossify.gallery.next.ui.AppTextButton
 import org.fossify.gallery.next.ui.AppOutlinedTextField
 import org.fossify.gallery.next.ui.AppTopBar
 import org.fossify.gallery.next.ui.AppLinearProgressIndicator
+import org.fossify.gallery.next.ui.AppIconButton
 
 /**
  * Full-screen folder/file picker (D057).
@@ -218,7 +219,7 @@ private fun PickerScreen(
             AppTopBar(
                 containerColor = MaterialTheme.colorScheme.surface,
                 navigationIcon = {
-                    IconButton(onClick = onCancel) {
+                    AppIconButton(onClick = onCancel) {
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = stringResource(R.string.album_cancel),
@@ -430,7 +431,7 @@ private fun BreadcrumbBar(
             .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onUp, enabled = crumbs.size > 1) {
+        AppIconButton(onClick = onUp, enabled = crumbs.size > 1) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = stringResource(R.string.picker_parent),
@@ -527,7 +528,7 @@ private fun PickerRow(
         }
         }
         if (entry.isFolder) {
-            IconButton(
+            AppIconButton(
                 onClick = onOpen,
                 modifier = Modifier.semantics { contentDescription = openLabel },
             ) {

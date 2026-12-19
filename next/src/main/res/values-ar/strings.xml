@@ -712,6 +712,10 @@
     <string name="theme_skin_m3e">Material 3 Expressive</string>
     <string name="theme_skin_m2">Material 2</string>
     <string name="theme_skin_m2_summary">يغيّر Material 2 مظهر الخط والأزرار والمفاتيح والمنزلقات وحقول الإدخال وصفوف الإعدادات والشريط العلوي والقوائم والشريط السفلي والنوافذ وشريط التنبيه والألواح، وتمنح الألواح حركة M2؛ يبقى التحديد المتعدد والشبكة والتنقل وشريط السحب كما هي.</string>
+    <string name="viewer_detail_group_file">الملف</string>
+    <string name="viewer_detail_group_image">الصورة</string>
+    <string name="viewer_detail_group_time">الوقت</string>
+    <string name="viewer_detail_group_media">الوسائط</string>
     <string-array name="ui_mode_night">
         <item>حسب النظام</item>
         <item>فاتح</item>

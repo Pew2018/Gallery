@@ -117,15 +117,18 @@ fun AppTopBar(
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
         val m2Colors = M2MaterialTheme.colors
         M2TopAppBar(
-            title = { M2SlotLocals(title) },
+            title = { M2TopBarSlotLocals(title) },
             windowInsets = windowInsets,
             modifier = modifier,
-            navigationIcon = navigationIcon?.let(::m2WrappedSlot),
+            // A null navigation icon lets M2 use the 16dp title keyline; an empty lambda
+            // would still reserve the 72dp navigation slot.
+            navigationIcon = navigationIcon?.let { icon -> m2WrappedTopBarSlot(icon) },
             actions = {
-                M2SlotLocals { actions() }
+                M2TopBarSlotLocals { actions() }
             },
             backgroundColor = containerColor,
             contentColor = m2Colors.onSurface,
+            elevation = M2Tokens.TopBarElevation,
         )
         return
     }

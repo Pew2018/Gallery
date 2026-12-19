@@ -76,6 +76,8 @@ import org.fossify.gallery.next.ui.LocalHierarchicalDismissController
 import org.fossify.gallery.next.ui.AppAlertDialog
 import org.fossify.gallery.next.ui.AppDialogButton
 import org.fossify.gallery.next.ui.AppOutlinedTextField
+import org.fossify.gallery.next.ui.AppIconButton
+import org.fossify.gallery.next.ui.M2Tokens
 
 /**
  * Top-bar back. A present controller plays that card's settle.
@@ -123,7 +125,7 @@ fun AppTopBar(
                         .padding(start = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = { dispatchSettingsUp(dismissController, onBackClick) }) {
+                    AppIconButton(onClick = { dispatchSettingsUp(dismissController, onBackClick) }) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.settings_back),
@@ -140,7 +142,7 @@ fun AppTopBar(
                     M2Text(
                         text = title,
                         style = M2MaterialTheme.typography.h4,
-                        color = m2Colors.onSurface,
+                        color = m2Colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

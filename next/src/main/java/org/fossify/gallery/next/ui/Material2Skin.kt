@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -82,13 +83,75 @@ internal fun m2ColorsFrom(scheme: ColorScheme, isLight: Boolean): M2Colors = M2C
     isLight = isLight,
 )
 
-/** M2 button text style; also re-provided as the M3 local for M3 `Text` labels. */
+/** Shared Material 2 measurements so wrappers and tests read one set of values. */
+internal object M2Tokens {
+    const val EmphasisHigh = 0.87f
+    const val EmphasisMedium = 0.60f
+    const val EmphasisDisabled = 0.38f
+
+    val Corner = 4.dp
+    val TopBarHeight = 56.dp
+    val TouchTarget = 48.dp
+    val MenuItemHeight = 48.dp
+    val MenuMinWidth = 112.dp
+    val MenuMaxWidth = 280.dp
+    val MenuVerticalPadding = 8.dp
+    val MenuHorizontalPadding = 16.dp
+    val MenuElevation = 8.dp
+    val TopBarElevation = 4.dp
+    val SheetHeaderHeight = 56.dp
+    val SheetPadding = 16.dp
+    val ButtonHeight = 36.dp
+    val ChipHeight = 32.dp
+    val TabHeight = 48.dp
+}
+
+/** M2 button text style; Latin label tracking is 1.25sp per MD2 (CJK uses 0.4sp). */
 internal val Material2ButtonTextStyle = TextStyle(
     fontWeight = FontWeight.Medium,
     fontSize = 14.sp,
     lineHeight = 16.sp,
     letterSpacing = 1.25.sp,
 )
+
+/** Menu label: MD2 menus use 14sp Medium at high emphasis rather than M2's 16sp subtitle1. */
+internal val M2MenuTextStyle = TextStyle(
+    fontWeight = FontWeight.Medium,
+    fontSize = 14.sp,
+    lineHeight = 20.sp,
+    letterSpacing = 0.1.sp,
+)
+
+internal val M2SheetTitleStyle = TextStyle(
+    fontWeight = FontWeight.Medium,
+    fontSize = 16.sp,
+    lineHeight = 24.sp,
+    letterSpacing = 0.15.sp,
+)
+
+internal val M2SheetBodyStyle = TextStyle(
+    fontWeight = FontWeight.Normal,
+    fontSize = 16.sp,
+    lineHeight = 24.sp,
+    letterSpacing = 0.5.sp,
+)
+
+internal val M2TabTextStyle = TextStyle(
+    fontWeight = FontWeight.Medium,
+    fontSize = 14.sp,
+    lineHeight = 20.sp,
+    letterSpacing = 0.1.sp,
+)
+
+private val CjkLanguages = setOf("zh", "ja", "ko")
+
+/** MD2 buttons track Latin labels 1.25sp; CJK labels read loose at that tracking. */
+@Composable
+internal fun m2ButtonTextStyle(): TextStyle {
+    val language = LocalConfiguration.current.locales[0].language
+    val spacing = if (language in CjkLanguages) 0.4f else 1.25f
+    return remember(spacing) { Material2ButtonTextStyle.copy(letterSpacing = spacing.sp) }
+}
 
 /**
  * M2 type scale for M2 components (dialogs, menus, buttons). The M3 token values live in
@@ -184,12 +247,48 @@ internal fun m2WrappedSlot(slot: @Composable () -> Unit): @Composable () -> Unit
     M2SlotLocals(slot)
 }
 
+internal fun m2WrappedTopBarSlot(slot: @Composable () -> Unit): @Composable () -> Unit = {
+    M2TopBarSlotLocals(slot)
+}
+
+/**
+ * Re-provides M3 locals for a top bar slot whose emphasis is fixed by the MD2 bar (87% for
+ * title, navigation icon and actions), rather than inheriting whatever alpha M2's slot
+ * machinery happened to leave in scope.
+ */
+@Composable
+internal fun M2TopBarSlotLocals(content: @Composable () -> Unit) {
+    val colors = M2MaterialTheme.colors
+    CompositionLocalProvider(
+        LocalContentColor provides colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
+        M3LocalTextStyle provides M2LocalTextStyle.current,
+        content = content,
+    )
+}
+
+/**
+ * Root locals for M2 popup layers (menus, dialogs, sheets). A popup composed inside a top bar
+ * action lambda would otherwise inherit that slot's M2 content alpha and M3 content color; this
+ * resets both to an opaque on-surface color plus a high-emphasis M2 alpha.
+ */
+@Composable
+internal fun M2LayerLocals(content: @Composable () -> Unit) {
+    val colors = M2MaterialTheme.colors
+    CompositionLocalProvider(
+        LocalContentColor provides colors.onSurface,
+        M2LocalContentColor provides colors.onSurface,
+        M2LocalContentAlpha provides M2Tokens.EmphasisHigh,
+        M3LocalTextStyle provides M2LocalTextStyle.current,
+        content = content,
+    )
+}
+
 // ---- Bottom sheet tokens (M3 ModalBottomSheet shell stays in place; only appearance) ----
 
 @Composable
 internal fun appSheetShape(): Shape {
     return if (LocalThemeStyle.current == ThemeStyle.Material2) {
-        RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)
+        RoundedCornerShape(topStart = M2Tokens.Corner, topEnd = M2Tokens.Corner)
     } else {
         BottomSheetDefaults.ExpandedShape
     }

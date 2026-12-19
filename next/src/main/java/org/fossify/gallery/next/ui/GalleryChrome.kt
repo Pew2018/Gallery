@@ -82,6 +82,7 @@ import org.fossify.gallery.next.ui.settings.ThemeStyle
 import androidx.compose.material.BottomNavigation as M2BottomNavigation
 import androidx.compose.material.BottomNavigationItem as M2BottomNavigationItem
 import androidx.compose.material.Icon as M2Icon
+import androidx.compose.material.IconButton as M2IconButton
 import androidx.compose.material.MaterialTheme as M2MaterialTheme
 
 /** Measured floating-nav overlay height; grids add this to contentPadding.bottom. */
@@ -97,12 +98,32 @@ fun ToolIconButton(
     enabled: Boolean = true,
 ) {
     val button: @Composable () -> Unit = {
-        IconButton(onClick = onClick, modifier = Modifier.size(40.dp), enabled = enabled) {
-            Icon(
-                imageVector = icon,
-                contentDescription = description,
-                tint = tint ?: LocalContentColor.current,
+        if (LocalThemeStyle.current == ThemeStyle.Material2) {
+            // MD2 app bar actions are 48dp touch targets with high-emphasis icons.
+            val colors = M2MaterialTheme.colors
+            val enabledColor = tint ?: colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
+            val iconColor = if (enabled) enabledColor else colors.onSurface.copy(
+                alpha = M2Tokens.EmphasisDisabled,
             )
+            M2IconButton(
+                onClick = onClick,
+                modifier = Modifier.size(M2Tokens.TouchTarget),
+                enabled = enabled,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = description,
+                    tint = iconColor,
+                )
+            }
+        } else {
+            IconButton(onClick = onClick, modifier = Modifier.size(40.dp), enabled = enabled) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = description,
+                    tint = tint ?: LocalContentColor.current,
+                )
+            }
         }
     }
     // 不传 tooltip 时行为与之前完全一致（零回归）
