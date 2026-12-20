@@ -60,10 +60,6 @@
     <string name="content_group_today">今天</string>
     <string name="content_group_yesterday">昨天</string>
     <string name="content_group_show_count">顯示分組數量</string>
-    <string name="content_shortcuts_config">設定快速動作</string>
-    <string name="content_shortcuts_limit">最多選擇 %1$d 個，多選時顯示在工具列。</string>
-    <string name="content_shortcuts_too_many">最多 5 個快速動作</string>
-    <string name="content_shortcuts_reset">恢復預設</string>
     <string name="kind_image">照片</string>
     <string name="kind_video">影片</string>
     <string name="kind_gif">GIF</string>

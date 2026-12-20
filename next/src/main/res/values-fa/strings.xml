@@ -60,10 +60,6 @@
     <string name="content_group_today">امروز</string>
     <string name="content_group_yesterday">دیروز</string>
     <string name="content_group_show_count">نمایش تعداد گروه‌ها</string>
-    <string name="content_shortcuts_config">تنظیم میان‌برها</string>
-    <string name="content_shortcuts_limit">حداکثر %1$d مورد؛ هنگام انتخاب چند مورد در نوار ابزار نشان داده می‌شوند.</string>
-    <string name="content_shortcuts_too_many">حداکثر ۵ میان‌بر</string>
-    <string name="content_shortcuts_reset">بازنشانی به پیش‌فرض</string>
     <string name="kind_image">عکس</string>
     <string name="kind_video">ویدیو</string>
     <string name="kind_gif">GIF</string>

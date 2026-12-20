@@ -77,6 +77,16 @@
 
 系统相机把刚拍的文件交回来看，也还在用：`system/SystemIntents.kt` 的 `SystemIntentKind.CameraReview`，`NextActivity.applyIncomingIntent` 按单个文件打开。这不是「打开系统相机」。
 
+## 配置快捷操作
+
+“配置快捷操作”弹窗、视图菜单入口以及保存/恢复回调已经移除。内容网格保存的 `shortcuts` 偏好和备份字段暂时保留，避免旧备份和已有 DataStore 数据读不回来。
+
+| 符号 | 位置 |
+| --- | --- |
+| `ContentViewPreferences.setShortcuts`、`resetShortcuts`、`shortcuts` | `userdata/ContentViewPreferences.kt` |
+| `parseContentShortcuts`、`encodeContentShortcuts`、`sanitizeContentShortcutsForSave`、`effectiveContentShortcuts` | `browse/ContentShortcuts.kt` |
+| `SettingsTransfer` / `ContentSortTransferIO` 的 shortcuts 字段 | `backup/` |
+
 ## 合并时的空参数
 
 `extraIncludedFolders` 没有界面，也不改变合并结果。参数上标了未使用。

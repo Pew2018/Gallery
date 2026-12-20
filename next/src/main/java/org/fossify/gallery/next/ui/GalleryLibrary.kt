@@ -1287,16 +1287,6 @@ internal fun GalleryLibrary(
                                 runtime.contentViewPreferences.setColumnsLandscape(key, n)
                             }
                         },
-                        onSetContentShortcuts = { actions ->
-                            val key = layerKey ?: return@AccessHome
-                            activity.lifecycleScope.launch {
-                                runtime.contentViewPreferences.setShortcuts(key, actions)
-                            }
-                        },
-                        onResetContentShortcuts = {
-                            val key = layerKey ?: return@AccessHome
-                            activity.lifecycleScope.launch { runtime.contentViewPreferences.resetShortcuts(key) }
-                        },
                         onOpenItem = { item ->
                             when (surface) {
                                 SystemSurface.Pick -> onPickPath(item.id)

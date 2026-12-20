@@ -60,10 +60,6 @@
     <string name="content_group_today">امرو</string>
     <string name="content_group_yesterday">دیروز</string>
     <string name="content_group_show_count">تعداد گروهل ره پیش بده</string>
-    <string name="content_shortcuts_config">میانبر چیدن</string>
-    <string name="content_shortcuts_limit">نهایت %1$d تا؛ وقتِ چنچند انتخاب کردن دله نوار ابزار دله پیش دأته بونه.</string>
-    <string name="content_shortcuts_too_many">نهایت ۵ میانبر</string>
-    <string name="content_shortcuts_reset">بازگرداندن به پیش‌فرض</string>
     <string name="kind_image">عکس</string>
     <string name="kind_video">ویدیو</string>
     <string name="kind_gif">GIF</string>

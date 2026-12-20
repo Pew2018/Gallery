@@ -60,10 +60,6 @@
     <string name="content_group_today">Bugün</string>
     <string name="content_group_yesterday">Dünən</string>
     <string name="content_group_show_count">Qrup saylarını göstər</string>
-    <string name="content_shortcuts_config">Qısayolları ayarla</string>
-    <string name="content_shortcuts_limit">Ən çoxu %1$d; çox seçimdə alət panelində görünür.</string>
-    <string name="content_shortcuts_too_many">Ən çoxu 5 qısayol</string>
-    <string name="content_shortcuts_reset">Standart vəziyyətə qaytar</string>
     <string name="kind_image">Şəkil</string>
     <string name="kind_video">Video</string>
     <string name="kind_gif">GIF</string>

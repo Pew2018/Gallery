@@ -60,10 +60,6 @@
     <string name="content_group_today">اليوم</string>
     <string name="content_group_yesterday">أمس</string>
     <string name="content_group_show_count">إظهار عدد العناصر</string>
-    <string name="content_shortcuts_config">تخصيص الاختصارات</string>
-    <string name="content_shortcuts_limit">بحد أقصى %1$d، وتظهر في شريط الأدوات عند تحديد عدة عناصر.</string>
-    <string name="content_shortcuts_too_many">بحد أقصى 5 اختصارات</string>
-    <string name="content_shortcuts_reset">إعادة الضبط الافتراضي</string>
     <string name="kind_image">صورة</string>
     <string name="kind_video">فيديو</string>
     <string name="kind_gif">GIF</string>

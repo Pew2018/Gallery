@@ -2,7 +2,6 @@
 
 package org.fossify.gallery.next.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -13,18 +12,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,10 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.browse.AlbumLayout
@@ -67,7 +58,6 @@ fun ContentDisplayDialog(
     onToggleShowFileName: (() -> Unit)? = null,
     filterKinds: Set<MediaKind>? = null,
     onToggleFilter: ((MediaKind) -> Unit)? = null,
-    onConfigureShortcuts: (() -> Unit)? = null,
     onDismissRequest: () -> Unit,
 ) {
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
@@ -160,12 +150,6 @@ fun ContentDisplayDialog(
                             onToggle = toggleFileName,
                         )
                     }
-                    if (onConfigureShortcuts != null) {
-                        DialogActionRow(
-                            label = stringResource(R.string.content_shortcuts_config),
-                            onClick = onConfigureShortcuts,
-                        )
-                    }
                 }
             }
         },
@@ -242,43 +226,6 @@ private fun DialogToggleRow(
             text = label,
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-@Composable
-private fun DialogActionRow(
-    label: String,
-    onClick: () -> Unit,
-) {
-    val color = dialogAccentColor()
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(role = Role.Button, onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Filled.Tune,
-            contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = color,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(
-            imageVector = if (rtl) Icons.Filled.ChevronLeft else Icons.Filled.ChevronRight,
-            contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(20.dp),
         )
     }
 }

@@ -53,39 +53,27 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.DriveFileMove
-import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.FileCopy
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.PhotoSizeSelectLarge
-import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Badge
@@ -142,7 +130,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -198,11 +185,6 @@ import org.fossify.gallery.next.browse.ContentSortMode
 import org.fossify.gallery.next.browse.SortDirectionDecision
 import org.fossify.gallery.next.browse.contentSortAllowsDirection
 import org.fossify.gallery.next.browse.contentSortDirectionDecision
-import org.fossify.gallery.next.browse.DEFAULT_CONTENT_SHORTCUTS
-import org.fossify.gallery.next.browse.DEFAULT_RECYCLE_SHORTCUTS
-import org.fossify.gallery.next.browse.MAX_CONTENT_SHORTCUTS
-import org.fossify.gallery.next.browse.effectiveContentShortcuts
-import org.fossify.gallery.next.browse.sanitizeContentShortcutsForSave
 import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.userdata.ContentViewPrefs
@@ -256,8 +238,6 @@ fun ContentGridScreen(
     onToggleFilter: (MediaKind) -> Unit,
     onSetColumnsPortrait: (Int) -> Unit,
     onSetColumnsLandscape: (Int) -> Unit,
-    onSetShortcuts: (List<ContentShortcutAction>) -> Unit = {},
-    onResetShortcuts: () -> Unit = {},
     onOpenItem: (MediaItem) -> Unit,
     onShare: (List<String>) -> Unit = {},
     onOpenWith: (String) -> Unit = {},
@@ -327,9 +307,6 @@ fun ContentGridScreen(
     // The paths the date dialog is editing; null while it is closed. The selection stays
     // until the dialog is answered, so the confirm can still name what it changes.
     var fixTakenPaths by remember { mutableStateOf<List<String>?>(null) }
-    var shortcutsOpen by remember { mutableStateOf(false) }
-    var shortcutDraft by remember { mutableStateOf(prefs.shortcuts) }
-    var shortcutError by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // Pinch settle runs inside a launched coroutine, which cannot read the theme. D041.
     val pinchSettle = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
@@ -646,7 +623,6 @@ fun ContentGridScreen(
     )
     val showFileSearch = localSearch && searchOpen && !selecting && showTitleRow
     LaunchedEffect(showFileSearch) { onFileSearchActive(showFileSearch) }
-    val toolbarShortcuts = effectiveContentShortcuts(prefs.shortcuts, isRecycleBin)
     fun invokeSelectedAction(action: ContentShortcutAction, ids: List<String>) {
         runShortcutAction(
             action = action,
@@ -942,13 +918,6 @@ fun ContentGridScreen(
                         tint = if (hasItems) MaterialTheme.colorScheme.error else null,
                     )
                 }
-                if (onOpenSettings != null) {
-                    ToolIconButton(
-                        icon = Icons.Filled.Settings,
-                        description = stringResource(R.string.settings_open),
-                        onClick = onOpenSettings,
-                    )
-                }
                 if (localSearch) {
                     ToolIconButton(
                         icon = Icons.Outlined.Search,
@@ -960,6 +929,13 @@ fun ContentGridScreen(
                             searchOpen = true
                             focusSearch = true
                         },
+                    )
+                }
+                if (onOpenSettings != null) {
+                    ToolIconButton(
+                        icon = Icons.Filled.Settings,
+                        description = stringResource(R.string.settings_open),
+                        onClick = onOpenSettings,
                     )
                 }
 
@@ -1477,104 +1453,7 @@ fun ContentGridScreen(
             onToggleShowFileName = onToggleShowFileName,
             filterKinds = prefs.filterKinds,
             onToggleFilter = onToggleFilter,
-            onConfigureShortcuts = {
-                displayOptionsOpen = false
-                shortcutDraft = if (isRecycleBin && prefs.shortcuts == DEFAULT_CONTENT_SHORTCUTS) {
-                    DEFAULT_RECYCLE_SHORTCUTS
-                } else {
-                    prefs.shortcuts
-                }
-                shortcutError = false
-                shortcutsOpen = true
-            },
             onDismissRequest = { displayOptionsOpen = false },
-        )
-    }
-    if (shortcutsOpen) {
-        AppAlertDialog(
-            onDismissRequest = { shortcutsOpen = false },
-            title = { Text(text = stringResource(R.string.content_shortcuts_config)) },
-            text = {
-                Column {
-                    Text(
-                        text = stringResource(R.string.content_shortcuts_limit, MAX_CONTENT_SHORTCUTS),
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
-                    if (shortcutError) {
-                        Text(
-                            text = stringResource(R.string.content_shortcuts_too_many),
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(bottom = 8.dp),
-                        )
-                    }
-                    ContentShortcutAction.entries
-                        .filter { action ->
-                            if (isRecycleBin) {
-                                action == ContentShortcutAction.Restore || action == ContentShortcutAction.Delete
-                            } else {
-                                action != ContentShortcutAction.Restore
-                            }
-                        }
-                        .forEach { action ->
-                            val checked = action in shortcutDraft
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .toggleable(
-                                        value = checked,
-                                        role = Role.Checkbox,
-                                        onValueChange = { on ->
-                                            shortcutDraft = if (on) {
-                                                shortcutDraft + action
-                                            } else {
-                                                shortcutDraft - action
-                                            }
-                                            shortcutError = false
-                                        },
-                                    ),
-                            ) {
-                                AppCheckbox(
-                                    checked = checked,
-                                    onCheckedChange = null,
-                                )
-                                Text(text = shortcutActionLabel(action, emptyList(), emptySet()))
-                            }
-                        }
-                }
-            },
-            confirmButton = {
-                AppDialogButton(
-                    onClick = {
-                        val sanitized = sanitizeContentShortcutsForSave(shortcutDraft)
-                        if (sanitized == null) {
-                            shortcutError = true
-                            return@AppDialogButton
-                        }
-                        onSetShortcuts(sanitized)
-                        shortcutsOpen = false
-                    },
-                ) {
-                    Text(text = stringResource(R.string.action_confirm))
-                }
-            },
-            dismissButton = {
-                Row {
-                    AppDialogButton(
-                        onClick = {
-                            onResetShortcuts()
-                            shortcutsOpen = false
-                        },
-                    ) {
-                        Text(text = stringResource(R.string.content_shortcuts_reset))
-                    }
-                    AppDialogButton(onClick = { shortcutsOpen = false }) {
-                        Text(text = stringResource(R.string.album_cancel))
-                    }
-                }
-            },
         )
     }
     renameTarget?.let { target ->
@@ -2393,30 +2272,7 @@ private fun contentSortIcon(mode: ContentSortMode): ImageVector = when (mode) {
     ContentSortMode.Random -> Icons.Filled.Shuffle
 }
 
-private fun shortcutActionIcon(
-    action: ContentShortcutAction,
-    selectedList: List<String>,
-    favoriteIds: Set<String>,
-): ImageVector = when (action) {
-    ContentShortcutAction.Share -> Icons.Filled.Share
-    ContentShortcutAction.Delete -> Icons.Filled.Delete
-    ContentShortcutAction.Restore -> Icons.Filled.Restore
-    ContentShortcutAction.OpenWith -> Icons.Filled.OpenInNew
-    ContentShortcutAction.SetAs -> Icons.Filled.Wallpaper
-    ContentShortcutAction.CopyClipboard -> Icons.Filled.ContentCopy
-    ContentShortcutAction.Copy -> Icons.Filled.FileCopy
-    ContentShortcutAction.Move -> Icons.Filled.DriveFileMove
-    ContentShortcutAction.Rename -> Icons.Filled.DriveFileRenameOutline
-    ContentShortcutAction.Print -> Icons.Filled.Print
-    ContentShortcutAction.Shortcut -> Icons.Filled.AddToHomeScreen
-    ContentShortcutAction.Rotate -> Icons.AutoMirrored.Filled.RotateRight
-    ContentShortcutAction.Resize -> Icons.Filled.PhotoSizeSelectLarge
-    ContentShortcutAction.FixTakenAt -> Icons.Filled.AccessTime
-    ContentShortcutAction.Favorite -> {
-        val allFavorite = selectedList.isNotEmpty() && selectedList.all { it in favoriteIds }
-        if (allFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder
-    }
-}
+
 
 @Composable
 private fun contentSortLabel(mode: ContentSortMode): String = stringResource(
@@ -2431,34 +2287,6 @@ private fun contentSortLabel(mode: ContentSortMode): String = stringResource(
         ContentSortMode.Random -> R.string.album_sort_random
     },
 )
-
-@Composable
-private fun shortcutActionLabel(
-    action: ContentShortcutAction,
-    selectedList: List<String>,
-    favoriteIds: Set<String>,
-): String = when (action) {
-    ContentShortcutAction.Share -> stringResource(R.string.action_share)
-    ContentShortcutAction.Delete -> stringResource(R.string.action_delete)
-    ContentShortcutAction.Restore -> stringResource(R.string.action_restore)
-    ContentShortcutAction.OpenWith -> stringResource(R.string.action_open_with)
-    ContentShortcutAction.SetAs -> stringResource(R.string.action_set_as)
-    ContentShortcutAction.CopyClipboard -> stringResource(R.string.action_copy_clipboard)
-    ContentShortcutAction.Copy -> stringResource(R.string.action_copy)
-    ContentShortcutAction.Move -> stringResource(R.string.action_move)
-    ContentShortcutAction.Rename -> stringResource(R.string.action_rename)
-    ContentShortcutAction.Print -> stringResource(R.string.action_print)
-    ContentShortcutAction.Shortcut -> stringResource(R.string.action_shortcut)
-    ContentShortcutAction.Rotate -> stringResource(R.string.action_rotate)
-    ContentShortcutAction.Resize -> stringResource(R.string.action_resize)
-    ContentShortcutAction.FixTakenAt -> stringResource(R.string.action_fix_taken)
-    ContentShortcutAction.Favorite -> {
-        val allFavorite = selectedList.isNotEmpty() && selectedList.all { it in favoriteIds }
-        stringResource(
-            if (allFavorite) R.string.action_unfavorite else R.string.action_favorite,
-        )
-    }
-}
 
 private fun runShortcutAction(
     action: ContentShortcutAction,

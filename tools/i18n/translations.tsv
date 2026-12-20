@@ -59,10 +59,6 @@ content_group_unknown	内容网格与分组	未知拍摄时间	Unknown date	未�
 content_group_today	内容网格与分组	今天	Today	今天	Hôm nay	Сегодня	امروز	اليوم	Bugün	আজ	امرو
 content_group_yesterday	内容网格与分组	昨天	Yesterday	昨天	Hôm qua	Вчера	دیروز	أمس	Dünən	গতকাল	دیروز
 content_group_show_count	内容网格与分组	显示分组数量	Show group counts	顯示分組數量	Hiện số lượng nhóm	Показывать число в группах	نمایش تعداد گروه‌ها	إظهار عدد العناصر	Qrup saylarını göstər	গ্রুপ সংখ্যা দেখান	تعداد گروهل ره پیش بده
-content_shortcuts_config	内容网格与分组	配置快捷操作	Configure shortcuts	設定快速動作	Tùy chỉnh phím tắt	Настроить быстрые действия	تنظیم میان‌برها	تخصيص الاختصارات	Qısayolları ayarla	শর্টকাট কনফিগার করুন	میانبر چیدن
-content_shortcuts_limit	内容网格与分组	最多选择 %1$d 个，多选时显示在工具栏。	Pick up to %1$d. They appear in the toolbar when you select items.	最多選擇 %1$d 個，多選時顯示在工具列。	Chọn tối đa %1$d; sẽ hiện trên thanh công cụ khi chọn nhiều mục.	Не более %1$d. Появляются на панели при выборе нескольких элементов.	حداکثر %1$d مورد؛ هنگام انتخاب چند مورد در نوار ابزار نشان داده می‌شوند.	بحد أقصى %1$d، وتظهر في شريط الأدوات عند تحديد عدة عناصر.	Ən çoxu %1$d; çox seçimdə alət panelində görünür.	সর্বোচ্চ %1$dটি; একাধিক নির্বাচনে টুলবারে দেখাবে।	نهایت %1$d تا؛ وقتِ چنچند انتخاب کردن دله نوار ابزار دله پیش دأته بونه.
-content_shortcuts_too_many	内容网格与分组	最多 5 个快捷操作	Up to 5 shortcuts	最多 5 個快速動作	Tối đa 5 phím tắt	Не более 5 быстрых действий	حداکثر ۵ میان‌بر	بحد أقصى 5 اختصارات	Ən çoxu 5 qısayol	সর্বোচ্চ ৫টি শর্টকাট	نهایت ۵ میانبر
-content_shortcuts_reset	内容网格与分组	恢复默认	Reset to defaults	恢復預設	Khôi phục mặc định	Сбросить по умолчанию	بازنشانی به پیش‌فرض	إعادة الضبط الافتراضي	Standart vəziyyətə qaytar	ডিফল্টে ফিরুন	بازگرداندن به پیش‌فرض
 kind_image	媒体类型	图片	Photo	照片	Ảnh	Фото	عکس	صورة	Şəkil	ছবি	عکس
 kind_video	媒体类型	视频	Video	影片	Video	Видео	ویدیو	فيديو	Video	ভিডিও	ویدیو
 kind_gif	媒体类型	GIF	GIF	GIF	GIF	GIF	GIF	GIF	GIF	GIF	GIF

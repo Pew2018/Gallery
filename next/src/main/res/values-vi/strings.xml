@@ -60,10 +60,6 @@
     <string name="content_group_today">Hôm nay</string>
     <string name="content_group_yesterday">Hôm qua</string>
     <string name="content_group_show_count">Hiện số lượng nhóm</string>
-    <string name="content_shortcuts_config">Tùy chỉnh phím tắt</string>
-    <string name="content_shortcuts_limit">Chọn tối đa %1$d; sẽ hiện trên thanh công cụ khi chọn nhiều mục.</string>
-    <string name="content_shortcuts_too_many">Tối đa 5 phím tắt</string>
-    <string name="content_shortcuts_reset">Khôi phục mặc định</string>
     <string name="kind_image">Ảnh</string>
     <string name="kind_video">Video</string>
     <string name="kind_gif">GIF</string>

@@ -60,10 +60,6 @@
     <string name="content_group_today">Today</string>
     <string name="content_group_yesterday">Yesterday</string>
     <string name="content_group_show_count">Show group counts</string>
-    <string name="content_shortcuts_config">Configure shortcuts</string>
-    <string name="content_shortcuts_limit">Pick up to %1$d. They appear in the toolbar when you select items.</string>
-    <string name="content_shortcuts_too_many">Up to 5 shortcuts</string>
-    <string name="content_shortcuts_reset">Reset to defaults</string>
     <string name="kind_image">Photo</string>
     <string name="kind_video">Video</string>
     <string name="kind_gif">GIF</string>
