@@ -44,6 +44,7 @@
     <string name="nav_albums">Albomlar</string>
     <string name="nav_all">Hamısı</string>
     <string name="content_filter">Filtr</string>
+    <string name="content_display_options">Göstərmə seçimləri</string>
     <string name="content_group">Qruplaşdırma</string>
     <string name="content_empty">Burada göstəriləcək heç nə yoxdur.</string>
     <string name="content_show_filename">Fayl adlarını göstər</string>

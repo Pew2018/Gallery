@@ -33,17 +33,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Numbers
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PushPin
@@ -161,8 +158,6 @@ fun FolderListHome(
     onClearSelection: () -> Unit = {},
     onSelectionAction: (ContentShortcutAction, List<String>) -> Unit = { _, _ -> },
     onApplyPaint: (added: Set<String>, removed: Set<String>) -> Unit = { _, _ -> },
-    /** Opens the picker so the user can create a folder without typing a path. */
-    onCreateFolder: () -> Unit = {},
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -228,9 +223,8 @@ fun FolderListHome(
     var folderDestAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
     var folderDestPath by remember { mutableStateOf("") }
     var propertiesAlbum by remember { mutableStateOf<PresentedAlbum?>(null) }
-    var albumOverflowOpen by remember { mutableStateOf(false) }
     var sortMenuOpen by remember { mutableStateOf(false) }
-    var viewMenuOpen by remember { mutableStateOf(false) }
+    var displayOptionsOpen by remember { mutableStateOf(false) }
     val navInset = floatingNavBottomInset()
     // Ephemeral: cold start / process death must open at top; warm resume keeps scroll.
     val listState = rememberEphemeralLazyListState(placeKey = "albums#list")
@@ -458,43 +452,6 @@ fun FolderListHome(
                     }
                     }
                 }
-                Box {
-                    ToolIconButton(
-                        icon = Icons.Filled.GridView,
-                        description = stringResource(R.string.album_view),
-                        onClick = { viewMenuOpen = true },
-                        tooltip = stringResource(R.string.album_view),
-                    )
-                    ExpressiveDropdownMenu(
-                        expanded = viewMenuOpen,
-                        onDismissRequest = { viewMenuOpen = false },
-                    ) {
-                        ExpressiveMenuGroup(index = 0, count = 1) {
-                            ExpressiveSelectableItem(
-                                selected = prefs.layout == AlbumLayout.Grid,
-                                onClick = {
-                                    viewMenuOpen = false
-                                    onSetLayout(AlbumLayout.Grid)
-                                },
-                                text = stringResource(R.string.album_layout_grid),
-                                icon = Icons.Filled.GridView,
-                                index = 0,
-                                count = 2,
-                            )
-                            ExpressiveSelectableItem(
-                                selected = prefs.layout == AlbumLayout.List,
-                                onClick = {
-                                    viewMenuOpen = false
-                                    onSetLayout(AlbumLayout.List)
-                                },
-                                text = stringResource(R.string.album_layout_list),
-                                icon = Icons.AutoMirrored.Filled.ViewList,
-                                index = 1,
-                                count = 2,
-                            )
-                        }
-                    }
-                }
                 if (showSettings) {
                     ToolIconButton(
                         icon = Icons.Filled.Settings,
@@ -502,30 +459,11 @@ fun FolderListHome(
                         onClick = onOpenSettings,
                     )
                 }
-                Box {
-                    ToolIconButton(
-                        icon = Icons.Filled.MoreVert,
-                        description = stringResource(R.string.selection_more),
-                        onClick = { albumOverflowOpen = true },
-                    )
-                    ExpressiveDropdownMenu(
-                        expanded = albumOverflowOpen,
-                        onDismissRequest = { albumOverflowOpen = false },
-                    ) {
-                        ExpressiveMenuGroup(index = 0, count = 1) {
-                            ExpressiveActionItem(
-                                onClick = {
-                                    albumOverflowOpen = false
-                                    onCreateFolder()
-                                },
-                                text = stringResource(R.string.picker_new_folder),
-                                icon = Icons.Filled.CreateNewFolder,
-                                index = 0,
-                                count = 1,
-                            )
-                        }
-                    }
-                }
+                ToolIconButton(
+                    icon = Icons.Filled.MoreVert,
+                    description = stringResource(R.string.selection_more),
+                    onClick = { displayOptionsOpen = true },
+                )
                 },
             )
             }
@@ -677,6 +615,14 @@ fun FolderListHome(
                 }
                 }
             }
+    }
+
+    if (displayOptionsOpen) {
+        ContentDisplayDialog(
+            layout = prefs.layout,
+            onSetLayout = onSetLayout,
+            onDismissRequest = { displayOptionsOpen = false },
+        )
     }
 
     albumDeleteSelected?.let { paths ->

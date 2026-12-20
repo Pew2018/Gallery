@@ -44,6 +44,7 @@
     <string name="nav_albums">অ্যালবাম</string>
     <string name="nav_all">সব</string>
     <string name="content_filter">ফিল্টার</string>
+    <string name="content_display_options">প্রদর্শন বিকল্প</string>
     <string name="content_group">গ্রুপিং</string>
     <string name="content_empty">এখানে দেখানোর কিছু নেই।</string>
     <string name="content_show_filename">ফাইলের নাম দেখান</string>

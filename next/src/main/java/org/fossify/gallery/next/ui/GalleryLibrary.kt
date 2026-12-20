@@ -1213,19 +1213,6 @@ internal fun GalleryLibrary(
                         onApplyPaint = { added, removed ->
                             applySelectionPaint(added, removed)
                         },
-                        onCreateFolderAlbum = {
-                            // The picker is the only surface that may create a folder. Opening
-                            // it here just lets the user create one; nothing is copied.
-                            pickerLauncher.launch(
-                                PickerRequest(
-                                    mode = PickerMode.Destination,
-                                    startPath = runtime.primaryStoragePath,
-                                    sources = emptyList(),
-                                    move = false,
-                                    recycleRoot = runtime.recycleRootPath,
-                                ).toIntent(activity),
-                            )
-                        },
                         onFolderSelectionAction = { action, paths ->
                             when (action) {
                                 ContentShortcutAction.Copy -> requestCopyTo(paths)

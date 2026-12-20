@@ -44,6 +44,7 @@
     <string name="nav_albums">آلبومل</string>
     <string name="nav_all">همه</string>
     <string name="content_filter">فیلتر</string>
+    <string name="content_display_options">گزینه‌ئل نمائش</string>
     <string name="content_group">گروه‌بندی</string>
     <string name="content_empty">ایجا چیزی برای پیش دأتن نیه.</string>
     <string name="content_show_filename">نام فایلل ره پیش بده</string>

@@ -44,6 +44,7 @@
     <string name="nav_albums">Альбомы</string>
     <string name="nav_all">Все</string>
     <string name="content_filter">Фильтр</string>
+    <string name="content_display_options">Параметры отображения</string>
     <string name="content_group">Группировка</string>
     <string name="content_empty">Здесь нечего показывать.</string>
     <string name="content_show_filename">Показывать имена файлов</string>

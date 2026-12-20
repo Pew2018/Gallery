@@ -29,11 +29,10 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PhotoAlbum
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material.icons.outlined.PhotoAlbum
@@ -433,48 +432,12 @@ private fun FavoritesFolderBar(
     onSetLayout: (AlbumLayout) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var viewMenuOpen by remember { mutableStateOf(false) }
+    var displayOptionsOpen by remember { mutableStateOf(false) }
     AppTopBar(
         modifier = modifier,
         windowInsets = WindowInsets(0, 0, 0, 0),
         title = { viewToggle() },
         actions = {
-            Box {
-                ToolIconButton(
-                    icon = Icons.Filled.GridView,
-                    description = stringResource(R.string.album_view),
-                    onClick = { viewMenuOpen = true },
-                )
-                ExpressiveDropdownMenu(
-                    expanded = viewMenuOpen,
-                    onDismissRequest = { viewMenuOpen = false },
-                ) {
-                    ExpressiveMenuGroup(index = 0, count = 1) {
-                        ExpressiveSelectableItem(
-                            selected = layout == AlbumLayout.Grid,
-                            onClick = {
-                                viewMenuOpen = false
-                                onSetLayout(AlbumLayout.Grid)
-                            },
-                            text = stringResource(R.string.album_layout_grid),
-                            icon = Icons.Filled.GridView,
-                            index = 0,
-                            count = 2,
-                        )
-                        ExpressiveSelectableItem(
-                            selected = layout == AlbumLayout.List,
-                            onClick = {
-                                viewMenuOpen = false
-                                onSetLayout(AlbumLayout.List)
-                            },
-                            text = stringResource(R.string.album_layout_list),
-                            icon = Icons.AutoMirrored.Filled.ViewList,
-                            index = 1,
-                            count = 2,
-                        )
-                    }
-                }
-            }
             if (onOpenSettings != null) {
                 ToolIconButton(
                     icon = Icons.Filled.Settings,
@@ -482,8 +445,20 @@ private fun FavoritesFolderBar(
                     onClick = onOpenSettings,
                 )
             }
+            ToolIconButton(
+                icon = Icons.Filled.MoreVert,
+                description = stringResource(R.string.selection_more),
+                onClick = { displayOptionsOpen = true },
+            )
         },
     )
+    if (displayOptionsOpen) {
+        ContentDisplayDialog(
+            layout = layout,
+            onSetLayout = onSetLayout,
+            onDismissRequest = { displayOptionsOpen = false },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)

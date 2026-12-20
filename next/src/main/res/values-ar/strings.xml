@@ -44,6 +44,7 @@
     <string name="nav_albums">الألبومات</string>
     <string name="nav_all">الكل</string>
     <string name="content_filter">تصفية</string>
+    <string name="content_display_options">خيارات العرض</string>
     <string name="content_group">تجميع</string>
     <string name="content_empty">لا شيء لعرضه هنا.</string>
     <string name="content_show_filename">إظهار أسماء الملفات</string>

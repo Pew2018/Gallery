@@ -53,21 +53,17 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.AddToHomeScreen
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DriveFileMove
@@ -75,29 +71,19 @@ import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FileCopy
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Gif
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Numbers
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoSizeSelectLarge
-import androidx.compose.material.icons.filled.Polyline
-import androidx.compose.material.icons.filled.Portrait
 import androidx.compose.material.icons.filled.Print
-import androidx.compose.material.icons.filled.RawOn
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.outlined.PhotoLibrary
@@ -155,6 +141,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -323,9 +310,7 @@ fun ContentGridScreen(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val columns = if (isLandscape) prefs.columnsLandscape else prefs.columnsPortrait
     var sortOpen by remember { mutableStateOf(false) }
-    var groupOpen by remember { mutableStateOf(false) }
-    var filterOpen by remember { mutableStateOf(false) }
-    var viewOpen by remember { mutableStateOf(false) }
+    var displayOptionsOpen by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
     // One dialog window for the whole confirm. Switching Choice → Permanent only
     // changes the copy; destroying the window and opening another is what crashed.
@@ -837,32 +822,6 @@ fun ContentGridScreen(
                 }
                 Box {
                     ToolIconButton(
-                        icon = Icons.Filled.FilterList,
-                        description = stringResource(R.string.content_filter),
-                        onClick = { filterOpen = true },
-                    )
-                    ExpressiveDropdownMenu(
-                        expanded = filterOpen,
-                        onDismissRequest = { filterOpen = false },
-                    ) {
-                        val kinds = MediaKind.entries
-                        ExpressiveMenuGroup(index = 0, count = 1) {
-                            kinds.forEachIndexed { index, kind ->
-                                val checked = prefs.filterKinds.isEmpty() || kind in prefs.filterKinds
-                                ExpressiveCheckableItem(
-                                    checked = checked,
-                                    onCheckedChange = { onToggleFilter(kind) },
-                                    text = kindLabel(kind),
-                                    icon = kindIcon(kind),
-                                    index = index,
-                                    count = kinds.size,
-                                )
-                            }
-                        }
-                    }
-                }
-                Box {
-                    ToolIconButton(
                         icon = Icons.AutoMirrored.Filled.Sort,
                         description = stringResource(R.string.album_sort),
                         onClick = { sortOpen = true },
@@ -964,110 +923,6 @@ fun ContentGridScreen(
                     }
                     }
                 }
-                if (showGroupControl) {
-                Box {
-                    ToolIconButton(
-                        icon = Icons.Filled.CalendarMonth,
-                        description = stringResource(R.string.content_group),
-                        onClick = { groupOpen = true },
-                    )
-                    ExpressiveDropdownMenu(
-                        expanded = groupOpen,
-                        onDismissRequest = { groupOpen = false },
-                    ) {
-                        val modes = ContentGroupGranularity.entries
-                        ExpressiveMenuGroup(index = 0, count = 2) {
-                            modes.forEachIndexed { index, mode ->
-                                ExpressiveSelectableItem(
-                                    selected = prefs.groupGranularity == mode,
-                                    onClick = {
-                                        groupOpen = false
-                                        onSetGroup(mode)
-                                    },
-                                    text = groupLabel(mode),
-                                    icon = groupIcon(mode),
-                                    index = index,
-                                    count = modes.size,
-                                )
-                            }
-                        }
-                        ExpressiveMenuGroupGap()
-                        ExpressiveMenuGroup(index = 1, count = 2) {
-                            ExpressiveCheckableItem(
-                                checked = prefs.showCount,
-                                onCheckedChange = { onToggleShowCount() },
-                                text = stringResource(R.string.content_group_show_count),
-                                icon = Icons.Filled.Numbers,
-                                index = 0,
-                                count = 1,
-                            )
-                        }
-                    }
-                }
-                }
-                Box {
-                    ToolIconButton(
-                        icon = Icons.Filled.GridView,
-                        description = stringResource(R.string.album_view),
-                        onClick = { viewOpen = true },
-                    )
-                    ExpressiveDropdownMenu(
-                        expanded = viewOpen,
-                        onDismissRequest = { viewOpen = false },
-                    ) {
-                        ExpressiveMenuGroup(index = 0, count = 2) {
-                            ExpressiveSelectableItem(
-                                selected = prefs.layout == AlbumLayout.Grid,
-                                onClick = {
-                                    viewOpen = false
-                                    onSetLayout(AlbumLayout.Grid)
-                                },
-                                text = stringResource(R.string.album_layout_grid),
-                                icon = Icons.Filled.GridView,
-                                index = 0,
-                                count = 2,
-                            )
-                            ExpressiveSelectableItem(
-                                selected = prefs.layout == AlbumLayout.List,
-                                onClick = {
-                                    viewOpen = false
-                                    onSetLayout(AlbumLayout.List)
-                                },
-                                text = stringResource(R.string.album_layout_list),
-                                icon = Icons.AutoMirrored.Filled.ViewList,
-                                index = 1,
-                                count = 2,
-                            )
-                        }
-                        ExpressiveMenuGroupGap()
-                        ExpressiveMenuGroup(index = 1, count = 2) {
-                            ExpressiveCheckableItem(
-                                checked = prefs.showFileName,
-                                onCheckedChange = { onToggleShowFileName() },
-                                text = stringResource(R.string.content_show_filename),
-                                icon = Icons.Filled.Title,
-                                index = 0,
-                                count = 2,
-                            )
-                            ExpressiveActionItem(
-                                onClick = {
-                                    viewOpen = false
-                                    shortcutDraft = if (isRecycleBin && prefs.shortcuts == DEFAULT_CONTENT_SHORTCUTS) {
-                                        DEFAULT_RECYCLE_SHORTCUTS
-                                    } else {
-                                        prefs.shortcuts
-                                    }
-                                    shortcutError = false
-                                    shortcutsOpen = true
-                                },
-                                text = stringResource(R.string.content_shortcuts_config),
-                                icon = Icons.Filled.Tune,
-                                index = 1,
-                                count = 2,
-                            )
-                        }
-                    }
-                }
                 if (isRecycleBin) {
                     val hasItems = browse.flatItems.isNotEmpty()
                     ToolIconButton(
@@ -1106,6 +961,12 @@ fun ContentGridScreen(
                         },
                     )
                 }
+
+                ToolIconButton(
+                    icon = Icons.Filled.MoreVert,
+                    description = stringResource(R.string.selection_more),
+                    onClick = { displayOptionsOpen = true },
+                )
                 },
             )
             }
@@ -1603,6 +1464,31 @@ fun ContentGridScreen(
             },
         )
     }
+    if (displayOptionsOpen) {
+        ContentDisplayDialog(
+            layout = prefs.layout,
+            onSetLayout = onSetLayout,
+            groupGranularity = if (showGroupControl) prefs.groupGranularity else null,
+            onSetGroup = onSetGroup,
+            showCount = prefs.showCount,
+            onToggleShowCount = onToggleShowCount,
+            showFileName = prefs.showFileName,
+            onToggleShowFileName = onToggleShowFileName,
+            filterKinds = prefs.filterKinds,
+            onToggleFilter = onToggleFilter,
+            onConfigureShortcuts = {
+                displayOptionsOpen = false
+                shortcutDraft = if (isRecycleBin && prefs.shortcuts == DEFAULT_CONTENT_SHORTCUTS) {
+                    DEFAULT_RECYCLE_SHORTCUTS
+                } else {
+                    prefs.shortcuts
+                }
+                shortcutError = false
+                shortcutsOpen = true
+            },
+            onDismissRequest = { displayOptionsOpen = false },
+        )
+    }
     if (shortcutsOpen) {
         AppAlertDialog(
             onDismissRequest = { shortcutsOpen = false },
@@ -1634,18 +1520,24 @@ fun ContentGridScreen(
                             val checked = action in shortcutDraft
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .toggleable(
+                                        value = checked,
+                                        role = Role.Checkbox,
+                                        onValueChange = { on ->
+                                            shortcutDraft = if (on) {
+                                                shortcutDraft + action
+                                            } else {
+                                                shortcutDraft - action
+                                            }
+                                            shortcutError = false
+                                        },
+                                    ),
                             ) {
                                 AppCheckbox(
                                     checked = checked,
-                                    onCheckedChange = { on ->
-                                        shortcutDraft = if (on) {
-                                            shortcutDraft + action
-                                        } else {
-                                            shortcutDraft - action
-                                        }
-                                        shortcutError = false
-                                    },
+                                    onCheckedChange = null,
                                 )
                                 Text(text = shortcutActionLabel(action, emptyList(), emptySet()))
                             }
@@ -2484,15 +2376,6 @@ private fun formatDuration(ms: Long): String {
     return "%d:%02d".format(m, s)
 }
 
-private fun kindIcon(kind: MediaKind): ImageVector = when (kind) {
-    MediaKind.Image -> Icons.Filled.Image
-    MediaKind.Video -> Icons.Filled.Videocam
-    MediaKind.Gif -> Icons.Filled.Gif
-    MediaKind.Raw -> Icons.Filled.RawOn
-    MediaKind.Svg -> Icons.Filled.Polyline
-    MediaKind.Portrait -> Icons.Filled.Portrait
-}
-
 private fun contentSortIcon(mode: ContentSortMode): ImageVector = when (mode) {
     ContentSortMode.Name, ContentSortMode.NameNumeric -> Icons.Filled.SortByAlpha
     ContentSortMode.Path, ContentSortMode.PathNumeric -> Icons.Filled.Folder
@@ -2500,13 +2383,6 @@ private fun contentSortIcon(mode: ContentSortMode): ImageVector = when (mode) {
     ContentSortMode.DateModified -> Icons.Filled.AccessTime
     ContentSortMode.DateTaken -> Icons.Filled.PhotoCamera
     ContentSortMode.Random -> Icons.Filled.Shuffle
-}
-
-private fun groupIcon(mode: ContentGroupGranularity): ImageVector = when (mode) {
-    ContentGroupGranularity.None -> Icons.Filled.ClearAll
-    ContentGroupGranularity.Day -> Icons.Filled.CalendarToday
-    ContentGroupGranularity.Month -> Icons.Filled.CalendarMonth
-    ContentGroupGranularity.Year -> Icons.Filled.DateRange
 }
 
 private fun shortcutActionIcon(
@@ -2535,18 +2411,6 @@ private fun shortcutActionIcon(
 }
 
 @Composable
-private fun kindLabel(kind: MediaKind): String = stringResource(
-    when (kind) {
-        MediaKind.Image -> R.string.kind_image
-        MediaKind.Video -> R.string.kind_video
-        MediaKind.Gif -> R.string.kind_gif
-        MediaKind.Raw -> R.string.kind_raw
-        MediaKind.Svg -> R.string.kind_svg
-        MediaKind.Portrait -> R.string.kind_portrait
-    },
-)
-
-@Composable
 private fun contentSortLabel(mode: ContentSortMode): String = stringResource(
     when (mode) {
         ContentSortMode.Name -> R.string.album_sort_name
@@ -2557,16 +2421,6 @@ private fun contentSortLabel(mode: ContentSortMode): String = stringResource(
         ContentSortMode.DateModified -> R.string.album_sort_modified
         ContentSortMode.DateTaken -> R.string.album_sort_taken
         ContentSortMode.Random -> R.string.album_sort_random
-    },
-)
-
-@Composable
-private fun groupLabel(mode: ContentGroupGranularity): String = stringResource(
-    when (mode) {
-        ContentGroupGranularity.None -> R.string.content_group_none
-        ContentGroupGranularity.Day -> R.string.content_group_day
-        ContentGroupGranularity.Month -> R.string.content_group_month
-        ContentGroupGranularity.Year -> R.string.content_group_year
     },
 )
 

@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -13,6 +14,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ButtonGroup as M3ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults as M3ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -27,6 +30,8 @@ import androidx.compose.material3.Checkbox as M3Checkbox
 import androidx.compose.material3.CheckboxDefaults as M3CheckboxDefaults
 import androidx.compose.material3.FilledIconButton as M3FilledIconButton
 import androidx.compose.material3.FilledTonalButton as M3FilledTonalButton
+import androidx.compose.material3.FilterChip as M3FilterChip
+import androidx.compose.material3.Icon as M3Icon
 import androidx.compose.material3.IconButton as M3IconButton
 import androidx.compose.material3.IconButtonDefaults as M3IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
@@ -467,6 +472,51 @@ fun AppRadioButton(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
+    )
+}
+
+/** Choice chip: official M3 FilterChip by default, the existing MD2 chip on the M2 skin. */
+@Composable
+fun AppChoiceChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    if (LocalThemeStyle.current == ThemeStyle.Material2) {
+        M2ChoiceChip(
+            label = label,
+            selected = selected,
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+        )
+        return
+    }
+    M3FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = {
+            Text(
+                text = label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        modifier = modifier,
+        enabled = enabled,
+        leadingIcon = if (selected) {
+            {
+                M3Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        } else {
+            null
+        },
     )
 }
 

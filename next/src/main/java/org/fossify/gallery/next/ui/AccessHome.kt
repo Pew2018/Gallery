@@ -91,7 +91,6 @@ fun AccessHome(
     onClearSelection: () -> Unit,
     onFolderSelectionAction: (ContentShortcutAction, List<String>) -> Unit = { _, _ -> },
     /** Opens the folder picker on "new folder", which is the only place that creates one. */
-    onCreateFolderAlbum: () -> Unit = {},
     onApplyPaint: (added: Set<String>, removed: Set<String>) -> Unit = { _, _ -> },
     onSetContentSort: (ContentSortMode, Boolean) -> Unit,
     onReshuffleContentRandom: () -> Unit,
@@ -265,7 +264,6 @@ fun AccessHome(
                             onEnterSelect = onEnterSelect,
                             onClearSelection = onClearSelection,
                             onSelectionAction = onFolderSelectionAction,
-                            onCreateFolder = onCreateFolderAlbum,
                             onApplyPaint = onApplyPaint,
                         )
                         GalleryDestination.Favorites -> FavoritesHome(

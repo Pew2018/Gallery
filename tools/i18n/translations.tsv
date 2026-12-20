@@ -43,6 +43,7 @@ album_cancel	相册操作菜单	取消	Cancel	取消	Hủy	Отмена	لغو	�
 nav_albums	底栏与导航	相册	Albums	相簿	Album	Альбомы	آلبوم‌ها	الألبومات	Albomlar	অ্যালবাম	آلبومل
 nav_all	底栏与导航	全部	All	全部	Tất cả	Все	همه	الكل	Hamısı	সব	همه
 content_filter	内容网格与分组	筛选	Filter	篩選	Lọc	Фильтр	فیلتر	تصفية	Filtr	ফিল্টার	فیلتر
+content_display_options	内容网格与分组	显示选项	Display options	顯示選項	Tùy chọn hiển thị	Параметры отображения	گزینه‌های نمایش	خيارات العرض	Göstərmə seçimləri	প্রদর্শন বিকল্প	گزینه‌ئل نمائش
 content_group	内容网格与分组	分组	Group	分組	Nhóm	Группировка	گروه‌بندی	تجميع	Qruplaşdırma	গ্রুপিং	گروه‌بندی
 content_empty	内容网格与分组	这里没有可显示的内容。	Nothing to show here.	這裡沒有可顯示的內容。	Không có gì để hiển thị ở đây.	Здесь нечего показывать.	اینجا چیزی برای نمایش نیست.	لا شيء لعرضه هنا.	Burada göstəriləcək heç nə yoxdur.	এখানে দেখানোর কিছু নেই।	ایجا چیزی برای پیش دأتن نیه.
 content_show_filename	内容网格与分组	显示文件名	Show file names	顯示檔名	Hiện tên tệp	Показывать имена файлов	نمایش نام فایل‌ها	إظهار أسماء الملفات	Fayl adlarını göstər	ফাইলের নাম দেখান	نام فایلل ره پیش بده

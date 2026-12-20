@@ -44,6 +44,7 @@
     <string name="nav_albums">Album</string>
     <string name="nav_all">Tất cả</string>
     <string name="content_filter">Lọc</string>
+    <string name="content_display_options">Tùy chọn hiển thị</string>
     <string name="content_group">Nhóm</string>
     <string name="content_empty">Không có gì để hiển thị ở đây.</string>
     <string name="content_show_filename">Hiện tên tệp</string>

@@ -44,6 +44,7 @@
     <string name="nav_albums">Albums</string>
     <string name="nav_all">All</string>
     <string name="content_filter">Filter</string>
+    <string name="content_display_options">Display options</string>
     <string name="content_group">Group</string>
     <string name="content_empty">Nothing to show here.</string>
     <string name="content_show_filename">Show file names</string>
