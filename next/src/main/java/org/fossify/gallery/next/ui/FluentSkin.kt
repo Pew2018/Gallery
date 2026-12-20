@@ -37,6 +37,13 @@ internal object FluentTokens {
     val IconActionCompact = 40.dp
     /** Fluent medium button fixed height (ButtonTokens.fixedHeight(Medium)). */
     val ButtonHeight = 36.dp
+    /** Fluent chip minimum height and corner radius (CornerRadius80 = 8dp). */
+    val ChipHeight = 32.dp
+    val ChipCorner = 8.dp
+    /** From this system font scale (FontTier.Comfortable) Fluent AppBar uses shorter type. */
+    const val LargeFontScale = 1.3f
+    /** Above this tier (FontTier.Large) a two-line AppBar title band would clip. */
+    const val StackedFontScale = 1.5f
     /** Emphasized-disabled content alpha used where no Fluent disabled token applies. */
     const val DisabledEmphasis = 0.38f
     /** Settings icon well and glyph sizes. */

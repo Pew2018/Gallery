@@ -197,8 +197,11 @@ fun AppTopBar(
                 navigationIcon = FluentIcon(
                     light = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = backLabel,
+                    // Fluent's own Icon ignores the vector's auto-mirror flag unless asked.
+                    flipOnRtl = true,
                     onClick = onUp,
                 ),
+                appBarTokens = org.fossify.gallery.next.ui.rememberFluentAppBarTokens(),
             )
         }
         return

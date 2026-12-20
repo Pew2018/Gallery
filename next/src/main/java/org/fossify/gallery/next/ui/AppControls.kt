@@ -71,7 +71,6 @@ import androidx.compose.material.RadioButton as M2RadioButton
 import androidx.compose.material.Slider as M2Slider
 import androidx.compose.material.SliderDefaults as M2SliderDefaults
 import androidx.compose.material.TextButton as M2TextButton
-import com.microsoft.fluentui.tokenized.controls.BasicChip as FluentBasicChip
 
 /**
  * Material 2 skin wrappers for the form controls. Every wrapper keeps the exact M3 call
@@ -594,25 +593,12 @@ fun AppChoiceChip(
         return
     }
     if (LocalThemeStyle.current == ThemeStyle.Fluent) {
-        FluentBasicChip(
+        FluentChoiceChip(
             label = label,
+            selected = selected,
+            onClick = onClick,
             modifier = modifier,
             enabled = enabled,
-            selected = selected,
-            // Fluent's BasicChip only shifts background/text emphasis when selected; add the
-            // check glyph so selected filters read at a glance like the M3E chip.
-            leadingAccessory = if (selected) {
-                {
-                    M3Icon(
-                        imageVector = Icons.Filled.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            } else {
-                null
-            },
-            onClick = onClick,
         )
         return
     }

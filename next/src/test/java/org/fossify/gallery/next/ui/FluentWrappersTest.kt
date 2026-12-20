@@ -122,5 +122,14 @@ class FluentWrappersTest {
         assertEquals(280.dp, FluentTokens.DialogMinWidth)
         assertEquals(560.dp, FluentTokens.DialogMaxWidth)
         assertEquals(8.dp, FluentTokens.SnackbarCorner)
+        assertEquals(56.dp, FluentTokens.TopBarHeight)
+        assertEquals(8.dp, FluentTokens.SheetCorner)
+        assertEquals(32.dp, FluentTokens.SheetHandleWidth)
+        assertEquals(4.dp, FluentTokens.SheetHandleHeight)
+        assertEquals(6.dp, FluentTokens.FloatingBarElevation)
+        assertEquals(32.dp, FluentTokens.ChipHeight)
+        assertEquals(8.dp, FluentTokens.ChipCorner)
+        assertEquals(1.3f, FluentTokens.LargeFontScale, 0f)
+        assertEquals(1.5f, FluentTokens.StackedFontScale, 0f)
     }
 }

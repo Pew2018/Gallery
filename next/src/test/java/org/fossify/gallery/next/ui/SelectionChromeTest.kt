@@ -94,4 +94,14 @@ class SelectionChromeTest {
             ),
         )
     }
+
+    @Test
+    fun fluentSelectionBarDropsTheSummaryLineAtTheLargestFontTier() {
+        // Fluent AppBar fixes its title band; below Large both lines fit and are kept.
+        assertEquals("3 photos", fluentSelectionSubtitle(FontTier.Compact, "3 photos"))
+        assertEquals("3 photos", fluentSelectionSubtitle(FontTier.Comfortable, "3 photos"))
+        assertEquals(null, fluentSelectionSubtitle(FontTier.Large, "3 photos"))
+        assertEquals(null, fluentSelectionSubtitle(FontTier.Compact, null))
+        assertEquals(null, fluentSelectionSubtitle(FontTier.Compact, ""))
+    }
 }

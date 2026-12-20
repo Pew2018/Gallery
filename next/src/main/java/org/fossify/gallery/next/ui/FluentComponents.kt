@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +57,9 @@ import com.microsoft.fluentui.theme.token.FluentAliasTokens.TypographyTokens
 import com.microsoft.fluentui.theme.token.FluentColor
 import com.microsoft.fluentui.theme.token.StateBrush
 import com.microsoft.fluentui.theme.token.StateColor
+import com.microsoft.fluentui.theme.token.controlTokens.AppBarInfo
+import com.microsoft.fluentui.theme.token.controlTokens.AppBarSize
+import com.microsoft.fluentui.theme.token.controlTokens.AppBarTokens
 import com.microsoft.fluentui.theme.token.controlTokens.ButtonInfo
 import com.microsoft.fluentui.theme.token.controlTokens.ButtonSize
 import com.microsoft.fluentui.theme.token.controlTokens.ButtonStyle
@@ -678,6 +683,119 @@ internal fun FluentSheetHandle(modifier: Modifier = Modifier) {
                 .height(FluentTokens.SheetHandleHeight)
                 .clip(RoundedCornerShape(50))
                 .background(roles.divider),
+        )
+    }
+}
+
+/**
+ * Fluent AppBar tokens: the Neutral default paints Background3 while the Fluent skin's top bars
+ * and status strip are Background1 (roles.topBar), so unify the surface to Background1. Large
+ * system fonts drop the title/subtitle to shorter Fluent tokens so AppBar's fixed 56dp content
+ * band does not clip the single-line title (TabBar/ListItem rows already grow by content).
+ */
+@Composable
+internal fun rememberFluentAppBarTokens(): AppBarTokens {
+    val alias = FluentTheme.aliasTokens
+    return remember(alias) {
+        object : AppBarTokens() {
+            @Composable
+            override fun backgroundBrush(info: AppBarInfo): Brush = SolidColor(
+                fluentColor(
+                    alias.neutralBackgroundColor[NeutralBackgroundColorTokens.Background1],
+                ),
+            )
+
+            @Composable
+            override fun titleTypography(info: AppBarInfo): TextStyle {
+                val large = LocalDensity.current.fontScale >= FluentTokens.LargeFontScale
+                val token = when {
+                    large -> TypographyTokens.Body1Strong
+                    info.appBarSize == AppBarSize.Large -> TypographyTokens.Title1
+                    info.appBarSize == AppBarSize.Medium -> TypographyTokens.Title2
+                    else -> TypographyTokens.Body1Strong
+                }
+                return alias.typography[token]
+            }
+
+            @Composable
+            override fun subtitleTypography(info: AppBarInfo): TextStyle {
+                val large = LocalDensity.current.fontScale >= FluentTokens.LargeFontScale
+                return alias.typography[
+                    if (large) TypographyTokens.Caption2 else TypographyTokens.Caption1
+                ]
+            }
+        }
+    }
+}
+
+/**
+ * Fluent choice chip drawn from Fluent tokens. Fluent's own BasicChip clears its semantics to
+ * an English "Selected/Not selected" description (and drops the click action), so the wrapper
+ * paints the same 8dp neutral chip with BrandBackgroundTint when selected and a localized,
+ * proper `Role.Checkbox` selectable node instead.
+ */
+@Composable
+internal fun FluentChoiceChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val alias = FluentTheme.aliasTokens
+    val roles = LocalFluentRoles.current
+    val background = when {
+        !enabled -> fluentColor(
+            alias.neutralBackgroundColor[NeutralBackgroundColorTokens.BackgroundDisabled],
+        )
+        selected -> fluentColor(
+            alias.brandBackgroundColor[BrandBackgroundColorTokens.BrandBackgroundTint],
+        )
+        else -> fluentColor(
+            alias.neutralBackgroundColor[NeutralBackgroundColorTokens.Background5],
+        )
+    }
+    val contentColor = when {
+        !enabled -> fluentColor(
+            alias.neutralForegroundColor[NeutralForegroundColorTokens.ForegroundDisable1],
+        )
+        selected -> fluentColor(
+            alias.neutralForegroundColor[NeutralForegroundColorTokens.Foreground1],
+        )
+        else -> fluentColor(
+            alias.neutralForegroundColor[NeutralForegroundColorTokens.Foreground2],
+        )
+    }
+    val shape = RoundedCornerShape(FluentTokens.ChipCorner)
+    Row(
+        modifier = modifier
+            .defaultMinSize(minHeight = FluentTokens.ChipHeight)
+            .clip(shape)
+            .background(background, shape)
+            .selectable(
+                selected = selected,
+                enabled = enabled,
+                role = Role.Checkbox,
+                onClick = onClick,
+            )
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (selected) {
+            Icon(
+                imageVector = Icons.Filled.Check,
+                contentDescription = null,
+                tint = if (enabled) roles.accentText else contentColor,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Text(
+            text = label,
+            style = alias.typography[TypographyTokens.Body2Strong],
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

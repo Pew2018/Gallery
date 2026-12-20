@@ -52,6 +52,13 @@ import org.fossify.gallery.next.ui.settings.ThemeStyle
 private val GridBarInsets = WindowInsets(0, 0, 0, 0)
 
 /**
+ * Fluent AppBar fixes a one-line 56dp title band; at the Large font tier a second summary line
+ * would clip, so the Fluent bar shows the count only while M3E/M2 keep their two-line bar.
+ */
+internal fun fluentSelectionSubtitle(tier: FontTier, subtitle: String?): String? =
+    if (tier.stacksText) null else subtitle?.takeIf { it.isNotEmpty() }
+
+/**
  * The selection top bar (D056, D061).
  *
  * Right-to-left here is intentional: favourite is the reversible action and sits furthest
@@ -87,7 +94,10 @@ fun SelectionTopBar(
         SelectionScope.Media -> stringResource(R.string.selection_scope_media, count)
         SelectionScope.Folder -> stringResource(R.string.selection_scope_folder, count)
     }
-    val fluentSubtitle = if (!summary.empty) summaryLine(summary) else null
+    val fluentSubtitle = fluentSelectionSubtitle(
+        tier = rememberFontTier(),
+        subtitle = if (!summary.empty) summaryLine(summary) else null,
+    )
     AppTopBar(
         windowInsets = GridBarInsets,
         containerColor = MaterialTheme.colorScheme.surface,

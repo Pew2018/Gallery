@@ -408,6 +408,7 @@ fun AppTopBar(
                     subTitle = fluentSubtitle,
                     appBarSize = AppBarSize.Medium,
                     style = FluentStyle.Neutral,
+                    appBarTokens = rememberFluentAppBarTokens(),
                     logo = navigationIcon?.let { icon ->
                         {
                             CompositionLocalProvider(
