@@ -87,6 +87,21 @@ import org.fossify.gallery.next.ui.AppIconButton
 import org.fossify.gallery.next.ui.LocalM2Roles
 import org.fossify.gallery.next.ui.M2Tokens
 import org.fossify.gallery.next.ui.M2TopBarSlotLocals
+import org.fossify.gallery.next.ui.FluentDivider
+import org.fossify.gallery.next.ui.FluentIconWell
+import org.fossify.gallery.next.ui.FluentMenuRow
+import org.fossify.gallery.next.ui.FluentTokens
+import org.fossify.gallery.next.ui.LocalFluentRoles
+import com.microsoft.fluentui.theme.token.FluentAliasTokens.TypographyTokens
+import com.microsoft.fluentui.theme.token.FluentIcon
+import com.microsoft.fluentui.theme.token.FluentStyle
+import com.microsoft.fluentui.theme.token.controlTokens.AppBarSize
+import com.microsoft.fluentui.theme.token.controlTokens.CardType
+import com.microsoft.fluentui.theme.token.controlTokens.ColorStyle
+import com.microsoft.fluentui.tokenized.AppBar as FluentAppBar
+import com.microsoft.fluentui.tokenized.controls.BasicCard as FluentBasicCard
+import com.microsoft.fluentui.tokenized.controls.Label as FluentLabel
+import com.microsoft.fluentui.tokenized.listitem.ListItem as FluentListItem
 
 /**
  * Top-bar back. A present controller plays that card's settle.
@@ -159,6 +174,35 @@ fun AppTopBar(
         }
         return
     }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        val roles = LocalFluentRoles.current
+        val backLabel = stringResource(R.string.settings_back)
+        val onUp: () -> Unit = { dispatchSettingsUp(dismissController, onBackClick) }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(roles.settingsTopBar),
+        ) {
+            // Fluent AppBar has no windowInsets parameter; paint the status-bar strip first.
+            Spacer(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsTopHeight(WindowInsets.statusBars)
+                    .background(roles.settingsStatusBar),
+            )
+            FluentAppBar(
+                title = title,
+                appBarSize = AppBarSize.Large,
+                style = FluentStyle.Neutral,
+                navigationIcon = FluentIcon(
+                    light = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = backLabel,
+                    onClick = onUp,
+                ),
+            )
+        }
+        return
+    }
     LargeTopAppBar(
         expandedHeight = 152.dp,
         title = { Text(text = title) },
@@ -192,6 +236,17 @@ fun AppSettingsCard(
         Column(modifier = modifier.fillMaxWidth(), content = content)
         return
     }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        FluentBasicCard(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            cardType = CardType.Elevated,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth(), content = content)
+        }
+        return
+    }
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -207,6 +262,10 @@ fun AppSettingsCard(
 /** MD2 1dp 12% divider between settings rows; a no-op for the M3E skin. */
 @Composable
 fun SettingsDivider(modifier: Modifier = Modifier) {
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        FluentDivider(modifier = modifier)
+        return
+    }
     if (LocalThemeStyle.current != ThemeStyle.Material2) return
     Box(
         modifier = modifier
@@ -234,6 +293,19 @@ fun PreferenceGroupHeader(title: String, modifier: Modifier = Modifier) {
                 letterSpacing = 0.4.sp,
             ),
             color = LocalM2Roles.current.accentText,
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+        )
+        return
+    }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        FluentLabel(
+            text = title,
+            textStyle = TypographyTokens.Body1Strong,
+            colorStyle = ColorStyle.Primary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
             modifier = modifier
                 .fillMaxWidth()
                 .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
@@ -356,6 +428,41 @@ private fun SettingsItemRow(
                 trailing()
             }
         }
+        return
+    }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        val scheme = MaterialTheme.colorScheme
+        val roles = LocalFluentRoles.current
+        FluentListItem.Item(
+            text = title,
+            modifier = modifier
+                .fillMaxWidth()
+                .then(rowInteraction),
+            subText = description?.takeIf { it.isNotEmpty() },
+            enabled = enabled,
+            selected = false,
+            textMaxLines = 2,
+            subTextMaxLines = 2,
+            leadingAccessoryContent = icon?.let { image ->
+                {
+                    if (iconWell) {
+                        FluentIconWell(image = image, enabled = enabled)
+                    } else {
+                        Icon(
+                            imageVector = image,
+                            contentDescription = null,
+                            modifier = Modifier.size(FluentTokens.SettingsIconSize),
+                            tint = if (enabled) {
+                                roles.accentText
+                            } else {
+                                scheme.onSurface.copy(alpha = 0.38f)
+                            },
+                        )
+                    }
+                }
+            },
+            trailingAccessoryContent = trailing,
+        )
         return
     }
     ListItem(
@@ -606,9 +713,12 @@ fun SettingsSwitchItem(
         clickRole = Role.Switch,
         toggleState = checked,
         trailing = {
+            val fluent = LocalThemeStyle.current == ThemeStyle.Fluent
             AppSwitch(
                 checked = checked,
-                onCheckedChange = null,
+                // Fluent ToggleSwitch has no visual-only mode; let it handle its own tap while
+                // the row keeps the single accessibility node (semantics are cleared here).
+                onCheckedChange = if (fluent) onCheckedChange else null,
                 enabled = enabled,
                 modifier = Modifier.clearAndSetSemantics {},
             )
@@ -657,6 +767,7 @@ fun InputDialog(
                         value = field.value,
                         onValueChange = { onFieldChange(index, it) },
                         label = { Text(field.label) },
+                        fluentLabel = field.label,
                         singleLine = field.singleLine,
                         keyboardOptions = field.keyboardOptions,
                         modifier = Modifier.fillMaxWidth(),
@@ -689,11 +800,23 @@ fun <T> SelectListDialog(
     showRadio: Boolean = false,
 ) {
     val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+    val fluent = LocalThemeStyle.current == ThemeStyle.Fluent
     AppAlertDialog(
         onDismissRequest = onDismiss,
         title = title?.let { { Text(it) } },
         text = {
-            if (material2) {
+            if (fluent) {
+                LazyColumn(modifier = Modifier.heightIn(max = 480.dp)) {
+                    items(options) { option ->
+                        val isSelected = showRadio && option == selectedOption
+                        FluentMenuRow(
+                            text = optionText(option),
+                            onClick = { onSelected(option) },
+                            checked = isSelected,
+                        )
+                    }
+                }
+            } else if (material2) {
                 // TiebaLite ListSinglePicker: 56dp rows, 10% accent highlight on the current
                 // item, accent bold label and a trailing check instead of a radio column.
                 val m2 = M2MaterialTheme.colors
@@ -828,6 +951,15 @@ fun SettingsColorEditItem(
         var text by remember(value) { mutableStateOf(value) }
         val parsed = ThemeColorUtils.parseAccentHex(text)
         val m2 = M2MaterialTheme.colors
+        val fluent = LocalThemeStyle.current == ThemeStyle.Fluent
+        val scheme = MaterialTheme.colorScheme
+        val fallback = if (fluent) {
+            scheme.onSurface.copy(alpha = 0.12f)
+        } else {
+            m2.onSurface.copy(alpha = 0.12f)
+        }
+        val borderColor = if (fluent) scheme.outlineVariant else m2.onSurface.copy(alpha = 0.12f)
+        val invalidHex = text.isNotEmpty() && parsed == null
         AppAlertDialog(
             onDismissRequest = { showDialog = false },
             title = { Text(title) },
@@ -837,7 +969,7 @@ fun SettingsColorEditItem(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val preview = parsed?.let { Color(it) } ?: m2.onSurface.copy(alpha = 0.12f)
+                        val preview = parsed?.let { Color(it) } ?: fallback
                         Box(
                             modifier = Modifier
                                 .size(40.dp)
@@ -845,7 +977,7 @@ fun SettingsColorEditItem(
                                 .background(preview)
                                 .border(
                                     width = 1.dp,
-                                    color = m2.onSurface.copy(alpha = 0.12f),
+                                    color = borderColor,
                                     shape = CircleShape,
                                 ),
                         )
@@ -854,12 +986,20 @@ fun SettingsColorEditItem(
                             value = text,
                             onValueChange = { text = it },
                             label = { Text(stringResource(R.string.edit_color_hex)) },
+                            fluentLabel = stringResource(R.string.edit_color_hex),
                             singleLine = true,
-                            isError = text.isNotEmpty() && parsed == null,
+                            isError = invalidHex,
+                            fluentErrorText = if (invalidHex) {
+                                stringResource(R.string.error_invalid_accent_hex)
+                            } else {
+                                null
+                            },
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    if (text.isNotEmpty() && parsed == null) {
+                    // Fluent TextField renders the error line itself; keep the external line for
+                    // the M3E and M2 skins only.
+                    if (invalidHex && !fluent) {
                         Text(
                             text = stringResource(R.string.error_invalid_accent_hex),
                             color = m2.error,

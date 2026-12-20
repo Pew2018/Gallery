@@ -1,0 +1,661 @@
+package org.fossify.gallery.next.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.microsoft.fluentui.theme.FluentTheme
+import com.microsoft.fluentui.theme.token.ControlTokens.ControlType
+import com.microsoft.fluentui.theme.token.FluentAliasTokens.BrandBackgroundColorTokens
+import com.microsoft.fluentui.theme.token.FluentAliasTokens.BrandForegroundColorTokens
+import com.microsoft.fluentui.theme.token.FluentAliasTokens.NeutralBackgroundColorTokens
+import com.microsoft.fluentui.theme.token.FluentAliasTokens.NeutralForegroundColorTokens
+import com.microsoft.fluentui.theme.token.FluentAliasTokens.NeutralStrokeColorTokens
+import com.microsoft.fluentui.theme.token.FluentAliasTokens.TypographyTokens
+import com.microsoft.fluentui.theme.token.FluentColor
+import com.microsoft.fluentui.theme.token.StateBrush
+import com.microsoft.fluentui.theme.token.StateColor
+import com.microsoft.fluentui.theme.token.controlTokens.ButtonInfo
+import com.microsoft.fluentui.theme.token.controlTokens.ButtonSize
+import com.microsoft.fluentui.theme.token.controlTokens.ButtonStyle
+import com.microsoft.fluentui.theme.token.controlTokens.ButtonTokens
+import com.microsoft.fluentui.theme.token.controlTokens.CheckBoxInfo
+import com.microsoft.fluentui.theme.token.controlTokens.CheckBoxTokens
+import com.microsoft.fluentui.theme.token.controlTokens.ListItemInfo
+import com.microsoft.fluentui.theme.token.controlTokens.ListItemTokens
+import com.microsoft.fluentui.theme.token.controlTokens.RadioButtonInfo
+import com.microsoft.fluentui.theme.token.controlTokens.RadioButtonTokens
+import com.microsoft.fluentui.theme.token.controlTokens.ToggleSwitchInfo
+import com.microsoft.fluentui.theme.token.controlTokens.ToggleSwitchTokens
+import com.microsoft.fluentui.tokenized.controls.CheckBox
+import com.microsoft.fluentui.tokenized.controls.ToggleSwitch
+import com.microsoft.fluentui.tokenized.listitem.ListItem
+
+/**
+ * Fluent token-driven building blocks used by the wrapper layer. Everything here reads the
+ * Fluent tokens provided by [FluentThemeHost] (never hard-coded M3 colors), so the Fluent
+ * branches of the wrapper files stay a thin composition layer.
+ */
+
+/** Fluent button kinds the app exposes; mapped onto Fluent's three ButtonTokens styles. */
+internal enum class FluentButtonKind { Filled, Outlined, Text, Tonal }
+
+/**
+ * Tonal has no Fluent ButtonStyle: it keeps the filled sizing/padding tokens and paints a
+ * neutral selected surface with neutral foreground instead of the brand fill.
+ */
+internal fun fluentButtonStyle(kind: FluentButtonKind): ButtonStyle = when (kind) {
+    FluentButtonKind.Filled, FluentButtonKind.Tonal -> ButtonStyle.Button
+    FluentButtonKind.Outlined -> ButtonStyle.OutlinedButton
+    FluentButtonKind.Text -> ButtonStyle.TextButton
+}
+
+/** Corner radii (dp) for a connected control; outer corners round, inner corners stay square. */
+internal data class FluentCornerRadii(
+    val topStart: Dp,
+    val topEnd: Dp,
+    val bottomStart: Dp,
+    val bottomEnd: Dp,
+)
+
+internal fun fluentConnectedCorners(
+    position: ConnectedButtonPosition,
+    corner: Dp = FluentTokens.Corner,
+): FluentCornerRadii = when (position) {
+    ConnectedButtonPosition.Single -> FluentCornerRadii(corner, corner, corner, corner)
+    ConnectedButtonPosition.Leading -> FluentCornerRadii(corner, 0.dp, corner, 0.dp)
+    ConnectedButtonPosition.Trailing -> FluentCornerRadii(0.dp, corner, 0.dp, corner)
+    ConnectedButtonPosition.Middle -> FluentCornerRadii(0.dp, 0.dp, 0.dp, 0.dp)
+}
+
+internal fun FluentCornerRadii.toShape(): RoundedCornerShape = RoundedCornerShape(
+    topStart = topStart,
+    topEnd = topEnd,
+    bottomEnd = bottomEnd,
+    bottomStart = bottomStart,
+)
+
+/** String copy handed to Fluent's TextField (label, hint, assistive/error line). */
+internal data class FluentFieldCopy(
+    val label: String?,
+    val hint: String?,
+    val assistive: String?,
+    val error: String?,
+    val contentDescription: String?,
+)
+
+/**
+ * Resolves the Fluent TextField copy from the composable-slot signature of AppOutlinedTextField.
+ * An error replaces the assistive line (Fluent shows only one line under the field); the
+ * content description falls back to the label/hint so TalkBack does not read an empty field.
+ */
+internal fun resolveFluentFieldCopy(
+    fluentLabel: String?,
+    fluentPlaceholder: String?,
+    fluentSupportingText: String?,
+    fluentErrorText: String?,
+    isError: Boolean,
+): FluentFieldCopy {
+    val label = fluentLabel?.takeIf { it.isNotBlank() }
+    val hint = fluentPlaceholder?.takeIf { it.isNotBlank() }
+    val supporting = fluentSupportingText?.takeIf { it.isNotBlank() }
+    val error = if (isError) fluentErrorText?.takeIf { it.isNotBlank() } ?: supporting else null
+    return FluentFieldCopy(
+        label = label,
+        hint = hint,
+        assistive = if (isError) null else supporting,
+        error = error,
+        contentDescription = label ?: hint,
+    )
+}
+
+/** Evaluates a paired Fluent color token for the active theme mode. */
+@Composable
+internal fun fluentColor(token: FluentColor): Color = token.value(FluentTheme.themeMode)
+
+/**
+ * Fluent button surface drawn from Fluent's ButtonTokens (background/pressed/disabled brush,
+ * border stroke, foreground, corner radius, minimum height, content padding and typography).
+ * Content is arbitrary RowScope composables and is drawn through the M3 content/text locals so
+ * call-site `Text`/`Icon` pick up the Fluent foreground and type scale.
+ */
+@Composable
+internal fun FluentButtonSurface(
+    onClick: () -> Unit,
+    kind: FluentButtonKind,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    size: ButtonSize = ButtonSize.Medium,
+    contentPadding: PaddingValues? = null,
+    contentColor: Color? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val tokens = FluentTheme.controlTokens.tokens[ControlType.ButtonControlType] as ButtonTokens
+    val info = ButtonInfo(style = fluentButtonStyle(kind), size = size)
+    val interactionSource = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(tokens.cornerRadius(info))
+    val padding = contentPadding ?: tokens.padding(info)
+    val typography = tokens.typography(info)
+
+    val backgroundBrush: Brush
+    val resolvedContent: Color
+    val borderModifier: Modifier
+    if (kind == FluentButtonKind.Tonal) {
+        val pressed by interactionSource.collectIsPressedAsState()
+        val alias = FluentTheme.aliasTokens
+        val rest = alias.neutralBackgroundColor[NeutralBackgroundColorTokens.Background1Selected]
+        val pressedBrush = alias.neutralBackgroundColor[NeutralBackgroundColorTokens.Background1Pressed]
+        val disabled = alias.neutralBackgroundColor[NeutralBackgroundColorTokens.Background5]
+        val foreground = alias.neutralForegroundColor[NeutralForegroundColorTokens.Foreground1]
+        val disabledForeground = alias.neutralForegroundColor[NeutralForegroundColorTokens.ForegroundDisable1]
+        backgroundBrush = SolidColor(
+            when {
+                !enabled -> fluentColor(disabled)
+                pressed -> fluentColor(pressedBrush)
+                else -> fluentColor(rest)
+            },
+        )
+        resolvedContent = when {
+            !enabled -> fluentColor(disabledForeground)
+            contentColor != null -> contentColor
+            else -> fluentColor(foreground)
+        }
+        borderModifier = Modifier
+    } else {
+        backgroundBrush = tokens.backgroundBrush(info)
+            .getBrushByState(enabled = enabled, selected = false, interactionSource = interactionSource)
+        val tokenText = tokens.textColor(info)
+            .getColorByState(enabled = enabled, selected = false, interactionSource = interactionSource)
+        resolvedContent = if (!enabled || contentColor == null) tokenText else contentColor
+        val borders = tokens.borderStroke(info)
+            .getBorderStrokeByState(enabled = enabled, selected = false, interactionSource = interactionSource)
+        var borderWidth = 0.dp
+        var borderBrush: Brush = SolidColor(Color.Transparent)
+        borders.forEach { stroke ->
+            borderWidth += stroke.width
+            borderBrush = stroke.brush
+        }
+        borderModifier = if (borderWidth > 0.dp) {
+            Modifier.border(borderWidth, borderBrush, shape)
+        } else {
+            Modifier
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .defaultMinSize(minHeight = tokens.fixedHeight(info))
+            .clip(shape)
+            .background(backgroundBrush, shape)
+            .then(borderModifier)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        CompositionLocalProvider(
+            LocalContentColor provides resolvedContent,
+            LocalTextStyle provides typography.merge(TextStyle(color = resolvedContent)),
+        ) {
+            Row(
+                modifier = Modifier.padding(padding),
+                horizontalArrangement = Arrangement.spacedBy(
+                    space = tokens.spacing(info),
+                    alignment = Alignment.CenterHorizontally,
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+                content = content,
+            )
+        }
+    }
+}
+
+/**
+ * Token-driven icon action: a circular touch target (48dp default, 40dp compact) using the
+ * current content color for the glyph, Fluent's pressed neutral background and disabled alpha.
+ * Fluent has no standalone IconButton, so every icon-only wrapper funnels through here.
+ */
+@Composable
+internal fun FluentIconAction(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    size: Dp = FluentTokens.TouchTarget,
+    content: @Composable () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val base = LocalContentColor.current
+    val foreground = if (enabled) base else base.copy(alpha = FluentTokens.DisabledEmphasis)
+    val pressedBackground = if (enabled && pressed) {
+        fluentColor(
+            FluentTheme.aliasTokens.neutralBackgroundColor[NeutralBackgroundColorTokens.Background1Pressed],
+        )
+    } else {
+        Color.Transparent
+    }
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(pressedBackground)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = false, radius = size / 2),
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides foreground) {
+            content()
+        }
+    }
+}
+
+/** Filled circular icon button (M3 FilledIconButton role) with the caller's container colors. */
+@Composable
+internal fun FluentFilledIconAction(
+    onClick: () -> Unit,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .size(FluentTokens.TouchTarget)
+            .clip(CircleShape)
+            .background(containerColor)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = false, radius = FluentTokens.TouchTarget / 2),
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides contentColor) {
+            content()
+        }
+    }
+}
+
+/**
+ * Connected toggle surface following Fluent's filled/outlined button roles: checked segments
+ * fill with BrandBackground1 (ForegroundOnColor ink), unchecked segments outline with Stroke1
+ * (Foreground1 ink), disabled uses Background5 / ForegroundDisable1. Used by AppToggleButton
+ * and AppButtonGroup.
+ */
+@Composable
+internal fun FluentToggleSurface(
+    checked: Boolean,
+    enabled: Boolean,
+    position: ConnectedButtonPosition,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+    content: @Composable RowScope.() -> Unit,
+) {
+    val alias = FluentTheme.aliasTokens
+    val interactionSource = remember { MutableInteractionSource() }
+    val shape = fluentConnectedCorners(position).toShape()
+    val background = when {
+        !enabled -> fluentColor(alias.neutralBackgroundColor[NeutralBackgroundColorTokens.Background5])
+        checked -> fluentColor(alias.brandBackgroundColor[BrandBackgroundColorTokens.BrandBackground1])
+        else -> Color.Transparent
+    }
+    val foreground = when {
+        !enabled -> fluentColor(alias.neutralForegroundColor[NeutralForegroundColorTokens.ForegroundDisable1])
+        checked -> fluentColor(alias.neutralForegroundColor[NeutralForegroundColorTokens.ForegroundOnColor])
+        else -> fluentColor(alias.neutralForegroundColor[NeutralForegroundColorTokens.Foreground1])
+    }
+    val borderColor = if (enabled) {
+        fluentColor(alias.neutralStrokeColor[NeutralStrokeColorTokens.Stroke1])
+    } else {
+        fluentColor(alias.neutralStrokeColor[NeutralStrokeColorTokens.StrokeDisabled])
+    }
+    val typography = alias.typography[TypographyTokens.Body2Strong]
+    CompositionLocalProvider(
+        LocalContentColor provides foreground,
+        LocalTextStyle provides typography.merge(TextStyle(color = foreground)),
+    ) {
+        Row(
+            modifier = modifier
+                .defaultMinSize(minHeight = FluentTokens.ButtonHeight)
+                .clip(shape)
+                .background(background, shape)
+                .then(
+                    if (checked) {
+                        Modifier
+                    } else {
+                        Modifier.border(1.dp, borderColor, shape)
+                    },
+                )
+                .selectable(
+                    selected = checked,
+                    interactionSource = interactionSource,
+                    indication = ripple(),
+                    enabled = enabled,
+                    role = Role.RadioButton,
+                    onClick = onClick,
+                )
+                .padding(contentPadding),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
+    }
+}
+
+/** 40dp brand-tinted settings icon well (Fluent BrandBackgroundTint + BrandForeground1). */
+@Composable
+internal fun FluentIconWell(
+    image: ImageVector,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val alias = FluentTheme.aliasTokens
+    val background = fluentColor(alias.brandBackgroundColor[BrandBackgroundColorTokens.BrandBackgroundTint])
+    val foreground = fluentColor(alias.brandForegroundColor[BrandForegroundColorTokens.BrandForeground1])
+    val alpha = if (enabled) 1f else FluentTokens.DisabledEmphasis
+    Box(
+        modifier = modifier
+            .size(FluentTokens.IconWell)
+            .clip(CircleShape)
+            .background(background.copy(alpha = alpha)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = image,
+            contentDescription = null,
+            modifier = Modifier.size(FluentTokens.SettingsIconSize),
+            tint = foreground.copy(alpha = alpha),
+        )
+    }
+}
+
+/**
+ * Fluent menu row built on Fluent's ListItem.Item with overridden menu tokens: transparent
+ * rest background (the Menu surface paints Background2), neutral pressed background, compact
+ * 12/8 padding, Body1 label, and an optional destructive color override.
+ */
+@Composable
+internal fun FluentMenuRow(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    checked: Boolean = false,
+    enabled: Boolean = true,
+    color: Color? = null,
+) {
+    val alias = FluentTheme.aliasTokens
+    val roles = LocalFluentRoles.current
+    val disabledColor = fluentColor(alias.neutralForegroundColor[NeutralForegroundColorTokens.ForegroundDisable1])
+    val iconColor = when {
+        !enabled -> disabledColor
+        color != null -> color
+        else -> fluentColor(alias.neutralForegroundColor[NeutralForegroundColorTokens.Foreground2])
+    }
+    val tokens = remember(color) {
+        object : ListItemTokens() {
+            @Composable
+            override fun backgroundBrush(listItemInfo: ListItemInfo): StateBrush = StateBrush(
+                rest = SolidColor(Color.Transparent),
+                pressed = SolidColor(
+                    fluentColor(
+                        FluentTheme.aliasTokens.neutralBackgroundColor[
+                            NeutralBackgroundColorTokens.Background1Pressed,
+                        ],
+                    ),
+                ),
+                disabled = SolidColor(Color.Transparent),
+            )
+
+            @Composable
+            override fun primaryTextColor(listItemInfo: ListItemInfo): StateColor = StateColor(
+                rest = color ?: fluentColor(
+                    FluentTheme.aliasTokens.neutralForegroundColor[
+                        NeutralForegroundColorTokens.Foreground1,
+                    ],
+                ),
+                disabled = fluentColor(
+                    FluentTheme.aliasTokens.neutralForegroundColor[
+                        NeutralForegroundColorTokens.ForegroundDisable1,
+                    ],
+                ),
+            )
+
+            @Composable
+            override fun padding(listItemInfo: ListItemInfo): PaddingValues =
+                PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+
+            @Composable
+            override fun primaryTextTypography(listItemInfo: ListItemInfo): TextStyle =
+                FluentTheme.aliasTokens.typography[TypographyTokens.Body1]
+
+            @Composable
+            override fun textOverflow(listItemInfo: ListItemInfo): TextOverflow = TextOverflow.Ellipsis
+        }
+    }
+    ListItem.Item(
+        text = text,
+        modifier = modifier.fillMaxWidth(),
+        enabled = enabled,
+        selected = false,
+        textMaxLines = 2,
+        onClick = onClick,
+        primaryTextLeadingContent = icon?.let { vector ->
+            {
+                Icon(
+                    imageVector = vector,
+                    contentDescription = null,
+                    tint = iconColor,
+                    modifier = Modifier.size(FluentTokens.MenuIconSize),
+                )
+            }
+        },
+        trailingAccessoryContent = if (checked) {
+            {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = if (enabled) roles.accentText else disabledColor,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        } else {
+            null
+        },
+        listItemTokens = tokens,
+    )
+}
+
+/**
+ * Fluent ToggleSwitch for interactive switches. A row-hosted switch (callback null) renders
+ * the same token-driven track/knob as a static visual so the surrounding row owns the gesture
+ * and accessibility node.
+ */
+@Composable
+internal fun FluentToggleSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    if (onCheckedChange != null) {
+        ToggleSwitch(
+            modifier = modifier,
+            onValueChange = { onCheckedChange(it) },
+            enabledSwitch = enabled,
+            checkedState = checked,
+        )
+        return
+    }
+    val tokens = FluentTheme.controlTokens.tokens[ControlType.ToggleSwitchControlType] as ToggleSwitchTokens
+    val info = ToggleSwitchInfo(checked)
+    val interactionSource = remember { MutableInteractionSource() }
+    val track = tokens.trackColor(info).getColorByState(enabled, checked, interactionSource)
+    val knob = tokens.knobColor(info).getColorByState(enabled, checked, interactionSource)
+    Box(
+        modifier = modifier
+            .size(width = tokens.fixedTrackWidth, height = tokens.fixedTrackHeight)
+            .clip(CircleShape)
+            .background(track)
+            .padding(tokens.restPaddingTrack),
+        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(tokens.restKnobDiameter)
+                .clip(CircleShape)
+                .background(knob),
+        )
+    }
+}
+
+/** Fluent CheckBox; null callback renders a non-interactive visual for row-hosted checkboxes. */
+@Composable
+internal fun FluentCheckbox(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    if (onCheckedChange != null) {
+        CheckBox(
+            onCheckedChanged = { onCheckedChange(it) },
+            modifier = modifier,
+            enabled = enabled,
+            checked = checked,
+        )
+        return
+    }
+    val tokens = FluentTheme.controlTokens.tokens[ControlType.CheckBoxControlType] as CheckBoxTokens
+    val info = CheckBoxInfo(checked)
+    val interactionSource = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(tokens.borderRadius(info))
+    val background = tokens.backgroundBrush(info).getBrushByState(enabled, checked, interactionSource)
+    val iconColor = tokens.iconColor(info).getColorByState(enabled, checked, interactionSource)
+    val borders = tokens.borderStroke(info).getBorderStrokeByState(enabled, checked, interactionSource)
+    var borderWidth = 0.dp
+    var borderBrush: Brush = SolidColor(Color.Transparent)
+    borders.forEach { stroke ->
+        borderWidth += stroke.width
+        borderBrush = stroke.brush
+    }
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(tokens.size(info))
+                .clip(shape)
+                .background(background)
+                .then(if (borderWidth > 0.dp) Modifier.border(borderWidth, borderBrush, shape) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = iconColor,
+                    modifier = Modifier.size(tokens.iconSize(info)),
+                )
+            }
+        }
+    }
+}
+
+/** Fluent RadioButton; null callback renders a non-interactive visual for row-hosted radios. */
+@Composable
+internal fun FluentRadioButton(
+    selected: Boolean,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    if (onClick != null) {
+        com.microsoft.fluentui.tokenized.controls.RadioButton(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            selected = selected,
+        )
+        return
+    }
+    val tokens = FluentTheme.controlTokens.tokens[ControlType.RadioButtonControlType] as RadioButtonTokens
+    val info = RadioButtonInfo(selected)
+    val interactionSource = remember { MutableInteractionSource() }
+    val outerBrush = tokens.backgroundBrush(info).getBrushByState(enabled, selected, interactionSource)
+    val innerColor = tokens.iconColor(info).getColorByState(enabled, selected, interactionSource)
+    Canvas(modifier = modifier.size(24.dp)) {
+        val stroke = 1.5.dp.toPx()
+        drawCircle(
+            brush = outerBrush,
+            radius = tokens.outerCircleRadius.toPx() - stroke / 2f,
+            style = Stroke(stroke),
+        )
+        if (selected) {
+            drawCircle(
+                color = innerColor,
+                radius = tokens.innerCircleRadius.toPx(),
+                style = Fill,
+            )
+        }
+    }
+}
+
+/** Fluent Divider wrapper (verticalPadding 8dp, token stroke color). */
+@Composable
+internal fun FluentDivider(modifier: Modifier = Modifier) {
+    Box(modifier = modifier) {
+        com.microsoft.fluentui.tokenized.divider.Divider()
+    }
+}

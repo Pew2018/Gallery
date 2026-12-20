@@ -23,7 +23,7 @@ internal val LocalFluentRoles = staticCompositionLocalOf {
     buildFluentThemePalette(FluentThemeColorUtils.defaultPreset().seedArgb, isLight = true).roles
 }
 
-/** Fluent measurements shared by wrappers and tests (populated as wrappers move in Stage 3+). */
+/** Fluent measurements shared by wrappers and tests. */
 internal object FluentTokens {
     /** Fluent medium corner radius (buttons, cards, inputs). */
     val Corner = 4.dp
@@ -31,6 +31,23 @@ internal object FluentTokens {
     val TouchTarget = 48.dp
     /** Compact icon action box used in dense top bars. */
     val IconActionCompact = 40.dp
+    /** Fluent medium button fixed height (ButtonTokens.fixedHeight(Medium)). */
+    val ButtonHeight = 36.dp
+    /** Emphasized-disabled content alpha used where no Fluent disabled token applies. */
+    const val DisabledEmphasis = 0.38f
+    /** Settings icon well and glyph sizes. */
+    val IconWell = 40.dp
+    val SettingsIconSize = 24.dp
+    /** Fluent menu glyph and check sizes. */
+    val MenuIconSize = 20.dp
+    /** Fluent dialog metrics (DialogTokens CornerRadius120 = 8dp, padding 24dp). */
+    val DialogPadding = 24.dp
+    val DialogSpacing = 16.dp
+    val DialogMinWidth = 280.dp
+    val DialogMaxWidth = 560.dp
+    /** Fluent Snackbar neutral corner radius (8dp) and horizontal margin. */
+    val SnackbarCorner = 8.dp
+    val SnackbarMargin = 12.dp
 }
 
 /** Active Fluent palette for the current skin color, custom HEX and light/dark mode. */

@@ -749,6 +749,7 @@ fun FolderListHome(
                     value = folderDestPath,
                     onValueChange = { folderDestPath = it },
                     label = { Text(text = stringResource(R.string.album_folder_dest_hint)) },
+                    fluentLabel = stringResource(R.string.album_folder_dest_hint),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

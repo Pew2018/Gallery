@@ -1466,6 +1466,7 @@ fun ContentGridScreen(
                         value = renameText,
                         onValueChange = { renameText = it },
                         label = { Text(text = stringResource(R.string.action_rename_label)) },
+                        fluentLabel = stringResource(R.string.action_rename_label),
                         singleLine = true,
                     )
                     if (selection.size > 1) {

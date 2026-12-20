@@ -38,6 +38,7 @@ import androidx.compose.material.DropdownMenuItem as M2DropdownMenuItem
 import androidx.compose.material.Icon as M2Icon
 import androidx.compose.material.MaterialTheme as M2MaterialTheme
 import androidx.compose.material.Text as M2Text
+import com.microsoft.fluentui.tokenized.menu.Menu as FluentMenu
 
 /**
  * Thin wrappers around Material 3 Expressive menu APIs so call sites stay readable.
@@ -60,6 +61,15 @@ fun ExpressiveDropdownMenu(
             // Popups inherit the composition locals of the call site; reset them so a menu
             // opened from a top bar action does not inherit that slot's content alpha.
             M2LayerLocals { content() }
+        }
+        return
+    }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        FluentMenu(
+            opened = expanded,
+            onDismissRequest = onDismissRequest,
+        ) {
+            Column { content() }
         }
         return
     }
@@ -96,15 +106,20 @@ fun AppDropdownMenuPopup(
     onDismissRequest: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    if (LocalThemeStyle.current == ThemeStyle.Material2) {
-        M2DropdownMenu(
+    when (LocalThemeStyle.current) {
+        ThemeStyle.Material2 -> M2DropdownMenu(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
         ) {
             M2LayerLocals { content() }
         }
-    } else {
-        DropdownMenuPopup(
+        ThemeStyle.Fluent -> FluentMenu(
+            opened = expanded,
+            onDismissRequest = onDismissRequest,
+        ) {
+            Column { content() }
+        }
+        else -> DropdownMenuPopup(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
             content = content,
@@ -118,7 +133,9 @@ fun ExpressiveMenuGroup(
     count: Int,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    if (LocalThemeStyle.current == ThemeStyle.Material2) {
+    if (LocalThemeStyle.current == ThemeStyle.Material2 ||
+        LocalThemeStyle.current == ThemeStyle.Fluent
+    ) {
         Column(content = content)
         return
     }
@@ -145,16 +162,20 @@ fun ExpressiveMenuGroupGap() {
         M2MenuDivider()
         return
     }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        FluentDivider()
+        return
+    }
     Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
 }
 
 /** Section divider used inside the single overflow menu; styled per skin. */
 @Composable
 internal fun ExpressiveMenuSectionDivider() {
-    if (LocalThemeStyle.current == ThemeStyle.Material2) {
-        M2MenuDivider()
-    } else {
-        HorizontalDivider(
+    when (LocalThemeStyle.current) {
+        ThemeStyle.Material2 -> M2MenuDivider()
+        ThemeStyle.Fluent -> FluentDivider()
+        else -> HorizontalDivider(
             modifier = Modifier.padding(MenuDefaults.HorizontalDividerPadding),
         )
     }
@@ -241,6 +262,15 @@ fun ExpressiveCheckableItem(
         }
         return
     }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        FluentMenuRow(
+            text = text,
+            onClick = { onCheckedChange(!checked) },
+            icon = icon,
+            checked = checked,
+        )
+        return
+    }
     CheckableDropdownMenuItem(
         checked = checked,
         onCheckedChange = onCheckedChange,
@@ -264,6 +294,15 @@ fun ExpressiveSelectableItem(
         M2DropdownMenuItem(onClick = onClick) {
             M2MenuRow(text = text, icon = null, checked = selected)
         }
+        return
+    }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        FluentMenuRow(
+            text = text,
+            onClick = onClick,
+            icon = icon,
+            checked = selected,
+        )
         return
     }
     SelectableDropdownMenuItem(
@@ -291,6 +330,16 @@ fun ExpressiveActionItem(
         M2DropdownMenuItem(onClick = onClick, enabled = enabled) {
             M2MenuRow(text = text, icon = icon, enabled = enabled, color = color)
         }
+        return
+    }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        FluentMenuRow(
+            text = text,
+            onClick = onClick,
+            icon = icon,
+            enabled = enabled,
+            color = color,
+        )
         return
     }
     val shape = when {

@@ -71,6 +71,7 @@ import androidx.compose.material.RadioButton as M2RadioButton
 import androidx.compose.material.Slider as M2Slider
 import androidx.compose.material.SliderDefaults as M2SliderDefaults
 import androidx.compose.material.TextButton as M2TextButton
+import com.microsoft.fluentui.tokenized.controls.BasicChip as FluentBasicChip
 
 /**
  * Material 2 skin wrappers for the form controls. Every wrapper keeps the exact M3 call
@@ -153,6 +154,17 @@ fun AppButton(
         }
         return
     }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        FluentButtonSurface(
+            onClick = onClick,
+            kind = FluentButtonKind.Filled,
+            modifier = modifier,
+            enabled = enabled,
+            contentPadding = contentPadding,
+            content = content,
+        )
+        return
+    }
     if (contentPadding != null) {
         M3Button(
             onClick = onClick,
@@ -211,6 +223,16 @@ fun AppFilledTonalButton(
         }
         return
     }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        FluentButtonSurface(
+            onClick = onClick,
+            kind = FluentButtonKind.Tonal,
+            modifier = modifier,
+            enabled = enabled,
+            content = content,
+        )
+        return
+    }
     M3FilledTonalButton(
         onClick = onClick,
         modifier = modifier,
@@ -243,6 +265,16 @@ fun AppOutlinedButton(
         ) {
             ButtonLabel(foreground, content)
         }
+        return
+    }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        FluentButtonSurface(
+            onClick = onClick,
+            kind = FluentButtonKind.Outlined,
+            modifier = modifier,
+            enabled = enabled,
+            content = content,
+        )
         return
     }
     M3OutlinedButton(
@@ -299,6 +331,18 @@ fun AppTextButton(
         }
         return
     }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        FluentButtonSurface(
+            onClick = onClick,
+            kind = FluentButtonKind.Text,
+            modifier = modifier,
+            enabled = enabled,
+            contentPadding = contentPadding,
+            contentColor = contentColor,
+            content = content,
+        )
+        return
+    }
     val colors = if (contentColor != null) {
         M3ButtonDefaults.textButtonColors(contentColor = contentColor)
     } else {
@@ -345,6 +389,16 @@ fun AppFilledIconButton(
         }
         return
     }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        FluentFilledIconAction(
+            onClick = onClick,
+            containerColor = containerColor,
+            contentColor = contentColor,
+            modifier = modifier,
+            content = content,
+        )
+        return
+    }
     M3FilledIconButton(
         onClick = onClick,
         modifier = modifier,
@@ -385,6 +439,15 @@ fun AppIconButton(
         }
         return
     }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        FluentIconAction(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            content = content,
+        )
+        return
+    }
     M3IconButton(
         onClick = onClick,
         modifier = modifier,
@@ -402,6 +465,15 @@ fun AppSwitch(
 ) {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
         M2ClassicSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = modifier,
+            enabled = enabled,
+        )
+        return
+    }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        FluentToggleSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             modifier = modifier,
@@ -442,6 +514,15 @@ fun AppCheckbox(
         )
         return
     }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        FluentCheckbox(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = modifier,
+            enabled = enabled,
+        )
+        return
+    }
     val colors = if (checkedColor == null && checkmarkColor == null) {
         M3CheckboxDefaults.colors()
     } else {
@@ -476,6 +557,15 @@ fun AppRadioButton(
         )
         return
     }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        FluentRadioButton(
+            selected = selected,
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+        )
+        return
+    }
     M3RadioButton(
         selected = selected,
         onClick = onClick,
@@ -500,6 +590,29 @@ fun AppChoiceChip(
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
+        )
+        return
+    }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        FluentBasicChip(
+            label = label,
+            modifier = modifier,
+            enabled = enabled,
+            selected = selected,
+            // Fluent's BasicChip only shifts background/text emphasis when selected; add the
+            // check glyph so selected filters read at a glance like the M3E chip.
+            leadingAccessory = if (selected) {
+                {
+                    M3Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            } else {
+                null
+            },
+            onClick = onClick,
         )
         return
     }
@@ -559,6 +672,25 @@ fun AppSlider(
             steps = steps,
             onValueChangeFinished = onValueChangeFinished,
             colors = sliderColors,
+        )
+        return
+    }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        val roles = LocalFluentRoles.current
+        val scheme = MaterialTheme.colorScheme
+        M3Slider(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = modifier,
+            enabled = enabled,
+            valueRange = valueRange,
+            steps = steps,
+            onValueChangeFinished = onValueChangeFinished,
+            colors = M3SliderDefaults.colors(
+                thumbColor = thumbColor ?: roles.accentFill,
+                activeTrackColor = activeTrackColor ?: roles.accentFill,
+                inactiveTrackColor = inactiveTrackColor ?: scheme.surfaceContainerHighest,
+            ),
         )
         return
     }
@@ -716,6 +848,18 @@ fun AppToggleButton(
         )
         return
     }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        FluentToggleSurface(
+            checked = checked,
+            enabled = enabled,
+            position = position,
+            onClick = { onCheckedChange(!checked) },
+            modifier = modifier,
+            contentPadding = contentPadding ?: PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            content = content,
+        )
+        return
+    }
     val scheme = MaterialTheme.colorScheme
     val colors = M3ToggleButtonDefaults.colors(
         containerColor = scheme.surfaceContainerHighest,
@@ -812,6 +956,40 @@ fun AppButtonGroup(
                     Modifier
                 }
                 M2ToggleSurface(
+                    checked = item.checked,
+                    enabled = item.enabled,
+                    position = connectedPositionAt(index, group.items.size),
+                    onClick = { item.onCheckedChange(!item.checked) },
+                    modifier = itemModifier,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                ) {
+                    if (item.icon != null) {
+                        item.icon()
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(
+                        text = item.label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        return
+    }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        Row(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            group.items.forEachIndexed { index, item ->
+                val itemModifier = if (!item.weight.isNaN()) {
+                    Modifier.weight(item.weight)
+                } else {
+                    Modifier
+                }
+                FluentToggleSurface(
                     checked = item.checked,
                     enabled = item.enabled,
                     position = connectedPositionAt(index, group.items.size),

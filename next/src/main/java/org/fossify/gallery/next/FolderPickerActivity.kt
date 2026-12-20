@@ -256,6 +256,7 @@ private fun PickerScreen(
                     value = pathText,
                     onValueChange = { pathText = it },
                     label = { Text(text = stringResource(R.string.picker_path_input)) },
+                    fluentLabel = stringResource(R.string.picker_path_input),
                     singleLine = true,
                     isError = state.error == PickerError.Missing,
                     modifier = Modifier
@@ -370,6 +371,8 @@ private fun PickerScreen(
                                         newFolderError = null
                                     },
                                     label = { Text(text = stringResource(R.string.picker_new_folder_name)) },
+                                    fluentLabel = stringResource(R.string.picker_new_folder_name),
+                                    fluentSupportingText = newFolderError?.let { res -> stringResource(res) },
                                     singleLine = true,
                                     isError = newFolderError != null,
                                     supportingText = newFolderError?.let { res ->

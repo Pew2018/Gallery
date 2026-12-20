@@ -383,8 +383,16 @@ private fun TypedStep(
                     onValueChange = onValueChange,
                     modifier = Modifier.weight(if (symbol == 'y') 1.5f else 1f),
                     label = { Text(text = fieldLabel) },
+                    fluentLabel = fieldLabel,
                     singleLine = true,
                     isError = typedDay == null,
+                    // Fluent TextField shows its error line inside the field; report the shared
+                    // invalid-date message once on the day field.
+                    fluentErrorText = if (symbol == 'd' && typedDay == null) {
+                        stringResource(R.string.action_fix_taken_invalid_date)
+                    } else {
+                        null
+                    },
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
                         imeAction = if (index == order.lastIndex) ImeAction.Done else ImeAction.Next,
@@ -392,7 +400,7 @@ private fun TypedStep(
                 )
             }
         }
-        if (typedDay == null) {
+        if (typedDay == null && LocalThemeStyle.current != ThemeStyle.Fluent) {
             Text(
                 text = stringResource(R.string.action_fix_taken_invalid_date),
                 style = MaterialTheme.typography.bodySmall,
@@ -752,8 +760,16 @@ private fun TypedStepM2(
                     onValueChange = onValueChange,
                     modifier = Modifier.weight(if (symbol == 'y') 1.5f else 1f),
                     label = { Text(text = fieldLabel) },
+                    fluentLabel = fieldLabel,
                     singleLine = true,
                     isError = typedDay == null,
+                    // Fluent TextField shows its error line inside the field; report the shared
+                    // invalid-date message once on the day field.
+                    fluentErrorText = if (symbol == 'd' && typedDay == null) {
+                        stringResource(R.string.action_fix_taken_invalid_date)
+                    } else {
+                        null
+                    },
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
                         imeAction = if (index == order.lastIndex) ImeAction.Done else ImeAction.Next,
@@ -761,7 +777,7 @@ private fun TypedStepM2(
                 )
             }
         }
-        if (typedDay == null) {
+        if (typedDay == null && LocalThemeStyle.current != ThemeStyle.Fluent) {
             Text(
                 text = stringResource(R.string.action_fix_taken_invalid_date),
                 style = MaterialTheme.typography.bodySmall,

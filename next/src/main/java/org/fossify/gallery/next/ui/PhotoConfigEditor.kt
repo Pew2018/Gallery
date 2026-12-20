@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
+import org.fossify.gallery.next.ui.settings.LocalThemeStyle
+import org.fossify.gallery.next.ui.settings.ThemeStyle
 import org.fossify.gallery.next.files.isUnderRecycle
 import org.fossify.gallery.next.index.Folder
 import org.fossify.gallery.next.index.normalizeAbsolutePath
@@ -100,17 +102,21 @@ fun PhotoConfigEditor(
             },
             style = MaterialTheme.typography.headlineSmall,
         )
+        val nameError = PhotoConfigSaveError.NameEmpty in saveErrors
+        val nameLabel = stringResource(R.string.photo_name)
         AppOutlinedTextField(
             value = name,
             onValueChange = { name = it },
-            label = { Text(text = stringResource(R.string.photo_name)) },
+            label = { Text(text = nameLabel) },
+            fluentLabel = nameLabel,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 8.dp),
             singleLine = true,
-            isError = PhotoConfigSaveError.NameEmpty in saveErrors,
+            isError = nameError,
+            fluentErrorText = if (nameError) stringResource(R.string.photo_name_required) else null,
         )
-        if (PhotoConfigSaveError.NameEmpty in saveErrors) {
+        if (nameError && LocalThemeStyle.current != ThemeStyle.Fluent) {
             Text(
                 text = stringResource(R.string.photo_name_required),
                 color = MaterialTheme.colorScheme.error,

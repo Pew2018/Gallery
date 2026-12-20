@@ -534,6 +534,7 @@ internal fun UnlockCredential(session: UnlockSession) {
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 label = { Text(text = stringResource(R.string.security_pin_hint)) },
+                fluentLabel = stringResource(R.string.security_pin_hint),
             )
         }
         if (session.showPattern) {

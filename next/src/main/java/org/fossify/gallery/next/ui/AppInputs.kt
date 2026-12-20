@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField as M3OutlinedTextField
 import androidx.compose.material3.TopAppBar as M3TopAppBar
 import androidx.compose.material3.TopAppBarDefaults as M3TopAppBarDefaults
+import com.microsoft.fluentui.tokenized.controls.TextField as FluentTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -69,7 +70,60 @@ fun AppOutlinedTextField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     supportingText: @Composable (() -> Unit)? = null,
+    /** Fluent: plain-text copies of the slots above (Fluent TextField takes Strings). */
+    fluentLabel: String? = null,
+    fluentPlaceholder: String? = null,
+    fluentSupportingText: String? = null,
+    fluentErrorText: String? = null,
 ) {
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        val copy = resolveFluentFieldCopy(
+            fluentLabel = fluentLabel,
+            fluentPlaceholder = fluentPlaceholder,
+            fluentSupportingText = fluentSupportingText,
+            fluentErrorText = fluentErrorText,
+            isError = isError,
+        )
+        val scheme = MaterialTheme.colorScheme
+        Column(modifier = modifier) {
+            if (copy.label == null && label != null) {
+                // Callers that have not supplied a plain-text label yet keep their slot above
+                // the Fluent field so no label is ever dropped.
+                CompositionLocalProvider(
+                    LocalContentColor provides scheme.onSurfaceVariant,
+                    LocalTextStyle provides MaterialTheme.typography.labelMedium,
+                ) {
+                    label()
+                }
+            }
+            FluentTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = Modifier.fillMaxWidth(),
+                readOnly = readOnly,
+                enabled = enabled,
+                hintText = copy.hint,
+                label = copy.label,
+                assistiveText = copy.assistive,
+                errorString = copy.error,
+                keyboardOptions = keyboardOptions,
+                visualTransformation = visualTransformation,
+                textFieldContentDescription = copy.contentDescription,
+            )
+            if (supportingText != null && copy.assistive == null && copy.error == null) {
+                // Composable-only supporting slot (no plain-text copy): keep it visible below.
+                CompositionLocalProvider(
+                    LocalContentColor provides if (isError) scheme.error else scheme.onSurfaceVariant,
+                    LocalTextStyle provides MaterialTheme.typography.bodySmall,
+                ) {
+                    Box(modifier = Modifier.padding(start = 16.dp, top = 4.dp)) {
+                        supportingText()
+                    }
+                }
+            }
+        }
+        return
+    }
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
         val m2Colors = M2MaterialTheme.colors
         val roles = LocalM2Roles.current

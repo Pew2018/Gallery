@@ -18,8 +18,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.microsoft.fluentui.theme.FluentTheme
+import com.microsoft.fluentui.theme.token.FluentAliasTokens.NeutralForegroundColorTokens
+import com.microsoft.fluentui.theme.token.FluentAliasTokens.TypographyTokens
+import com.microsoft.fluentui.tokenized.menu.Dialog as FluentDialog
 import org.fossify.gallery.next.ui.settings.LocalThemeStyle
 import org.fossify.gallery.next.ui.settings.ThemeStyle
 import androidx.compose.material.MaterialTheme as M2MaterialTheme
@@ -173,6 +179,75 @@ fun AppAlertDialog(
                     }
                 }
             }
+            }
+        }
+        return
+    }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        // Fluent Dialog paints its own token surface (Background2, 8dp corner, Shadow04 and
+        // Stroke1 border); callers' containerColor is ignored exactly like on the M2 skin.
+        val typography = FluentTheme.aliasTokens.typography
+        val bodyColor = fluentColor(
+            FluentTheme.aliasTokens.neutralForegroundColor[NeutralForegroundColorTokens.Foreground1],
+        )
+        val titleStyle = typography[TypographyTokens.Title3].merge(TextStyle(color = bodyColor))
+        val bodyStyle = typography[TypographyTokens.Body1].merge(TextStyle(color = bodyColor))
+        FluentDialog(
+            onDismiss = onDismissRequest,
+            dialogProperties = DialogProperties(
+                dismissOnBackPress = true,
+                dismissOnClickOutside = true,
+            ),
+            modifier = modifier
+                .fillMaxWidth()
+                .widthIn(min = FluentTokens.DialogMinWidth, max = FluentTokens.DialogMaxWidth),
+        ) {
+            AppDialogSystemBars()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(FluentTokens.DialogPadding),
+                verticalArrangement = Arrangement.spacedBy(FluentTokens.DialogSpacing),
+            ) {
+                if (icon != null) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CompositionLocalProvider(LocalContentColor provides bodyColor) {
+                            icon()
+                        }
+                    }
+                }
+                if (title != null) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides bodyColor,
+                        LocalTextStyle provides titleStyle,
+                    ) {
+                        title()
+                    }
+                }
+                if (text != null) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides bodyColor,
+                        LocalTextStyle provides bodyStyle,
+                    ) {
+                        text()
+                    }
+                }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(
+                        space = 8.dp,
+                        alignment = Alignment.End,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (dismissButton != null) {
+                        dismissButton()
+                    }
+                    confirmButton()
+                }
             }
         }
         return

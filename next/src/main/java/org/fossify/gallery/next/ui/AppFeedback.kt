@@ -2,10 +2,13 @@
 
 package org.fossify.gallery.next.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ButtonDefaults as M2ButtonDefaults
 import androidx.compose.material.CircularProgressIndicator as M2CircularProgressIndicator
 import androidx.compose.material.LinearProgressIndicator as M2LinearProgressIndicator
@@ -13,6 +16,8 @@ import androidx.compose.material.Snackbar as M2Snackbar
 import androidx.compose.material.SnackbarDefaults as M2SnackbarDefaults
 import androidx.compose.material.Text as M2Text
 import androidx.compose.material.TextButton as M2TextButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.LinearProgressIndicator as M3LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
@@ -20,15 +25,30 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost as M3SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarVisuals
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.platform.AccessibilityManager
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import com.microsoft.fluentui.theme.FluentTheme
+import com.microsoft.fluentui.theme.token.FluentAliasTokens.NeutralBackgroundColorTokens
+import com.microsoft.fluentui.theme.token.FluentAliasTokens.NeutralForegroundColorTokens
+import com.microsoft.fluentui.theme.token.FluentAliasTokens.TypographyTokens
+import com.microsoft.fluentui.theme.token.FluentStyle
+import com.microsoft.fluentui.theme.token.controlTokens.CircularProgressIndicatorSize
+import com.microsoft.fluentui.tokenized.progress.CircularProgressIndicator as FluentCircularProgressIndicator
+import com.microsoft.fluentui.tokenized.progress.LinearProgressIndicator as FluentLinearProgressIndicator
 import org.fossify.gallery.next.ui.settings.LocalThemeStyle
 import org.fossify.gallery.next.ui.settings.ThemeStyle
 
@@ -42,6 +62,10 @@ fun AppLinearProgressIndicator(modifier: Modifier = Modifier) {
         M2LinearProgressIndicator(modifier = modifier)
         return
     }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        FluentLinearProgressIndicator(modifier = modifier)
+        return
+    }
     M3LinearProgressIndicator(modifier = modifier)
 }
 
@@ -50,6 +74,14 @@ fun AppLinearProgressIndicator(modifier: Modifier = Modifier) {
 fun AppLoadingIndicator(modifier: Modifier = Modifier) {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
         M2LoadingIndicator(modifier = modifier, extent = 40.dp)
+        return
+    }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        FluentCircularProgressIndicator(
+            size = CircularProgressIndicatorSize.Large,
+            modifier = modifier,
+            style = FluentStyle.Brand,
+        )
         return
     }
     LoadingIndicator(modifier = modifier)
@@ -63,6 +95,18 @@ fun AppLoadingIndicator(modifier: Modifier = Modifier) {
 fun AppContainedLoadingIndicator(modifier: Modifier = Modifier) {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
         M2LoadingIndicator(modifier = modifier, extent = 48.dp)
+        return
+    }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        Box(
+            modifier = modifier.size(48.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            FluentCircularProgressIndicator(
+                size = CircularProgressIndicatorSize.Medium,
+                style = FluentStyle.Brand,
+            )
+        }
         return
     }
     ContainedLoadingIndicator(modifier = modifier)
@@ -91,6 +135,10 @@ fun AppSnackbarHost(
 ) {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
         AppSnackbarHostM2(hostState = hostState, modifier = modifier)
+        return
+    }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        AppSnackbarHostFluent(hostState = hostState, modifier = modifier)
         return
     }
     M3SnackbarHost(hostState = hostState, modifier = modifier)
@@ -133,6 +181,61 @@ private fun AppSnackbarHostM2(
                 action = action,
             ) {
                 M2Text(text = data.visuals.message)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppSnackbarHostFluent(
+    hostState: SnackbarHostState,
+    modifier: Modifier = Modifier,
+) {
+    val data = hostState.currentSnackbarData
+    val accessibilityManager = LocalAccessibilityManager.current
+    LaunchedEffect(data) {
+        if (data != null) {
+            delay(snackbarDurationMillis(data.visuals, accessibilityManager))
+            data.dismiss()
+        }
+    }
+    val alias = FluentTheme.aliasTokens
+    val roles = LocalFluentRoles.current
+    val background = fluentColor(alias.neutralBackgroundColor[NeutralBackgroundColorTokens.Background4])
+    val textColor = fluentColor(alias.neutralForegroundColor[NeutralForegroundColorTokens.Foreground2])
+    val textStyle = alias.typography[TypographyTokens.Body2].merge(TextStyle(color = textColor))
+    Box(modifier = modifier) {
+        if (data != null) {
+            val actionLabel = data.visuals.actionLabel
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = FluentTokens.SnackbarMargin)
+                    .clip(RoundedCornerShape(FluentTokens.SnackbarCorner))
+                    .background(background)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides textColor,
+                        LocalTextStyle provides textStyle,
+                    ) {
+                        Text(text = data.visuals.message)
+                    }
+                }
+                if (actionLabel != null) {
+                    AppTextButton(
+                        onClick = { data.performAction() },
+                        contentColor = roles.accentText,
+                    ) {
+                        Text(actionLabel)
+                    }
+                }
             }
         }
     }
