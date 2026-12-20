@@ -8,6 +8,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,14 +37,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -72,7 +78,6 @@ import com.microsoft.fluentui.theme.token.controlTokens.RadioButtonInfo
 import com.microsoft.fluentui.theme.token.controlTokens.RadioButtonTokens
 import com.microsoft.fluentui.theme.token.controlTokens.ToggleSwitchInfo
 import com.microsoft.fluentui.theme.token.controlTokens.ToggleSwitchTokens
-import com.microsoft.fluentui.tokenized.controls.CheckBox
 import com.microsoft.fluentui.tokenized.controls.ToggleSwitch
 import com.microsoft.fluentui.tokenized.listitem.ListItem
 
@@ -157,6 +162,53 @@ internal fun resolveFluentFieldCopy(
 /** Evaluates a paired Fluent color token for the active theme mode. */
 @Composable
 internal fun fluentColor(token: FluentColor): Color = token.value(FluentTheme.themeMode)
+
+/**
+ * Fluent large-surface card: Background2 fill with the Stroke1 hairline and the shared 8dp
+ * CardCorner, no drop shadow. Replaces Fluent's BasicCard in settings so every card, sheet and
+ * icon tile speaks the same corners and no card casts a hard black elevation rim.
+ */
+@Composable
+internal fun FluentCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val roles = LocalFluentRoles.current
+    val shape = RoundedCornerShape(FluentTokens.CardCorner)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(roles.card)
+            .border(1.dp, roles.cardStroke, shape),
+        content = content,
+    )
+}
+
+/** Inset hairline between Fluent list rows (Fluent's own Divider adds 8dp vertical padding). */
+@Composable
+internal fun FluentSectionDivider(
+    modifier: Modifier = Modifier,
+    startInset: Dp = 16.dp,
+) {
+    val roles = LocalFluentRoles.current
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = startInset)
+            .height(1.dp)
+            .background(roles.divider),
+    )
+}
+
+/** Soft ambient/spot shadow for elevated Fluent surfaces (floating bar, date pill). */
+internal fun Modifier.fluentSoftShadow(elevation: Dp, shape: Shape): Modifier = shadow(
+    elevation = elevation,
+    shape = shape,
+    clip = false,
+    ambientColor = Color.Black.copy(alpha = FluentTokens.SoftShadowAlpha),
+    spotColor = Color.Black.copy(alpha = FluentTokens.SoftShadowAlpha),
+)
 
 /**
  * Fluent button surface drawn from Fluent's ButtonTokens (background/pressed/disabled brush,
@@ -399,7 +451,7 @@ internal fun FluentToggleSurface(
     }
 }
 
-/** 40dp brand-tinted settings icon well (Fluent BrandBackgroundTint + BrandForeground1). */
+/** 36dp brand-tinted settings icon tile (8dp rounded square, matching the settings cards). */
 @Composable
 internal fun FluentIconWell(
     image: ImageVector,
@@ -410,10 +462,11 @@ internal fun FluentIconWell(
     val background = fluentColor(alias.brandBackgroundColor[BrandBackgroundColorTokens.BrandBackgroundTint])
     val foreground = fluentColor(alias.brandForegroundColor[BrandForegroundColorTokens.BrandForeground1])
     val alpha = if (enabled) 1f else FluentTokens.DisabledEmphasis
+    val shape = RoundedCornerShape(FluentTokens.IconWellCorner)
     Box(
         modifier = modifier
             .size(FluentTokens.IconWell)
-            .clip(CircleShape)
+            .clip(shape)
             .background(background.copy(alpha = alpha)),
         contentAlignment = Alignment.Center,
     ) {
@@ -566,7 +619,12 @@ internal fun FluentToggleSwitch(
     }
 }
 
-/** Fluent CheckBox; null callback renders a non-interactive visual for row-hosted checkboxes. */
+/**
+ * Fluent CheckBox drawn from Fluent tokens inside a 40dp row slot: the 20dp box stays the
+ * consistent checklist mark whether it is interactive or a row-hosted visual (null callback,
+ * when the surrounding row owns the toggle). The slot gives a comfortable press ripple and
+ * keeps checkbox rows aligned with switches and icon tiles.
+ */
 @Composable
 internal fun FluentCheckbox(
     checked: Boolean,
@@ -574,19 +632,10 @@ internal fun FluentCheckbox(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    if (onCheckedChange != null) {
-        CheckBox(
-            onCheckedChanged = { onCheckedChange(it) },
-            modifier = modifier,
-            enabled = enabled,
-            checked = checked,
-        )
-        return
-    }
     val tokens = FluentTheme.controlTokens.tokens[ControlType.CheckBoxControlType] as CheckBoxTokens
     val info = CheckBoxInfo(checked)
     val interactionSource = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(tokens.borderRadius(info))
+    val visualShape = RoundedCornerShape(tokens.borderRadius(info))
     val background = tokens.backgroundBrush(info).getBrushByState(enabled, checked, interactionSource)
     val iconColor = tokens.iconColor(info).getColorByState(enabled, checked, interactionSource)
     val borders = tokens.borderStroke(info).getBorderStrokeByState(enabled, checked, interactionSource)
@@ -596,16 +645,30 @@ internal fun FluentCheckbox(
         borderWidth += stroke.width
         borderBrush = stroke.brush
     }
-    Box(
-        modifier = modifier,
-        contentAlignment = Alignment.Center,
-    ) {
+    val slotModifier = if (onCheckedChange != null) {
+        modifier
+            .size(FluentTokens.ChoiceSlot)
+            .clip(RoundedCornerShape(FluentTokens.Corner))
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Checkbox,
+                interactionSource = interactionSource,
+                indication = ripple(bounded = true),
+                onValueChange = { onCheckedChange(it) },
+            )
+    } else {
+        modifier
+            .size(FluentTokens.ChoiceSlot)
+            .clearAndSetSemantics { }
+    }
+    Box(modifier = slotModifier, contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
-                .size(tokens.size(info))
-                .clip(shape)
+                .size(FluentTokens.ChoiceSize)
+                .clip(visualShape)
                 .background(background)
-                .then(if (borderWidth > 0.dp) Modifier.border(borderWidth, borderBrush, shape) else Modifier),
+                .then(if (borderWidth > 0.dp) Modifier.border(borderWidth, borderBrush, visualShape) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             if (checked) {
@@ -620,7 +683,11 @@ internal fun FluentCheckbox(
     }
 }
 
-/** Fluent RadioButton; null callback renders a non-interactive visual for row-hosted radios. */
+/**
+ * Fluent RadioButton drawn from Fluent tokens in the same 40dp slot as [FluentCheckbox]:
+ * a 20dp ring with the 10dp brand dot when selected. Null callback renders a non-interactive
+ * visual for row-hosted radios (the row owns selection).
+ */
 @Composable
 internal fun FluentRadioButton(
     selected: Boolean,
@@ -628,34 +695,47 @@ internal fun FluentRadioButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    if (onClick != null) {
-        com.microsoft.fluentui.tokenized.controls.RadioButton(
-            onClick = onClick,
-            modifier = modifier,
-            enabled = enabled,
-            selected = selected,
-        )
-        return
-    }
     val tokens = FluentTheme.controlTokens.tokens[ControlType.RadioButtonControlType] as RadioButtonTokens
     val info = RadioButtonInfo(selected)
     val interactionSource = remember { MutableInteractionSource() }
     val outerBrush = tokens.backgroundBrush(info).getBrushByState(enabled, selected, interactionSource)
     val innerColor = tokens.iconColor(info).getColorByState(enabled, selected, interactionSource)
-    Canvas(modifier = modifier.size(24.dp)) {
-        val stroke = 1.5.dp.toPx()
-        drawCircle(
-            brush = outerBrush,
-            radius = tokens.outerCircleRadius.toPx() - stroke / 2f,
-            style = Stroke(stroke),
-        )
-        if (selected) {
+    val visual: @Composable () -> Unit = {
+        Canvas(modifier = Modifier.size(FluentTokens.ChoiceSize)) {
+            val stroke = 1.5.dp.toPx()
             drawCircle(
-                color = innerColor,
-                radius = tokens.innerCircleRadius.toPx(),
-                style = Fill,
+                brush = outerBrush,
+                radius = tokens.outerCircleRadius.toPx() - stroke / 2f,
+                style = Stroke(stroke),
             )
+            if (selected) {
+                drawCircle(
+                    color = innerColor,
+                    radius = tokens.innerCircleRadius.toPx(),
+                    style = Fill,
+                )
+            }
         }
+    }
+    val slotModifier = if (onClick != null) {
+        modifier
+            .size(FluentTokens.ChoiceSlot)
+            .clip(CircleShape)
+            .selectable(
+                selected = selected,
+                enabled = enabled,
+                role = Role.RadioButton,
+                interactionSource = interactionSource,
+                indication = ripple(bounded = true),
+                onClick = onClick,
+            )
+    } else {
+        modifier
+            .size(FluentTokens.ChoiceSlot)
+            .clearAndSetSemantics { }
+    }
+    Box(modifier = slotModifier, contentAlignment = Alignment.Center) {
+        visual()
     }
 }
 

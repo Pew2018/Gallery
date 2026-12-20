@@ -55,6 +55,8 @@ internal data class FluentRoles(
     /** 40% black scrim (Fluent background overlay). */
     val scrim: Color,
     val card: Color,
+    /** Fluent Stroke1 hairline for card and tile outlines. */
+    val cardStroke: Color,
     val divider: Color,
     val accentFill: Color,
     val onAccentFill: Color,
@@ -181,6 +183,7 @@ internal fun buildFluentThemePalette(
     val foregroundOnColor = neutralForeground[NeutralForegroundColorTokens.ForegroundOnColor].pick()
 
     val strokeAccessible = neutralStroke[NeutralStrokeColorTokens.StrokeAccessible].pick()
+    val stroke1 = neutralStroke[NeutralStrokeColorTokens.Stroke1].pick()
     val stroke2 = neutralStroke[NeutralStrokeColorTokens.Stroke2].pick()
 
     val brandFill = brandBackground[BrandBackgroundColorTokens.BrandBackground1].pick()
@@ -205,6 +208,7 @@ internal fun buildFluentThemePalette(
         sheet = background2,
         scrim = Color(FluentScrimArgb),
         card = background2,
+        cardStroke = stroke1,
         divider = stroke2,
         accentFill = brandFill,
         onAccentFill = foregroundOnColor,

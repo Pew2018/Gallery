@@ -76,7 +76,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -478,10 +477,10 @@ private fun GalleryBottomBarFluentFloating(
     ) {
         Row(
             modifier = Modifier
-                .shadow(FluentTokens.FloatingBarElevation, shape, clip = false)
+                .fluentSoftShadow(FluentTokens.FloatingBarElevation, shape)
                 .clip(shape)
                 .background(roles.bottomBar)
-                .border(1.dp, roles.divider, shape)
+                .border(1.dp, roles.cardStroke, shape)
                 .padding(horizontal = 8.dp, vertical = 6.dp)
                 .selectableGroup(),
             verticalAlignment = Alignment.CenterVertically,

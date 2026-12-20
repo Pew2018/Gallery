@@ -1,9 +1,12 @@
 package org.fossify.gallery.next.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -145,6 +148,30 @@ fun PhotoConfigsHome(
                         bottom = 24.dp + navInset,
                     ),
                 )
+            } else if (fluent) {
+                LazyColumn(
+                    state = rememberEphemeralLazyListState(placeKey = "photo-configs"),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        top = 8.dp,
+                        end = 16.dp,
+                        bottom = 8.dp + navInset,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    itemsIndexed(configs, key = { _, config -> config.id }) { _, config ->
+                        FluentPhotoConfigCard(
+                            config = config,
+                            resolved = resolvedById[config.id],
+                            folderNameByPath = folderNameByPath,
+                            favoritesLabel = favoritesLabel,
+                            onOpen = { onOpen(config) },
+                            onEdit = { onEdit(config) },
+                            onDelete = { pendingDelete = config.id },
+                        )
+                    }
+                }
             } else {
                 LazyColumn(
                     state = rememberEphemeralLazyListState(placeKey = "photo-configs"),
@@ -220,6 +247,92 @@ fun PhotoConfigsHome(
                 }
             },
         )
+    }
+}
+
+/** Fluent config card: 8dp bordered surface, tappable body and a quiet action row. */
+@Composable
+private fun FluentPhotoConfigCard(
+    config: PhotoConfig,
+    resolved: ResolvedPhotoConfig?,
+    folderNameByPath: Map<String, String>,
+    favoritesLabel: String,
+    onOpen: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val roles = LocalFluentRoles.current
+    val scheme = MaterialTheme.colorScheme
+    val statuses = resolved?.sources.orEmpty()
+    FluentCard {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpen)
+                    .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = config.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = scheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = Icons.Filled.ChevronRight,
+                        contentDescription = null,
+                        tint = roles.onTopBarSecondary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Text(
+                    text = photoConfigSummary(
+                        config = config,
+                        folderNameByPath = folderNameByPath,
+                        favoritesLabel = favoritesLabel,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+                if (statuses.any { it.status == SourceStatus.Unavailable }) {
+                    Text(
+                        text = stringResource(R.string.source_unavailable),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.error,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                if (statuses.any { it.status == SourceStatus.Protected }) {
+                    Text(
+                        text = stringResource(R.string.source_protected),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 8.dp, end = 12.dp, bottom = 4.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppTextButton(onClick = onEdit) {
+                    Text(text = stringResource(R.string.photo_edit))
+                }
+                AppTextButton(onClick = onDelete, contentColor = scheme.error) {
+                    Text(text = stringResource(R.string.photo_delete))
+                }
+            }
+        }
     }
 }
 

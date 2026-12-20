@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -66,6 +67,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -87,20 +89,25 @@ import org.fossify.gallery.next.ui.AppIconButton
 import org.fossify.gallery.next.ui.LocalM2Roles
 import org.fossify.gallery.next.ui.M2Tokens
 import org.fossify.gallery.next.ui.M2TopBarSlotLocals
-import org.fossify.gallery.next.ui.FluentDivider
+import org.fossify.gallery.next.ui.FluentCard
 import org.fossify.gallery.next.ui.FluentIconWell
 import org.fossify.gallery.next.ui.FluentMenuRow
+import org.fossify.gallery.next.ui.FluentSectionDivider
 import org.fossify.gallery.next.ui.FluentTokens
 import org.fossify.gallery.next.ui.LocalFluentRoles
+import org.fossify.gallery.next.ui.fluentColor
+import com.microsoft.fluentui.theme.FluentTheme
+import com.microsoft.fluentui.theme.token.FluentAliasTokens.NeutralBackgroundColorTokens
+import com.microsoft.fluentui.theme.token.FluentAliasTokens.NeutralForegroundColorTokens
 import com.microsoft.fluentui.theme.token.FluentAliasTokens.TypographyTokens
 import com.microsoft.fluentui.theme.token.FluentIcon
 import com.microsoft.fluentui.theme.token.FluentStyle
+import com.microsoft.fluentui.theme.token.StateBrush
+import com.microsoft.fluentui.theme.token.StateColor
 import com.microsoft.fluentui.theme.token.controlTokens.AppBarSize
-import com.microsoft.fluentui.theme.token.controlTokens.CardType
-import com.microsoft.fluentui.theme.token.controlTokens.ColorStyle
+import com.microsoft.fluentui.theme.token.controlTokens.ListItemInfo
+import com.microsoft.fluentui.theme.token.controlTokens.ListItemTokens
 import com.microsoft.fluentui.tokenized.AppBar as FluentAppBar
-import com.microsoft.fluentui.tokenized.controls.BasicCard as FluentBasicCard
-import com.microsoft.fluentui.tokenized.controls.Label as FluentLabel
 import com.microsoft.fluentui.tokenized.listitem.ListItem as FluentListItem
 
 /**
@@ -240,14 +247,12 @@ fun AppSettingsCard(
         return
     }
     if (LocalThemeStyle.current == ThemeStyle.Fluent) {
-        FluentBasicCard(
+        FluentCard(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            cardType = CardType.Elevated,
-        ) {
-            Column(modifier = Modifier.fillMaxWidth(), content = content)
-        }
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            content = content,
+        )
         return
     }
     Surface(
@@ -264,9 +269,13 @@ fun AppSettingsCard(
 
 /** MD2 1dp 12% divider between settings rows; a no-op for the M3E skin. */
 @Composable
-fun SettingsDivider(modifier: Modifier = Modifier) {
+fun SettingsDivider(
+    modifier: Modifier = Modifier,
+    /** Fluent only: start inset of the hairline so it clears leading icons. */
+    startInset: androidx.compose.ui.unit.Dp = 16.dp,
+) {
     if (LocalThemeStyle.current == ThemeStyle.Fluent) {
-        FluentDivider(modifier = modifier)
+        FluentSectionDivider(modifier = modifier, startInset = startInset)
         return
     }
     if (LocalThemeStyle.current != ThemeStyle.Material2) return
@@ -303,15 +312,16 @@ fun PreferenceGroupHeader(title: String, modifier: Modifier = Modifier) {
         return
     }
     if (LocalThemeStyle.current == ThemeStyle.Fluent) {
-        FluentLabel(
+        // Fluent card eyebrow: Body2Strong in Foreground2, grouped inside the 8dp card.
+        Text(
             text = title,
-            textStyle = TypographyTokens.Body1Strong,
-            colorStyle = ColorStyle.Primary,
+            style = MaterialTheme.typography.titleSmall,
+            color = LocalFluentRoles.current.onTopBarSecondary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 2.dp),
         )
         return
     }
@@ -323,6 +333,64 @@ fun PreferenceGroupHeader(title: String, modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
     )
+}
+
+/**
+ * Fluent settings row tokens: Background1Pressed press state, 16/10 padding, Body1 title and
+ * Caption1 summary, so rows inside the cards read as one Fluent list.
+ */
+@Composable
+private fun rememberFluentSettingsRowTokens(): ListItemTokens {
+    val alias = FluentTheme.aliasTokens
+    return remember(alias) {
+        object : ListItemTokens() {
+            @Composable
+            override fun backgroundBrush(listItemInfo: ListItemInfo): StateBrush = StateBrush(
+                rest = SolidColor(Color.Transparent),
+                pressed = SolidColor(
+                    fluentColor(
+                        alias.neutralBackgroundColor[NeutralBackgroundColorTokens.Background1Pressed],
+                    ),
+                ),
+                disabled = SolidColor(Color.Transparent),
+            )
+
+            @Composable
+            override fun padding(listItemInfo: ListItemInfo): PaddingValues =
+                PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+
+            @Composable
+            override fun primaryTextColor(listItemInfo: ListItemInfo): StateColor = StateColor(
+                rest = fluentColor(
+                    alias.neutralForegroundColor[NeutralForegroundColorTokens.Foreground1],
+                ),
+                disabled = fluentColor(
+                    alias.neutralForegroundColor[NeutralForegroundColorTokens.ForegroundDisable1],
+                ),
+            )
+
+            @Composable
+            override fun subTextColor(listItemInfo: ListItemInfo): StateColor = StateColor(
+                rest = fluentColor(
+                    alias.neutralForegroundColor[NeutralForegroundColorTokens.Foreground2],
+                ),
+                disabled = fluentColor(
+                    alias.neutralForegroundColor[NeutralForegroundColorTokens.ForegroundDisable1],
+                ),
+            )
+
+            @Composable
+            override fun primaryTextTypography(listItemInfo: ListItemInfo): TextStyle =
+                alias.typography[TypographyTokens.Body1]
+
+            @Composable
+            override fun subTextTypography(listItemInfo: ListItemInfo): TextStyle =
+                alias.typography[TypographyTokens.Caption1]
+
+            @Composable
+            override fun textOverflow(listItemInfo: ListItemInfo): TextOverflow = TextOverflow.Ellipsis
+        }
+    }
 }
 
 @Composable
@@ -440,6 +508,7 @@ private fun SettingsItemRow(
             text = title,
             modifier = modifier
                 .fillMaxWidth()
+                .heightIn(min = FluentTokens.SettingsRowMinHeight)
                 .then(rowInteraction),
             subText = description?.takeIf { it.isNotEmpty() },
             enabled = enabled,
@@ -465,6 +534,7 @@ private fun SettingsItemRow(
                 }
             },
             trailingAccessoryContent = trailing,
+            listItemTokens = rememberFluentSettingsRowTokens(),
         )
         return
     }
@@ -585,6 +655,7 @@ fun SettingsListItem(
     val selectedOption = options.find { it.second == selectedValue } ?: options.firstOrNull()
     val summary = selectedOption?.first.orEmpty()
     val showChevron = showNavigationChevron && LocalThemeStyle.current != ThemeStyle.Material2
+    val fluentChevron = LocalThemeStyle.current == ThemeStyle.Fluent
     SettingsItemRow(
         icon = icon,
         title = title,
@@ -598,16 +669,23 @@ fun SettingsListItem(
         modifier = modifier,
         trailing = if (showChevron) {
             {
-                Box(modifier = Modifier.width(52.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier.width(if (fluentChevron) 40.dp else 52.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
                         imageVector = if (LocalLayoutDirection.current == LayoutDirection.Rtl) Icons.Filled.ChevronLeft else Icons.Filled.ChevronRight,
                         contentDescription = null,
                         tint = if (enabled) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            if (fluentChevron) {
+                                LocalFluentRoles.current.onTopBarSecondary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
                         },
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(if (fluentChevron) 20.dp else 24.dp),
                     )
                 }
             }
@@ -719,9 +797,9 @@ fun SettingsSwitchItem(
             val fluent = LocalThemeStyle.current == ThemeStyle.Fluent
             AppSwitch(
                 checked = checked,
-                // Fluent ToggleSwitch has no visual-only mode; let it handle its own tap while
-                // the row keeps the single accessibility node (semantics are cleared here).
-                onCheckedChange = if (fluent) onCheckedChange else null,
+                // Fluent's toggle switch is token-drawn as a static visual here so the whole row
+                // stays the single toggleable target (same click, ripple and semantics).
+                onCheckedChange = if (fluent) null else onCheckedChange,
                 enabled = enabled,
                 modifier = Modifier.clearAndSetSemantics {},
             )

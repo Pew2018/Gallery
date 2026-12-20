@@ -16,6 +16,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -1655,6 +1656,32 @@ private fun DateChip(keyText: String, modifier: Modifier = Modifier) {
         "unknown" -> stringResource(R.string.content_group_unknown)
         else -> formatFloatingGroupLabel(keyText)
     }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        // Fluent date pill: Background2 + Stroke1 hairline + soft shadow instead of the M3
+        // Surface elevation shadow, which reads as a hard dark rim over thumbnails.
+        val roles = LocalFluentRoles.current
+        val shape = DateIndicatorStyle.Shape
+        Box(
+            modifier = modifier
+                .fluentSoftShadow(4.dp, shape)
+                .clip(shape)
+                .background(roles.card)
+                .border(1.dp, roles.cardStroke, shape)
+                .padding(
+                    horizontal = DateIndicatorStyle.HorizontalPadding,
+                    vertical = DateIndicatorStyle.VerticalPadding,
+                ),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                color = roles.onTopBar,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        return
+    }
     // Opaque on purpose: translucent chips disappear over light thumbnails.
     val containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 1f)
     val contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 1f)
@@ -1951,11 +1978,16 @@ private fun GroupHeader(
         "unknown" -> stringResource(R.string.content_group_unknown)
         else -> formatGroupLabel(key)
     }
+    val headerShape = if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        RoundedCornerShape(FluentTokens.CardCorner)
+    } else {
+        RoundedCornerShape(12.dp)
+    }
     Row(
         modifier = Modifier
             .padding(outerPadding)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(headerShape)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .padding(vertical = 4.dp, horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

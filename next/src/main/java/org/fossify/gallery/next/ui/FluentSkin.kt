@@ -29,8 +29,10 @@ internal val LocalFluentTopBarContentColor = staticCompositionLocalOf<Color?> { 
 
 /** Fluent measurements shared by wrappers and tests. */
 internal object FluentTokens {
-    /** Fluent medium corner radius (buttons, cards, inputs). */
+    /** Fluent medium corner radius (buttons, inputs, checkboxes). */
     val Corner = 4.dp
+    /** Fluent large corner radius (cards, sheets, icon tiles); one shape family for settings. */
+    val CardCorner = 8.dp
     /** Minimum accessible touch target. */
     val TouchTarget = 48.dp
     /** Compact icon action box used in dense top bars. */
@@ -46,9 +48,17 @@ internal object FluentTokens {
     const val StackedFontScale = 1.5f
     /** Emphasized-disabled content alpha used where no Fluent disabled token applies. */
     const val DisabledEmphasis = 0.38f
-    /** Settings icon well and glyph sizes. */
-    val IconWell = 40.dp
-    val SettingsIconSize = 24.dp
+    /** Opacity of Fluent's soft ambient/spot shadows (keeps elevation from reading as a hard black rim). */
+    const val SoftShadowAlpha = 0.14f
+    /** Settings icon tile (rounded square, CardCorner) and glyph sizes. */
+    val IconWell = 36.dp
+    val IconWellCorner = 8.dp
+    val SettingsIconSize = 20.dp
+    /** Checkbox/radio visual size and the 40dp row slot that centers them. */
+    val ChoiceSize = 20.dp
+    val ChoiceSlot = 40.dp
+    /** Minimum settings row height with a trailing switch/checkbox. */
+    val SettingsRowMinHeight = 56.dp
     /** Fluent menu glyph and check sizes. */
     val MenuIconSize = 20.dp
     /** Fluent dialog metrics (DialogTokens CornerRadius120 = 8dp, padding 24dp). */

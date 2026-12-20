@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,6 +25,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Palette
@@ -71,6 +73,7 @@ import org.fossify.gallery.next.userdata.THEME_STYLE_FLUENT
 import org.fossify.gallery.next.userdata.THEME_STYLE_M2
 import org.fossify.gallery.next.userdata.THEME_STYLE_M3E
 import org.fossify.gallery.next.userdata.mediaBackgroundModeOf
+import org.fossify.gallery.next.ui.FluentCard
 import org.fossify.gallery.next.ui.FluentTokens
 import org.fossify.gallery.next.ui.LocalFluentRoles
 import org.fossify.gallery.next.ui.rememberFluentPreviewPalette
@@ -278,19 +281,18 @@ private fun ThemeCurrentPreview(source: String, onOpenColors: () -> Unit) {
         }) ?: stringResource(R.string.theme_color_monet)
     }
     if (fluent) {
-        // Fluent entry row: flat token surface, accent action line and brand/neutral chips.
+        // Fluent entry row: a flat settings row (no nested card inside the settings card) with
+        // an accent action line, brand/neutral swatch tiles and a 20dp chevron.
         val roles = LocalFluentRoles.current
         val shape = RoundedCornerShape(FluentTokens.Corner)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
                 .testTag("theme-library-entry")
                 .clip(shape)
-                .background(roles.card)
-                .border(1.dp, roles.divider, shape)
                 .clickable(onClickLabel = openLabel, role = Role.Button, onClick = onOpenColors)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -333,8 +335,8 @@ private fun ThemeCurrentPreview(source: String, onOpenColors: () -> Unit) {
                     Icons.Filled.ChevronRight
                 },
                 contentDescription = null,
-                tint = roles.accentText,
-                modifier = Modifier.size(24.dp),
+                tint = roles.onTopBarSecondary,
+                modifier = Modifier.size(20.dp),
             )
         }
         return
@@ -668,10 +670,11 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
                     val m2Row = material2
                     val m2Colors = M2MaterialTheme.colors
                     val m2Roles = LocalM2Roles.current
-                    val rowShape: androidx.compose.ui.graphics.Shape = if (m2Row) {
-                        RoundedCornerShape(4.dp)
-                    } else {
-                        MaterialTheme.shapes.large
+                    val fluentRoles = LocalFluentRoles.current
+                    val rowShape: androidx.compose.ui.graphics.Shape = when {
+                        m2Row -> RoundedCornerShape(4.dp)
+                        fluent -> RoundedCornerShape(FluentTokens.CardCorner)
+                        else -> MaterialTheme.shapes.large
                     }
                     val rowSelected = source == ThemeManager.COLOR_SOURCE_CUSTOM
                     Row(
@@ -680,8 +683,8 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
                             .padding(horizontal = 16.dp, vertical = 4.dp)
                             .clip(rowShape)
                             .then(
-                                if (m2Row) {
-                                    Modifier.border(
+                                when {
+                                    m2Row -> Modifier.border(
                                         1.dp,
                                         if (rowSelected) {
                                             m2Roles.accentText
@@ -690,13 +693,22 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
                                         },
                                         rowShape,
                                     )
-                                } else {
-                                    Modifier
+                                    fluent -> Modifier.border(
+                                        1.dp,
+                                        if (rowSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            fluentRoles.cardStroke
+                                        },
+                                        rowShape,
+                                    )
+                                    else -> Modifier
                                 },
                             )
                             .background(
                                 when {
                                     rowSelected && m2Row -> m2Roles.selectedBg
+                                    rowSelected && fluent -> MaterialTheme.colorScheme.primaryContainer
                                     rowSelected -> MaterialTheme.colorScheme.secondaryContainer
                                     m2Row -> m2Colors.surface
                                     else -> MaterialTheme.colorScheme.surfaceContainerLow
@@ -713,7 +725,11 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
                     ) {
                         Text(
                             text = stringResource(R.string.theme_color_custom),
-                            color = if (m2Row) MaterialTheme.colorScheme.onSurface else Color.Unspecified,
+                            color = if (m2Row || fluent) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                Color.Unspecified
+                            },
                             modifier = Modifier.weight(1f),
                         )
                         ThemeRolePreview(
@@ -721,16 +737,40 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
                             customPreview.secondaryContainer,
                             customPreview.tertiaryContainer,
                         )
-                        if (source == ThemeManager.COLOR_SOURCE_CUSTOM) SelectionMark()
+                        if (source == ThemeManager.COLOR_SOURCE_CUSTOM) {
+                            if (fluent) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = fluentRoles.accentText,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            } else {
+                                SelectionMark()
+                            }
+                        }
                     }
                     if (source == ThemeManager.COLOR_SOURCE_CUSTOM) {
-                        SettingsEditItem(
-                            title = stringResource(R.string.title_custom_accent_hex),
-                            value = customAccentHex,
-                            onValueChanged = { value ->
-                                accentError = !ThemeManager.setCustomAccentHex(value)
-                            },
-                        )
+                        if (fluent) {
+                            // Keep the HEX editor in the same 8dp card family as the preset tiles.
+                            FluentCard(modifier = Modifier.padding(top = 8.dp)) {
+                                SettingsEditItem(
+                                    title = stringResource(R.string.title_custom_accent_hex),
+                                    value = customAccentHex,
+                                    onValueChanged = { value ->
+                                        accentError = !ThemeManager.setCustomAccentHex(value)
+                                    },
+                                )
+                            }
+                        } else {
+                            SettingsEditItem(
+                                title = stringResource(R.string.title_custom_accent_hex),
+                                value = customAccentHex,
+                                onValueChanged = { value ->
+                                    accentError = !ThemeManager.setCustomAccentHex(value)
+                                },
+                            )
+                        }
                         if (accentError) {
                             Text(
                                 text = stringResource(R.string.error_invalid_accent_hex),
@@ -1048,7 +1088,13 @@ private fun ThemeRolePreview(
     large: Boolean = false,
 ) {
     val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+    val fluent = LocalThemeStyle.current == ThemeStyle.Fluent
     val colors = if (material2) listOf(primary, secondary) else listOf(primary, secondary, tertiary)
+    val tileCorner = when {
+        material2 -> 4.dp
+        fluent -> if (large) FluentTokens.CardCorner else FluentTokens.Corner
+        else -> if (large) 14.dp else 9.dp
+    }
     Row(
         modifier = Modifier.clearAndSetSemantics { },
         horizontalArrangement = Arrangement.spacedBy(if (large) 8.dp else 5.dp),
@@ -1057,7 +1103,7 @@ private fun ThemeRolePreview(
             Box(
                 Modifier
                     .size(if (large) 38.dp else 24.dp)
-                    .clip(RoundedCornerShape(if (material2) 4.dp else if (large) 14.dp else 9.dp))
+                    .clip(RoundedCornerShape(tileCorner))
                     .background(color),
             )
         }
@@ -1086,6 +1132,76 @@ private fun ThemeModeGrid(
                     onClick = { onSelect(value) },
                     modifier = Modifier.heightIn(min = M2Tokens.SettingsRowHeight),
                 )
+            }
+        }
+        return
+    }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        // Fluent selection tiles: 8dp CardCorner squares on Background1, brand-tinted fill +
+        // brand stroke when chosen, and a plain 16dp check instead of a circular badge.
+        val roles = LocalFluentRoles.current
+        val scheme = MaterialTheme.colorScheme
+        val tileShape = RoundedCornerShape(FluentTokens.CardCorner)
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+            val columns = if (maxWidth < 360.dp || LocalDensity.current.fontScale >= 1.3f) 2 else 3
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                entries.zip(values).chunked(columns).forEach { row ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
+                            .heightIn(min = 48.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        row.forEach { (label, value) ->
+                            val chosen = selectedValue == value
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(tileShape)
+                                    .background(
+                                        if (chosen) {
+                                            scheme.primaryContainer
+                                        } else {
+                                            scheme.surfaceContainerLowest
+                                        },
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (chosen) scheme.primary else roles.cardStroke,
+                                        tileShape,
+                                    )
+                                    .selectable(
+                                        selected = chosen,
+                                        role = Role.RadioButton,
+                                        onClick = { onSelect(value) },
+                                    )
+                                    .padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = scheme.onSurface,
+                                    maxLines = 2,
+                                    modifier = Modifier.weight(1f),
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (chosen) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        tint = roles.accentText,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
             }
         }
         return
@@ -1411,13 +1527,13 @@ private fun ThemePresetTile(
 private fun FluentThemePreviewCard(modifier: Modifier = Modifier) {
     val roles = LocalFluentRoles.current
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(FluentTokens.Corner)
+    val shape = RoundedCornerShape(FluentTokens.CardCorner)
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .background(roles.card)
-            .border(1.dp, roles.divider, shape),
+            .border(1.dp, roles.cardStroke, shape),
     ) {
         Row(
             modifier = Modifier
@@ -1543,7 +1659,9 @@ private fun FluentThemePresetGrid(
     BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         val columns = if (maxWidth < 320.dp || LocalDensity.current.fontScale >= 1.3f) 2 else 3
         val scheme = MaterialTheme.colorScheme
-        val shape = RoundedCornerShape(FluentTokens.Corner)
+        val roles = LocalFluentRoles.current
+        val shape = RoundedCornerShape(FluentTokens.CardCorner)
+        val innerShape = RoundedCornerShape(FluentTokens.Corner)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             presets.chunked(columns).forEach { row ->
                 Row(
@@ -1557,10 +1675,16 @@ private fun FluentThemePresetGrid(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(shape)
-                                .background(if (selected) scheme.secondaryContainer else scheme.surfaceContainerLow)
+                                .background(
+                                    if (selected) {
+                                        scheme.primaryContainer
+                                    } else {
+                                        scheme.surfaceContainerLowest
+                                    },
+                                )
                                 .border(
                                     1.dp,
-                                    if (selected) scheme.primary else scheme.outlineVariant,
+                                    if (selected) scheme.primary else roles.cardStroke,
                                     shape,
                                 )
                                 .selectable(
@@ -1587,7 +1711,7 @@ private fun FluentThemePresetGrid(
                                         modifier = Modifier
                                             .weight(1f)
                                             .fillMaxHeight()
-                                            .clip(shape)
+                                            .clip(innerShape)
                                             .background(color),
                                     )
                                 }
@@ -1599,16 +1723,19 @@ private fun FluentThemePresetGrid(
                                 Text(
                                     text = stringResource(preset.nameRes),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) {
-                                        scheme.onSecondaryContainer
-                                    } else {
-                                        scheme.onSurface
-                                    },
+                                    color = scheme.onSurface,
                                     modifier = Modifier.weight(1f),
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                if (selected) SelectionMark()
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        tint = roles.accentText,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             }
                         }
                     }

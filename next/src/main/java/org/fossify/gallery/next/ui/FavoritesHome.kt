@@ -71,11 +71,13 @@ import androidx.compose.ui.relocation.BringIntoViewModifierNode
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.coroutines.cancellation.CancellationException
@@ -95,11 +97,14 @@ import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.userdata.ContentViewPrefs
 import org.fossify.gallery.next.userdata.FavoriteFolderPrefs
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.MaterialTheme as M2MaterialTheme
 import org.fossify.gallery.next.ui.settings.LocalThemeStyle
 import org.fossify.gallery.next.ui.settings.ThemeStyle
@@ -343,6 +348,40 @@ private fun FavoritesViewToggle(
         }
         return
     }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        // Fluent tabs: text labels (icons only when the title slot is wide enough), brand ink
+        // on the active tab and a 24x2dp brand underline, matching the Fluent preview tabs.
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .selectableGroup(),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            val showIcons = favoritesTabShowsIcons(maxWidth, LocalDensity.current.fontScale)
+            Row(
+                modifier = Modifier.height(48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                FavoritesFluentTab(
+                    selected = !showingFolders,
+                    icon = if (showingFolders) Icons.Outlined.Photo else Icons.Filled.Photo,
+                    label = stringResource(R.string.favorites_files),
+                    showIcon = showIcons,
+                    onClick = onShowFiles,
+                )
+                FavoritesFluentTab(
+                    selected = showingFolders,
+                    icon = if (showingFolders) Icons.Filled.PhotoAlbum else Icons.Outlined.PhotoAlbum,
+                    label = stringResource(R.string.favorites_folders),
+                    showIcon = showIcons,
+                    onClick = onShowFolders,
+                )
+            }
+        }
+        return
+    }
     Row(
         modifier = Modifier.selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(appConnectedButtonSpacing()),
@@ -361,6 +400,63 @@ private fun FavoritesViewToggle(
             position = ConnectedButtonPosition.Trailing,
             icon = if (showingFolders) Icons.Filled.PhotoAlbum else Icons.Outlined.PhotoAlbum,
             description = stringResource(R.string.favorites_folders),
+        )
+    }
+}
+
+/** Fluent favourites tabs keep labels first; icons only join when the slot is wide and type is normal. */
+internal fun favoritesTabShowsIcons(maxWidth: Dp, fontScale: Float): Boolean =
+    maxWidth >= 260.dp && fontScale < FluentTokens.LargeFontScale
+
+@Composable
+private fun FavoritesFluentTab(
+    selected: Boolean,
+    icon: ImageVector,
+    label: String,
+    showIcon: Boolean,
+    onClick: () -> Unit,
+) {
+    val roles = LocalFluentRoles.current
+    val contentColor = if (selected) roles.accentText else roles.onTopBarSecondary
+    Column(
+        modifier = Modifier
+            .height(48.dp)
+            .selectable(
+                selected = selected,
+                role = Role.Tab,
+                onClick = onClick,
+            )
+            .padding(horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (showIcon) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .padding(top = 4.dp)
+                .width(24.dp)
+                .height(2.dp)
+                .clip(RoundedCornerShape(50))
+                .background(if (selected) roles.accentFill else Color.Transparent),
         )
     }
 }

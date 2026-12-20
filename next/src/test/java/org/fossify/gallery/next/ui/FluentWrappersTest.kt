@@ -3,7 +3,9 @@ package org.fossify.gallery.next.ui
 import androidx.compose.ui.unit.dp
 import com.microsoft.fluentui.theme.token.controlTokens.ButtonStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -114,10 +116,18 @@ class FluentWrappersTest {
     @Test
     fun wrapperMetricsFollowFluentControlMetrics() {
         assertEquals(4.dp, FluentTokens.Corner)
+        assertEquals(8.dp, FluentTokens.CardCorner)
         assertEquals(36.dp, FluentTokens.ButtonHeight)
         assertEquals(48.dp, FluentTokens.TouchTarget)
         assertEquals(40.dp, FluentTokens.IconActionCompact)
         assertEquals(0.38f, FluentTokens.DisabledEmphasis)
+        assertEquals(0.14f, FluentTokens.SoftShadowAlpha, 0f)
+        assertEquals(36.dp, FluentTokens.IconWell)
+        assertEquals(8.dp, FluentTokens.IconWellCorner)
+        assertEquals(20.dp, FluentTokens.SettingsIconSize)
+        assertEquals(20.dp, FluentTokens.ChoiceSize)
+        assertEquals(40.dp, FluentTokens.ChoiceSlot)
+        assertEquals(56.dp, FluentTokens.SettingsRowMinHeight)
         assertEquals(24.dp, FluentTokens.DialogPadding)
         assertEquals(280.dp, FluentTokens.DialogMinWidth)
         assertEquals(560.dp, FluentTokens.DialogMaxWidth)
@@ -131,5 +141,14 @@ class FluentWrappersTest {
         assertEquals(8.dp, FluentTokens.ChipCorner)
         assertEquals(1.3f, FluentTokens.LargeFontScale, 0f)
         assertEquals(1.5f, FluentTokens.StackedFontScale, 0f)
+    }
+
+    @Test
+    fun favoritesTabsShowIconsOnlyWithRoomAndNormalType() {
+        assertTrue(favoritesTabShowsIcons(320.dp, 1f))
+        assertTrue(favoritesTabShowsIcons(260.dp, 1.2f))
+        assertFalse(favoritesTabShowsIcons(259.dp, 1f))
+        assertFalse(favoritesTabShowsIcons(360.dp, 1.3f))
+        assertFalse(favoritesTabShowsIcons(360.dp, 1.5f))
     }
 }
