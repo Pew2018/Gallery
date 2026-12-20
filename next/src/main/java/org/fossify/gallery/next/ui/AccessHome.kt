@@ -370,6 +370,9 @@ fun AccessHome(
                             arranging = albumsArranging,
                             onOpenFolder = onOpenFolder,
                             onOpenItem = onSearchOpenItem,
+                            cellBounds = cellBounds,
+                            hiddenItemId = hiddenItemId,
+                            closingItemId = closingItemId,
                         )
                         is GalleryDestination.Folder,
                         GalleryDestination.AllContent,

@@ -4,6 +4,8 @@ package org.fossify.gallery.next.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -46,8 +52,10 @@ import androidx.compose.material3.SearchBarValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -55,13 +63,18 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -73,9 +86,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.browse.AlbumHit
 import org.fossify.gallery.next.browse.FileHit
@@ -83,17 +98,22 @@ import org.fossify.gallery.next.browse.GlobalSearchResults
 import org.fossify.gallery.next.browse.HighlightSpan
 import org.fossify.gallery.next.browse.PresentedAlbum
 import org.fossify.gallery.next.browse.SearchCorpus
+import org.fossify.gallery.next.browse.SEARCH_CONTENT_KEY
 import org.fossify.gallery.next.browse.SearchDateField
 import org.fossify.gallery.next.browse.SearchDateRange
 import org.fossify.gallery.next.browse.SearchFilters
 import org.fossify.gallery.next.browse.SearchScope
 import org.fossify.gallery.next.browse.SearchSort
 import org.fossify.gallery.next.browse.SearchUiState
+import org.fossify.gallery.next.browse.centeringShiftPx
 import org.fossify.gallery.next.browse.searchLibrary
+import org.fossify.gallery.next.browse.verticalVisibleFraction
 import org.fossify.gallery.next.index.MediaItem
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.ui.settings.LocalThemeStyle
 import org.fossify.gallery.next.ui.settings.ThemeStyle
+import org.fossify.gallery.next.viewer.ViewerRect
+import org.fossify.gallery.next.viewer.shouldKeepGridScroll
 import androidx.compose.material.MaterialTheme as M2MaterialTheme
 import androidx.compose.material.Surface as M2Surface
 
@@ -157,9 +177,190 @@ fun SearchScreen(
     arranging: Boolean = false,
     onOpenFolder: (PresentedAlbum) -> Unit,
     onOpenItem: (MediaItem, List<MediaItem>) -> Unit,
+    cellBounds: CellBoundsStore? = null,
+    hiddenItemId: String? = null,
+    closingItemId: String? = null,
 ) {
     var results by remember { mutableStateOf(GlobalSearchResults()) }
     var filterOpen by remember { mutableStateOf(false) }
+    val gridState = rememberLazyGridState()
+    val listState = rememberLazyListState()
+    val landing = LocalViewerLanding.current
+    val landingRequest = landing?.pending
+    val windowBounds = LocalWindowBounds.current
+    var contentOriginY by remember { mutableFloatStateOf(0f) }
+    var deferredRevealId by remember { mutableStateOf<String?>(null) }
+    val revealSettle = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+
+    fun allPreviewFiles(): List<FileHit> = results.files.take(AllFilePreview)
+
+    fun fileSlotInAll(targetId: String): Int? {
+        val preview = allPreviewFiles()
+        val fileIndex = preview.indexOfFirst { it.item.id == targetId }
+        if (fileIndex < 0) return null
+        var slot = 0
+        if (results.albums.isNotEmpty()) {
+            slot += 1 + results.albums.take(AllAlbumPreview).size
+        }
+        if (results.files.isNotEmpty()) {
+            slot += 1 + fileIndex
+        }
+        return slot
+    }
+
+    fun inCurrentResultView(targetId: String): Boolean = when (state.scope) {
+        SearchScope.Files -> results.files.any { it.item.id == targetId }
+        SearchScope.All -> fileSlotInAll(targetId) != null
+        SearchScope.Albums -> false
+    }
+
+    suspend fun revealCell(
+        targetId: String,
+        animateSettle: Boolean,
+        isWanted: () -> Boolean = { true },
+    ): ViewerRect? {
+        val store = cellBounds ?: return null
+        val window = windowBounds ?: return null
+        val inGrid = state.scope == SearchScope.Files
+        val index = if (inGrid) {
+            results.files.indexOfFirst { it.item.id == targetId }
+        } else {
+            fileSlotInAll(targetId) ?: return null
+        }
+        if (index < 0) return null
+
+        fun geometryOf(slot: Int): SearchRevealGeometry? =
+            if (inGrid) {
+                gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == slot }
+                    ?.let { SearchRevealGeometry(it.offset.y.toFloat(), it.size.height.toFloat()) }
+            } else {
+                listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == slot }
+                    ?.let { SearchRevealGeometry(it.offset.toFloat(), it.size.toFloat()) }
+            }
+        fun viewportStart(): Float =
+            if (inGrid) gridState.layoutInfo.viewportStartOffset.toFloat()
+            else listState.layoutInfo.viewportStartOffset.toFloat()
+        fun viewportEnd(): Float =
+            if (inGrid) gridState.layoutInfo.viewportEndOffset.toFloat()
+            else listState.layoutInfo.viewportEndOffset.toFloat()
+
+        suspend fun scrollToIndex(slot: Int) {
+            if (inGrid) gridState.scrollToItem(slot) else listState.scrollToItem(slot)
+        }
+        suspend fun scrollByPx(delta: Float) {
+            if (inGrid) gridState.scrollBy(delta) else listState.scrollBy(delta)
+        }
+        suspend fun animateByPx(delta: Float) {
+            if (inGrid) gridState.animateScrollBy(delta, revealSettle)
+            else listState.animateScrollBy(delta, revealSettle)
+        }
+
+        val targetCentre = (window.centerY - contentOriginY) - viewportStart()
+        fun shiftFor(geometry: SearchRevealGeometry): Float =
+            centeringShiftPx(geometry.top + geometry.height / 2f, targetCentre)
+
+        suspend fun settle(shift: Float) {
+            if (!isWanted()) return
+            if (animateSettle && abs(shift) <= window.height) animateByPx(shift) else scrollByPx(shift)
+        }
+
+        suspend fun settledRect(previous: ViewerRect?): ViewerRect? {
+            repeat(2) { if (store.get(targetId) == previous) withFrameNanos { } }
+            return store.get(targetId) ?: previous
+        }
+
+        val visible = geometryOf(index)
+        if (visible != null) {
+            val previous = store.get(targetId)
+            val onScreen = verticalVisibleFraction(
+                itemStart = visible.top,
+                itemSize = visible.height,
+                viewportStart = viewportStart(),
+                viewportEnd = viewportEnd(),
+            )
+            if (shouldKeepGridScroll(onScreen)) return previous ?: settledRect(null)
+            val shift = shiftFor(visible)
+            if (shift == 0f) return previous ?: settledRect(null)
+            settle(shift)
+            return settledRect(previous)
+        }
+
+        if (!isWanted()) return null
+        scrollToIndex(index)
+        var placed = geometryOf(index)
+        if (placed == null) {
+            repeat(2) {
+                withFrameNanos { }
+                placed = geometryOf(index) ?: placed
+            }
+        }
+        val geometry = placed ?: return null
+        val previous = store.get(targetId)
+        val shift = shiftFor(geometry)
+        if (shift != 0f) settle(shift)
+        return settledRect(previous)
+    }
+
+    LaunchedEffect(landingRequest?.token, state.scope, results) {
+        val request = landingRequest ?: return@LaunchedEffect
+        if (request.folderKey != SEARCH_CONTENT_KEY) return@LaunchedEffect
+        val targetId = request.targetId
+        if (!request.scrollNow) {
+            // A committed swipe shows the grid behind the shrinking photo: the scroll has
+            // to wait until the overlay is gone.
+            deferredRevealId = targetId
+            landing.complete(request.token, null)
+            return@LaunchedEffect
+        }
+        if (!inCurrentResultView(targetId)) {
+            if (
+                request.awaited &&
+                results.files.any { it.item.id == targetId } &&
+                state.scope != SearchScope.Files
+            ) {
+                // The viewer paged to a file the All preview does not list. Bring the full
+                // file grid up behind the opaque scrim so the close flight has a cell to land on.
+                onStateChange(state.copy(scope = SearchScope.Files))
+                return@LaunchedEffect
+            }
+            landing.complete(request.token, null)
+            return@LaunchedEffect
+        }
+        var rect: ViewerRect? = null
+        try {
+            rect = revealCell(
+                targetId,
+                animateSettle = false,
+                isWanted = { landing.isPending(request.token) },
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            rect = null
+        } finally {
+            landing.complete(request.token, rect)
+        }
+    }
+
+    LaunchedEffect(landing?.viewerOpen, deferredRevealId, state.scope, results) {
+        val id = deferredRevealId ?: return@LaunchedEffect
+        if (landing?.viewerOpen == true) return@LaunchedEffect
+        if (!inCurrentResultView(id)) {
+            if (results.files.any { it.item.id == id } && state.scope != SearchScope.Files) {
+                onStateChange(state.copy(scope = SearchScope.Files))
+                return@LaunchedEffect
+            }
+            deferredRevealId = null
+            return@LaunchedEffect
+        }
+        deferredRevealId = null
+        try {
+            revealCell(id, animateSettle = true)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+        }
+    }
     LaunchedEffect(state, corpus) {
         if (state.query.isBlank()) {
             results = GlobalSearchResults()
@@ -385,10 +586,20 @@ fun SearchScreen(
                 )
                 state.scope == SearchScope.Files -> FilesResultGrid(
                     hits = results.files,
+                    state = gridState,
+                    onContentOriginY = { contentOriginY = it },
+                    cellBounds = cellBounds,
+                    hiddenItemId = hiddenItemId,
+                    closingItemId = closingItemId,
                     onOpenFile = ::openFile,
                 )
                 else -> AllResultsList(
                     results = results,
+                    state = listState,
+                    onContentOriginY = { contentOriginY = it },
+                    cellBounds = cellBounds,
+                    hiddenItemId = hiddenItemId,
+                    closingItemId = closingItemId,
                     onOpenAlbum = ::openAlbum,
                     onOpenFile = ::openFile,
                     onSeeAllAlbums = { onStateChange(state.copy(scope = SearchScope.Albums)) },
@@ -536,6 +747,11 @@ private fun SearchEmptyContent(
 @Composable
 private fun AllResultsList(
     results: GlobalSearchResults,
+    state: LazyListState,
+    onContentOriginY: (Float) -> Unit,
+    cellBounds: CellBoundsStore?,
+    hiddenItemId: String?,
+    closingItemId: String?,
     onOpenAlbum: (PresentedAlbum) -> Unit,
     onOpenFile: (MediaItem, List<MediaItem>) -> Unit,
     onSeeAllAlbums: () -> Unit,
@@ -543,7 +759,12 @@ private fun AllResultsList(
 ) {
     val allFileItems = remember(results.files) { results.files.map { it.item } }
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = state,
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { coordinates ->
+                onContentOriginY(coordinates.positionInRoot().y)
+            },
         contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -568,7 +789,16 @@ private fun AllResultsList(
                 )
             }
             items(results.files.take(AllFilePreview), key = { "file-${it.item.id}" }) { hit ->
-                SearchFileRow(hit = hit, onClick = { onOpenFile(hit.item, allFileItems) })
+                DisposableEffect(hit.item.id) {
+                    onDispose { cellBounds?.remove(hit.item.id) }
+                }
+                SearchFileRow(
+                    hit = hit,
+                    thumbHidden = hit.item.id == hiddenItemId || hit.item.id == closingItemId,
+                    closing = hit.item.id == closingItemId,
+                    onThumbPositioned = { coordinates -> cellBounds?.update(hit.item.id, coordinates) },
+                    onClick = { onOpenFile(hit.item, allFileItems) },
+                )
             }
         }
     }
@@ -593,24 +823,47 @@ private fun AlbumsResultList(
 @Composable
 private fun FilesResultGrid(
     hits: List<FileHit>,
+    state: LazyGridState,
+    onContentOriginY: (Float) -> Unit,
+    cellBounds: CellBoundsStore?,
+    hiddenItemId: String?,
+    closingItemId: String?,
     onOpenFile: (MediaItem, List<MediaItem>) -> Unit,
 ) {
     val allItems = remember(hits) { hits.map { it.item } }
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),
-        modifier = Modifier.fillMaxSize(),
+        state = state,
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { coordinates ->
+                onContentOriginY(coordinates.positionInRoot().y)
+            },
         contentPadding = PaddingValues(start = 12.dp, top = 4.dp, end = 12.dp, bottom = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(hits, key = { it.item.id }) { hit ->
-            SearchFileTile(hit = hit, onClick = { onOpenFile(hit.item, allItems) })
+            DisposableEffect(hit.item.id) {
+                onDispose { cellBounds?.remove(hit.item.id) }
+            }
+            SearchFileTile(
+                hit = hit,
+                thumbHidden = hit.item.id == hiddenItemId || hit.item.id == closingItemId,
+                closing = hit.item.id == closingItemId,
+                onThumbPositioned = { coordinates -> cellBounds?.update(hit.item.id, coordinates) },
+                onClick = { onOpenFile(hit.item, allItems) },
+            )
         }
     }
 }
 
 private const val AllAlbumPreview = 3
 private const val AllFilePreview = 5
+
+internal const val SEARCH_THUMB_CORNER_DP = 10f
+
+private data class SearchRevealGeometry(val top: Float, val height: Float)
 
 @Composable
 private fun SearchSectionHeader(
@@ -690,6 +943,9 @@ private fun SearchAlbumRow(
 @Composable
 private fun SearchFileRow(
     hit: FileHit,
+    thumbHidden: Boolean,
+    closing: Boolean,
+    onThumbPositioned: (LayoutCoordinates) -> Unit,
     onClick: () -> Unit,
 ) {
     val item = hit.item
@@ -701,21 +957,13 @@ private fun SearchFileRow(
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(58.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-        ) {
-            CoverThumbnail(
-                path = item.id,
-                mediaStoreId = item.mediaStoreId,
-                video = item.kind == MediaKind.Video,
-                modifiedAt = item.modifiedAt,
-                cornerRadius = 10.dp,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+        SearchFileThumb(
+            item = item,
+            hidden = thumbHidden,
+            closing = closing,
+            modifier = Modifier.size(58.dp),
+            onPositioned = onThumbPositioned,
+        )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -738,32 +986,28 @@ private fun SearchFileRow(
 @Composable
 private fun SearchFileTile(
     hit: FileHit,
+    thumbHidden: Boolean,
+    closing: Boolean,
+    onThumbPositioned: (LayoutCoordinates) -> Unit,
     onClick: () -> Unit,
 ) {
     val item = hit.item
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(SEARCH_THUMB_CORNER_DP.dp))
             .clickable(onClick = onClick)
             .padding(bottom = 2.dp),
     ) {
-        Box(
+        SearchFileThumb(
+            item = item,
+            hidden = thumbHidden,
+            closing = closing,
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-        ) {
-            CoverThumbnail(
-                path = item.id,
-                mediaStoreId = item.mediaStoreId,
-                video = item.kind == MediaKind.Video,
-                modifiedAt = item.modifiedAt,
-                cornerRadius = 10.dp,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+                .aspectRatio(1f),
+            onPositioned = onThumbPositioned,
+        )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = highlighted(item.displayName, hit.spans),
@@ -771,6 +1015,39 @@ private fun SearchFileTile(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun SearchFileThumb(
+    item: MediaItem,
+    hidden: Boolean,
+    closing: Boolean,
+    modifier: Modifier = Modifier,
+    onPositioned: ((LayoutCoordinates) -> Unit)? = null,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(SEARCH_THUMB_CORNER_DP.dp))
+            .background(
+                if (closing) {
+                    imagePlaceholderColor(item.id)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                },
+            )
+            .onGloballyPositioned { coordinates -> onPositioned?.invoke(coordinates) },
+    ) {
+        CoverThumbnail(
+            path = item.id,
+            mediaStoreId = item.mediaStoreId,
+            video = item.kind == MediaKind.Video,
+            modifiedAt = item.modifiedAt,
+            cornerRadius = SEARCH_THUMB_CORNER_DP.dp,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = if (hidden) 0f else 1f },
         )
     }
 }

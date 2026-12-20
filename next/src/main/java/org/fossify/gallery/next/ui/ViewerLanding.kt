@@ -25,6 +25,11 @@ data class LandingRequest(
      * until this overlay is gone.
      */
     val scrollNow: Boolean,
+    /**
+     * True while the viewer is waiting for the answer (a close landing) rather than merely
+     * pre-positioning the grid behind an opaque scrim.
+     */
+    val awaited: Boolean = false,
 )
 
 /**
@@ -84,7 +89,7 @@ class ViewerLandingBridge {
         // A pre-position that was still running gets a null answer rather than hanging.
         ack?.complete(null)
         ack = deferred
-        pending = LandingRequest(token, folderKey, targetId, scrollNow)
+        pending = LandingRequest(token, folderKey, targetId, scrollNow, awaited = true)
         return try {
             deferred.await()
         } finally {

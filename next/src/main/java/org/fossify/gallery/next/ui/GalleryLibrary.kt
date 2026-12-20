@@ -1508,6 +1508,8 @@ internal fun GalleryLibrary(
                                 folderKey = SEARCH_CONTENT_KEY,
                                 ids = items.map { it.id },
                                 currentId = item.id,
+                                heroCell = cellBounds.get(item.id),
+                                heroCornerDp = SEARCH_THUMB_CORNER_DP,
                             )
                         },
                         onOpenSearch = { openSearch() },
