@@ -19,6 +19,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -837,7 +838,10 @@ internal fun GalleryLibrary(
     }
     val resolvedPhotoById = photoResolve.orEmpty()
     val photoResolveReady = photoResolve != null
-    val viewerSession by viewerViewModel.session.collectAsStateWithLifecycle()
+    // Read the session state inside leaf scopes only. A pager swipe rewrites the
+    // session index; observing the whole session here used to recompose every page
+    // (including the search screen and its result grid) on each horizontal swipe.
+    val viewerSessionState = viewerViewModel.session.collectAsStateWithLifecycle()
     val viewerPrefs by runtime.viewerPreferences.prefs.collectAsState(initial = ViewerPrefs())
     // In-player toggles (mute, loop) write through the same store as the settings
     // page, so the two surfaces never disagree.
@@ -847,22 +851,38 @@ internal fun GalleryLibrary(
     val viewerLanding = remember { ViewerLandingBridge() }
     // Root-space window rect: "the middle of the screen" for the close flight (D067).
     var windowBounds by remember { mutableStateOf<ViewerRect?>(null) }
-    LaunchedEffect(viewerSession != null) {
-        viewerLanding.viewerOpen = viewerSession != null
-        if (viewerSession == null) viewerLanding.discard()
+    val viewerOpen by remember { derivedStateOf { viewerSessionState.value != null } }
+    val viewerContentKey by remember {
+        derivedStateOf {
+            viewerSessionState.value?.let { it.folderKey to tokenOf(it.ids) }
+        }
+    }
+    val viewerHiddenItem by remember {
+        derivedStateOf {
+            val session = viewerSessionState.value ?: return@derivedStateOf null
+            session.currentId.takeIf {
+                viewerLanding.flightVisible || viewerLanding.clearingLandingCell
+            }
+        }
+    }
+    val viewerClosingItem by remember {
+        derivedStateOf {
+            val session = viewerSessionState.value ?: return@derivedStateOf null
+            session.currentId.takeIf { viewerLanding.clearingLandingCell }
+        }
+    }
+    LaunchedEffect(viewerOpen) {
+        viewerLanding.viewerOpen = viewerOpen
+        if (!viewerOpen) viewerLanding.discard()
     }
     val externalMedia = externalPath?.let { path ->
         if (surface == SystemSurface.ViewFile) mediaItemForExternalPath(path, externalMime, index.items) else null
     }
     // Built when the viewer opens. Holding a map of every item for the life of a
     // folder window is a large extra allocation on top of the stopped home activity.
-    val itemsById = remember(
-        indexToken,
-        externalMedia,
-        viewerSession?.folderKey,
-        tokenOf(viewerSession?.ids),
-    ) {
-        if (viewerSession == null && externalMedia == null) {
+    val sessionContentKey = viewerContentKey
+    val itemsById = remember(indexToken, externalMedia, sessionContentKey) {
+        if (sessionContentKey == null && externalMedia == null) {
             emptyMap()
         } else {
             val map = index.items.associateBy { it.id }.toMutableMap()
@@ -952,22 +972,10 @@ internal fun GalleryLibrary(
                     )
                     return@Box
                 }
-                val session = viewerSession
-                if (surface == SystemSurface.ViewFile) {
-                    if (hiddenViewBlocked) {
-                        LibraryUnlockPage(
-                            kind = LockKind.Hidden,
-                            config = lockState.lockOf(LockKind.Hidden),
-                            allowCancel = true,
-                            onCancel = { activity.finish() },
-                            onUnlocked = { grant(LockKind.Hidden) },
-                            onRequestBiometric = ::requestBiometric,
-                            onCancelBiometric = { biometric.cancel() },
-                        )
-                        return@Box
-                    }
-                    if (session != null) {
-                        CompositionLocalProvider(LocalDeleteUnlock provides deleteUnlock) {
+                @Composable
+                fun FileViewerHost() {
+                    val session = viewerSessionState.value ?: return
+                    CompositionLocalProvider(LocalDeleteUnlock provides deleteUnlock) {
                         ViewerScreen(
                             viewModel = viewerViewModel,
                             session = session,
@@ -995,8 +1003,57 @@ internal fun GalleryLibrary(
                             onToggleFavorite = { paths -> toggleFavoriteFiles(runtime, paths) },
                             favoriteIds = favoriteState.files,
                         )
-                        }
                     }
+                }
+                @Composable
+                fun LibraryViewerHost() {
+                    val session = viewerSessionState.value ?: return
+                    ViewerScreen(
+                        viewModel = viewerViewModel,
+                        session = session,
+                        itemsById = itemsById,
+                        prefs = viewerPrefs,
+                        mediaBackground = appSettings.resolvedMediaBackground(),
+                        onViewerPrefs = { next ->
+                            viewerPrefsScope.launch { runtime.viewerPreferences.update { next } }
+                        },
+                        onEditorSaved = {
+                            clearCoverThumbnailCache()
+                            clearViewerBitmapCache()
+                            runtime.repository.refresh()
+                        },
+                        onClose = { viewerViewModel.close() },
+                        // The viewer keeps its back callback while it closes. A press
+                        // inside that flight is reported here instead of reaching the
+                        // dispatcher, which used to have no enabled callback and
+                        // finished the activity to the home screen.
+                        onBackWhileClosing = { popAfterViewerBack = true },
+                        onShare = { paths -> shareMedia(activity, paths) },
+                        onDelete = { paths -> requestChange(MediaChange.DeleteToRecycle(paths)) },
+                        onDeletePermanent = { paths ->
+                            requestChange(MediaChange.DeletePermanently(paths))
+                        },
+                        recycleRoot = runtime.recycleRootPath,
+                        onToggleFavorite = { paths -> toggleFavoriteFiles(runtime, paths) },
+                        favoriteIds = favoriteState.files,
+                        resolveCell = { id -> cellBounds.get(id) },
+                        fallbackCellSide = { cellBounds.representativeCellSide() },
+                    )
+                }
+                if (surface == SystemSurface.ViewFile) {
+                    if (hiddenViewBlocked) {
+                        LibraryUnlockPage(
+                            kind = LockKind.Hidden,
+                            config = lockState.lockOf(LockKind.Hidden),
+                            allowCancel = true,
+                            onCancel = { activity.finish() },
+                            onUnlocked = { grant(LockKind.Hidden) },
+                            onRequestBiometric = ::requestBiometric,
+                            onCancelBiometric = { biometric.cancel() },
+                        )
+                        return@Box
+                    }
+                    FileViewerHost()
                     return@Box
                 }
                 @Composable
@@ -1148,12 +1205,8 @@ internal fun GalleryLibrary(
                         // this picture while the photo is away from rest (D075). An
                         // open flight does not: its hand-off is pixel-matched and a
                         // pastel block there would be a flash.
-                        hiddenItemId = viewerSession?.currentId?.takeIf {
-                            viewerLanding.flightVisible || viewerLanding.clearingLandingCell
-                        },
-                        closingItemId = viewerSession?.currentId?.takeIf {
-                            viewerLanding.clearingLandingCell
-                        },
+                        hiddenItemId = viewerHiddenItem,
+                        closingItemId = viewerClosingItem,
                         selection = selection,
                         scanning = scanning,
                         sdkInt = Build.VERSION.SDK_INT,
@@ -1558,7 +1611,7 @@ internal fun GalleryLibrary(
                             navOrder = albumPrefs.navSlots,
                             hostTab = hostTab,
                             enabled = selectedIds.isEmpty() &&
-                                session == null &&
+                                !viewerOpen &&
                                 canNavigateUp(
                                     destination,
                                     destinationHistory,
@@ -1600,7 +1653,7 @@ internal fun GalleryLibrary(
                             Page(layerDestination, layerInteractive, cardDismiss)
                         }
                     }
-                    PredictiveBackCommit(enabled = selectedIds.isNotEmpty() && session == null) {
+                    PredictiveBackCommit(enabled = selectedIds.isNotEmpty() && !viewerOpen) {
                         selection = noSelection(selection.scope)
                     }
                     pendingConflict?.let { transfer ->
@@ -1630,43 +1683,11 @@ internal fun GalleryLibrary(
                             },
                         )
                     }
-                    if (session != null) {
-                        ViewerScreen(
-                            viewModel = viewerViewModel,
-                            session = session,
-                            itemsById = itemsById,
-                            prefs = viewerPrefs,
-                            mediaBackground = appSettings.resolvedMediaBackground(),
-                            onViewerPrefs = { next ->
-                                viewerPrefsScope.launch { runtime.viewerPreferences.update { next } }
-                            },
-                            onEditorSaved = {
-                                clearCoverThumbnailCache()
-                                clearViewerBitmapCache()
-                                runtime.repository.refresh()
-                            },
-                            onClose = { viewerViewModel.close() },
-                            // The viewer keeps its back callback while it closes. A press
-                            // inside that flight is reported here instead of reaching the
-                            // dispatcher, which used to have no enabled callback and
-                            // finished the activity to the home screen.
-                            onBackWhileClosing = { popAfterViewerBack = true },
-                            onShare = { paths -> shareMedia(activity, paths) },
-                            onDelete = { paths -> requestChange(MediaChange.DeleteToRecycle(paths)) },
-                            onDeletePermanent = { paths ->
-                                requestChange(MediaChange.DeletePermanently(paths))
-                            },
-                            recycleRoot = runtime.recycleRootPath,
-                            onToggleFavorite = { paths -> toggleFavoriteFiles(runtime, paths) },
-                            favoriteIds = favoriteState.files,
-                            resolveCell = { id -> cellBounds.get(id) },
-                            fallbackCellSide = { cellBounds.representativeCellSide() },
-                        )
-                    }
+                    LibraryViewerHost()
                     // Runs after the viewer leaves the composition, so the pop cannot
                     // race the close flight and the dispatcher is idle again.
-                    LaunchedEffect(session, popAfterViewerBack) {
-                        if (session != null || !popAfterViewerBack) return@LaunchedEffect
+                    LaunchedEffect(viewerOpen, popAfterViewerBack) {
+                        if (viewerOpen || !popAfterViewerBack) return@LaunchedEffect
                         popAfterViewerBack = false
                         if (mode is LibraryMode.Tabs) {
                             if (!navigateUpFromDestination(albumPrefs.navSlots, homeDestination)) {

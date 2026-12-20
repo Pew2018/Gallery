@@ -89,6 +89,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import org.fossify.gallery.next.R
@@ -183,49 +185,57 @@ fun SearchScreen(
 ) {
     var results by remember { mutableStateOf(GlobalSearchResults()) }
     var filterOpen by remember { mutableStateOf(false) }
+    val latestState by rememberUpdatedState(state)
+    val latestResults by rememberUpdatedState(results)
     val gridState = rememberLazyGridState()
     val listState = rememberLazyListState()
     val landing = LocalViewerLanding.current
-    val landingRequest = landing?.pending
     val windowBounds = LocalWindowBounds.current
     var contentOriginY by remember { mutableFloatStateOf(0f) }
     var deferredRevealId by remember { mutableStateOf<String?>(null) }
     val revealSettle = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
 
-    fun allPreviewFiles(): List<FileHit> = results.files.take(AllFilePreview)
+    fun allPreviewFiles(source: GlobalSearchResults): List<FileHit> =
+        source.files.take(AllFilePreview)
 
-    fun fileSlotInAll(targetId: String): Int? {
-        val preview = allPreviewFiles()
+    fun fileSlotInAll(source: GlobalSearchResults, targetId: String): Int? {
+        val preview = allPreviewFiles(source)
         val fileIndex = preview.indexOfFirst { it.item.id == targetId }
         if (fileIndex < 0) return null
         var slot = 0
-        if (results.albums.isNotEmpty()) {
-            slot += 1 + results.albums.take(AllAlbumPreview).size
+        if (source.albums.isNotEmpty()) {
+            slot += 1 + source.albums.take(AllAlbumPreview).size
         }
-        if (results.files.isNotEmpty()) {
+        if (source.files.isNotEmpty()) {
             slot += 1 + fileIndex
         }
         return slot
     }
 
-    fun inCurrentResultView(targetId: String): Boolean = when (state.scope) {
-        SearchScope.Files -> results.files.any { it.item.id == targetId }
-        SearchScope.All -> fileSlotInAll(targetId) != null
+    fun inCurrentResultView(
+        scope: SearchScope,
+        source: GlobalSearchResults,
+        targetId: String,
+    ): Boolean = when (scope) {
+        SearchScope.Files -> source.files.any { it.item.id == targetId }
+        SearchScope.All -> fileSlotInAll(source, targetId) != null
         SearchScope.Albums -> false
     }
 
     suspend fun revealCell(
+        scope: SearchScope,
+        source: GlobalSearchResults,
         targetId: String,
         animateSettle: Boolean,
         isWanted: () -> Boolean = { true },
     ): ViewerRect? {
         val store = cellBounds ?: return null
         val window = windowBounds ?: return null
-        val inGrid = state.scope == SearchScope.Files
+        val inGrid = scope == SearchScope.Files
         val index = if (inGrid) {
-            results.files.indexOfFirst { it.item.id == targetId }
+            source.files.indexOfFirst { it.item.id == targetId }
         } else {
-            fileSlotInAll(targetId) ?: return null
+            fileSlotInAll(source, targetId) ?: return null
         }
         if (index < 0) return null
 
@@ -301,65 +311,126 @@ fun SearchScreen(
         return settledRect(previous)
     }
 
-    LaunchedEffect(landingRequest?.token, state.scope, results) {
-        val request = landingRequest ?: return@LaunchedEffect
-        if (request.folderKey != SEARCH_CONTENT_KEY) return@LaunchedEffect
-        val targetId = request.targetId
-        if (!request.scrollNow) {
-            // A committed swipe shows the grid behind the shrinking photo: the scroll has
-            // to wait until the overlay is gone.
-            deferredRevealId = targetId
-            landing.complete(request.token, null)
-            return@LaunchedEffect
-        }
-        if (!inCurrentResultView(targetId)) {
-            if (
-                request.awaited &&
-                results.files.any { it.item.id == targetId } &&
-                state.scope != SearchScope.Files
-            ) {
-                // The viewer paged to a file the All preview does not list. Bring the full
-                // file grid up behind the opaque scrim so the close flight has a cell to land on.
-                onStateChange(state.copy(scope = SearchScope.Files))
-                return@LaunchedEffect
+    // Landing requests are consumed inside effects, never read into composition: a page
+    // settle used to invalidate the whole search screen (search field, chips and result
+    // grid) while the viewer was paging, which made horizontal swipes drop frames.
+    LaunchedEffect(landing) {
+        val bridge = landing ?: return@LaunchedEffect
+        snapshotFlow { bridge.pending }
+            .collectLatest { request ->
+                if (request == null || request.folderKey != SEARCH_CONTENT_KEY) {
+                    return@collectLatest
+                }
+                val targetId = request.targetId
+                if (!request.awaited) {
+                    // Page-settle pre-positioning: wait out a quick swipe series before
+                    // touching the list behind the opaque viewer. Scrolling and decoding
+                    // covers there competes with the pager's own image decodes.
+                    delay(SearchPrePositionDelayMs)
+                    if (!bridge.isPending(request.token)) return@collectLatest
+                    val stateSnapshot = latestState
+                    val resultsSnapshot = latestResults
+                    if (!inCurrentResultView(stateSnapshot.scope, resultsSnapshot, targetId)) {
+                        bridge.complete(request.token, null)
+                        return@collectLatest
+                    }
+                    var rect: ViewerRect? = null
+                    try {
+                        rect = revealCell(
+                            scope = stateSnapshot.scope,
+                            source = resultsSnapshot,
+                            targetId = targetId,
+                            animateSettle = false,
+                            isWanted = { bridge.isPending(request.token) },
+                        )
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        rect = null
+                    } finally {
+                        bridge.complete(request.token, rect)
+                    }
+                    return@collectLatest
+                }
+                if (!request.scrollNow) {
+                    // A committed swipe shows the grid behind the shrinking photo: the
+                    // scroll has to wait until the overlay is gone.
+                    deferredRevealId = targetId
+                    bridge.complete(request.token, null)
+                    return@collectLatest
+                }
+                var stateSnapshot = latestState
+                var resultsSnapshot = latestResults
+                if (!inCurrentResultView(stateSnapshot.scope, resultsSnapshot, targetId)) {
+                    if (
+                        resultsSnapshot.files.any { it.item.id == targetId } &&
+                        stateSnapshot.scope != SearchScope.Files
+                    ) {
+                        // The viewer paged to a file the All preview does not list. Bring
+                        // up the full file grid before the close flight starts.
+                        onStateChange(stateSnapshot.copy(scope = SearchScope.Files))
+                        snapshotFlow { latestState.scope }.first { it == SearchScope.Files }
+                        stateSnapshot = latestState
+                        resultsSnapshot = latestResults
+                    } else {
+                        bridge.complete(request.token, null)
+                        return@collectLatest
+                    }
+                }
+                var rect: ViewerRect? = null
+                try {
+                    rect = revealCell(
+                        scope = stateSnapshot.scope,
+                        source = resultsSnapshot,
+                        targetId = targetId,
+                        animateSettle = false,
+                        isWanted = { bridge.isPending(request.token) },
+                    )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    rect = null
+                } finally {
+                    bridge.complete(request.token, rect)
+                }
             }
-            landing.complete(request.token, null)
-            return@LaunchedEffect
-        }
-        var rect: ViewerRect? = null
-        try {
-            rect = revealCell(
-                targetId,
-                animateSettle = false,
-                isWanted = { landing.isPending(request.token) },
-            )
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            rect = null
-        } finally {
-            landing.complete(request.token, rect)
-        }
     }
 
-    LaunchedEffect(landing?.viewerOpen, deferredRevealId, state.scope, results) {
-        val id = deferredRevealId ?: return@LaunchedEffect
-        if (landing?.viewerOpen == true) return@LaunchedEffect
-        if (!inCurrentResultView(id)) {
-            if (results.files.any { it.item.id == id } && state.scope != SearchScope.Files) {
-                onStateChange(state.copy(scope = SearchScope.Files))
-                return@LaunchedEffect
+    LaunchedEffect(landing) {
+        val bridge = landing ?: return@LaunchedEffect
+        snapshotFlow { bridge.viewerOpen to deferredRevealId }
+            .collect { (viewerOpen, id) ->
+                if (viewerOpen || id == null) return@collect
+                var stateSnapshot = latestState
+                var resultsSnapshot = latestResults
+                if (!inCurrentResultView(stateSnapshot.scope, resultsSnapshot, id)) {
+                    if (
+                        resultsSnapshot.files.any { it.item.id == id } &&
+                        stateSnapshot.scope != SearchScope.Files
+                    ) {
+                        onStateChange(stateSnapshot.copy(scope = SearchScope.Files))
+                        snapshotFlow { latestState.scope }.first { it == SearchScope.Files }
+                        stateSnapshot = latestState
+                        resultsSnapshot = latestResults
+                    } else {
+                        deferredRevealId = null
+                        return@collect
+                    }
+                }
+                try {
+                    revealCell(
+                        scope = stateSnapshot.scope,
+                        source = resultsSnapshot,
+                        targetId = id,
+                        animateSettle = true,
+                    )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                } finally {
+                    deferredRevealId = null
+                }
             }
-            deferredRevealId = null
-            return@LaunchedEffect
-        }
-        deferredRevealId = null
-        try {
-            revealCell(id, animateSettle = true)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-        }
     }
     LaunchedEffect(state, corpus) {
         if (state.query.isBlank()) {
@@ -387,7 +458,6 @@ fun SearchScreen(
             textFieldState.setTextAndPlaceCursorAtEnd(state.query)
         }
     }
-    val latestState by rememberUpdatedState(state)
     LaunchedEffect(textFieldState) {
         snapshotFlow { textFieldState.text.toString() }.collect { typed ->
             val current = latestState
@@ -863,6 +933,9 @@ private const val AllFilePreview = 5
 
 internal const val SEARCH_THUMB_CORNER_DP = 10f
 
+/** Lets a quick series of pager swipes pass before pre-positioning the list behind it. */
+private const val SearchPrePositionDelayMs = 220L
+
 private data class SearchRevealGeometry(val top: Float, val height: Float)
 
 @Composable
@@ -1047,7 +1120,9 @@ private fun SearchFileThumb(
             cornerRadius = SEARCH_THUMB_CORNER_DP.dp,
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = if (hidden) 0f else 1f },
+                .then(
+                    if (hidden) Modifier.graphicsLayer { alpha = 0f } else Modifier,
+                ),
         )
     }
 }
