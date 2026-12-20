@@ -716,7 +716,6 @@
     <string name="edit_date_day">日</string>
     <string name="theme_skin_fluent">Fluent</string>
     <string name="theme_color_fluent_title">Fluent 品牌色</string>
-    <string name="theme_color_fluent_desc">仅作用于 Fluent 风格</string>
     <string name="fluent_preset_blue">Fluent 蓝</string>
     <string name="fluent_preset_teal">Fluent 青绿</string>
     <string name="fluent_preset_green">Fluent 绿</string>

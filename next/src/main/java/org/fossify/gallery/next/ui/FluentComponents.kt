@@ -804,6 +804,11 @@ internal fun rememberFluentAppBarTokens(): AppBarTokens {
                     if (large) TypographyTokens.Caption2 else TypographyTokens.Caption1
                 ]
             }
+
+            /** Keep the leftmost top-bar text slightly inward from the screen edge. */
+            @Composable
+            override fun textPadding(info: AppBarInfo): PaddingValues =
+                PaddingValues(start = FluentTokens.TopBarTextStart)
         }
     }
 }

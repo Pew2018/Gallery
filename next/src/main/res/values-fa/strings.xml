@@ -716,7 +716,6 @@
     <string name="edit_date_day">روز</string>
     <string name="theme_skin_fluent">Fluent</string>
     <string name="theme_color_fluent_title">رنگ برند Fluent</string>
-    <string name="theme_color_fluent_desc">فقط برای سبک Fluent اعمال می‌شود</string>
     <string name="fluent_preset_blue">آبی Fluent</string>
     <string name="fluent_preset_teal">سبزآبی Fluent</string>
     <string name="fluent_preset_green">سبز Fluent</string>

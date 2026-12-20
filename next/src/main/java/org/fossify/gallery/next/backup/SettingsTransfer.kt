@@ -59,7 +59,11 @@ data class AppearanceTransfer(
     /** Missing in backups written before the Fluent skin: restores as the default Fluent blue. */
     val fluentThemeColorSource: String = FluentThemeColorUtils.DEFAULT_SOURCE,
     val themePaletteStyle: String = ThemeColorUtils.DEFAULT_STYLE,
+    /** M3E custom HEX; each skin exports its own custom accent. */
     val customAccentHex: String = THEME_ACCENT_DEFAULT,
+    /** Missing in older backups: restores as the default custom accent. */
+    val m2CustomAccentHex: String = THEME_ACCENT_DEFAULT,
+    val fluentCustomAccentHex: String = THEME_ACCENT_DEFAULT,
     /** Missing in older backup files: those restore as the M3E default. */
     val themeStyle: String = THEME_STYLE_M3E,
     val language: String = LANGUAGE_AUTO,
@@ -69,6 +73,8 @@ data class AppearanceTransfer(
     val showScanBar: Boolean = true,
     /** Missing in older backups: restores as the floating M3E bar default. */
     val floatingBottomBar: Boolean = true,
+    /** Fluent bottom bar switch, exported independently from M3E's. */
+    val fluentFloatingBottomBar: Boolean = true,
 )
 
 @Serializable
@@ -152,12 +158,15 @@ fun encodeAppearanceTransfer(settings: AppSettingsFile): ByteArray {
         fluentThemeColorSource = n.fluentThemeColorSource,
         themePaletteStyle = n.themePaletteStyle,
         customAccentHex = n.customAccentHex,
+        m2CustomAccentHex = n.m2CustomAccentHex,
+        fluentCustomAccentHex = n.fluentCustomAccentHex,
         themeStyle = n.themeStyle,
         language = n.language,
         dateFormat = n.dateFormat,
         mediaBackground = n.resolvedMediaBackground().name,
         showScanBar = n.showScanBar,
         floatingBottomBar = n.floatingBottomBar,
+        fluentFloatingBottomBar = n.fluentFloatingBottomBar,
     )
     return encode(payload, AppearanceTransfer.serializer())
 }
@@ -186,6 +195,12 @@ fun decodeAppearanceTransfer(bytes: ByteArray): AppearanceTransfer {
     if (ThemeColorUtils.normalizeAccentHex(decoded.customAccentHex) == null) {
         throw BackupCorruptException("appearance accent")
     }
+    if (ThemeColorUtils.normalizeAccentHex(decoded.m2CustomAccentHex) == null) {
+        throw BackupCorruptException("appearance m2 accent")
+    }
+    if (ThemeColorUtils.normalizeAccentHex(decoded.fluentCustomAccentHex) == null) {
+        throw BackupCorruptException("appearance fluent accent")
+    }
     if (decoded.themeStyle !in THEME_STYLES) throw BackupCorruptException("appearance theme style")
     val language = when (decoded.language) {
         LANGUAGE_LEGACY_SYSTEM -> LANGUAGE_AUTO
@@ -210,12 +225,15 @@ fun appearanceToAppSettings(transfer: AppearanceTransfer, base: AppSettingsFile)
         fluentThemeColorSource = transfer.fluentThemeColorSource,
         themePaletteStyle = transfer.themePaletteStyle,
         customAccentHex = transfer.customAccentHex,
+        m2CustomAccentHex = transfer.m2CustomAccentHex,
+        fluentCustomAccentHex = transfer.fluentCustomAccentHex,
         themeStyle = transfer.themeStyle,
         language = transfer.language,
         dateFormat = transfer.dateFormat,
         mediaBackground = mediaBackgroundStored(mediaBackgroundModeOf(transfer.mediaBackground)),
         showScanBar = transfer.showScanBar,
         floatingBottomBar = transfer.floatingBottomBar,
+        fluentFloatingBottomBar = transfer.fluentFloatingBottomBar,
         diagnosticsEnabled = base.diagnosticsEnabled,
         loadPriority = base.loadPriority,
     ).normalized()

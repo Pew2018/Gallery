@@ -435,7 +435,7 @@ fun AppTopBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(FluentTokens.TopBarHeight)
-                        .padding(horizontal = 4.dp),
+                        .padding(start = 8.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     CompositionLocalProvider(
@@ -446,7 +446,7 @@ fun AppTopBar(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(horizontal = 4.dp),
+                                .padding(start = 8.dp, end = 4.dp),
                         ) {
                             title()
                         }

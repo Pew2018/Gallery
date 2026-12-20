@@ -268,6 +268,60 @@ class AppSettingsTest {
     }
 
     @Test
+    fun floatingBottomBarSwitchesAreIndependentForM3eAndFluent() {
+        val dir = temp.newFolder("userdata-floating-bottom-bar-per-skin")
+        File(dir, APP_SETTINGS_FILE_NAME).writeText("""{"schemaVersion":1}""")
+        val store = FileAppSettingsStore(dir)
+        assertTrue(store.state.value.floatingBottomBar)
+        assertTrue(store.state.value.fluentFloatingBottomBar)
+
+        store.setFluentFloatingBottomBar(false)
+        assertFalse(store.state.value.fluentFloatingBottomBar)
+        assertTrue(store.state.value.floatingBottomBar)
+        val reloaded = FileAppSettingsStore(dir)
+        assertFalse(reloaded.state.value.fluentFloatingBottomBar)
+        assertTrue(reloaded.state.value.floatingBottomBar)
+        assertTrue(File(dir, APP_SETTINGS_FILE_NAME).readText().contains("\"fluentFloatingBottomBar\":false"))
+
+        reloaded.setFloatingBottomBar(false)
+        reloaded.setFluentFloatingBottomBar(true)
+        assertFalse(reloaded.state.value.floatingBottomBar)
+        assertTrue(reloaded.state.value.fluentFloatingBottomBar)
+        val final = FileAppSettingsStore(dir).state.value
+        assertFalse(final.floatingBottomBar)
+        assertTrue(final.fluentFloatingBottomBar)
+    }
+
+    @Test
+    fun customAccentHexesAreIndependentPerSkin() {
+        val dir = temp.newFolder("userdata-custom-accent-per-skin")
+        File(dir, APP_SETTINGS_FILE_NAME).writeText(
+            """{"schemaVersion":1,"m2CustomAccentHex":"bad","fluentCustomAccentHex":"also-bad"}""",
+        )
+        val store = FileAppSettingsStore(dir)
+        assertEquals(THEME_ACCENT_DEFAULT, store.state.value.customAccentHex)
+        assertEquals(THEME_ACCENT_DEFAULT, store.state.value.m2CustomAccentHex)
+        assertEquals(THEME_ACCENT_DEFAULT, store.state.value.fluentCustomAccentHex)
+
+        assertTrue(store.setCustomAccentHex("#abc123"))
+        assertTrue(store.setM2CustomAccentHex("#00a676"))
+        assertTrue(store.setFluentCustomAccentHex("#0f6cbd"))
+        assertEquals("#ABC123", store.state.value.customAccentHex)
+        assertEquals("#00A676", store.state.value.m2CustomAccentHex)
+        assertEquals("#0F6CBD", store.state.value.fluentCustomAccentHex)
+
+        assertFalse(store.setM2CustomAccentHex("pink"))
+        assertEquals("#00A676", store.state.value.m2CustomAccentHex)
+        assertEquals("#ABC123", store.state.value.customAccentHex)
+        assertEquals("#0F6CBD", store.state.value.fluentCustomAccentHex)
+
+        val reloaded = FileAppSettingsStore(dir).state.value
+        assertEquals("#ABC123", reloaded.customAccentHex)
+        assertEquals("#00A676", reloaded.m2CustomAccentHex)
+        assertEquals("#0F6CBD", reloaded.fluentCustomAccentHex)
+    }
+
+    @Test
     fun fluentThemeStyleAndColorSourceNormalizeAndPersist() {
         val dir = temp.newFolder("userdata-fluent-theme")
         File(dir, APP_SETTINGS_FILE_NAME).writeText("""{"schemaVersion":1}""")

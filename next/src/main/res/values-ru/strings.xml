@@ -743,7 +743,6 @@
     <string name="edit_date_day">День</string>
     <string name="theme_skin_fluent">Fluent</string>
     <string name="theme_color_fluent_title">Цвет бренда Fluent</string>
-    <string name="theme_color_fluent_desc">Действует только для стиля Fluent</string>
     <string name="fluent_preset_blue">Синий Fluent</string>
     <string name="fluent_preset_teal">Бирюзовый Fluent</string>
     <string name="fluent_preset_green">Зелёный Fluent</string>

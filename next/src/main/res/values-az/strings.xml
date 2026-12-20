@@ -716,7 +716,6 @@
     <string name="edit_date_day">Gün</string>
     <string name="theme_skin_fluent">Fluent</string>
     <string name="theme_color_fluent_title">Fluent brend rəngi</string>
-    <string name="theme_color_fluent_desc">Yalnız Fluent üslubunda tətbiq olunur</string>
     <string name="fluent_preset_blue">Fluent mavisi</string>
     <string name="fluent_preset_teal">Fluent firuzəyi</string>
     <string name="fluent_preset_green">Fluent yaşılı</string>

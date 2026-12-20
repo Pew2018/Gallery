@@ -716,7 +716,6 @@
     <string name="edit_date_day">Ngày</string>
     <string name="theme_skin_fluent">Fluent</string>
     <string name="theme_color_fluent_title">Màu thương hiệu Fluent</string>
-    <string name="theme_color_fluent_desc">Chỉ áp dụng cho phong cách Fluent</string>
     <string name="fluent_preset_blue">Xanh dương Fluent</string>
     <string name="fluent_preset_teal">Xanh mòng két Fluent</string>
     <string name="fluent_preset_green">Xanh lá Fluent</string>

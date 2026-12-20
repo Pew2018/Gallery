@@ -253,6 +253,7 @@ class SettingsActivity : FragmentActivity() {
                             mediaBackground = appSettings.resolvedMediaBackground(),
                             showScanBar = appSettings.showScanBar,
                             floatingBottomBar = appSettings.floatingBottomBar,
+                            fluentFloatingBottomBar = appSettings.fluentFloatingBottomBar,
                             viewerPrefs = loadedViewerPrefs,
                             preview = importPreview,
                             message = settingsMessage,
@@ -292,6 +293,9 @@ class SettingsActivity : FragmentActivity() {
                             },
                             onFloatingBottomBar = { enabled ->
                                 runtime.appSettingsStore.setFloatingBottomBar(enabled)
+                            },
+                            onFluentFloatingBottomBar = { enabled ->
+                                runtime.appSettingsStore.setFluentFloatingBottomBar(enabled)
                             },
                             onViewerPrefs = { next ->
                                 lifecycleScope.launch { runtime.viewerPreferences.update { next } }

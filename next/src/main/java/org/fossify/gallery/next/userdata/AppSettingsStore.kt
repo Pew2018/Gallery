@@ -92,7 +92,10 @@ data class AppSettingsFile(
     /** Fluent color source (8 curated presets or custom HEX); never shared with M3E/M2. */
     val fluentThemeColorSource: String = FluentThemeColorUtils.DEFAULT_SOURCE,
     val themePaletteStyle: String = ThemeColorUtils.DEFAULT_STYLE,
+    /** M3E custom HEX; each skin keeps its own custom accent. */
     val customAccentHex: String = THEME_ACCENT_DEFAULT,
+    val m2CustomAccentHex: String = THEME_ACCENT_DEFAULT,
+    val fluentCustomAccentHex: String = THEME_ACCENT_DEFAULT,
     /** Missing in files written before the M2 skin existed; those stay on M3E. */
     val themeStyle: String = THEME_STYLE_M3E,
     val diagnosticsEnabled: Boolean = true,
@@ -106,6 +109,8 @@ data class AppSettingsFile(
      * Material 3 bottom NavigationBar docked to the window edge. M2 ignores it.
      */
     val floatingBottomBar: Boolean = true,
+    /** Fluent bottom bar style, independent from M3E's [floatingBottomBar]. */
+    val fluentFloatingBottomBar: Boolean = true,
     /**
      * [MEDIA_BACKGROUND_UNSET] until the user (or the legacy viewer key) chooses a
      * matte; the viewer resolves it to follow-theme meanwhile.
@@ -151,10 +156,13 @@ fun AppSettingsFile.normalized(): AppSettingsFile = copy(
     themePaletteStyle = themePaletteStyle.takeIf(ThemeColorUtils::isValidPaletteStyle)
         ?: ThemeColorUtils.DEFAULT_STYLE,
     customAccentHex = ThemeColorUtils.normalizeAccentHex(customAccentHex) ?: THEME_ACCENT_DEFAULT,
+    m2CustomAccentHex = ThemeColorUtils.normalizeAccentHex(m2CustomAccentHex) ?: THEME_ACCENT_DEFAULT,
+    fluentCustomAccentHex = ThemeColorUtils.normalizeAccentHex(fluentCustomAccentHex) ?: THEME_ACCENT_DEFAULT,
     themeStyle = if (themeStyle in THEME_STYLES) themeStyle else THEME_STYLE_M3E,
     diagnosticsEnabled = diagnosticsEnabled,
     showScanBar = showScanBar,
     floatingBottomBar = floatingBottomBar,
+    fluentFloatingBottomBar = fluentFloatingBottomBar,
     mediaBackground = if (mediaBackground.isBlank()) {
         MEDIA_BACKGROUND_UNSET
     } else {
@@ -205,6 +213,18 @@ class FileAppSettingsStore(
         return true
     }
 
+    fun setM2CustomAccentHex(hex: String): Boolean {
+        val normalized = ThemeColorUtils.normalizeAccentHex(hex) ?: return false
+        update { it.copy(m2CustomAccentHex = normalized) }
+        return true
+    }
+
+    fun setFluentCustomAccentHex(hex: String): Boolean {
+        val normalized = ThemeColorUtils.normalizeAccentHex(hex) ?: return false
+        update { it.copy(fluentCustomAccentHex = normalized) }
+        return true
+    }
+
     fun setDateFormat(style: DateFormatStyle) {
         val stored = when (style) {
             DateFormatStyle.System -> DATE_FORMAT_SYSTEM
@@ -225,6 +245,10 @@ class FileAppSettingsStore(
 
     fun setFloatingBottomBar(enabled: Boolean) {
         update { it.copy(floatingBottomBar = enabled) }
+    }
+
+    fun setFluentFloatingBottomBar(enabled: Boolean) {
+        update { it.copy(fluentFloatingBottomBar = enabled) }
     }
 
     fun setMediaBackground(mode: MediaBackgroundMode) {

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.fossify.gallery.next.ui.buildFluentTypography
 import org.fossify.gallery.next.userdata.FileAppSettingsStore
+import org.fossify.gallery.next.userdata.THEME_ACCENT_DEFAULT
 import org.fossify.gallery.next.userdata.THEME_STYLE_FLUENT
 import org.fossify.gallery.next.userdata.THEME_STYLE_M2
 import org.fossify.gallery.next.userdata.THEME_STYLE_M3E
@@ -184,8 +185,14 @@ object ThemeManager {
     private val _paletteStyleId = MutableStateFlow(ThemeColorUtils.DEFAULT_STYLE)
     val paletteStyleId: StateFlow<String> = _paletteStyleId.asStateFlow()
 
-    private val _customAccentHex = MutableStateFlow("#D97197")
+    private val _customAccentHex = MutableStateFlow(THEME_ACCENT_DEFAULT)
     val customAccentHex: StateFlow<String> = _customAccentHex.asStateFlow()
+
+    private val _m2CustomAccentHex = MutableStateFlow(THEME_ACCENT_DEFAULT)
+    val m2CustomAccentHex: StateFlow<String> = _m2CustomAccentHex.asStateFlow()
+
+    private val _fluentCustomAccentHex = MutableStateFlow(THEME_ACCENT_DEFAULT)
+    val fluentCustomAccentHex: StateFlow<String> = _fluentCustomAccentHex.asStateFlow()
 
     private val _themeStyle = MutableStateFlow(THEME_STYLE_M3E)
     val themeStyle: StateFlow<String> = _themeStyle.asStateFlow()
@@ -230,10 +237,26 @@ object ThemeManager {
         setColorSource(if (enabled) COLOR_SOURCE_MONET else ThemeColorUtils.DEFAULT_SOURCE)
     }
 
-    fun setCustomAccentHex(value: String): Boolean {
+    fun setCustomAccentHex(value: String): Boolean =
+        setCustomAccentHex(ThemeStyle.Material3Expressive, value)
+
+    /** Updates the custom HEX of one skin without touching the other two. */
+    fun setCustomAccentHex(style: ThemeStyle, value: String): Boolean {
         val normalized = ThemeColorUtils.normalizeAccentHex(value) ?: return false
-        store?.setCustomAccentHex(normalized)
-        _customAccentHex.value = normalized
+        when (style) {
+            ThemeStyle.Material3Expressive -> {
+                store?.setCustomAccentHex(normalized)
+                _customAccentHex.value = normalized
+            }
+            ThemeStyle.Material2 -> {
+                store?.setM2CustomAccentHex(normalized)
+                _m2CustomAccentHex.value = normalized
+            }
+            ThemeStyle.Fluent -> {
+                store?.setFluentCustomAccentHex(normalized)
+                _fluentCustomAccentHex.value = normalized
+            }
+        }
         return true
     }
 
@@ -256,6 +279,8 @@ object ThemeManager {
         _dynamicColorEnabled.value = settings.themeColorSource == COLOR_SOURCE_MONET
         _paletteStyleId.value = settings.themePaletteStyle
         _customAccentHex.value = settings.customAccentHex
+        _m2CustomAccentHex.value = settings.m2CustomAccentHex
+        _fluentCustomAccentHex.value = settings.fluentCustomAccentHex
         _themeStyle.value = settings.themeStyle
     }
 }

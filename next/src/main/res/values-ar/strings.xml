@@ -761,7 +761,6 @@
     <string name="edit_date_day">يوم</string>
     <string name="theme_skin_fluent">Fluent</string>
     <string name="theme_color_fluent_title">لون هوية Fluent</string>
-    <string name="theme_color_fluent_desc">يُطبَّق على نمط Fluent فقط</string>
     <string name="fluent_preset_blue">أزرق Fluent</string>
     <string name="fluent_preset_teal">تركوازي Fluent</string>
     <string name="fluent_preset_green">أخضر Fluent</string>

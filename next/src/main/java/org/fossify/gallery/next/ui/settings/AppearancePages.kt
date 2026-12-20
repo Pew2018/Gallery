@@ -93,11 +93,13 @@ fun AppearanceSettingsPage(
     mediaBackground: MediaBackgroundMode,
     showScanBar: Boolean,
     floatingBottomBar: Boolean,
+    fluentFloatingBottomBar: Boolean,
     onLanguage: (AppLanguage) -> Unit,
     onDateFormat: (DateFormatStyle) -> Unit,
     onMediaBackground: (MediaBackgroundMode) -> Unit,
     onShowScanBar: (Boolean) -> Unit,
     onFloatingBottomBar: (Boolean) -> Unit,
+    onFluentFloatingBottomBar: (Boolean) -> Unit,
     onOpenColors: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -233,15 +235,25 @@ fun AppearanceSettingsPage(
                     checked = showScanBar,
                     onCheckedChange = onShowScanBar,
                 )
-                // Floating capsule vs docked bar applies to M3E and Fluent; M2 always pins its bar.
+                // Floating capsule vs docked bar applies to M3E and Fluent independently; M2
+                // always pins its bar.
                 if (themeStyle != THEME_STYLE_M2) {
                     SettingsDivider()
-                    SettingsSwitchItem(
-                        title = stringResource(R.string.settings_floating_bottom_bar),
-                        summary = stringResource(R.string.settings_floating_bottom_bar_summary),
-                        checked = floatingBottomBar,
-                        onCheckedChange = onFloatingBottomBar,
-                    )
+                    if (themeStyle == THEME_STYLE_FLUENT) {
+                        SettingsSwitchItem(
+                            title = stringResource(R.string.settings_floating_bottom_bar),
+                            summary = stringResource(R.string.settings_floating_bottom_bar_summary),
+                            checked = fluentFloatingBottomBar,
+                            onCheckedChange = onFluentFloatingBottomBar,
+                        )
+                    } else {
+                        SettingsSwitchItem(
+                            title = stringResource(R.string.settings_floating_bottom_bar),
+                            summary = stringResource(R.string.settings_floating_bottom_bar_summary),
+                            checked = floatingBottomBar,
+                            onCheckedChange = onFloatingBottomBar,
+                        )
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
             }
@@ -452,7 +464,9 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
     val m3eSource by ThemeManager.colorSource.collectAsStateWithLifecycle()
     val m2Source by ThemeManager.m2ColorSource.collectAsStateWithLifecycle()
     val fluentSource by ThemeManager.fluentColorSource.collectAsStateWithLifecycle()
-    val customAccentHex by ThemeManager.customAccentHex.collectAsStateWithLifecycle()
+    val m3eCustomAccentHex by ThemeManager.customAccentHex.collectAsStateWithLifecycle()
+    val m2CustomAccentHex by ThemeManager.m2CustomAccentHex.collectAsStateWithLifecycle()
+    val fluentCustomAccentHex by ThemeManager.fluentCustomAccentHex.collectAsStateWithLifecycle()
     val paletteStyleId by ThemeManager.paletteStyleId.collectAsStateWithLifecycle()
     val themeStyle by ThemeManager.themeStyle.collectAsStateWithLifecycle()
     val style = ThemeColorUtils.paletteStyleFor(paletteStyleId)
@@ -464,6 +478,17 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
         material2 -> m2Source
         fluent -> fluentSource
         else -> m3eSource
+    }
+    // Each skin keeps its own custom HEX so editing one never changes the others.
+    val customAccentHex = when {
+        material2 -> m2CustomAccentHex
+        fluent -> fluentCustomAccentHex
+        else -> m3eCustomAccentHex
+    }
+    val activeStyle = when {
+        material2 -> ThemeStyle.Material2
+        fluent -> ThemeStyle.Fluent
+        else -> ThemeStyle.Material3Expressive
     }
     val onSelectSource: (String) -> Unit = when {
         material2 -> { { ThemeManager.setM2ColorSource(it) } }
@@ -529,15 +554,7 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
             }
         } else if (fluent) {
             item(key = "fluent-heading") {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    ThemeSectionHeading(stringResource(R.string.theme_color_fluent_title))
-                    Text(
-                        text = stringResource(R.string.theme_color_fluent_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                    )
-                }
+                ThemeSectionHeading(stringResource(R.string.theme_color_fluent_title))
             }
             item(key = "fluent-grid") {
                 FluentThemePresetGrid(
@@ -628,7 +645,7 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
                             title = stringResource(R.string.title_custom_accent_hex),
                             value = customAccentHex,
                             onValueChanged = { value ->
-                                accentError = !ThemeManager.setCustomAccentHex(value)
+                                accentError = !ThemeManager.setCustomAccentHex(activeStyle, value)
                             },
                         )
                         if (accentError) {
@@ -758,7 +775,7 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
                                     title = stringResource(R.string.title_custom_accent_hex),
                                     value = customAccentHex,
                                     onValueChanged = { value ->
-                                        accentError = !ThemeManager.setCustomAccentHex(value)
+                                        accentError = !ThemeManager.setCustomAccentHex(activeStyle, value)
                                     },
                                 )
                             }
@@ -767,7 +784,7 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
                                 title = stringResource(R.string.title_custom_accent_hex),
                                 value = customAccentHex,
                                 onValueChanged = { value ->
-                                    accentError = !ThemeManager.setCustomAccentHex(value)
+                                    accentError = !ThemeManager.setCustomAccentHex(activeStyle, value)
                                 },
                             )
                         }

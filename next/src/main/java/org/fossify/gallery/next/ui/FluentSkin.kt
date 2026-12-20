@@ -71,6 +71,8 @@ internal object FluentTokens {
     val SnackbarMargin = 12.dp
     /** Fluent top bar content band height and bottom-sheet top corners/handle. */
     val TopBarHeight = 56.dp
+    /** Start inset of the Fluent AppBar title from the screen edge (default token is 8–12dp). */
+    val TopBarTextStart = 16.dp
     /** Floating capsule shadow elevation. */
     val FloatingBarElevation = 6.dp
     val SheetCorner = 8.dp
@@ -82,7 +84,7 @@ internal object FluentTokens {
 @Composable
 internal fun rememberFluentThemePalette(darkTheme: Boolean): FluentThemePalette {
     val colorSource by ThemeManager.fluentColorSource.collectAsState()
-    val customAccentHex by ThemeManager.customAccentHex.collectAsState()
+    val customAccentHex by ThemeManager.fluentCustomAccentHex.collectAsState()
     val customAccentArgb = ThemeColorUtils.parseAccentHex(customAccentHex)
     return remember(colorSource, customAccentArgb, darkTheme) {
         buildFluentThemePaletteForSource(colorSource, customAccentArgb, darkTheme)

@@ -430,11 +430,13 @@ class UserTransferTest {
         val off = encodeAppearanceTransfer(AppSettingsFile(floatingBottomBar = false))
         val decoded = decodeAppearanceTransfer(off)
         assertFalse(decoded.floatingBottomBar)
+        assertTrue(decoded.fluentFloatingBottomBar)
         val applied = appearanceToAppSettings(
             decoded,
             AppSettingsFile(floatingBottomBar = true),
         )
         assertFalse(applied.floatingBottomBar)
+        assertTrue(applied.fluentFloatingBottomBar)
 
         val legacy = off.toString(Charsets.UTF_8).replace(",\"floatingBottomBar\":false", "")
         assertFalse(legacy.contains("floatingBottomBar"))
@@ -443,6 +445,71 @@ class UserTransferTest {
             AppSettingsFile(floatingBottomBar = false),
         )
         assertTrue(restored.floatingBottomBar)
+        assertTrue(restored.fluentFloatingBottomBar)
+    }
+
+    @Test
+    fun fluentFloatingBottomBarExportsAndRestoresIndependently() {
+        val bytes = encodeAppearanceTransfer(
+            AppSettingsFile(
+                floatingBottomBar = true,
+                fluentFloatingBottomBar = false,
+            ),
+        )
+        val text = bytes.toString(Charsets.UTF_8)
+        assertTrue(text.contains("\"floatingBottomBar\":true"))
+        assertTrue(text.contains("\"fluentFloatingBottomBar\":false"))
+        val decoded = decodeAppearanceTransfer(bytes)
+        assertTrue(decoded.floatingBottomBar)
+        assertFalse(decoded.fluentFloatingBottomBar)
+        val applied = appearanceToAppSettings(decoded, AppSettingsFile())
+        assertTrue(applied.floatingBottomBar)
+        assertFalse(applied.fluentFloatingBottomBar)
+
+        val legacy = text.replace(",\"fluentFloatingBottomBar\":false", "")
+        assertFalse(legacy.contains("fluentFloatingBottomBar"))
+        assertTrue(decodeAppearanceTransfer(legacy.toByteArray()).fluentFloatingBottomBar)
+    }
+
+    @Test
+    fun customAccentHexRoundTripsPerSkinAndOldBackupsUseDefaults() {
+        val bytes = encodeAppearanceTransfer(
+            AppSettingsFile(
+                customAccentHex = "#AA1122",
+                m2CustomAccentHex = "#22BB33",
+                fluentCustomAccentHex = "#0F6CBD",
+            ),
+        )
+        val decoded = decodeAppearanceTransfer(bytes)
+        assertEquals("#AA1122", decoded.customAccentHex)
+        assertEquals("#22BB33", decoded.m2CustomAccentHex)
+        assertEquals("#0F6CBD", decoded.fluentCustomAccentHex)
+        val applied = appearanceToAppSettings(decoded, AppSettingsFile())
+        assertEquals("#AA1122", applied.customAccentHex)
+        assertEquals("#22BB33", applied.m2CustomAccentHex)
+        assertEquals("#0F6CBD", applied.fluentCustomAccentHex)
+
+        val legacy = bytes.toString(Charsets.UTF_8)
+            .replace(",\"m2CustomAccentHex\":\"#22BB33\"", "")
+            .replace(",\"fluentCustomAccentHex\":\"#0F6CBD\"", "")
+        assertFalse(legacy.contains("m2CustomAccentHex"))
+        assertFalse(legacy.contains("fluentCustomAccentHex"))
+        val restored = decodeAppearanceTransfer(legacy.toByteArray())
+        assertEquals(org.fossify.gallery.next.userdata.THEME_ACCENT_DEFAULT, restored.m2CustomAccentHex)
+        assertEquals(org.fossify.gallery.next.userdata.THEME_ACCENT_DEFAULT, restored.fluentCustomAccentHex)
+        assertEquals("#AA1122", restored.customAccentHex)
+
+        listOf(
+            "\"m2CustomAccentHex\":\"#22BB33\"" to "\"m2CustomAccentHex\":\"nope\"",
+            "\"fluentCustomAccentHex\":\"#0F6CBD\"" to "\"fluentCustomAccentHex\":\"nope\"",
+        ).forEach { (from, to) ->
+            val corrupt = bytes.toString(Charsets.UTF_8).replace(from, to)
+            try {
+                decodeAppearanceTransfer(corrupt.toByteArray())
+                throw AssertionError("invalid per-skin accent must be rejected: $to")
+            } catch (_: BackupCorruptException) {
+            }
+        }
     }
 
     @Test
