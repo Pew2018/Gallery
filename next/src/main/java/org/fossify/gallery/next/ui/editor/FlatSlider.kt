@@ -64,14 +64,33 @@ fun FlatSlider(
             if (sliderState.value != value) {
                 sliderState.value = value
             }
-            M3Slider(
-                state = sliderState,
-                onValueChange = { next ->
-                    sliderState.value = next
-                    onValueChange(next)
-                },
-                modifier = Modifier.weight(1f),
-            )
+            val sliderModifier = Modifier.weight(1f)
+            if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+                // Fluent has no Slider: keep M3 Slider painted with bridged Fluent tokens.
+                val scheme = MaterialTheme.colorScheme
+                M3Slider(
+                    state = sliderState,
+                    onValueChange = { next ->
+                        sliderState.value = next
+                        onValueChange(next)
+                    },
+                    modifier = sliderModifier,
+                    colors = androidx.compose.material3.SliderDefaults.colors(
+                        thumbColor = scheme.primary,
+                        activeTrackColor = scheme.primary,
+                        inactiveTrackColor = scheme.surfaceContainerHighest,
+                    ),
+                )
+            } else {
+                M3Slider(
+                    state = sliderState,
+                    onValueChange = { next ->
+                        sliderState.value = next
+                        onValueChange(next)
+                    },
+                    modifier = sliderModifier,
+                )
+            }
             sliderState.value
         }
         Text(

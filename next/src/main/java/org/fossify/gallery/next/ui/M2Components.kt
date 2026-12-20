@@ -295,6 +295,19 @@ fun AppSheetTitle(
         }
         return
     }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        Text(
+            text = text,
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp, bottom = 4.dp),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+        )
+        return
+    }
     Text(
         text = text,
         modifier = modifier,
@@ -335,6 +348,10 @@ fun M2SheetHeader(title: String) {
 /** 1dp 12% divider used inside M2 sheets. */
 @Composable
 fun M2SheetDivider(modifier: Modifier = Modifier) {
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        FluentDivider(modifier = modifier)
+        return
+    }
     Box(
         modifier = modifier
             .padding(vertical = 8.dp)

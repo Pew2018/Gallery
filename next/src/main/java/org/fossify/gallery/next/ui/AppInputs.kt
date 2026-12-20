@@ -1,12 +1,19 @@
 package org.fossify.gallery.next.ui
 
+import androidx.compose.ui.res.stringResource
+import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -15,6 +22,14 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.MaterialTheme as M2MaterialTheme
 import androidx.compose.material.TopAppBar as M2TopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -24,6 +39,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField as M3OutlinedTextField
 import androidx.compose.material3.TopAppBar as M3TopAppBar
 import androidx.compose.material3.TopAppBarDefaults as M3TopAppBarDefaults
+import com.microsoft.fluentui.theme.token.FluentStyle
+import com.microsoft.fluentui.theme.token.controlTokens.AppBarSize
+import com.microsoft.fluentui.tokenized.AppBar as FluentAppBar
 import com.microsoft.fluentui.tokenized.controls.TextField as FluentTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -34,6 +52,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -266,6 +286,75 @@ fun AppOutlinedTextField(
 }
 
 /**
+ * Fluent search bar: Fluent token surface, 4dp corner, 1dp stroke and Fluent icon actions,
+ * driven by the caller's [TextFieldState] so clearing/focus stay controlled like the other skins.
+ */
+@Composable
+internal fun AppSearchField(
+    textFieldState: TextFieldState,
+    hint: String,
+    onBack: () -> Unit,
+    onSearch: () -> Unit,
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val roles = LocalFluentRoles.current
+    val shape = RoundedCornerShape(FluentTokens.Corner)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(scheme.surfaceContainerLowest)
+            .border(1.dp, scheme.outlineVariant, shape)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppIconButton(onClick = onBack) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(org.fossify.gallery.next.R.string.search_back),
+            )
+        }
+        BasicTextField(
+            state = textFieldState,
+            modifier = (if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .weight(1f)
+                .padding(horizontal = 4.dp),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface),
+            keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+            onKeyboardAction = KeyboardActionHandler {
+                onSearch()
+            },
+            lineLimits = TextFieldLineLimits.SingleLine,
+            cursorBrush = SolidColor(roles.accentText),
+            decorator = TextFieldDecorator { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (textFieldState.text.isEmpty()) {
+                        Text(
+                            text = hint,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    }
+                    inner()
+                }
+            },
+        )
+        if (textFieldState.text.isNotEmpty()) {
+            AppIconButton(onClick = { textFieldState.clearText() }) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = stringResource(org.fossify.gallery.next.R.string.search_clear),
+                )
+            }
+        }
+    }
+}
+
+/**
  * Top-bar window insets for a page. M3E keeps its existing insets (the home scaffold owns
  * the status bar padding); M2 top bars paint their own status-bar strip, so home pages pass
  * status-bar insets to the bar instead.
@@ -295,7 +384,84 @@ fun AppTopBar(
     actions: @Composable RowScope.() -> Unit = {},
     windowInsets: WindowInsets = M3TopAppBarDefaults.windowInsets,
     containerColor: Color = MaterialTheme.colorScheme.surface,
+    /** Fluent: plain-text title/subtitle for Fluent AppBar (which cannot take composable slots). */
+    fluentTitle: String? = null,
+    fluentSubtitle: String? = null,
 ) {
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        val roles = LocalFluentRoles.current
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .background(roles.topBar),
+        ) {
+            // Fluent AppBar has no windowInsets parameter; paint the status-bar strip first.
+            Spacer(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsTopHeight(WindowInsets.statusBars)
+                    .background(roles.statusBar),
+            )
+            if (fluentTitle != null) {
+                FluentAppBar(
+                    title = fluentTitle,
+                    subTitle = fluentSubtitle,
+                    appBarSize = AppBarSize.Medium,
+                    style = FluentStyle.Neutral,
+                    logo = navigationIcon?.let { icon ->
+                        {
+                            CompositionLocalProvider(
+                                LocalContentColor provides roles.onTopBar,
+                                LocalFluentTopBarContentColor provides roles.onTopBar,
+                            ) {
+                                Box(modifier = Modifier.padding(start = 8.dp)) { icon() }
+                            }
+                        }
+                    },
+                    rightAccessoryView = {
+                        CompositionLocalProvider(
+                            LocalContentColor provides roles.onTopBar,
+                            LocalFluentTopBarContentColor provides roles.onTopBar,
+                        ) {
+                            actions()
+                        }
+                    },
+                )
+            } else {
+                // Callers whose title is not plain text (view toggle, live search field) keep
+                // their composable slots in a Fluent-token bar.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(FluentTokens.TopBarHeight)
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides roles.onTopBar,
+                        LocalFluentTopBarContentColor provides roles.onTopBar,
+                    ) {
+                        navigationIcon?.invoke()
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 4.dp),
+                        ) {
+                            title()
+                        }
+                        actions()
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(roles.divider),
+                )
+            }
+        }
+        return
+    }
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
         val roles = LocalM2Roles.current
         Column(

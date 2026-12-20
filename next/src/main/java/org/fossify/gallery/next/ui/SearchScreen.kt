@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -487,7 +488,22 @@ fun SearchScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
     ) {
-        if (LocalThemeStyle.current == ThemeStyle.Material2) {
+        if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+            AppSearchField(
+                textFieldState = textFieldState,
+                hint = stringResource(R.string.search_global_hint),
+                onBack = onClose,
+                onSearch = {
+                    recordCurrent()
+                    keyboard?.hide()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .heightIn(min = 40.dp),
+                focusRequester = focusRequester,
+            )
+        } else if (LocalThemeStyle.current == ThemeStyle.Material2) {
             val m2 = M2MaterialTheme.colors
             M2Surface(
                 modifier = Modifier

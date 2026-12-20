@@ -354,7 +354,10 @@ fun ImageEditorScreen(
         onBitmapReady(bitmapReady)
         onLoadFailed(model.loadFailed)
     }
-    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+    val editorStyle = LocalThemeStyle.current
+    val material2 = editorStyle == ThemeStyle.Material2
+    val fluent = editorStyle == ThemeStyle.Fluent
+    val usesTopBar = material2 || fluent
     val m2StatusBar = LocalM2Roles.current.statusBar
     Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
@@ -363,16 +366,17 @@ fun ImageEditorScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .then(
-                    if (material2) {
+                    if (usesTopBar) {
                         Modifier
                     } else {
                         Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     },
                 ),
         ) {
-            if (material2) {
+            if (usesTopBar) {
                 AppTopBar(
                     windowInsets = WindowInsets(0, 0, 0, 0),
+                    fluentTitle = stringResource(R.string.edit_title),
                     title = {
                         Text(
                             text = stringResource(R.string.edit_title),
@@ -397,7 +401,7 @@ fun ImageEditorScreen(
                 )
             }
             Column(
-                modifier = if (material2) {
+                modifier = if (usesTopBar) {
                     Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -406,7 +410,7 @@ fun ImageEditorScreen(
                     Modifier.fillMaxSize()
                 },
             ) {
-            if (!material2) {
+            if (!usesTopBar) {
             // D063: the caption that used to sit here explained a promise ("saving keeps the
             // capture info, pixels are already upright") the user cannot act on. It cost a
             // line of canvas on every visit, so it is gone; the promise is now said once, when

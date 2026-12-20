@@ -320,19 +320,22 @@ internal fun M2LayerLocals(content: @Composable () -> Unit) {
 
 @Composable
 internal fun appSheetShape(): Shape {
-    return if (LocalThemeStyle.current == ThemeStyle.Material2) {
-        RoundedCornerShape(topStart = M2Tokens.Corner, topEnd = M2Tokens.Corner)
-    } else {
-        BottomSheetDefaults.ExpandedShape
+    return when (LocalThemeStyle.current) {
+        ThemeStyle.Material2 -> RoundedCornerShape(topStart = M2Tokens.Corner, topEnd = M2Tokens.Corner)
+        ThemeStyle.Fluent -> RoundedCornerShape(
+            topStart = FluentTokens.SheetCorner,
+            topEnd = FluentTokens.SheetCorner,
+        )
+        else -> BottomSheetDefaults.ExpandedShape
     }
 }
 
 @Composable
 internal fun appSheetDragHandle(): (@Composable () -> Unit)? {
-    return if (LocalThemeStyle.current == ThemeStyle.Material2) {
-        null
-    } else {
-        { BottomSheetDefaults.DragHandle() }
+    return when (LocalThemeStyle.current) {
+        ThemeStyle.Material2 -> null
+        ThemeStyle.Fluent -> { { FluentSheetHandle() } }
+        else -> { { BottomSheetDefaults.DragHandle() } }
     }
 }
 
@@ -340,9 +343,9 @@ internal fun appSheetDragHandle(): (@Composable () -> Unit)? {
 internal fun appSheetContainerColor(
     m3Default: Color = BottomSheetDefaults.ContainerColor,
 ): Color {
-    return if (LocalThemeStyle.current == ThemeStyle.Material2) {
-        M2MaterialTheme.colors.surface
-    } else {
-        m3Default
+    return when (LocalThemeStyle.current) {
+        ThemeStyle.Material2 -> M2MaterialTheme.colors.surface
+        ThemeStyle.Fluent -> LocalFluentRoles.current.sheet
+        else -> m3Default
     }
 }

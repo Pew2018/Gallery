@@ -230,7 +230,7 @@ fun AppearanceSettingsPage(
                     checked = showScanBar,
                     onCheckedChange = onShowScanBar,
                 )
-                // Floating pill vs docked NavigationBar only applies to the M3E skin.
+                // Floating capsule vs docked bar applies to M3E and Fluent; M2 always pins its bar.
                 if (themeStyle != THEME_STYLE_M2) {
                     SettingsDivider()
                     SettingsSwitchItem(

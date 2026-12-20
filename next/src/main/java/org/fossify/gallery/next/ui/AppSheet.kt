@@ -66,6 +66,22 @@ fun AppModalBottomSheet(
         )
         return
     }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        // Fluent has no modal bottom sheet (its BottomSheet is an in-page overlay): keep the
+        // M3 ModalBottomSheet host (back, IME, insets, predictive back) and only paint Fluent
+        // tokens: Background2 surface, 8dp top corners, Stroke2 handle and 40% scrim.
+        ModalBottomSheet(
+            onDismissRequest = onDismissRequest,
+            modifier = modifier,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded),
+            shape = shape,
+            containerColor = containerColor,
+            scrimColor = LocalFluentRoles.current.scrim,
+            dragHandle = dragHandle,
+            content = content,
+        )
+        return
+    }
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = modifier,

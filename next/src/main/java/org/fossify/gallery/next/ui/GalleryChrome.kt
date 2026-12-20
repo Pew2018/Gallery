@@ -10,6 +10,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Photo
@@ -41,6 +43,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
@@ -53,7 +56,11 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.compositionLocalOf
@@ -69,6 +76,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -77,6 +85,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.microsoft.fluentui.tokenized.navigation.TabBar as FluentTabBar
+import com.microsoft.fluentui.tokenized.navigation.TabData as FluentTabData
 import kotlinx.coroutines.delay
 import org.fossify.gallery.next.R
 import org.fossify.gallery.next.browse.HomeNavSlot
@@ -98,17 +108,17 @@ val LocalFloatingBottomBar = compositionLocalOf { true }
 internal enum class BottomBarPlacement { Overlay, InFlow }
 
 /**
- * M2 ignores the floating setting and always pins a bottom navigation; M3E floats by default
- * and docks when the user turns the pill off. Both the bar and the destination shell read this
- * one decision so pages never have to ask which skin is active.
+ * M2 ignores the floating setting and always pins a bottom navigation; M3E and Fluent float
+ * by default and dock when the user turns the floating bar off. Both the bar and the
+ * destination shell read this one decision so pages never have to ask which skin is active.
  */
 internal fun galleryBottomBarPlacement(
     style: ThemeStyle,
     floatingBottomBar: Boolean,
-): BottomBarPlacement = if (style != ThemeStyle.Material2 && floatingBottomBar) {
-    BottomBarPlacement.Overlay
-} else {
-    BottomBarPlacement.InFlow
+): BottomBarPlacement = when (style) {
+    ThemeStyle.Material2 -> BottomBarPlacement.InFlow
+    ThemeStyle.Material3Expressive, ThemeStyle.Fluent ->
+        if (floatingBottomBar) BottomBarPlacement.Overlay else BottomBarPlacement.InFlow
 }
 
 @Composable
@@ -140,6 +150,26 @@ fun ToolIconButton(
                     contentDescription = description,
                     tint = iconColor,
                 )
+            }
+        } else if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+            val topBarColor = LocalFluentTopBarContentColor.current
+            val baseColor = tint ?: topBarColor ?: LocalContentColor.current
+            CompositionLocalProvider(LocalContentColor provides baseColor) {
+                FluentIconAction(
+                    onClick = onClick,
+                    enabled = enabled,
+                    size = if (topBarColor != null) {
+                        FluentTokens.IconActionCompact
+                    } else {
+                        FluentTokens.TouchTarget
+                    },
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = description,
+                        tint = LocalContentColor.current,
+                    )
+                }
             }
         } else {
             IconButton(onClick = onClick, modifier = Modifier.size(40.dp), enabled = enabled) {
@@ -237,14 +267,21 @@ fun GalleryBottomBar(
     val style = LocalThemeStyle.current
     when (galleryBottomBarPlacement(style, LocalFloatingBottomBar.current)) {
         BottomBarPlacement.InFlow -> {
-            if (style == ThemeStyle.Material2) {
-                GalleryBottomBarM2(slots, selected, searchSelected, onSelect, onSearch)
-            } else {
-                GalleryBottomBarM3Docked(slots, selected, searchSelected, onSelect, onSearch)
+            when (style) {
+                ThemeStyle.Material2 ->
+                    GalleryBottomBarM2(slots, selected, searchSelected, onSelect, onSearch)
+                ThemeStyle.Fluent ->
+                    GalleryBottomBarFluentDocked(slots, selected, searchSelected, onSelect, onSearch)
+                ThemeStyle.Material3Expressive ->
+                    GalleryBottomBarM3Docked(slots, selected, searchSelected, onSelect, onSearch)
             }
             return
         }
         BottomBarPlacement.Overlay -> Unit
+    }
+    if (style == ThemeStyle.Fluent) {
+        GalleryBottomBarFluentFloating(slots, selected, searchSelected, onSelect, onSearch)
+        return
     }
     val scheme = MaterialTheme.colorScheme
     val barColor = scheme.surfaceContainerHighest
@@ -315,6 +352,164 @@ fun GalleryBottomBar(
                                 )
                             },
                             label = null,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One tab in the Fluent navigation bars: a saved slot or the trailing search entry. */
+internal data class FluentNavTab(
+    val slot: HomeNavSlot?,
+    val title: String,
+    val selected: Boolean,
+    val isSearch: Boolean,
+)
+
+/**
+ * Tab list for the Fluent bottom bars: every saved slot in order plus search last. Docked
+ * Fluent bars always show every label (the M3E wide-pane label rule does not apply).
+ */
+internal fun fluentNavTabs(
+    slots: List<HomeNavSlot>,
+    labels: List<String>,
+    searchLabel: String,
+    selected: HomeNavSlot?,
+    searchSelected: Boolean,
+): List<FluentNavTab> {
+    require(labels.size == slots.size) { "labels" }
+    return slots.zip(labels).map { (slot, label) ->
+        FluentNavTab(slot = slot, title = label, selected = slot == selected, isSearch = false)
+    } + FluentNavTab(
+        slot = null,
+        title = searchLabel,
+        selected = searchSelected,
+        isSearch = true,
+    )
+}
+
+/** Selected tab index for Fluent TabBar; -1 when neither a slot nor search is active. */
+internal fun fluentBottomBarSelectedIndex(tabs: List<FluentNavTab>): Int =
+    tabs.indexOfFirst { it.selected }
+
+/**
+ * Fluent docked bottom bar: Fluent's own [FluentTabBar] across the full width with a top
+ * hairline and labels for every slot plus search, above the navigation-bar inset.
+ */
+@Composable
+private fun GalleryBottomBarFluentDocked(
+    slots: List<HomeNavSlot>,
+    selected: HomeNavSlot?,
+    searchSelected: Boolean,
+    onSelect: (HomeNavSlot) -> Unit,
+    onSearch: () -> Unit,
+) {
+    val roles = LocalFluentRoles.current
+    val tabs = fluentNavTabs(
+        slots = slots,
+        labels = slots.map { navSlotLabel(it) },
+        searchLabel = stringResource(R.string.search_open),
+        selected = selected,
+        searchSelected = searchSelected,
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(roles.bottomBar)
+            .navigationBarsPadding(),
+    ) {
+        FluentTabBar(
+            tabDataList = tabs.map { tab ->
+                val unselectedIcon = if (tab.isSearch) {
+                    Icons.Outlined.Search
+                } else {
+                    navSlotIcon(tab.slot!!, selected = false)
+                }
+                val selectedIcon = if (tab.isSearch) {
+                    Icons.Filled.Search
+                } else {
+                    navSlotIcon(tab.slot!!, selected = true)
+                }
+                FluentTabData(
+                    title = tab.title,
+                    icon = unselectedIcon,
+                    selectedIcon = selectedIcon,
+                    onClick = {
+                        if (tab.isSearch) onSearch() else onSelect(tab.slot!!)
+                    },
+                    accessibilityDescription = tab.title,
+                )
+            },
+            selectedIndex = fluentBottomBarSelectedIndex(tabs),
+        )
+    }
+}
+
+/**
+ * Fluent floating bottom bar: a token-drawn capsule over content (selected brand pill, neutral
+ * card surface, hairline border) with the same slot/search actions as the docked TabBar.
+ */
+@Composable
+private fun GalleryBottomBarFluentFloating(
+    slots: List<HomeNavSlot>,
+    selected: HomeNavSlot?,
+    searchSelected: Boolean,
+    onSelect: (HomeNavSlot) -> Unit,
+    onSearch: () -> Unit,
+) {
+    val roles = LocalFluentRoles.current
+    val scheme = MaterialTheme.colorScheme
+    val tabs = fluentNavTabs(
+        slots = slots,
+        labels = slots.map { navSlotLabel(it) },
+        searchLabel = stringResource(R.string.search_open),
+        selected = selected,
+        searchSelected = searchSelected,
+    )
+    val shape = RoundedCornerShape(50)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Row(
+            modifier = Modifier
+                .shadow(FluentTokens.FloatingBarElevation, shape, clip = false)
+                .clip(shape)
+                .background(roles.bottomBar)
+                .border(1.dp, roles.divider, shape)
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .selectableGroup(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEach { tab ->
+                key(tab.isSearch, tab.slot) {
+                    val active = tab.selected
+                    Box(
+                        modifier = Modifier
+                            .size(FluentTokens.TouchTarget)
+                            .clip(CircleShape)
+                            .background(if (active) roles.accentFill else Color.Transparent)
+                            .selectable(
+                                selected = active,
+                                role = Role.Tab,
+                                onClick = { if (tab.isSearch) onSearch() else onSelect(tab.slot!!) },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (tab.isSearch) {
+                                if (active) Icons.Filled.Search else Icons.Outlined.Search
+                            } else {
+                                navSlotIcon(tab.slot!!, selected = active)
+                            },
+                            contentDescription = tab.title,
+                            tint = if (active) roles.onAccentFill else scheme.onSurfaceVariant,
+                            modifier = Modifier.size(NavIconSize),
                         )
                     }
                 }
@@ -461,8 +656,19 @@ fun GalleryNavCapsuleRow(
     modifier: Modifier = Modifier,
     interactive: Boolean = true,
 ) {
+    val fluent = LocalThemeStyle.current == ThemeStyle.Fluent
+    val fluentShape = RoundedCornerShape(50)
+    val trackModifier = if (fluent) {
+        val scheme = MaterialTheme.colorScheme
+        modifier
+            .clip(fluentShape)
+            .background(scheme.surfaceContainerHighest)
+            .padding(horizontal = 8.dp)
+    } else {
+        modifier
+    }
     Row(
-        modifier = modifier,
+        modifier = trackModifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         slots.zip(labels).forEach { (slot, label) ->
@@ -489,8 +695,11 @@ private fun NavPreviewSlot(
 ) {
     val scheme = MaterialTheme.colorScheme
     val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+    val fluent = LocalThemeStyle.current == ThemeStyle.Fluent
+    val fluentRoles = LocalFluentRoles.current
     val pill = when {
         material2 -> Color.Transparent
+        fluent -> if (selected) fluentRoles.accentFill else Color.Transparent
         selected -> scheme.secondaryContainer
         else -> Color.Transparent
     }
@@ -518,6 +727,8 @@ private fun NavPreviewSlot(
             tint = when {
                 material2 && selected -> scheme.primary
                 material2 -> scheme.onSurface.copy(alpha = 0.6f)
+                fluent && selected -> fluentRoles.onAccentFill
+                fluent -> scheme.onSurfaceVariant
                 selected -> scheme.onSecondaryContainer
                 else -> scheme.onSurface
             },
@@ -527,6 +738,47 @@ private fun NavPreviewSlot(
 
 @Composable
 fun floatingNavBottomInset(): Dp = LocalFloatingNavBottomInset.current
+
+/**
+ * Pull-to-refresh host: M3E/M2 keep the untouched Material 3 [PullToRefreshBox]; Fluent keeps
+ * the same host but paints its indicator with Fluent Background2 container and brand fill.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AppPullToRefreshBox(
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
+) {
+    if (LocalThemeStyle.current != ThemeStyle.Fluent) {
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
+            modifier = modifier,
+            content = content,
+        )
+        return
+    }
+    val state = rememberPullToRefreshState()
+    val roles = LocalFluentRoles.current
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        modifier = modifier,
+        state = state,
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = state,
+                isRefreshing = isRefreshing,
+                modifier = Modifier.align(Alignment.TopCenter),
+                containerColor = roles.card,
+                color = roles.accentFill,
+            )
+        },
+        content = content,
+    )
+}
 
 /** Delay before the first-load indicator appears, so a fast hydrate never flashes. */
 private const val LoadIndicatorDelayMs = 120L

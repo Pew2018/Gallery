@@ -6,6 +6,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.microsoft.fluentui.theme.FluentTheme
 import com.microsoft.fluentui.theme.ThemeMode
@@ -22,6 +23,9 @@ import org.fossify.gallery.next.ui.settings.ThemeManager
 internal val LocalFluentRoles = staticCompositionLocalOf {
     buildFluentThemePalette(FluentThemeColorUtils.defaultPreset().seedArgb, isLight = true).roles
 }
+
+/** Foreground role for icons/actions placed inside a Fluent top bar; null outside one. */
+internal val LocalFluentTopBarContentColor = staticCompositionLocalOf<Color?> { null }
 
 /** Fluent measurements shared by wrappers and tests. */
 internal object FluentTokens {
@@ -48,6 +52,13 @@ internal object FluentTokens {
     /** Fluent Snackbar neutral corner radius (8dp) and horizontal margin. */
     val SnackbarCorner = 8.dp
     val SnackbarMargin = 12.dp
+    /** Fluent top bar content band height and bottom-sheet top corners/handle. */
+    val TopBarHeight = 56.dp
+    /** Floating capsule shadow elevation. */
+    val FloatingBarElevation = 6.dp
+    val SheetCorner = 8.dp
+    val SheetHandleWidth = 32.dp
+    val SheetHandleHeight = 4.dp
 }
 
 /** Active Fluent palette for the current skin color, custom HEX and light/dark mode. */

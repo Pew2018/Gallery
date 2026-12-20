@@ -107,15 +107,21 @@ fun VideoPlaybackBar(
         speed to stringResource(R.string.viewer_video_speed, speed)
     }
     var speedMenuOpen by remember { mutableStateOf(false) }
-    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+    val playbackStyle = LocalThemeStyle.current
+    val material2 = playbackStyle == ThemeStyle.Material2
+    val fluent = playbackStyle == ThemeStyle.Fluent
     val m2Roles = LocalM2Roles.current
-    val divider = if (material2) {
-        m2Roles.divider
-    } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-    }
     val scheme = MaterialTheme.colorScheme
-    val bandColor = if (material2) m2Roles.viewerChrome else scheme.surfaceContainer
+    val divider = when {
+        material2 -> m2Roles.divider
+        fluent -> scheme.outlineVariant
+        else -> scheme.outlineVariant.copy(alpha = 0.6f)
+    }
+    val bandColor = when {
+        material2 -> m2Roles.viewerChrome
+        fluent -> scheme.surfaceContainerLowest
+        else -> scheme.surfaceContainer
+    }
     // Tabular figures so the slider does not shift as the clock ticks.
     val timeStyle = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
     val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()

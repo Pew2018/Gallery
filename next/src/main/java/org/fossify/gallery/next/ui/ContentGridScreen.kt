@@ -88,7 +88,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -769,6 +768,7 @@ fun ContentGridScreen(
             if (bar == GridBarMode.Title) {
             AppTopBar(
                 windowInsets = GridBarInsets,
+                fluentTitle = if (titleContent == null) title else null,
                 navigationIcon = onNavigateUp?.let { up ->
                     {
                         ToolIconButton(
@@ -955,7 +955,7 @@ fun ContentGridScreen(
             )
             belowBar()
             val navInset = floatingNavBottomInset()
-            PullToRefreshBox(
+            AppPullToRefreshBox(
                 isRefreshing = pull.showing,
                 onRefresh = pull.onRefresh,
                 modifier = Modifier.fillMaxSize(),

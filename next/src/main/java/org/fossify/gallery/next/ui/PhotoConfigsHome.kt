@@ -59,14 +59,17 @@ fun PhotoConfigsHome(
 ) {
     var pendingDelete by remember { mutableStateOf<String?>(null) }
     val navInset = floatingNavBottomInset()
-    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+    val style = LocalThemeStyle.current
+    val material2 = style == ThemeStyle.Material2
+    val fluent = style == ThemeStyle.Fluent
     val favoritesLabel = stringResource(R.string.photo_source_favorites)
     val folderNameByPath = remember(folders) { folders.associate { it.path to it.name } }
     Column(modifier = Modifier.fillMaxSize()) {
-        if (material2) {
-            // Same MD2 app bar as the other M2 pages: 56dp, 4dp elevation, h6 title.
+        if (material2 || fluent) {
+            // M2: 56dp MD2 bar with 4dp elevation, h6 title. Fluent: Fluent AppBar.
             AppTopBar(
                 windowInsets = WindowInsets(0),
+                fluentTitle = stringResource(R.string.nav_photos),
                 navigationIcon = onNavigateUp?.let { up ->
                     {
                         ToolIconButton(

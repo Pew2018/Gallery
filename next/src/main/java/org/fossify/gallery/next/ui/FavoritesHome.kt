@@ -43,7 +43,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonColors
 import androidx.compose.material3.ToggleButtonDefaults
@@ -503,7 +502,7 @@ private fun FavoriteFoldersPage(
             active = sourcesReady && scanning,
             yield = pull.showing,
         )
-        PullToRefreshBox(
+        AppPullToRefreshBox(
             isRefreshing = pull.showing,
             onRefresh = pull.onRefresh,
             modifier = Modifier.fillMaxSize(),

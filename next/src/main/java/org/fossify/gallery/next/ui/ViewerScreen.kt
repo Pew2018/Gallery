@@ -344,15 +344,23 @@ fun ViewerScreen(
     // theme themselves. D041.
     val motion = MaterialTheme.motionScheme
     val mediaBackdrop = rememberMediaBackdrop(mediaBackground)
-    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+    val viewerStyle = LocalThemeStyle.current
+    val material2 = viewerStyle == ThemeStyle.Material2
+    val fluent = viewerStyle == ThemeStyle.Fluent
     val themeIsDark = LocalDarkTheme.current
     val m2Roles = LocalM2Roles.current
-    // A dark matte under a light M2 theme still needs dark MD2 bars: reuse the dark palette's
-    // roles instead of the M3 bridge's surfaceContainer/outlineVariant tokens.
+    val fluentRoles = LocalFluentRoles.current
+    // A dark matte under a light M2/Fluent theme still needs dark bars: reuse the dark
+    // palette's roles instead of the M3 bridge's surfaceContainer/outlineVariant tokens.
     val viewerM2Roles = if (material2 && mediaBackdrop.isDark && !themeIsDark) {
         rememberM2ThemePalette(darkTheme = true).roles
     } else {
         m2Roles
+    }
+    val viewerFluentRoles = if (fluent && mediaBackdrop.isDark && !themeIsDark) {
+        rememberFluentThemePalette(darkTheme = true).roles
+    } else {
+        fluentRoles
     }
     // Chrome follows the matte: a dark stage needs dark bars with light content, even
     // when the app theme itself is light.
@@ -360,16 +368,24 @@ fun ViewerScreen(
     // Docked chrome (D051): the bar is an opaque band, not a translucent pill, and the
     // media is fitted between the bars. Nothing is ever drawn over the picture, so the
     // scrim ramps the floating version needed are gone.
-    val chromeSurface = if (material2) viewerM2Roles.viewerChrome else chromeScheme.surfaceContainer
+    val chromeSurface = when {
+        material2 -> viewerM2Roles.viewerChrome
+        fluent -> viewerFluentRoles.viewerChrome
+        else -> chromeScheme.surfaceContainer
+    }
     // Larger system fonts get a taller bar instead of a clipped label (D059).
     val barHeight = viewerBarHeight(rememberFontTier())
     val bottomBarHeight = barHeight
-    val chromeContent = if (material2) viewerM2Roles.onTopBar else chromeScheme.onSurface
+    val chromeContent = when {
+        material2 -> viewerM2Roles.onTopBar
+        fluent -> viewerFluentRoles.onTopBar
+        else -> chromeScheme.onSurface
+    }
     /** Docked bars separate from the media with a hairline, not with a shadow (D051). */
-    val chromeDivider = if (material2) {
-        viewerM2Roles.divider
-    } else {
-        chromeScheme.outlineVariant.copy(alpha = 0.6f)
+    val chromeDivider = when {
+        material2 -> viewerM2Roles.divider
+        fluent -> viewerFluentRoles.divider
+        else -> chromeScheme.outlineVariant.copy(alpha = 0.6f)
     }
     // The status/nav icons follow the matte, not only the theme: a black stage under a light
     // theme would otherwise hide them. NextTheme owns the window flags; publishing the
@@ -1600,10 +1616,7 @@ fun ViewerScreen(
                         .padding(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = stringResource(R.string.viewer_details),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
+                    AppSheetTitle(text = stringResource(R.string.viewer_details))
                     val d = details
                     if (detailsLoading) {
                         Box(

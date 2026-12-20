@@ -83,9 +83,16 @@ fun SelectionTopBar(
 ) {
     val material2 = LocalThemeStyle.current == ThemeStyle.Material2
     val m2TopBar = LocalM2Roles.current.onTopBar
+    val fluentTitle = when (scope) {
+        SelectionScope.Media -> stringResource(R.string.selection_scope_media, count)
+        SelectionScope.Folder -> stringResource(R.string.selection_scope_folder, count)
+    }
+    val fluentSubtitle = if (!summary.empty) summaryLine(summary) else null
     AppTopBar(
         windowInsets = GridBarInsets,
         containerColor = MaterialTheme.colorScheme.surface,
+        fluentTitle = fluentTitle,
+        fluentSubtitle = fluentSubtitle,
         navigationIcon = {
             ToolIconButton(
                 icon = Icons.Filled.Close,

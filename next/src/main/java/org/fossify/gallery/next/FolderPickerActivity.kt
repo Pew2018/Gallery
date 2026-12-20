@@ -221,6 +221,7 @@ private fun PickerScreen(
         ) {
             AppTopBar(
                 containerColor = MaterialTheme.colorScheme.surface,
+                fluentTitle = resolvedPickerTitle,
                 navigationIcon = {
                     AppIconButton(onClick = onCancel) {
                         Icon(

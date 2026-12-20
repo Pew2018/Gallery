@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -657,5 +659,25 @@ internal fun FluentRadioButton(
 internal fun FluentDivider(modifier: Modifier = Modifier) {
     Box(modifier = modifier) {
         com.microsoft.fluentui.tokenized.divider.Divider()
+    }
+}
+
+/** Fluent bottom-sheet drag handle: 32x4dp pill in the Fluent stroke color, 8dp vertical pad. */
+@Composable
+internal fun FluentSheetHandle(modifier: Modifier = Modifier) {
+    val roles = LocalFluentRoles.current
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(FluentTokens.SheetHandleWidth)
+                .height(FluentTokens.SheetHandleHeight)
+                .clip(RoundedCornerShape(50))
+                .background(roles.divider),
+        )
     }
 }

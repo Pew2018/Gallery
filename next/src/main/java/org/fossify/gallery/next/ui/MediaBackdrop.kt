@@ -26,18 +26,26 @@ data class MediaBackdrop(
 fun rememberMediaBackdrop(mode: MediaBackgroundMode): MediaBackdrop {
     val scheme = MaterialTheme.colorScheme
     val themeIsDark = LocalDarkTheme.current
-    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+    val style = LocalThemeStyle.current
+    val material2 = style == ThemeStyle.Material2
+    val fluent = style == ThemeStyle.Fluent
     val m2Roles = LocalM2Roles.current
+    val fluentRoles = LocalFluentRoles.current
     val isDark = backdropIsDark(mode, themeIsDark)
     val color = when (mode) {
-        MediaBackgroundMode.FollowTheme -> if (material2) m2Roles.viewerStage else scheme.surface
-        // The darkest stage that still belongs to the palette. M2 uses its own matte
-        // role instead of the M3 bridge containers; M3E keeps the lowest dark container
-        // in dark mode and the inverse (dark) surface in light mode.
-        MediaBackgroundMode.Dark -> if (material2) {
-            m2Roles.viewerStageDark
-        } else {
-            if (themeIsDark) scheme.surfaceContainerLowest else scheme.inverseSurface
+        MediaBackgroundMode.FollowTheme -> when {
+            material2 -> m2Roles.viewerStage
+            fluent -> fluentRoles.viewerStage
+            else -> scheme.surface
+        }
+        // The darkest stage that still belongs to the palette. M2 and Fluent use their
+        // own matte roles instead of the M3 bridge containers; M3E keeps the lowest dark
+        // container in dark mode and the inverse (dark) surface in light mode.
+        MediaBackgroundMode.Dark -> when {
+            material2 -> m2Roles.viewerStageDark
+            fluent -> fluentRoles.viewerStageDark
+            themeIsDark -> scheme.surfaceContainerLowest
+            else -> scheme.inverseSurface
         }
         MediaBackgroundMode.Black -> Color.Black
     }
