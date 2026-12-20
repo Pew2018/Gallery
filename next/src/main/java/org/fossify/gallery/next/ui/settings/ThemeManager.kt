@@ -12,7 +12,9 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.fossify.gallery.next.ui.buildFluentTypography
 import org.fossify.gallery.next.userdata.FileAppSettingsStore
+import org.fossify.gallery.next.userdata.THEME_STYLE_FLUENT
 import org.fossify.gallery.next.userdata.THEME_STYLE_M2
 import org.fossify.gallery.next.userdata.THEME_STYLE_M3E
 
@@ -132,6 +134,12 @@ internal val AppTypographyM2 = Typography(
 )
 
 /**
+ * Fluent skin's type scale mapped onto the M3 `Typography` role names (Fluent tokens):
+ * Display/LargeTitle/Title1-3/Body1Strong/Body1/Body2Strong/Body2/Caption1Strong/Caption1/Caption2.
+ */
+internal val AppTypographyFluent: Typography by lazy { buildFluentTypography() }
+
+/**
  * In-memory theme, persisted through [FileAppSettingsStore] (not MMKV).
  * Setters write the store and update the flows so [org.fossify.gallery.next.ui.NextTheme]
  * recomposes immediately. [bind] is called once per activity after the store exists;
@@ -170,6 +178,9 @@ object ThemeManager {
     private val _m2ColorSource = MutableStateFlow(M2ThemeColorUtils.DEFAULT_SOURCE)
     val m2ColorSource: StateFlow<String> = _m2ColorSource.asStateFlow()
 
+    private val _fluentColorSource = MutableStateFlow(FluentThemeColorUtils.DEFAULT_SOURCE)
+    val fluentColorSource: StateFlow<String> = _fluentColorSource.asStateFlow()
+
     private val _paletteStyleId = MutableStateFlow(ThemeColorUtils.DEFAULT_STYLE)
     val paletteStyleId: StateFlow<String> = _paletteStyleId.asStateFlow()
 
@@ -203,6 +214,12 @@ object ThemeManager {
         _m2ColorSource.value = resolved
     }
 
+    fun setFluentColorSource(source: String) {
+        val resolved = FluentThemeColorUtils.restoreSavedSource(source) ?: return
+        store?.setFluentThemeColorSource(resolved)
+        _fluentColorSource.value = resolved
+    }
+
     fun setPaletteStyle(id: String) {
         if (!ThemeColorUtils.isValidPaletteStyle(id)) return
         store?.setThemePaletteStyle(id)
@@ -221,7 +238,11 @@ object ThemeManager {
     }
 
     fun setThemeStyle(style: String) {
-        val resolved = if (style == THEME_STYLE_M2) THEME_STYLE_M2 else THEME_STYLE_M3E
+        val resolved = when (style) {
+            THEME_STYLE_M2 -> THEME_STYLE_M2
+            THEME_STYLE_FLUENT -> THEME_STYLE_FLUENT
+            else -> THEME_STYLE_M3E
+        }
         store?.setThemeStyle(resolved)
         _themeStyle.value = resolved
     }
@@ -231,6 +252,7 @@ object ThemeManager {
         _themeMode.value = settings.uiModeNight
         _colorSource.value = settings.themeColorSource
         _m2ColorSource.value = settings.m2ThemeColorSource
+        _fluentColorSource.value = settings.fluentThemeColorSource
         _dynamicColorEnabled.value = settings.themeColorSource == COLOR_SOURCE_MONET
         _paletteStyleId.value = settings.themePaletteStyle
         _customAccentHex.value = settings.customAccentHex
@@ -251,6 +273,6 @@ fun resolveDarkTheme(): Boolean {
 val LocalDarkTheme = compositionLocalOf { false }
 
 /** Selected skin. Only the centered wrappers in `ui/` read this; pages stay style-agnostic. */
-enum class ThemeStyle { Material3Expressive, Material2 }
+enum class ThemeStyle { Material3Expressive, Material2, Fluent }
 
 val LocalThemeStyle = compositionLocalOf { ThemeStyle.Material3Expressive }

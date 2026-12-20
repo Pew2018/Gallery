@@ -67,9 +67,13 @@ import org.fossify.gallery.next.userdata.DATE_FORMAT_SYSTEM
 import org.fossify.gallery.next.userdata.DATE_FORMAT_YMD
 import org.fossify.gallery.next.userdata.DateFormatStyle
 import org.fossify.gallery.next.userdata.MediaBackgroundMode
+import org.fossify.gallery.next.userdata.THEME_STYLE_FLUENT
 import org.fossify.gallery.next.userdata.THEME_STYLE_M2
 import org.fossify.gallery.next.userdata.THEME_STYLE_M3E
 import org.fossify.gallery.next.userdata.mediaBackgroundModeOf
+import org.fossify.gallery.next.ui.FluentTokens
+import org.fossify.gallery.next.ui.LocalFluentRoles
+import org.fossify.gallery.next.ui.rememberFluentPreviewPalette
 import org.fossify.gallery.next.ui.rememberM2PreviewPalette
 import androidx.compose.material.MaterialTheme as M2MaterialTheme
 import androidx.compose.material.Surface as M2Surface
@@ -96,6 +100,7 @@ fun AppearanceSettingsPage(
 ) {
     val themeColorSource by ThemeManager.colorSource.collectAsStateWithLifecycle()
     val m2ColorSource by ThemeManager.m2ColorSource.collectAsStateWithLifecycle()
+    val fluentColorSource by ThemeManager.fluentColorSource.collectAsStateWithLifecycle()
     val paletteStyleId by ThemeManager.paletteStyleId.collectAsStateWithLifecycle()
     val uiModeNight by ThemeManager.themeMode.collectAsStateWithLifecycle()
     val themeStyle by ThemeManager.themeStyle.collectAsStateWithLifecycle()
@@ -132,8 +137,9 @@ fun AppearanceSettingsPage(
                     entries = listOf(
                         stringResource(R.string.theme_skin_m3e),
                         stringResource(R.string.theme_skin_m2),
+                        stringResource(R.string.theme_skin_fluent),
                     ),
-                    values = listOf(THEME_STYLE_M3E, THEME_STYLE_M2),
+                    values = listOf(THEME_STYLE_M3E, THEME_STYLE_M2, THEME_STYLE_FLUENT),
                     selectedValue = themeStyle,
                     onSelect = ThemeManager::setThemeStyle,
                 )
@@ -144,14 +150,18 @@ fun AppearanceSettingsPage(
             AppSettingsCard {
                 PreferenceGroupHeader(title = stringResource(R.string.appearance_group_theme))
                 ThemeCurrentPreview(
-                    source = if (themeStyle == THEME_STYLE_M2) m2ColorSource else themeColorSource,
+                    source = when (themeStyle) {
+                        THEME_STYLE_M2 -> m2ColorSource
+                        THEME_STYLE_FLUENT -> fluentColorSource
+                        else -> themeColorSource
+                    },
                     onOpenColors = onOpenColors,
                 )
             }
         }
-        // Material 2 has its own MD2 palette system; the M3 tonal palette styles do not
-        // apply there, so the card is only offered for the M3E skin.
-        if (themeStyle != THEME_STYLE_M2) {
+        // M2 has its own MD2 palette system and Fluent has its own brand ramp; the M3 tonal
+        // palette styles only apply to the M3E skin.
+        if (themeStyle == THEME_STYLE_M3E) {
             item(key = "appearance-group-style") {
                 AppSettingsCard {
                     PreferenceGroupHeader(title = stringResource(R.string.theme_style_heading))
@@ -247,15 +257,87 @@ fun AppearanceSettingsPage(
 private fun ThemeCurrentPreview(source: String, onOpenColors: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val openLabel = stringResource(R.string.theme_choose_colors_action)
-    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
-    val label = when (source) {
-        ThemeManager.COLOR_SOURCE_MONET -> stringResource(R.string.theme_color_monet)
-        ThemeManager.COLOR_SOURCE_CUSTOM -> stringResource(R.string.theme_color_custom)
+    val localStyle = LocalThemeStyle.current
+    val material2 = localStyle == ThemeStyle.Material2
+    val fluent = localStyle == ThemeStyle.Fluent
+    val label = when {
+        fluent -> when (source) {
+            ThemeManager.COLOR_SOURCE_CUSTOM -> stringResource(R.string.theme_color_custom)
+            else -> {
+                val preset = FluentThemeColorUtils.preset(source)
+                    ?: FluentThemeColorUtils.defaultPreset()
+                stringResource(preset.nameRes)
+            }
+        }
+        source == ThemeManager.COLOR_SOURCE_MONET -> stringResource(R.string.theme_color_monet)
+        source == ThemeManager.COLOR_SOURCE_CUSTOM -> stringResource(R.string.theme_color_custom)
         else -> (if (material2) {
             M2ThemeColorUtils.preset(source)?.let { stringResource(it.nameRes) }
         } else {
             ThemeColorUtils.preset(source)?.let { stringResource(it.nameRes) }
         }) ?: stringResource(R.string.theme_color_monet)
+    }
+    if (fluent) {
+        // Fluent entry row: flat token surface, accent action line and brand/neutral chips.
+        val roles = LocalFluentRoles.current
+        val shape = RoundedCornerShape(FluentTokens.Corner)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .testTag("theme-library-entry")
+                .clip(shape)
+                .background(roles.card)
+                .border(1.dp, roles.divider, shape)
+                .clickable(onClickLabel = openLabel, role = Role.Button, onClick = onOpenColors)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = label,
+                    color = scheme.onSurface,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = openLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = roles.accentText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                modifier = Modifier.clearAndSetSemantics { },
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                listOf(roles.accentFill, roles.selectedBg, roles.chip).forEach { color ->
+                    Box(
+                        modifier = Modifier
+                            .size(width = 16.dp, height = 24.dp)
+                            .clip(shape)
+                            .background(color),
+                    )
+                }
+            }
+            Icon(
+                imageVector = if (LocalLayoutDirection.current == LayoutDirection.Rtl) {
+                    Icons.Filled.ChevronLeft
+                } else {
+                    Icons.Filled.ChevronRight
+                },
+                contentDescription = null,
+                tint = roles.accentText,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        return
     }
     if (material2) {
         // TiebaLite-style entry row: flat, 72dp tall, accent action line and two color chips.
@@ -367,6 +449,7 @@ private fun ThemeCurrentPreview(source: String, onOpenColors: () -> Unit) {
 fun ThemeColorsPage(modifier: Modifier = Modifier) {
     val m3eSource by ThemeManager.colorSource.collectAsStateWithLifecycle()
     val m2Source by ThemeManager.m2ColorSource.collectAsStateWithLifecycle()
+    val fluentSource by ThemeManager.fluentColorSource.collectAsStateWithLifecycle()
     val customAccentHex by ThemeManager.customAccentHex.collectAsStateWithLifecycle()
     val paletteStyleId by ThemeManager.paletteStyleId.collectAsStateWithLifecycle()
     val themeStyle by ThemeManager.themeStyle.collectAsStateWithLifecycle()
@@ -374,19 +457,24 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
     val dark = LocalDarkTheme.current
     val context = LocalContext.current
     val material2 = themeStyle == THEME_STYLE_M2
-    val source = if (material2) m2Source else m3eSource
-    val onSelectSource: (String) -> Unit = if (material2) {
-        { ThemeManager.setM2ColorSource(it) }
-    } else {
-        { ThemeManager.setColorSource(it) }
+    val fluent = themeStyle == THEME_STYLE_FLUENT
+    val source = when {
+        material2 -> m2Source
+        fluent -> fluentSource
+        else -> m3eSource
+    }
+    val onSelectSource: (String) -> Unit = when {
+        material2 -> { { ThemeManager.setM2ColorSource(it) } }
+        fluent -> { { ThemeManager.setFluentColorSource(it) } }
+        else -> { { ThemeManager.setColorSource(it) } }
     }
     var accentError by remember { mutableStateOf(false) }
-    val wallpaperScheme = if (material2) {
-        rememberM2PreviewPalette(ThemeManager.COLOR_SOURCE_MONET, null, dark).scheme
-    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else {
-        ThemeColorUtils.generateColorScheme(ThemeColorUtils.DEFAULT_SOURCE, dark, style)
+    val wallpaperScheme = when {
+        fluent -> MaterialTheme.colorScheme
+        material2 -> rememberM2PreviewPalette(ThemeManager.COLOR_SOURCE_MONET, null, dark).scheme
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        else -> ThemeColorUtils.generateColorScheme(ThemeColorUtils.DEFAULT_SOURCE, dark, style)
     }
     val scrollState = rememberLazyListState()
     LazyColumn(modifier = modifier, state = scrollState) {
@@ -397,18 +485,28 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
                 )
             }
         }
-        item(key = "wallpaper") {
-            Column(
-                modifier = Modifier.padding(
-                    horizontal = if (material2) 0.dp else 16.dp,
-                    vertical = if (material2) 0.dp else 12.dp,
-                ),
-            ) {
-                WallpaperThemeCard(
-                    selected = source == ThemeManager.COLOR_SOURCE_MONET,
-                    preview = wallpaperScheme,
-                    onSelect = { onSelectSource(ThemeManager.COLOR_SOURCE_MONET) },
+        if (fluent) {
+            item(key = "fluent-theme-preview") {
+                FluentThemePreviewCard(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 )
+            }
+        }
+        // Fluent offers curated brand presets plus custom HEX; there is no wallpaper color source.
+        if (!fluent) {
+            item(key = "wallpaper") {
+                Column(
+                    modifier = Modifier.padding(
+                        horizontal = if (material2) 0.dp else 16.dp,
+                        vertical = if (material2) 0.dp else 12.dp,
+                    ),
+                ) {
+                    WallpaperThemeCard(
+                        selected = source == ThemeManager.COLOR_SOURCE_MONET,
+                        preview = wallpaperScheme,
+                        onSelect = { onSelectSource(ThemeManager.COLOR_SOURCE_MONET) },
+                    )
+                }
             }
         }
         if (material2) {
@@ -426,6 +524,26 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
                         onSelect = onSelectSource,
                     )
                 }
+            }
+        } else if (fluent) {
+            item(key = "fluent-heading") {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    ThemeSectionHeading(stringResource(R.string.theme_color_fluent_title))
+                    Text(
+                        text = stringResource(R.string.theme_color_fluent_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                }
+            }
+            item(key = "fluent-grid") {
+                FluentThemePresetGrid(
+                    presets = FluentThemeColorUtils.presets,
+                    selectedSource = source,
+                    dark = dark,
+                    onSelect = onSelectSource,
+                )
             }
         } else {
             listOf(
@@ -527,6 +645,12 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
                     val customAccentArgb = ThemeColorUtils.parseAccentHex(customAccentHex)
                     val customPreview = if (material2) {
                         rememberM2PreviewPalette(
+                            ThemeManager.COLOR_SOURCE_CUSTOM,
+                            customAccentArgb,
+                            dark,
+                        ).scheme
+                    } else if (fluent) {
+                        rememberFluentPreviewPalette(
                             ThemeManager.COLOR_SOURCE_CUSTOM,
                             customAccentArgb,
                             dark,
@@ -1274,6 +1398,223 @@ private fun ThemePresetTile(
                 overflow = TextOverflow.Ellipsis,
             )
             if (selected) SelectionMark()
+        }
+    }
+}
+
+/**
+ * Fluent ThemePreviewRow: fake colored top bar, two tabs and a settings row drawn in the active
+ * Fluent roles (Background1 bar, brand fill accent, threshold-neutral selection) so the palette
+ * choice shows top bar, accent and selected states together, in the same spirit as the M2 card.
+ */
+@Composable
+private fun FluentThemePreviewCard(modifier: Modifier = Modifier) {
+    val roles = LocalFluentRoles.current
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(FluentTokens.Corner)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(roles.card)
+            .border(1.dp, roles.divider, shape),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .background(roles.topBar)
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.app_name),
+                color = roles.onTopBar,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(
+                imageVector = Icons.Filled.Search,
+                contentDescription = null,
+                tint = roles.onTopBar,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(roles.divider),
+        )
+        Row(modifier = Modifier.fillMaxWidth().height(44.dp)) {
+            listOf(
+                stringResource(R.string.title_appearance_settings),
+                stringResource(R.string.settings_title),
+            ).forEachIndexed { index, label ->
+                val selected = index == 0
+                Column(
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = label,
+                            color = if (selected) roles.accentText else roles.onTopBarSecondary,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(if (selected) roles.indicator else Color.Transparent),
+                    )
+                }
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(roles.divider),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(shape)
+                    .background(roles.accentFill),
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_title),
+                    color = scheme.onSurface,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    text = stringResource(R.string.title_theme_color_source),
+                    color = scheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(roles.selectedBg)
+                    .clearAndSetSemantics { },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(roles.onSelectedBg),
+                )
+            }
+        }
+    }
+}
+
+/** Fluent brand preset grid: the 8 curated presets with token-driven preview tiles. */
+@Composable
+private fun FluentThemePresetGrid(
+    presets: List<FluentThemePreset>,
+    selectedSource: String,
+    dark: Boolean,
+    onSelect: (String) -> Unit,
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        val columns = if (maxWidth < 320.dp || LocalDensity.current.fontScale >= 1.3f) 2 else 3
+        val scheme = MaterialTheme.colorScheme
+        val shape = RoundedCornerShape(FluentTokens.Corner)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            presets.chunked(columns).forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    row.forEach { preset ->
+                        val selected = selectedSource == preset.id
+                        val preview = rememberFluentPreviewPalette(preset.id, null, dark)
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(shape)
+                                .background(if (selected) scheme.secondaryContainer else scheme.surfaceContainerLow)
+                                .border(
+                                    1.dp,
+                                    if (selected) scheme.primary else scheme.outlineVariant,
+                                    shape,
+                                )
+                                .selectable(
+                                    selected = selected,
+                                    role = Role.RadioButton,
+                                    onClick = { onSelect(preset.id) },
+                                )
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .clearAndSetSemantics { },
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                listOf(
+                                    preview.roles.accentFill,
+                                    preview.roles.selectedBg,
+                                    preview.roles.chip,
+                                ).forEach { color ->
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .clip(shape)
+                                            .background(color),
+                                    )
+                                }
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(preset.nameRes),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) {
+                                        scheme.onSecondaryContainer
+                                    } else {
+                                        scheme.onSurface
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (selected) SelectionMark()
+                            }
+                        }
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
         }
     }
 }

@@ -14,6 +14,7 @@ import org.fossify.gallery.next.browse.defaultAlbumSortDescending
 import org.fossify.gallery.next.browse.sanitizeNavSlots
 import org.fossify.gallery.next.index.MediaKind
 import org.fossify.gallery.next.userdata.AlbumHomePreferences
+import org.fossify.gallery.next.ui.settings.FluentThemeColorUtils
 import org.fossify.gallery.next.ui.settings.M2ThemeColorUtils
 import org.fossify.gallery.next.ui.settings.ThemeColorUtils
 import org.fossify.gallery.next.userdata.APP_SETTINGS_SCHEMA_VERSION
@@ -28,6 +29,7 @@ import org.fossify.gallery.next.userdata.LANGUAGE_LEGACY_SYSTEM
 import org.fossify.gallery.next.userdata.LANGUAGE_LEGACY_ZH
 import org.fossify.gallery.next.userdata.THEME_ACCENT_DEFAULT
 import org.fossify.gallery.next.userdata.THEME_SOURCE_MONET
+import org.fossify.gallery.next.userdata.THEME_STYLE_FLUENT
 import org.fossify.gallery.next.userdata.THEME_STYLE_M2
 import org.fossify.gallery.next.userdata.THEME_STYLE_M3E
 import org.fossify.gallery.next.userdata.UI_MODE_DARK
@@ -45,7 +47,7 @@ import org.fossify.gallery.next.userdata.normalized
 
 private val UI_MODES = setOf(UI_MODE_FOLLOW_SYSTEM, UI_MODE_LIGHT, UI_MODE_DARK)
 private val DATE_FORMATS = setOf(DATE_FORMAT_SYSTEM, DATE_FORMAT_YMD, DATE_FORMAT_DMY, DATE_FORMAT_MDY)
-private val THEME_STYLES = setOf(THEME_STYLE_M3E, THEME_STYLE_M2)
+private val THEME_STYLES = setOf(THEME_STYLE_M3E, THEME_STYLE_M2, THEME_STYLE_FLUENT)
 
 @Serializable
 data class AppearanceTransfer(
@@ -54,6 +56,8 @@ data class AppearanceTransfer(
     val uiModeNight: String = UI_MODE_FOLLOW_SYSTEM,
     val themeColorSource: String = THEME_SOURCE_MONET,
     val m2ThemeColorSource: String = M2ThemeColorUtils.DEFAULT_SOURCE,
+    /** Missing in backups written before the Fluent skin: restores as the default Fluent blue. */
+    val fluentThemeColorSource: String = FluentThemeColorUtils.DEFAULT_SOURCE,
     val themePaletteStyle: String = ThemeColorUtils.DEFAULT_STYLE,
     val customAccentHex: String = THEME_ACCENT_DEFAULT,
     /** Missing in older backup files: those restore as the M3E default. */
@@ -145,6 +149,7 @@ fun encodeAppearanceTransfer(settings: AppSettingsFile): ByteArray {
         uiModeNight = n.uiModeNight,
         themeColorSource = n.themeColorSource,
         m2ThemeColorSource = n.m2ThemeColorSource,
+        fluentThemeColorSource = n.fluentThemeColorSource,
         themePaletteStyle = n.themePaletteStyle,
         customAccentHex = n.customAccentHex,
         themeStyle = n.themeStyle,
@@ -171,6 +176,9 @@ fun decodeAppearanceTransfer(bytes: ByteArray): AppearanceTransfer {
     }
     if (M2ThemeColorUtils.restoreSavedSource(decoded.m2ThemeColorSource) == null) {
         throw BackupCorruptException("appearance m2 theme source")
+    }
+    if (FluentThemeColorUtils.restoreSavedSource(decoded.fluentThemeColorSource) == null) {
+        throw BackupCorruptException("appearance fluent theme source")
     }
     if (!ThemeColorUtils.isValidPaletteStyle(decoded.themePaletteStyle)) {
         throw BackupCorruptException("appearance palette")
@@ -199,6 +207,7 @@ fun appearanceToAppSettings(transfer: AppearanceTransfer, base: AppSettingsFile)
         uiModeNight = transfer.uiModeNight,
         themeColorSource = transfer.themeColorSource,
         m2ThemeColorSource = transfer.m2ThemeColorSource,
+        fluentThemeColorSource = transfer.fluentThemeColorSource,
         themePaletteStyle = transfer.themePaletteStyle,
         customAccentHex = transfer.customAccentHex,
         themeStyle = transfer.themeStyle,

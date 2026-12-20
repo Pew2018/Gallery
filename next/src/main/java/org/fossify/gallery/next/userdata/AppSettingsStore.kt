@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import org.fossify.gallery.next.ui.settings.FluentThemeColorUtils
 import org.fossify.gallery.next.ui.settings.M2ThemeColorUtils
 import org.fossify.gallery.next.ui.settings.ThemeColorUtils
 
@@ -41,10 +42,11 @@ const val UI_MODE_DARK = "2"
 const val THEME_SOURCE_MONET = "monet"
 const val THEME_ACCENT_DEFAULT = "#D97197"
 
-/** Theme skin. [THEME_STYLE_M3E] is the untouched default; M2 is the opt-in skin. */
+/** Theme skins. [THEME_STYLE_M3E] is the untouched default; M2 and Fluent are opt-in skins. */
 const val THEME_STYLE_M3E = "m3e"
 const val THEME_STYLE_M2 = "m2"
-private val THEME_STYLES = setOf(THEME_STYLE_M3E, THEME_STYLE_M2)
+const val THEME_STYLE_FLUENT = "fluent"
+private val THEME_STYLES = setOf(THEME_STYLE_M3E, THEME_STYLE_M2, THEME_STYLE_FLUENT)
 
 private val UI_MODES = setOf(UI_MODE_FOLLOW_SYSTEM, UI_MODE_LIGHT, UI_MODE_DARK)
 
@@ -87,6 +89,8 @@ data class AppSettingsFile(
     val themeColorSource: String = THEME_SOURCE_MONET,
     /** Material 2 color source; separate so each skin keeps its own selected theme color. */
     val m2ThemeColorSource: String = M2ThemeColorUtils.DEFAULT_SOURCE,
+    /** Fluent color source (8 curated presets or custom HEX); never shared with M3E/M2. */
+    val fluentThemeColorSource: String = FluentThemeColorUtils.DEFAULT_SOURCE,
     val themePaletteStyle: String = ThemeColorUtils.DEFAULT_STYLE,
     val customAccentHex: String = THEME_ACCENT_DEFAULT,
     /** Missing in files written before the M2 skin existed; those stay on M3E. */
@@ -142,6 +146,8 @@ fun AppSettingsFile.normalized(): AppSettingsFile = copy(
     themeColorSource = ThemeColorUtils.restoreSavedSource(themeColorSource) ?: THEME_SOURCE_MONET,
     m2ThemeColorSource = M2ThemeColorUtils.restoreSavedSource(m2ThemeColorSource)
         ?: M2ThemeColorUtils.DEFAULT_SOURCE,
+    fluentThemeColorSource = FluentThemeColorUtils.restoreSavedSource(fluentThemeColorSource)
+        ?: FluentThemeColorUtils.DEFAULT_SOURCE,
     themePaletteStyle = themePaletteStyle.takeIf(ThemeColorUtils::isValidPaletteStyle)
         ?: ThemeColorUtils.DEFAULT_STYLE,
     customAccentHex = ThemeColorUtils.normalizeAccentHex(customAccentHex) ?: THEME_ACCENT_DEFAULT,
@@ -178,6 +184,10 @@ class FileAppSettingsStore(
 
     fun setM2ThemeColorSource(source: String) {
         update { it.copy(m2ThemeColorSource = source) }
+    }
+
+    fun setFluentThemeColorSource(source: String) {
+        update { it.copy(fluentThemeColorSource = source) }
     }
 
     fun setThemePaletteStyle(style: String) {

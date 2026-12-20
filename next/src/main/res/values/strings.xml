@@ -710,8 +710,19 @@
     <string name="m2_theme_preset_material_deep_orange">深橙</string>
     <string name="m2_theme_preset_material_light_green">浅绿</string>
     <string name="settings_floating_bottom_bar">悬浮底栏</string>
-    <string name="settings_floating_bottom_bar_summary">使用 M3 悬浮胶囊底栏；关闭后改用贴边的底部导航栏</string>
+    <string name="settings_floating_bottom_bar_summary">使用悬浮胶囊底栏；关闭后改用贴边的底部导航栏</string>
     <string name="edit_date_year">年</string>
     <string name="edit_date_month">月</string>
     <string name="edit_date_day">日</string>
+    <string name="theme_skin_fluent">Fluent</string>
+    <string name="theme_color_fluent_title">Fluent 品牌色</string>
+    <string name="theme_color_fluent_desc">仅作用于 Fluent 风格</string>
+    <string name="fluent_preset_blue">Fluent 蓝</string>
+    <string name="fluent_preset_teal">Fluent 青绿</string>
+    <string name="fluent_preset_green">Fluent 绿</string>
+    <string name="fluent_preset_purple">Fluent 紫</string>
+    <string name="fluent_preset_orange">Fluent 橙</string>
+    <string name="fluent_preset_red">Fluent 红</string>
+    <string name="fluent_preset_pink">Fluent 粉</string>
+    <string name="fluent_preset_indigo">Fluent 靛蓝</string>
 </resources>

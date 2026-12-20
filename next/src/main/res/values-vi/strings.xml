@@ -710,10 +710,21 @@
     <string name="m2_theme_preset_material_deep_orange">Cam đậm</string>
     <string name="m2_theme_preset_material_light_green">Xanh lá nhạt</string>
     <string name="settings_floating_bottom_bar">Thanh dưới nổi</string>
-    <string name="settings_floating_bottom_bar_summary">Dùng thanh nổi M3; tắt để dùng thanh điều hướng sát đáy</string>
+    <string name="settings_floating_bottom_bar_summary">Dùng thanh nổi; tắt để dùng thanh điều hướng sát đáy</string>
     <string name="edit_date_year">Năm</string>
     <string name="edit_date_month">Tháng</string>
     <string name="edit_date_day">Ngày</string>
+    <string name="theme_skin_fluent">Fluent</string>
+    <string name="theme_color_fluent_title">Màu thương hiệu Fluent</string>
+    <string name="theme_color_fluent_desc">Chỉ áp dụng cho phong cách Fluent</string>
+    <string name="fluent_preset_blue">Xanh dương Fluent</string>
+    <string name="fluent_preset_teal">Xanh mòng két Fluent</string>
+    <string name="fluent_preset_green">Xanh lá Fluent</string>
+    <string name="fluent_preset_purple">Tím Fluent</string>
+    <string name="fluent_preset_orange">Cam Fluent</string>
+    <string name="fluent_preset_red">Đỏ Fluent</string>
+    <string name="fluent_preset_pink">Hồng Fluent</string>
+    <string name="fluent_preset_indigo">Chàm Fluent</string>
     <string-array name="ui_mode_night">
         <item>Theo hệ thống</item>
         <item>Sáng</item>

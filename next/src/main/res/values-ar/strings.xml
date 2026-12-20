@@ -755,10 +755,21 @@
     <string name="m2_theme_preset_material_deep_orange">برتقالي داكن</string>
     <string name="m2_theme_preset_material_light_green">أخضر فاتح</string>
     <string name="settings_floating_bottom_bar">شريط سفلي عائم</string>
-    <string name="settings_floating_bottom_bar_summary">استخدم شريط M3 العائم؛ أوقفه لاستخدام شريط تنقّل ملتصق بالأسفل</string>
+    <string name="settings_floating_bottom_bar_summary">استخدم شريطًا عائمًا؛ أوقفه لاستخدام شريط تنقّل ملتصق بالأسفل</string>
     <string name="edit_date_year">سنة</string>
     <string name="edit_date_month">شهر</string>
     <string name="edit_date_day">يوم</string>
+    <string name="theme_skin_fluent">Fluent</string>
+    <string name="theme_color_fluent_title">لون هوية Fluent</string>
+    <string name="theme_color_fluent_desc">يُطبَّق على نمط Fluent فقط</string>
+    <string name="fluent_preset_blue">أزرق Fluent</string>
+    <string name="fluent_preset_teal">تركوازي Fluent</string>
+    <string name="fluent_preset_green">أخضر Fluent</string>
+    <string name="fluent_preset_purple">بنفسجي Fluent</string>
+    <string name="fluent_preset_orange">برتقالي Fluent</string>
+    <string name="fluent_preset_red">أحمر Fluent</string>
+    <string name="fluent_preset_pink">وردي Fluent</string>
+    <string name="fluent_preset_indigo">نيلي Fluent</string>
     <string-array name="ui_mode_night">
         <item>حسب النظام</item>
         <item>فاتح</item>

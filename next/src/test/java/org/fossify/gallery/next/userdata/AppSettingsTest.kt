@@ -266,4 +266,44 @@ class AppSettingsTest {
         store.setFloatingBottomBar(true)
         assertTrue(FileAppSettingsStore(dir).state.value.floatingBottomBar)
     }
+
+    @Test
+    fun fluentThemeStyleAndColorSourceNormalizeAndPersist() {
+        val dir = temp.newFolder("userdata-fluent-theme")
+        File(dir, APP_SETTINGS_FILE_NAME).writeText("""{"schemaVersion":1}""")
+        assertEquals(THEME_STYLE_M3E, FileAppSettingsStore(dir).state.value.themeStyle)
+        assertEquals("fluent_blue", FileAppSettingsStore(dir).state.value.fluentThemeColorSource)
+
+        val store = FileAppSettingsStore(dir)
+        store.setThemeStyle(THEME_STYLE_FLUENT)
+        assertEquals(THEME_STYLE_FLUENT, FileAppSettingsStore(dir).state.value.themeStyle)
+        // Fluent keeps its own color field; M3E and M2 fields are untouched.
+        assertEquals("monet", store.state.value.themeColorSource)
+        assertEquals("m2_material_blue", store.state.value.m2ThemeColorSource)
+
+        store.setFluentThemeColorSource("fluent_teal")
+        assertEquals("fluent_teal", FileAppSettingsStore(dir).state.value.fluentThemeColorSource)
+        store.setFluentThemeColorSource("custom")
+        assertEquals("custom", store.state.value.fluentThemeColorSource)
+        assertEquals("monet", store.state.value.themeColorSource)
+        assertEquals("m2_material_blue", store.state.value.m2ThemeColorSource)
+
+        // Fluent is 8 presets + custom HEX: monet and other skins' ids fall back to the default.
+        store.setFluentThemeColorSource("monet")
+        assertEquals("fluent_blue", store.state.value.fluentThemeColorSource)
+        store.setFluentThemeColorSource("strawberry_cream")
+        assertEquals("fluent_blue", store.state.value.fluentThemeColorSource)
+        store.setFluentThemeColorSource("m2_oxygen_blue")
+        assertEquals("fluent_blue", store.state.value.fluentThemeColorSource)
+
+        File(dir, APP_SETTINGS_FILE_NAME).writeText(
+            """{"schemaVersion":1,"themeStyle":"fluent","fluentThemeColorSource":"not_a_source"}""",
+        )
+        val fallback = FileAppSettingsStore(dir)
+        assertEquals(THEME_STYLE_FLUENT, fallback.state.value.themeStyle)
+        assertEquals("fluent_blue", fallback.state.value.fluentThemeColorSource)
+        // Unknown style ids are rejected without resetting the stored skin.
+        fallback.setThemeStyle("fluent2")
+        assertEquals(THEME_STYLE_FLUENT, fallback.state.value.themeStyle)
+    }
 }

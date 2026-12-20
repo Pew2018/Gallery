@@ -360,6 +360,51 @@ class UserTransferTest {
     }
 
     @Test
+    fun fluentThemeStyleAndColorSourceRoundTripAndOldBackupsKeepDefaults() {
+        val bytes = encodeAppearanceTransfer(
+            AppSettingsFile(
+                themeStyle = org.fossify.gallery.next.userdata.THEME_STYLE_FLUENT,
+                fluentThemeColorSource = "fluent_purple",
+            ),
+        )
+        val decoded = decodeAppearanceTransfer(bytes)
+        assertEquals("fluent", decoded.themeStyle)
+        assertEquals("fluent_purple", decoded.fluentThemeColorSource)
+        val applied = appearanceToAppSettings(decoded, AppSettingsFile())
+        assertEquals("fluent", applied.themeStyle)
+        assertEquals("fluent_purple", applied.fluentThemeColorSource)
+
+        val legacy = bytes.toString(Charsets.UTF_8)
+            .replace(",\"themeStyle\":\"fluent\"", "")
+            .replace(",\"fluentThemeColorSource\":\"fluent_purple\"", "")
+        assertFalse(legacy.contains("themeStyle"))
+        assertFalse(legacy.contains("fluentThemeColorSource"))
+        val restored = decodeAppearanceTransfer(legacy.toByteArray())
+        assertEquals("m3e", restored.themeStyle)
+        assertEquals("fluent_blue", restored.fluentThemeColorSource)
+
+        val custom = encodeAppearanceTransfer(
+            AppSettingsFile(fluentThemeColorSource = "custom"),
+        )
+        assertEquals("custom", decodeAppearanceTransfer(custom).fluentThemeColorSource)
+
+        val corruptSource = bytes.toString(Charsets.UTF_8)
+            .replace("\"fluentThemeColorSource\":\"fluent_purple\"", "\"fluentThemeColorSource\":\"strawberry_cream\"")
+        try {
+            decodeAppearanceTransfer(corruptSource.toByteArray())
+            throw AssertionError("invalid fluent theme color source must be rejected")
+        } catch (_: BackupCorruptException) {
+        }
+        val corruptMonet = bytes.toString(Charsets.UTF_8)
+            .replace("\"fluentThemeColorSource\":\"fluent_purple\"", "\"fluentThemeColorSource\":\"monet\"")
+        try {
+            decodeAppearanceTransfer(corruptMonet.toByteArray())
+            throw AssertionError("monet is not a Fluent color source")
+        } catch (_: BackupCorruptException) {
+        }
+    }
+
+    @Test
     fun scanBarRoundTripsWithAppearanceAndOldBackupsStayOn() {
         val off = encodeAppearanceTransfer(AppSettingsFile(showScanBar = false, diagnosticsEnabled = false))
         val decoded = decodeAppearanceTransfer(off)

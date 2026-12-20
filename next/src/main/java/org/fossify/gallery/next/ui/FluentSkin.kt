@@ -1,0 +1,71 @@
+package org.fossify.gallery.next.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.unit.dp
+import com.microsoft.fluentui.theme.FluentTheme
+import com.microsoft.fluentui.theme.ThemeMode
+import org.fossify.gallery.next.ui.settings.FluentThemeColorUtils
+import org.fossify.gallery.next.ui.settings.ThemeColorUtils
+import org.fossify.gallery.next.ui.settings.ThemeManager
+
+/**
+ * Fluent skin host. Opt-in: when `LocalThemeStyle` is the default M3E or M2, nothing here is
+ * composed. [NextTheme] keeps `MaterialExpressiveTheme` as the root so pages keep reading
+ * `MaterialTheme.colorScheme`, and nests [FluentTheme] inside it with the explicitly built
+ * palette (never the library's global `FluentTheme` ViewModel state).
+ */
+internal val LocalFluentRoles = staticCompositionLocalOf {
+    buildFluentThemePalette(FluentThemeColorUtils.defaultPreset().seedArgb, isLight = true).roles
+}
+
+/** Fluent measurements shared by wrappers and tests (populated as wrappers move in Stage 3+). */
+internal object FluentTokens {
+    /** Fluent medium corner radius (buttons, cards, inputs). */
+    val Corner = 4.dp
+    /** Minimum accessible touch target. */
+    val TouchTarget = 48.dp
+    /** Compact icon action box used in dense top bars. */
+    val IconActionCompact = 40.dp
+}
+
+/** Active Fluent palette for the current skin color, custom HEX and light/dark mode. */
+@Composable
+internal fun rememberFluentThemePalette(darkTheme: Boolean): FluentThemePalette {
+    val colorSource by ThemeManager.fluentColorSource.collectAsState()
+    val customAccentHex by ThemeManager.customAccentHex.collectAsState()
+    val customAccentArgb = ThemeColorUtils.parseAccentHex(customAccentHex)
+    return remember(colorSource, customAccentArgb, darkTheme) {
+        buildFluentThemePaletteForSource(colorSource, customAccentArgb, darkTheme)
+    }
+}
+
+/** In-picker preview of a Fluent palette for a specific source (does not change settings). */
+@Composable
+internal fun rememberFluentPreviewPalette(
+    source: String,
+    customAccentArgb: Int?,
+    darkTheme: Boolean,
+): FluentThemePalette = remember(source, customAccentArgb, darkTheme) {
+    buildFluentThemePaletteForSource(source, customAccentArgb, darkTheme)
+}
+
+@Composable
+internal fun FluentThemeHost(
+    palette: FluentThemePalette,
+    darkTheme: Boolean,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(LocalFluentRoles provides palette.roles) {
+        FluentTheme(
+            aliasTokens = palette.aliasTokens,
+            themeMode = if (darkTheme) ThemeMode.Dark else ThemeMode.Light,
+        ) {
+            content()
+        }
+    }
+}

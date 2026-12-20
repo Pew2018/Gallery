@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowCompat
 import org.fossify.gallery.next.ui.settings.AppTypography
+import org.fossify.gallery.next.ui.settings.AppTypographyFluent
 import org.fossify.gallery.next.ui.settings.AppTypographyM2
 import org.fossify.gallery.next.ui.settings.LocalDarkTheme
 import org.fossify.gallery.next.ui.settings.LocalThemeStyle
@@ -27,6 +28,7 @@ import org.fossify.gallery.next.ui.settings.ThemeColorUtils
 import org.fossify.gallery.next.ui.settings.ThemeManager
 import org.fossify.gallery.next.ui.settings.ThemeStyle
 import org.fossify.gallery.next.ui.settings.resolveDarkTheme
+import org.fossify.gallery.next.userdata.THEME_STYLE_FLUENT
 import org.fossify.gallery.next.userdata.THEME_STYLE_M2
 
 /**
@@ -81,6 +83,9 @@ fun rememberAppColorScheme(darkTheme: Boolean = resolveDarkTheme()): ColorScheme
     if (themeStyleCode == THEME_STYLE_M2) {
         return rememberM2ThemePalette(darkTheme).scheme
     }
+    if (themeStyleCode == THEME_STYLE_FLUENT) {
+        return rememberFluentThemePalette(darkTheme).scheme
+    }
     val colorSource by ThemeManager.colorSource.collectAsState()
     val customAccentHex by ThemeManager.customAccentHex.collectAsState()
     val paletteStyleId by ThemeManager.paletteStyleId.collectAsState()
@@ -109,28 +114,34 @@ fun NextTheme(
     content: @Composable () -> Unit,
 ) {
     val themeStyleCode by ThemeManager.themeStyle.collectAsState()
-    val themeStyle = if (themeStyleCode == THEME_STYLE_M2) {
-        ThemeStyle.Material2
-    } else {
-        ThemeStyle.Material3Expressive
+    val themeStyle = when (themeStyleCode) {
+        THEME_STYLE_M2 -> ThemeStyle.Material2
+        THEME_STYLE_FLUENT -> ThemeStyle.Fluent
+        else -> ThemeStyle.Material3Expressive
     }
     val m2Palette = if (themeStyle == ThemeStyle.Material2) {
         rememberM2ThemePalette(darkTheme)
     } else {
         null
     }
-    val colorScheme = m2Palette?.scheme ?: rememberAppColorScheme(darkTheme)
+    val fluentPalette = if (themeStyle == ThemeStyle.Fluent) {
+        rememberFluentThemePalette(darkTheme)
+    } else {
+        null
+    }
+    val colorScheme = fluentPalette?.scheme ?: m2Palette?.scheme ?: rememberAppColorScheme(darkTheme)
     val view = LocalView.current
     // Single owner of system-bar icon appearance for the activity window. The viewer and
     // Compose dialogs publish a backdrop override through this state instead of writing
     // window flags themselves, so a recomposition can never clobber the viewer's matte.
     val systemBars = remember { SystemBarAppearanceState() }
     val backdropDark = systemBars.backdropDark
-    val themeLightStatusBars = if (m2Palette != null) {
-        // M2 top bars are neutral surface with no seed coloring; pick status-bar icon
-        // brightness from that surface role.
-        val statusArgb = m2Palette.roles.statusBar.toArgb()
-        contrastArgb(0xFF212121.toInt(), statusArgb) > contrastArgb(0xFFFFFFFF.toInt(), statusArgb)
+    // M2 top bars are neutral surface with no seed coloring; Fluent bars are Background1.
+    // Both pick status-bar icon brightness from their status-bar role.
+    val themedStatusArgb = (m2Palette?.roles?.statusBar ?: fluentPalette?.roles?.statusBar)?.toArgb()
+    val themeLightStatusBars = if (themedStatusArgb != null) {
+        contrastArgb(0xFF212121.toInt(), themedStatusArgb) >
+            contrastArgb(0xFFFFFFFF.toInt(), themedStatusArgb)
     } else {
         !darkTheme
     }
@@ -168,7 +179,11 @@ fun NextTheme(
             } else {
                 MotionScheme.expressive()
             },
-            typography = if (themeStyle == ThemeStyle.Material2) AppTypographyM2 else AppTypography,
+            typography = when (themeStyle) {
+                ThemeStyle.Material2 -> AppTypographyM2
+                ThemeStyle.Fluent -> AppTypographyFluent
+                ThemeStyle.Material3Expressive -> AppTypography
+            },
         ) {
             // Pages paint a surface without a Surface composable, so text and
             // icons would otherwise stay the default black in dark mode.
@@ -176,12 +191,14 @@ fun NextTheme(
                 LocalContentColor provides colorScheme.onSurface,
                 LocalThemeStyle provides themeStyle,
             ) {
-                // M3E is the untouched default path. Material 2 nests its own M2 theme
-                // inside this one; only M2 swaps the palette and motion scheme.
-                if (themeStyle == ThemeStyle.Material2 && m2Palette != null) {
-                    Material2Theme(m2Palette.colors, m2Palette.roles) { content() }
-                } else {
-                    content()
+                // M3E is the untouched default path. M2 and Fluent each nest their own theme
+                // inside this one; only they swap the palette (and M2 the motion scheme).
+                when {
+                    themeStyle == ThemeStyle.Material2 && m2Palette != null ->
+                        Material2Theme(m2Palette.colors, m2Palette.roles) { content() }
+                    themeStyle == ThemeStyle.Fluent && fluentPalette != null ->
+                        FluentThemeHost(fluentPalette, darkTheme) { content() }
+                    else -> content()
                 }
             }
         }

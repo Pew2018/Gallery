@@ -710,10 +710,21 @@
     <string name="m2_theme_preset_material_deep_orange">গাঢ় কমলা</string>
     <string name="m2_theme_preset_material_light_green">হালকা সবুজ</string>
     <string name="settings_floating_bottom_bar">ভাসমান নিচের বার</string>
-    <string name="settings_floating_bottom_bar_summary">M3 ভাসমান বার; বন্ধ করলে নিচে লেগে থাকা নেভিগেশন বার</string>
+    <string name="settings_floating_bottom_bar_summary">ভাসমান বার; বন্ধ করলে নিচে লেগে থাকা নেভিগেশন বার</string>
     <string name="edit_date_year">বছর</string>
     <string name="edit_date_month">মাস</string>
     <string name="edit_date_day">দিন</string>
+    <string name="theme_skin_fluent">Fluent</string>
+    <string name="theme_color_fluent_title">Fluent ব্র্যান্ড রং</string>
+    <string name="theme_color_fluent_desc">শুধু Fluent স্টাইলে প্রযোজ্য</string>
+    <string name="fluent_preset_blue">Fluent নীল</string>
+    <string name="fluent_preset_teal">Fluent টিল</string>
+    <string name="fluent_preset_green">Fluent সবুজ</string>
+    <string name="fluent_preset_purple">Fluent বেগুনি</string>
+    <string name="fluent_preset_orange">Fluent কমলা</string>
+    <string name="fluent_preset_red">Fluent লাল</string>
+    <string name="fluent_preset_pink">Fluent গোলাপি</string>
+    <string name="fluent_preset_indigo">Fluent ইন্ডিগো</string>
     <string-array name="ui_mode_night">
         <item>সিস্টেম অনুযায়ী</item>
         <item>হালকা</item>

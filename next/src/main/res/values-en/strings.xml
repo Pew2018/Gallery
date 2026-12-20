@@ -719,10 +719,21 @@
     <string name="m2_theme_preset_material_deep_orange">Deep Orange</string>
     <string name="m2_theme_preset_material_light_green">Light Green</string>
     <string name="settings_floating_bottom_bar">Floating bottom bar</string>
-    <string name="settings_floating_bottom_bar_summary">Use the floating M3 pill bar; turn off for a docked bottom navigation bar</string>
+    <string name="settings_floating_bottom_bar_summary">Use the floating pill bar; turn off for a docked bottom navigation bar</string>
     <string name="edit_date_year">Year</string>
     <string name="edit_date_month">Month</string>
     <string name="edit_date_day">Day</string>
+    <string name="theme_skin_fluent">Fluent</string>
+    <string name="theme_color_fluent_title">Fluent brand color</string>
+    <string name="theme_color_fluent_desc">Applies to the Fluent style only</string>
+    <string name="fluent_preset_blue">Fluent blue</string>
+    <string name="fluent_preset_teal">Fluent teal</string>
+    <string name="fluent_preset_green">Fluent green</string>
+    <string name="fluent_preset_purple">Fluent purple</string>
+    <string name="fluent_preset_orange">Fluent orange</string>
+    <string name="fluent_preset_red">Fluent red</string>
+    <string name="fluent_preset_pink">Fluent pink</string>
+    <string name="fluent_preset_indigo">Fluent indigo</string>
     <string-array name="ui_mode_night">
         <item>Follow system</item>
         <item>Light</item>

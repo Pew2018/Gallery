@@ -710,10 +710,21 @@
     <string name="m2_theme_preset_material_deep_orange">نارنجی تیره</string>
     <string name="m2_theme_preset_material_light_green">سبز روشن</string>
     <string name="settings_floating_bottom_bar">نوار زیرین شناور</string>
-    <string name="settings_floating_bottom_bar_summary">نوار شناور M3؛ خاموش دأبُو ته نوار ناوبری چسبیده به پایین</string>
+    <string name="settings_floating_bottom_bar_summary">نوار شناور؛ خاموش دأبُو ته نوار ناوبری چسبیده به پایین</string>
     <string name="edit_date_year">سال</string>
     <string name="edit_date_month">ماه</string>
     <string name="edit_date_day">روز</string>
+    <string name="theme_skin_fluent">Fluent</string>
+    <string name="theme_color_fluent_title">رنگ برند Fluent</string>
+    <string name="theme_color_fluent_desc">فقط وه سبک Fluent کار می‌که</string>
+    <string name="fluent_preset_blue">آبی Fluent</string>
+    <string name="fluent_preset_teal">آبی-سبز Fluent</string>
+    <string name="fluent_preset_green">سبز Fluent</string>
+    <string name="fluent_preset_purple">بنفش Fluent</string>
+    <string name="fluent_preset_orange">نارنجی Fluent</string>
+    <string name="fluent_preset_red">قرمز Fluent</string>
+    <string name="fluent_preset_pink">صورتی Fluent</string>
+    <string name="fluent_preset_indigo">نیلی Fluent</string>
     <string-array name="ui_mode_night">
         <item>مثل سیستم</item>
         <item>روشن</item>

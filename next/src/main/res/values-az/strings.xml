@@ -710,10 +710,21 @@
     <string name="m2_theme_preset_material_deep_orange">Tünd narıncı</string>
     <string name="m2_theme_preset_material_light_green">Açıq yaşıl</string>
     <string name="settings_floating_bottom_bar">Üzən alt panel</string>
-    <string name="settings_floating_bottom_bar_summary">M3 üzən paneli; söndürüldükdə kənara yapışıq alt naviqasiya paneli</string>
+    <string name="settings_floating_bottom_bar_summary">Üzən paneli; söndürüldükdə kənara yapışıq alt naviqasiya paneli</string>
     <string name="edit_date_year">İl</string>
     <string name="edit_date_month">Ay</string>
     <string name="edit_date_day">Gün</string>
+    <string name="theme_skin_fluent">Fluent</string>
+    <string name="theme_color_fluent_title">Fluent brend rəngi</string>
+    <string name="theme_color_fluent_desc">Yalnız Fluent üslubunda tətbiq olunur</string>
+    <string name="fluent_preset_blue">Fluent mavisi</string>
+    <string name="fluent_preset_teal">Fluent firuzəyi</string>
+    <string name="fluent_preset_green">Fluent yaşılı</string>
+    <string name="fluent_preset_purple">Fluent bənövşəyi</string>
+    <string name="fluent_preset_orange">Fluent narıncısı</string>
+    <string name="fluent_preset_red">Fluent qırmızısı</string>
+    <string name="fluent_preset_pink">Fluent çəhrayısı</string>
+    <string name="fluent_preset_indigo">Fluent indiqosu</string>
     <string-array name="ui_mode_night">
         <item>Sistem kimi</item>
         <item>İşıq</item>

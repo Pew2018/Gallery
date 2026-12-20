@@ -737,10 +737,21 @@
     <string name="m2_theme_preset_material_deep_orange">Тёмно-оранжевый</string>
     <string name="m2_theme_preset_material_light_green">Светло-зелёный</string>
     <string name="settings_floating_bottom_bar">Плавающая нижняя панель</string>
-    <string name="settings_floating_bottom_bar_summary">Плавающая M3-панель; выключите для закреплённой нижней навигации</string>
+    <string name="settings_floating_bottom_bar_summary">Плавающая панель; выключите для закреплённой нижней навигации</string>
     <string name="edit_date_year">Год</string>
     <string name="edit_date_month">Месяц</string>
     <string name="edit_date_day">День</string>
+    <string name="theme_skin_fluent">Fluent</string>
+    <string name="theme_color_fluent_title">Цвет бренда Fluent</string>
+    <string name="theme_color_fluent_desc">Действует только для стиля Fluent</string>
+    <string name="fluent_preset_blue">Синий Fluent</string>
+    <string name="fluent_preset_teal">Бирюзовый Fluent</string>
+    <string name="fluent_preset_green">Зелёный Fluent</string>
+    <string name="fluent_preset_purple">Фиолетовый Fluent</string>
+    <string name="fluent_preset_orange">Оранжевый Fluent</string>
+    <string name="fluent_preset_red">Красный Fluent</string>
+    <string name="fluent_preset_pink">Розовый Fluent</string>
+    <string name="fluent_preset_indigo">Индиго Fluent</string>
     <string-array name="ui_mode_night">
         <item>Как в системе</item>
         <item>Светлая</item>
