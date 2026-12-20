@@ -96,6 +96,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
@@ -155,12 +156,14 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -2068,6 +2071,10 @@ private fun ImagePage(
     val offsetX = remember(item.id) { Animatable(0f) }
     val offsetY = remember(item.id) { Animatable(0f) }
     var failed by remember(item.id) { mutableStateOf(false) }
+    // True once the decoded photo is fully opaque on screen. From then on the cover
+    // crop underneath is a second full-size draw of the same frame; keeping it for
+    // transparent formats (PNG/WebP/SVG...) preserves their see-through backdrop.
+    var decodedOpaque by remember(item.id) { mutableStateOf(false) }
     // Once the page is zoomed past the point where the base decode softens it
     // swaps in the high-resolution copy. Latched: zooming back out keeps it, so
     // a pinch in and out does not decode the same file twice.
@@ -2742,7 +2749,8 @@ private fun ImagePage(
                 // Open flights keep the cover: it is the cell's crop until the decode
                 // snaps in. A close already has that decode, so a second crop under it
                 // shimmers as the window moves (D075).
-                if (drawCover || failed) {
+                val showCover = (drawCover && !decodedOpaque) || failed
+                if (showCover) {
                     CoverThumbnail(
                         path = item.id,
                         mediaStoreId = item.mediaStoreId,
@@ -2777,6 +2785,11 @@ private fun ImagePage(
                         cropSource = if (flying) cropSource else null,
                         modifier = Modifier.fillMaxSize(),
                         onFailed = { failed = true },
+                        onRevealed = if (isOpaqueViewerImage(item.id, item.mime)) {
+                            { decodedOpaque = true }
+                        } else {
+                            null
+                        },
                     )
                 }
             }
@@ -2797,6 +2810,8 @@ private fun DecodedMedia(
     cropSource: (() -> CropWindow)? = null,
     modifier: Modifier = Modifier,
     onFailed: () -> Unit,
+    /** Called once an opaque decode has finished fading in (lets the cover go). */
+    onRevealed: (() -> Unit)? = null,
 ) {
     val kind = remember(item.id, item.mime) { decodeKindFor(item.id, item.mime) }
     val context = LocalContext.current
@@ -2810,20 +2825,42 @@ private fun DecodedMedia(
                 item = item,
                 target = baseTarget,
                 cache = true,
+                isCurrent = isCurrent,
                 displayed = if (hiRes) hiResBitmap else null,
                 crossfade = crossfade,
                 crop = crop,
                 cropSource = cropSource,
                 modifier = modifier,
                 onFailed = onFailed,
+                onRevealed = onRevealed,
             )
         }
         DecodeKind.Gif, DecodeKind.Apng, DecodeKind.AnimatedWebp, DecodeKind.AnimatedAvif, DecodeKind.Svg -> {
-            val drawable = remember(item.id, kind) {
-                runCatching { animatedDrawableFor(kind, item.id) }.getOrNull()
+            // Parsing a GIF/WebP/APNG/SVG is file I/O and script work; it used to run
+            // synchronously inside composition, stalling both the page being swiped to
+            // and its pre-composed neighbours. The cover (drawCover) stays up until
+            // the parsed drawable arrives and the platform view takes over.
+            var drawable by remember(item.id, kind) {
+                mutableStateOf<android.graphics.drawable.Drawable?>(null)
             }
-            LaunchedEffect(drawable) {
-                if (drawable == null) onFailed()
+            LaunchedEffect(item.id, kind) {
+                var parsed: android.graphics.drawable.Drawable? = null
+                try {
+                    // Parsing cannot be interrupted; keep the result in a local so a
+                    // page disposed mid-parse still releases the drawable's file handle.
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        parsed = runCatching { animatedDrawableFor(kind, item.id) }.getOrNull()
+                    }
+                    if (!isActive) {
+                        releaseAnimatedDrawable(parsed)
+                        return@LaunchedEffect
+                    }
+                    drawable = parsed
+                    if (parsed == null) onFailed()
+                } catch (cancelled: CancellationException) {
+                    releaseAnimatedDrawable(parsed)
+                    throw cancelled
+                }
             }
             DisposableEffect(drawable) {
                 onDispose { releaseAnimatedDrawable(drawable) }
@@ -2840,13 +2877,14 @@ private fun DecodedMedia(
                         }
                     },
                     update = { view ->
-                        if (drawable != null && view.drawable !== drawable) {
-                            view.setImageDrawable(drawable)
+                        val shown = drawable
+                        if (shown != null && view.drawable !== shown) {
+                            view.setImageDrawable(shown)
                         }
                         if (!isCurrent) {
-                            (drawable as? GifDrawable)?.stop()
-                        } else if (drawable is GifDrawable && !drawable.isRunning) {
-                            drawable.start()
+                            (shown as? GifDrawable)?.stop()
+                        } else if (shown is GifDrawable && !shown.isRunning) {
+                            shown.start()
                         }
                     },
                     modifier = modifier.fillMaxSize(),
@@ -2858,6 +2896,7 @@ private fun DecodedMedia(
                 item = item,
                 target = baseTarget,
                 cache = true,
+                isCurrent = isCurrent,
                 displayed = if (hiRes) hiResBitmap else null,
                 crossfade = crossfade,
                 crop = crop,
@@ -2882,16 +2921,23 @@ private fun ViewerBitmapMedia(
     item: MediaItem,
     target: Int,
     cache: Boolean,
+    isCurrent: Boolean,
     displayed: android.graphics.Bitmap?,
     crossfade: Boolean,
     crop: CropWindow?,
     cropSource: (() -> CropWindow)? = null,
     modifier: Modifier,
     onFailed: () -> Unit,
+    onRevealed: (() -> Unit)? = null,
 ) {
     var bitmap by remember(item.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
     LaunchedEffect(item.id, target) {
-        val decoded = loadViewerBitmap(item.id, target, cache = cache)
+        val decoded = loadViewerBitmap(
+            item.id,
+            target,
+            cache = cache,
+            urgent = isCurrent,
+        )
         if (decoded != null) {
             bitmap = decoded
         } else if (bitmap == null) {
@@ -2905,6 +2951,7 @@ private fun ViewerBitmapMedia(
         crop = crop,
         cropSource = cropSource,
         modifier = modifier,
+        onRevealed = onRevealed,
     )
     if (displayed != null) {
         RevealedCropBitmap(
@@ -2926,23 +2973,30 @@ private fun RevealedCropBitmap(
     crop: CropWindow?,
     cropSource: (() -> CropWindow)? = null,
     modifier: Modifier,
+    onRevealed: (() -> Unit)? = null,
 ) {
     val image = remember(bitmap) { bitmap?.asImageBitmap() }
     val reveal = remember { Animatable(0f) }
     // Read outside the effect: its block is a coroutine, not composition. D041.
     val revealFade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val latestOnRevealed by rememberUpdatedState(onRevealed)
     LaunchedEffect(image, crossfade) {
-        if (image == null || reveal.value >= 1f) return@LaunchedEffect
-        // A fade during the flight swaps the thumb for the decode mid-morph.
-        // Snap it on while the rect is moving; crossfade only after the pose settles.
-        if (crossfade) reveal.animateTo(1f, revealFade) else reveal.snapTo(1f)
+        if (image == null) return@LaunchedEffect
+        if (reveal.value < 1f) {
+            // A fade during the flight swaps the thumb for the decode mid-morph.
+            // Snap it on while the rect is moving; crossfade only after the pose settles.
+            if (crossfade) reveal.animateTo(1f, revealFade) else reveal.snapTo(1f)
+        }
+        latestOnRevealed?.invoke()
     }
     val current = image
-    if (current != null && reveal.value > 0f) {
+    if (current != null) {
         ContainImage(
             bitmap = current,
             contentDescription = contentDescription,
-            alpha = reveal.value,
+            // Read inside the draw block: the fade invalidates draw, not composition,
+            // and the alpha is folded into the draw call instead of a graphics layer.
+            alpha = { reveal.value },
             crop = crop,
             cropSource = cropSource,
             modifier = modifier,
@@ -2954,7 +3008,7 @@ private fun RevealedCropBitmap(
 private fun ContainImage(
     bitmap: ImageBitmap,
     contentDescription: String,
-    alpha: Float,
+    alpha: () -> Float,
     /** Source window, or null to fit the whole photo inside the box. */
     crop: CropWindow?,
     cropSource: (() -> CropWindow)? = null,
@@ -2962,15 +3016,16 @@ private fun ContainImage(
 ) {
     Canvas(
         modifier = modifier
-            .graphicsLayer { this.alpha = alpha }
             .semantics { this.contentDescription = contentDescription },
     ) {
+        val paintAlpha = alpha()
+        if (paintAlpha <= 0f) return@Canvas
         if (size.width <= 1f || size.height <= 1f || bitmap.width <= 0 || bitmap.height <= 0) return@Canvas
         val window = cropSource?.invoke() ?: crop
         if (window != null) {
             // A crop always fills the box, so the letterbox is what moves during a
             // flight instead of the photo being squeezed (D065).
-            drawImageCropped(bitmap, window)
+            drawImageCropped(bitmap, window, alpha = paintAlpha)
             return@Canvas
         }
         val imageAspect = bitmap.width.toFloat() / bitmap.height.toFloat()
@@ -2990,9 +3045,27 @@ private fun ContainImage(
             image = bitmap,
             dstOffset = IntOffset(left, top),
             dstSize = IntSize(dstW.roundToInt().coerceAtLeast(1), dstH.roundToInt().coerceAtLeast(1)),
+            alpha = paintAlpha,
         )
     }
 }
+
+/**
+ * Formats whose decoded pixels are always opaque, so the cover crop underneath can be
+ * dropped once the decode has fully faded in. PNG/WebP/GIF/SVG/AVIF/JXL can carry an
+ * alpha channel and keep their cover underneath.
+ */
+internal fun isOpaqueViewerImage(path: String, mime: String): Boolean {
+    val ext = path.substringAfterLast('.', "").lowercase()
+    if (ext in OPAQUE_VIEWER_EXTENSIONS) return true
+    val m = mime.lowercase()
+    return m == "image/jpeg" || m == "image/heic" || m == "image/heif" || m == "image/bmp"
+}
+
+private val OPAQUE_VIEWER_EXTENSIONS = setOf(
+    "jpg", "jpeg", "jfif", "heic", "heif", "bmp",
+    "dng", "nef", "cr2", "arw", "orf", "rw2", "raf", "pef", "srw",
+)
 
 private fun animatedDrawableFor(kind: DecodeKind, path: String): android.graphics.drawable.Drawable? {
     return when (kind) {

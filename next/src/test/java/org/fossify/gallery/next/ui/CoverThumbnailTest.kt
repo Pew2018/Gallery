@@ -1,5 +1,6 @@
 package org.fossify.gallery.next.ui
 
+import org.fossify.gallery.next.ui.isOpaqueViewerImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -53,5 +54,35 @@ class CoverThumbnailTest {
         assertEquals(1, sampleSize(0, 8000, 2048))
         assertEquals(1, sampleSize(8000, 0, 2048))
         assertEquals(1, sampleSize(-1, 8000, 2048))
+    }
+
+    @Test
+    fun coversBehindTheViewerOnlyDecodeForTheLandingCell() {
+        val policy = CoverDecodePolicy(defer = true, allowId = "/storage/DCIM/a.jpg")
+        // A grid cell that just scrolled into view behind the opaque viewer keeps its
+        // placeholder; decoding it would compete with the pager's own decodes.
+        assertEquals(true, shouldDeferCoverDecode(policy, "/storage/DCIM/b.jpg"))
+        // The cell the close flight lands on still decodes so its cover is ready.
+        assertEquals(false, shouldDeferCoverDecode(policy, "/storage/DCIM/a.jpg"))
+        // Outside a viewer nothing is deferred.
+        assertEquals(false, shouldDeferCoverDecode(CoverDecodePolicy(defer = false), "/storage/DCIM/b.jpg"))
+        // Album covers have no file id to match and are deferred with everything else.
+        assertEquals(true, shouldDeferCoverDecode(policy, null))
+    }
+
+    @Test
+    fun onlyOpaquePhotoFormatsDropTheCoverUnderTheDecode() {
+        // Opaque camera formats: the cover crop underneath is fully hidden once the
+        // decode has faded in.
+        assertTrue(isOpaqueViewerImage("/storage/DCIM/IMG_0001.JPG", "image/jpeg"))
+        assertTrue(isOpaqueViewerImage("/storage/DCIM/IMG_0002.heic", "image/heic"))
+        assertTrue(isOpaqueViewerImage("/storage/DCIM/raw.dng", "image/x-adobe-dng"))
+        // Alpha-capable formats keep it so transparent pixels still show the cover.
+        assertEquals(false, isOpaqueViewerImage("/storage/Pictures/a.png", "image/png"))
+        assertEquals(false, isOpaqueViewerImage("/storage/Pictures/a.webp", "image/webp"))
+        assertEquals(false, isOpaqueViewerImage("/storage/Pictures/a.gif", "image/gif"))
+        assertEquals(false, isOpaqueViewerImage("/storage/Pictures/a.svg", "image/svg+xml"))
+        assertEquals(false, isOpaqueViewerImage("/storage/Pictures/a.avif", "image/avif"))
+        assertEquals(false, isOpaqueViewerImage("/storage/Pictures/a.jxl", "image/jxl"))
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -40,6 +41,8 @@ import kotlin.math.roundToInt
 import com.awxkee.jxlcoder.JxlCoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -75,8 +78,24 @@ private val thumbnailCache = object : LruCache<String, Bitmap>(CACHE_KB) {
     }
 }
 
-private val viewerDecodeGate = Semaphore(VIEWER_DECODE_PARALLELISM)
+private val viewerDecodeGate = PriorityGate(VIEWER_DECODE_PARALLELISM)
 private val coverDecodeGate = Semaphore(3)
+
+/**
+ * While a viewer covers the grid, cells that scroll into view behind it only need
+ * their geometry (for the close flight landing), not their cover bitmaps. The
+ * cell the close is landing on is exempt so its cover is ready when the flight
+ * finishes on it.
+ */
+internal data class CoverDecodePolicy(
+    val defer: Boolean = false,
+    val allowId: String? = null,
+)
+
+internal val LocalCoverDecodePolicy = staticCompositionLocalOf { CoverDecodePolicy() }
+
+internal fun shouldDeferCoverDecode(policy: CoverDecodePolicy, path: String?): Boolean =
+    policy.defer && path != policy.allowId
 
 internal fun coverCacheKey(path: String, modifiedAt: Long): String =
     if (modifiedAt > 0L) "$modifiedAt|$path" else path
@@ -115,14 +134,26 @@ internal suspend fun loadViewerBitmap(
     path: String,
     target: Int,
     cache: Boolean = true,
+    /**
+     * True for the page on screen, false for the neighbour pre-decodes. Urgent work
+     * goes ahead of queued neighbours, so a swipe never waits behind pages that have
+     * already been passed.
+     */
+    urgent: Boolean = true,
 ): Bitmap? {
     val key = viewerCacheKey(path, target)
     if (cache) viewerBitmapCache.get(key)?.let { return it }
-    val decoded = viewerDecodeGate.withPermit {
+    val decoded = viewerDecodeGate.withPermit(urgent) {
+        // A cancelled waiter (the page left the viewport while queued) must not
+        // start a decode just to throw the result away.
+        currentCoroutineContext().ensureActive()
         withContext(Dispatchers.IO) {
             runCatching { decodeViewerBitmap(path, target) }.getOrNull()
         }
     } ?: return null
+    // Cancelled while the blocking decode was running: drop the result instead of
+    // caching a page nobody is waiting for.
+    currentCoroutineContext().ensureActive()
     if (cache) viewerBitmapCache.put(key, decoded)
     return decoded
 }
@@ -202,7 +233,8 @@ fun CoverThumbnail(
     val cacheKey = path?.let { coverCacheKey(it, modifiedAt) }
     val cachedOnCompose = remember(cacheKey) { cacheKey?.let { thumbnailCache.get(it) } }
     var bitmap by remember(cacheKey) { mutableStateOf(cachedOnCompose) }
-    LaunchedEffect(cacheKey, mediaStoreId, video) {
+    val deferDecode = shouldDeferCoverDecode(LocalCoverDecodePolicy.current, path)
+    LaunchedEffect(cacheKey, mediaStoreId, video, deferDecode) {
         if (path == null || cacheKey == null) {
             bitmap = null
             return@LaunchedEffect
@@ -212,6 +244,10 @@ fun CoverThumbnail(
             bitmap = cached
             return@LaunchedEffect
         }
+        // Behind an open viewer a fresh cell only needs its bounds; decoding its
+        // cover here would compete with the pager's own image decodes and is not
+        // visible until the viewer closes.
+        if (deferDecode) return@LaunchedEffect
         val decoded = coverDecodeGate.withPermit {
             withContext(Dispatchers.IO) {
                 decodeCover(context.contentResolver, path, mediaStoreId, video)
@@ -287,7 +323,11 @@ internal fun shouldPaintPlaceholder(
  * and the page under it both go through it, so their pixels agree frame for frame. For a
  * window that matches the box aspect it is identical to `ContentScale.Crop`.
  */
-internal fun DrawScope.drawImageCropped(image: ImageBitmap, crop: CropWindow) {
+internal fun DrawScope.drawImageCropped(
+    image: ImageBitmap,
+    crop: CropWindow,
+    alpha: Float = 1f,
+) {
     if (image.width <= 0 || image.height <= 0) return
     if (size.width <= 1f || size.height <= 1f) return
     val srcW = (image.width * crop.width).roundToInt().coerceIn(1, image.width)
@@ -303,6 +343,7 @@ internal fun DrawScope.drawImageCropped(image: ImageBitmap, crop: CropWindow) {
             size.width.roundToInt().coerceAtLeast(1),
             size.height.roundToInt().coerceAtLeast(1),
         ),
+        alpha = alpha,
     )
 }
 

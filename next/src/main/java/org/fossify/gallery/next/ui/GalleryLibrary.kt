@@ -885,7 +885,10 @@ internal fun GalleryLibrary(
         if (sessionContentKey == null && externalMedia == null) {
             emptyMap()
         } else {
-            val map = index.items.associateBy { it.id }.toMutableMap()
+            // One table, sized up front: associateBy(...).toMutableMap() built and
+            // copied a second map of the whole library on the frame the viewer opens.
+            val map = HashMap<String, MediaItem>(index.items.size + 1)
+            for (item in index.items) map[item.id] = item
             if (externalMedia != null) map[externalMedia.id] = externalMedia
             map
         }
@@ -1179,7 +1182,18 @@ internal fun GalleryLibrary(
                             onRequestBiometric = ::requestBiometric,
                             onCancelBiometric = { biometric.cancel() },
                         )
-                    } else AccessHome(
+                    } else CompositionLocalProvider(
+                        // Cells that scroll into view behind the open viewer only need
+                        // their bounds for the close flight; the landing cell keeps
+                        // decoding its cover so it is ready when the flight ends.
+                        LocalCoverDecodePolicy provides remember(viewerOpen, viewerClosingItem) {
+                            CoverDecodePolicy(
+                                defer = viewerOpen,
+                                allowId = viewerClosingItem,
+                            )
+                        },
+                    ) {
+                    AccessHome(
                         access = access,
                         destination = layerDestination,
                         pageActive = layerInteractive,
@@ -1593,6 +1607,7 @@ internal fun GalleryLibrary(
                             else -> null
                         },
                     )
+                    }
                 }
                 CompositionLocalProvider(LocalDeleteUnlock provides deleteUnlock) {
                 Box(modifier = Modifier.fillMaxSize()) {
