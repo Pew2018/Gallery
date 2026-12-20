@@ -656,7 +656,7 @@
     <string name="edit_nothing_to_save">تغییری سی ذخیره نید</string>
     <string name="action_fix_taken_manual">تاریخ ره دسّی بنویس</string>
     <string name="action_fix_taken_invalid_date">چنین تاریخی نیسه</string>
-    <string name="action_fix_taken_set_modified">تاریخ تغییر هم ای روز ببوو تا عکس جابجا بوو</string>
+    <string name="action_fix_taken_set_modified">تاریخ تغییر ره به‌روز کو</string>
     <string name="settings_frame_export_chosen">پوشه انتخاب‌وابیه</string>
     <string name="settings_frame_export_current">پوشه ویدیو الانی</string>
     <string name="settings_frame_export_location">جا برون‌بری فریم ویدیو</string>

@@ -656,7 +656,7 @@
     <string name="edit_nothing_to_save">Saxlamaq üçün dəyişiklik yoxdur</string>
     <string name="action_fix_taken_manual">Tarixi əl ilə daxil et</string>
     <string name="action_fix_taken_invalid_date">Bu tarix yoxdur</string>
-    <string name="action_fix_taken_set_modified">Dəyişmə tarixini də bu günə qoy, şəkil də yerini dəyişsin</string>
+    <string name="action_fix_taken_set_modified">Dəyişmə tarixini yenilə</string>
     <string name="settings_frame_export_chosen">Seçilmiş qovluq</string>
     <string name="settings_frame_export_current">Cari videonun qovluğu</string>
     <string name="settings_frame_export_location">Video kadrlarının ixrac yeri</string>

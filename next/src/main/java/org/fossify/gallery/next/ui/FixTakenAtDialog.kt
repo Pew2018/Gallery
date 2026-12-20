@@ -17,10 +17,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
@@ -46,12 +49,12 @@ import androidx.compose.material.MaterialTheme as M2MaterialTheme
 import androidx.compose.material.Surface as M2Surface
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
-import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.DisplayMode
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -154,71 +157,123 @@ fun FixTakenAtDialog(
         )
         return
     }
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            AppTextButton(
-                enabled = pickedDay != null,
-                onClick = {
-                    if (!pickingTime) {
-                        pickingTime = true
-                    } else {
-                        val day = pickedDay
-                        if (day != null) {
-                            onApply(
-                                combine(day, timeState.hour, timeState.minute, zone),
-                                setModifiedTime,
-                            )
-                        }
-                    }
-                },
+    FixTakenAtDialogM3E(
+        typing = typing,
+        pickingTime = pickingTime,
+        typed = typed,
+        typedDay = typedDay,
+        pickedDay = pickedDay,
+        dateState = dateState,
+        onTypedChange = { typed = it },
+        onToggleTyping = {
+            if (typing) {
+                // Leaving typed input: carry the typed day, if it is a real
+                // one, so the calendar opens on it.
+                typedDay?.let { dateState.selectedDateMillis = it }
+            } else {
+                // Entering it: start from whatever the calendar is showing.
+                dateState.selectedDateMillis?.let {
+                    typed = TypedDate.fromUtcDay(it)
+                }
+            }
+            typing = !typing
+        },
+        onBackToCalendar = { pickingTime = false },
+        timeState = timeState,
+        setModifiedTime = setModifiedTime,
+        onSetModifiedTime = { setModifiedTime = it },
+        onDismiss = onDismiss,
+        onConfirm = {
+            if (!pickingTime) {
+                pickingTime = true
+            } else {
+                val day = pickedDay
+                if (day != null) {
+                    onApply(
+                        combine(day, timeState.hour, timeState.minute, zone),
+                        setModifiedTime,
+                    )
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun FixTakenAtDialogM3E(
+    typing: Boolean,
+    pickingTime: Boolean,
+    typed: TypedDate,
+    typedDay: Long?,
+    pickedDay: Long?,
+    dateState: DatePickerState,
+    onTypedChange: (TypedDate) -> Unit,
+    onToggleTyping: () -> Unit,
+    onBackToCalendar: () -> Unit,
+    timeState: TimePickerState,
+    setModifiedTime: Boolean,
+    onSetModifiedTime: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        AppDialogSystemBars()
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(min = 280.dp, max = 420.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 6.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
             ) {
-                Text(text = stringResource(R.string.action_confirm))
-            }
-        },
-        dismissButton = {
-            AppTextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.album_cancel))
-            }
-        },
-    ) {
-        Header(
-            pickingTime = pickingTime,
-            typing = typing,
-            onToggleTyping = {
-                if (typing) {
-                    // Leaving typed input: carry the typed day, if it is a real
-                    // one, so the calendar opens on it.
-                    typedDay?.let { dateState.selectedDateMillis = it }
-                } else {
-                    // Entering it: start from whatever the calendar is showing.
-                    dateState.selectedDateMillis?.let {
-                        typed = TypedDate.fromUtcDay(it)
+                Header(
+                    pickingTime = pickingTime,
+                    typing = typing,
+                    onToggleTyping = onToggleTyping,
+                    onBackToCalendar = onBackToCalendar,
+                )
+                when {
+                    pickingTime -> ClockStep(
+                        timeState = timeState,
+                        setModifiedTime = setModifiedTime,
+                        onSetModifiedTime = onSetModifiedTime,
+                    )
+                    typing -> TypedStep(
+                        typed = typed,
+                        typedDay = typedDay,
+                        onChange = onTypedChange,
+                    )
+                    else -> DatePicker(
+                        state = dateState,
+                        showModeToggle = false,
+                        title = null,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 20.dp, top = 4.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppTextButton(onClick = onDismiss) {
+                        Text(text = stringResource(R.string.album_cancel))
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    AppTextButton(
+                        onClick = onConfirm,
+                        enabled = pickedDay != null,
+                    ) {
+                        Text(text = stringResource(R.string.action_confirm))
                     }
                 }
-                typing = !typing
-            },
-            onBackToCalendar = { pickingTime = false },
-        )
-        when {
-            pickingTime -> ClockStep(
-                timeState = timeState,
-                setModifiedTime = setModifiedTime,
-                onSetModifiedTime = { setModifiedTime = it },
-            )
-            typing -> TypedStep(
-                typed = typed,
-                typedDay = typedDay,
-                onChange = { typed = it },
-            )
-            // No built-in title (ours is above) and no mode toggle: the
-            // calendar is the only thing this state shows.
-            else -> DatePicker(
-                state = dateState,
-                showModeToggle = false,
-                title = null,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            }
         }
     }
 }
@@ -233,13 +288,15 @@ private fun Header(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 24.dp, end = 8.dp, top = 12.dp),
+            .padding(start = 24.dp, end = 12.dp, top = 16.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = stringResource(R.string.action_fix_taken),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         if (pickingTime) {
@@ -293,14 +350,14 @@ private fun TypedStep(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 16.dp),
+            .padding(start = 24.dp, top = 8.dp, end = 24.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         DatePickerDefaults.DatePickerHeadline(
             selectedDateMillis = typedDay,
             displayMode = DisplayMode.Input,
             dateFormatter = DatePickerDefaults.dateFormatter(),
-            modifier = Modifier.padding(bottom = 4.dp),
+            modifier = Modifier.padding(bottom = 2.dp),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             order.forEachIndexed { index, symbol ->
@@ -314,13 +371,19 @@ private fun TypedStep(
                     'M' -> { next -> onChange(typed.copy(month = next.take(2))) }
                     else -> { next -> onChange(typed.copy(day = next.take(2))) }
                 }
+                val fieldLabel = stringResource(
+                    when (symbol) {
+                        'y' -> R.string.edit_date_year
+                        'M' -> R.string.edit_date_month
+                        else -> R.string.edit_date_day
+                    },
+                )
                 AppOutlinedTextField(
                     value = value,
                     onValueChange = onValueChange,
                     modifier = Modifier.weight(if (symbol == 'y') 1.5f else 1f),
+                    label = { Text(text = fieldLabel) },
                     singleLine = true,
-                    // No label: the three boxes are the year, month and day of the date above
-                    // them, and a label per box would be three more strings in ten languages.
                     isError = typedDay == null,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
@@ -349,7 +412,7 @@ private fun ClockStep(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 8.dp),
+                .padding(top = 4.dp, bottom = 8.dp),
             contentAlignment = Alignment.Center,
         ) {
             // Given the sheet's full width, the dial lays out from the start edge and the
@@ -364,15 +427,23 @@ private fun ClockStep(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 8.dp),
+                .toggleable(
+                    value = setModifiedTime,
+                    role = Role.Switch,
+                    onValueChange = onSetModifiedTime,
+                )
+                .padding(horizontal = 24.dp, vertical = 8.dp)
+                .heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = stringResource(R.string.action_fix_taken_set_modified),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
-            AppSwitch(checked = setModifiedTime, onCheckedChange = onSetModifiedTime)
+            Spacer(modifier = Modifier.width(12.dp))
+            AppSwitch(checked = setModifiedTime, onCheckedChange = null)
         }
     }
 }

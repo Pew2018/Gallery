@@ -656,7 +656,7 @@
     <string name="edit_nothing_to_save">تغییری برای ذخیره نیست</string>
     <string name="action_fix_taken_manual">ورود دستی تاریخ</string>
     <string name="action_fix_taken_invalid_date">چنین تاریخی وجود ندارد</string>
-    <string name="action_fix_taken_set_modified">تاریخ تغییر هم همین روز شود تا عکس جابه‌جا شود</string>
+    <string name="action_fix_taken_set_modified">به‌روزرسانی تاریخ تغییر</string>
     <string name="settings_frame_export_chosen">پوشه انتخاب‌شده</string>
     <string name="settings_frame_export_current">پوشه ویدیوی فعلی</string>
     <string name="settings_frame_export_location">محل خروجی فریم ویدیو</string>

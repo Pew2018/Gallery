@@ -683,7 +683,7 @@
     <string name="edit_nothing_to_save">Нет изменений для сохранения</string>
     <string name="action_fix_taken_manual">Ввести дату</string>
     <string name="action_fix_taken_invalid_date">Такой даты не существует</string>
-    <string name="action_fix_taken_set_modified">Также поставить дату изменения на этот день, чтобы снимок перешёл на неё</string>
+    <string name="action_fix_taken_set_modified">Обновить дату изменения</string>
     <string name="settings_frame_export_chosen">Выбранная папка</string>
     <string name="settings_frame_export_current">Папка текущего видео</string>
     <string name="settings_frame_export_location">Папка для экспорта кадров</string>

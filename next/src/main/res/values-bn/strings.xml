@@ -656,7 +656,7 @@
     <string name="edit_nothing_to_save">সংরক্ষণের মতো কোনো পরিবর্তন নেই</string>
     <string name="action_fix_taken_manual">তারিখ লিখুন</string>
     <string name="action_fix_taken_invalid_date">এমন তারিখ নেই</string>
-    <string name="action_fix_taken_set_modified">পরিবর্তনের তারিখও এই দিনে রাখুন, ছবি সেই অনুযায়ী সরে যাবে</string>
+    <string name="action_fix_taken_set_modified">পরিবর্তনের তারিখ আপডেট করুন</string>
     <string name="settings_frame_export_chosen">নির্বাচিত ফোল্ডার</string>
     <string name="settings_frame_export_current">বর্তমান ভিডিওর ফোল্ডার</string>
     <string name="settings_frame_export_location">ভিডিও ফ্রেম রপ্তানির জায়গা</string>

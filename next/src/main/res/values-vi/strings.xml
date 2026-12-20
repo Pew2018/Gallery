@@ -656,7 +656,7 @@
     <string name="edit_nothing_to_save">Không có thay đổi để lưu</string>
     <string name="action_fix_taken_manual">Nhập ngày</string>
     <string name="action_fix_taken_invalid_date">Ngày này không tồn tại</string>
-    <string name="action_fix_taken_set_modified">Đặt ngày sửa thành ngày này, để ảnh xếp sang ngày mới</string>
+    <string name="action_fix_taken_set_modified">Cập nhật ngày sửa đổi</string>
     <string name="settings_frame_export_chosen">Thư mục đã chọn</string>
     <string name="settings_frame_export_current">Thư mục của video hiện tại</string>
     <string name="settings_frame_export_location">Vị trí xuất khung video</string>

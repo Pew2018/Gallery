@@ -701,7 +701,7 @@
     <string name="edit_nothing_to_save">لا تغييرات للحفظ</string>
     <string name="action_fix_taken_manual">إدخال التاريخ يدويًا</string>
     <string name="action_fix_taken_invalid_date">هذا التاريخ غير موجود</string>
-    <string name="action_fix_taken_set_modified">اضبط تاريخ التعديل على هذا اليوم أيضًا، لتنتقل الصورة معه</string>
+    <string name="action_fix_taken_set_modified">تحديث تاريخ التعديل</string>
     <string name="settings_frame_export_chosen">مجلد محدد</string>
     <string name="settings_frame_export_current">مجلد الفيديو الحالي</string>
     <string name="settings_frame_export_location">مكان تصدير إطارات الفيديو</string>

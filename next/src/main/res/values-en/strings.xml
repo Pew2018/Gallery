@@ -665,7 +665,7 @@
     <string name="edit_nothing_to_save">No changes to save</string>
     <string name="action_fix_taken_manual">Type the date</string>
     <string name="action_fix_taken_invalid_date">That date does not exist</string>
-    <string name="action_fix_taken_set_modified">Also set the date modified to this day, so the photo moves with it</string>
+    <string name="action_fix_taken_set_modified">Update modified date</string>
     <string name="settings_frame_export_chosen">Chosen folder</string>
     <string name="settings_frame_export_current">Folder of the current video</string>
     <string name="settings_frame_export_location">Video frame export location</string>

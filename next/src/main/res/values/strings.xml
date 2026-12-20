@@ -656,7 +656,7 @@
     <string name="edit_nothing_to_save">没有需要保存的修改</string>
     <string name="action_fix_taken_manual">手动输入</string>
     <string name="action_fix_taken_invalid_date">没有这个日期</string>
-    <string name="action_fix_taken_set_modified">把修改时间也改成这一天，照片会跟着排过去</string>
+    <string name="action_fix_taken_set_modified">同步修改时间</string>
     <string name="settings_frame_export_chosen">指定文件夹</string>
     <string name="settings_frame_export_current">当前视频所在文件夹</string>
     <string name="settings_frame_export_location">视频帧导出位置</string>
