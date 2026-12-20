@@ -133,6 +133,22 @@ folder_search_hint	搜索	此相册中的文件	Files in this album	此相簿中
 favorites_search_hint	收藏	搜索收藏	Search favorites	搜尋收藏	Tìm trong yêu thích	Поиск в избранном	جستجو در دلخواه‌ها	ابحث في المفضلة	Seçilmişlərdə axtar	পছন্দে খুঁজুন	دلخواه‌ها دله بگرد
 album_search_empty	搜索	没有匹配的相册	No matching albums	沒有匹配的相簿	Không có album phù hợp	Нет подходящих альбомов	آلبومی مطابقت ندارد	لا ألبومات مطابقة	Uyğun albom yoxdur	মিলে যাওয়া অ্যালবাম নেই	آلبومی پیدا نینه
 search_folders_prompt	搜索	搜索相册	Search albums	搜尋相簿	Tìm album	Поиск альбомов	جستجوی آلبوم‌ها	ابحث في الألبومات	Albomlarda axtar	অ্যালবাম খুঁজুন	آلبوم‌ها ره بگرد
+search_global_hint	搜索页	搜索相册、文件名、路径	Search albums, file names, paths	搜尋相冊、檔名、路徑	Tìm album, tên tệp, đường dẫn	Поиск альбомов, файлов, путей	جستجوی آلبوم‌ها، نام فایل‌ها، مسیرها	ابحث في الألبومات وأسماء الملفات والمسارات	Albom, fayl adı və yol axtar	অ্যালবাম, ফাইলের নাম, পাথ খুঁজুন	گشتن آلبوم، نوم فایل، مسیر
+search_scope_files	搜索页	文件	Files	檔案	Tệp	Файлы	فایل‌ها	الملفات	Fayllar	ফাইল	فایل‌ها
+search_section_see_all	搜索页	查看全部	See all	查看全部	Xem tất cả	Показать все	مشاهده همه	عرض الكل	Hamısına bax	সব দেখুন	همه ره ببین
+search_recent	搜索页	最近搜索	Recent searches	最近搜尋	Tìm kiếm gần đây	Недавние запросы	جستجوهای اخیر	عمليات البحث الأخيرة	Son axtarışlar	সাম্প্রতিক অনুসন্ধান	آخرین گشتن‌ئل
+search_recent_clear	搜索页	清空	Clear	清除	Xóa	Очистить	پاک کردن	مسح	Təmizlə	মুছুন	پاک کردن
+search_no_results	搜索页	没有找到匹配结果	No matches found	找不到相符結果	Không tìm thấy kết quả	Ничего не найдено	نتیجه‌ای پیدا نشد	لم يتم العثور على نتائج	Uyğun nəticə tapılmadı	কোনো মিল পাওয়া যায়নি	هیچ نتیجه پیدا نبو
+search_no_results_hint	搜索页	试试其他关键词，或清除筛选条件	Try another keyword or clear the filters	請嘗試其他關鍵字，或清除篩選條件	Thử từ khóa khác hoặc xóa bộ lọc	Попробуйте другое слово или сбросьте фильтры	کلیدواژه دیگری امتحان کنید یا فیلترها را پاک کنید	جرّب كلمة أخرى أو امسح عوامل التصفية	Başqa söz yoxlayın və ya filtrləri təmizləyin	অন্য কীওয়ার্ড চেষ্টা করুন বা ফিল্টার মুছুন	یه کلمه دیگه امتحان کنید یا فیلترها ره پاک کنید
+search_sort_relevance	搜索页	相关度	Relevance	相關度	Độ liên quan	По релевантности	مرتبط‌ترین	الأكثر صلة	Uyğunluq	প্রাসঙ্গিকতা	ربط‌دارترین
+search_filter_kinds	搜索页	类型	Type	類型	Loại	Тип	نوع	النوع	Növ	ধরন	نوع
+search_filter_time	搜索页	时间	Time	時間	Thời gian	Время	زمان	الوقت	Vaxt	সময়	وقت
+search_filter_any	搜索页	不限	Any	不限	Tất cả	Любое	هر زمان	أي	Fərq etməz	যেকোনো	هیچ
+search_date_week	搜索页	本周	This week	本週	Tuần này	Эта неделя	این هفته	هذا الأسبوع	Bu həftə	এই সপ্তাহ	اِس هفته
+search_date_month	搜索页	本月	This month	本月	Tháng này	Этот месяц	این ماه	هذا الشهر	Bu ay	এই মাস	اِس ماه
+search_date_year	搜索页	今年	This year	今年	Năm nay	Этот год	امسال	هذا العام	Bu il	এই বছর	اِمسال
+search_filter_favorites	搜索页	仅收藏	Favorites only	僅收藏	Chỉ mục yêu thích	Только избранное	فقط علاقه‌مندی‌ها	المفضلة فقط	Yalnız seçilmişlər	শুধু প্রিয়	فقط دلخواه‌ئل
+search_filter_clear	搜索页	清除筛选	Clear filters	清除篩選	Xóa bộ lọc	Сбросить фильтры	پاک کردن فیلترها	مسح عوامل التصفية	Filtrləri təmizlə	ফিল্টার মুছুন	پاک کردن فیلترها
 action_empty_recycle_title	操作与删除	清空回收站？	Empty the recycle bin?	清空回收桶？	Làm trống thùng rác?	Очистить корзину?	سطل بازیافت خالی شود؟	تفريغ السلة؟	Səbət boşaldılsın?	রিসাইকেল বিন খালি করবেন?	سطل خالی بوه؟
 action_empty_recycle_action	操作与删除	清空	Empty	清空	Làm trống	Очистить	خالی کردن	تفريغ	Boşalt	খালি করুন	خالی کو
 action_rename_label	操作与删除	新文件名	New file name	新檔名	Tên tệp mới	Новое имя файла	نام فایل جدید	اسم الملف الجديد	Yeni fayl adı	নতুন ফাইলের নাম	نوم فایل جدید

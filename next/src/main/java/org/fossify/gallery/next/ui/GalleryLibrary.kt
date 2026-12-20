@@ -51,6 +51,7 @@ import org.fossify.gallery.next.access.AccessSnapshot
 import org.fossify.gallery.next.access.canReadOrdinaryMedia
 import org.fossify.gallery.next.access.openAllFilesSettings
 import org.fossify.gallery.next.access.openApplicationSettings
+import org.fossify.gallery.next.browse.ALL_CONTENT_KEY
 import org.fossify.gallery.next.browse.AlbumLayout
 import org.fossify.gallery.next.browse.AlbumSortMode
 import java.io.File
@@ -62,6 +63,10 @@ import org.fossify.gallery.next.browse.browseContent
 import org.fossify.gallery.next.browse.SelectionScope
 import org.fossify.gallery.next.browse.noSelection
 import org.fossify.gallery.next.browse.toggle
+import org.fossify.gallery.next.browse.SearchCorpus
+import org.fossify.gallery.next.browse.SearchUiState
+import org.fossify.gallery.next.browse.SEARCH_CONTENT_KEY
+import org.fossify.gallery.next.browse.itemsForDestination
 import org.fossify.gallery.next.browse.presentAlbums
 import org.fossify.gallery.next.browse.resolveFavorites
 import org.fossify.gallery.next.browse.resolvePhotoConfig
@@ -210,9 +215,11 @@ internal fun GalleryLibrary(
         val next = (selection.ids + added) - removed
         selection = selection.copy(ids = next, anchor = selection.anchor?.takeIf { it in next })
     }
-    // Saveable: the search window now survives opening a folder, so a rotation or a
-    // process restart must not wipe the query the user is coming back to.
-    var searchQuery by rememberSaveable { mutableStateOf("") }
+    // Saveable: the search window survives opening a folder and rotation, so the query,
+    // scope, filters and sort the user is coming back to are preserved.
+    var searchState by rememberSaveable(stateSaver = SearchUiStateSaver) {
+        mutableStateOf(SearchUiState())
+    }
     var localNameQueries by remember { mutableStateOf(LibrarySession.nameQueries()) }
     var actionGate by remember { mutableStateOf<LockKind?>(null) }
     var pendingChange by remember { mutableStateOf<MediaChange?>(null) }
@@ -621,6 +628,7 @@ internal fun GalleryLibrary(
         securityViewModel.isUnlocked(LockKind.App, nowMs),
     )
     val favoriteState by runtime.favoriteStore.state.collectAsState()
+    val searchHistory by runtime.searchHistoryStore.state.collectAsState()
     val photoConfigs by runtime.photoConfigStore.configs.collectAsState()
     val lastOpenedPhotoConfigId by runtime.photoConfigStore.lastOpenedId.collectAsState()
     SideEffect {
@@ -756,6 +764,24 @@ internal fun GalleryLibrary(
     }
     val resolvedFavorites = favoritesResolve ?: EmptyResolvedFavorites
     val favoritesReady = favoritesResolve != null
+    val favoritesUnlocked = lockState.lockOf(LockKind.Favorites).method == LockMethod.Off ||
+        (unlockGen >= 0 && securityViewModel.isUnlocked(LockKind.Favorites, nowMs))
+    val searchItems = remember(libraryToken, hiddenToken, runtime.recycleRootPath) {
+        itemsForDestination(
+            allItems = library.items,
+            folderKey = ALL_CONTENT_KEY,
+            recycleRoot = runtime.recycleRootPath,
+            hiddenPaths = hiddenForDisplay,
+        )
+    }
+    val searchCorpus = remember(albums, searchItems, favoriteState, favoritesUnlocked) {
+        SearchCorpus(
+            albums = albums,
+            items = searchItems,
+            favoriteFileIds = if (favoritesUnlocked) favoriteState.files else emptySet(),
+            favoriteFolderPaths = if (favoritesUnlocked) favoriteState.folders else emptySet(),
+        )
+    }
     val photoConfigsUnlocked = lockState.lockOf(LockKind.PhotoConfigs).method == LockMethod.Off ||
         (unlockGen >= 0 && securityViewModel.isUnlocked(LockKind.PhotoConfigs, nowMs))
     val derivesPhotoConfigs = libraryDerivesPhotoConfigs(mode)
@@ -1458,12 +1484,31 @@ internal fun GalleryLibrary(
                             }
                         },
                         photoListShowUp = mode is LibraryMode.PhotoConfigs,
-                        searchQuery = searchQuery,
-                        onSearchQueryChange = { next ->
-                            if (next != searchQuery) {
-                                searchQuery = next
+                        searchState = searchState,
+                        onSearchStateChange = { next ->
+                            if (next != searchState) {
+                                searchState = next
                                 selection = noSelection(selection.scope)
                             }
+                        },
+                        searchCorpus = searchCorpus,
+                        searchRecent = searchHistory,
+                        onSearchRecord = { query ->
+                            runtime.scope.launch(Dispatchers.IO) {
+                                runtime.searchHistoryStore.record(query)
+                            }
+                        },
+                        onSearchClearRecent = {
+                            runtime.scope.launch(Dispatchers.IO) {
+                                runtime.searchHistoryStore.clear()
+                            }
+                        },
+                        onSearchOpenItem = { item, items ->
+                            viewerViewModel.open(
+                                folderKey = SEARCH_CONTENT_KEY,
+                                ids = items.map { it.id },
+                                currentId = item.id,
+                            )
                         },
                         onOpenSearch = { openSearch() },
                         onCloseSearch = {

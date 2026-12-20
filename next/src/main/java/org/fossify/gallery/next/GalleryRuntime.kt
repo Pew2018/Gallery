@@ -42,6 +42,7 @@ import org.fossify.gallery.next.userdata.FileAppSettingsStore
 import org.fossify.gallery.next.userdata.FileFavoriteStore
 import org.fossify.gallery.next.userdata.FileFolderUserStore
 import org.fossify.gallery.next.userdata.FilePhotoConfigStore
+import org.fossify.gallery.next.userdata.FileSearchHistoryStore
 import org.fossify.gallery.next.userdata.ViewerPreferences
 import org.fossify.gallery.next.userdata.adoptLegacyMediaBackground
 
@@ -75,6 +76,7 @@ class GalleryRuntime private constructor(val app: Application) {
     val appSettingsStore = FileAppSettingsStore(userDir)
     val folderUserStore = FileFolderUserStore(userDir)
     val favoriteStore = FileFavoriteStore(userDir)
+    val searchHistoryStore = FileSearchHistoryStore(userDir)
     val photoConfigStore = FilePhotoConfigStore(userDir)
     val lockStore = FileLockStore(userDir)
     val albumHomeDataStore: DataStore<Preferences> = app.albumHomeDataStore
@@ -182,6 +184,7 @@ class GalleryRuntime private constructor(val app: Application) {
     fun reloadUserStores() {
         folderUserStore.reload()
         favoriteStore.reload()
+        searchHistoryStore.reload()
         photoConfigStore.reload()
         lockStore.reload()
         appSettingsStore.reload()

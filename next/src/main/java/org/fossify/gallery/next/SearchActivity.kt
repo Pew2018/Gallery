@@ -5,7 +5,7 @@ import android.content.Intent
 import org.fossify.gallery.next.ui.LibraryMode
 
 /**
- * Folder-name search as its own window.
+ * Global album and file search as its own window.
  * Back finishes this window and reveals the tab that opened it, or the folder window
  * that was opened on top of it.
  * Opening a folder pushes that window on top of this one and leaves this one alive, so

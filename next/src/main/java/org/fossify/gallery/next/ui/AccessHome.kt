@@ -37,6 +37,8 @@ import org.fossify.gallery.next.browse.ContentSortMode
 import org.fossify.gallery.next.browse.PresentedAlbum
 import org.fossify.gallery.next.browse.ResolvedFavorites
 import org.fossify.gallery.next.browse.ResolvedPhotoConfig
+import org.fossify.gallery.next.browse.SearchCorpus
+import org.fossify.gallery.next.browse.SearchUiState
 import org.fossify.gallery.next.browse.SelectionState
 import org.fossify.gallery.next.browse.groupSelectionTarget
 import org.fossify.gallery.next.index.Folder
@@ -160,8 +162,13 @@ fun AccessHome(
     onShowPhotoConfigs: () -> Unit = {},
     /** True when the config list is its own activity, so the toolbar shows an up arrow. */
     photoListShowUp: Boolean = false,
-    searchQuery: String = "",
-    onSearchQueryChange: (String) -> Unit = {},
+    searchState: SearchUiState = SearchUiState(),
+    onSearchStateChange: (SearchUiState) -> Unit = {},
+    searchCorpus: SearchCorpus = SearchCorpus(),
+    searchRecent: List<String> = emptyList(),
+    onSearchRecord: (String) -> Unit = {},
+    onSearchClearRecent: () -> Unit = {},
+    onSearchOpenItem: (MediaItem, List<MediaItem>) -> Unit = { _, _ -> },
     localNameQuery: String = "",
     onLocalNameQueryChange: (String) -> Unit = {},
     onOpenSearch: () -> Unit = {},
@@ -351,14 +358,18 @@ fun AccessHome(
                             )
                         }
                         GalleryDestination.Search -> SearchScreen(
-                            query = searchQuery,
-                            onQueryChange = onSearchQueryChange,
+                            state = searchState,
+                            onStateChange = onSearchStateChange,
+                            corpus = searchCorpus,
+                            recentQueries = searchRecent,
+                            onRecordSearch = onSearchRecord,
+                            onClearRecent = onSearchClearRecent,
                             onClose = onCloseSearch,
-                            albums = albums,
                             indexReady = indexReady,
                             scanning = scanning,
                             arranging = albumsArranging,
                             onOpenFolder = onOpenFolder,
+                            onOpenItem = onSearchOpenItem,
                         )
                         is GalleryDestination.Folder,
                         GalleryDestination.AllContent,

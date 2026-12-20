@@ -25,7 +25,7 @@ class LibraryLaunchTest {
     @Test
     fun searchListsFoldersWithoutScanningMedia() {
         assertTrue(libraryDerivesAlbums(LibraryMode.Search, SystemSurface.Home))
-        assertFalse(libraryDerivesFavorites(LibraryMode.Search))
+        assertTrue(libraryDerivesFavorites(LibraryMode.Search))
         assertFalse(libraryDefersBrowse(LibraryMode.Search, GalleryDestination.Search))
         assertFalse(GalleryDestination.Search.supportsLocalNameSearch())
         assertTrue(GalleryDestination.AllContent.supportsLocalNameSearch())

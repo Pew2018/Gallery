@@ -25,7 +25,8 @@ internal fun libraryDerivesAlbums(mode: LibraryMode, surface: SystemSurface): Bo
         mode is LibraryMode.Search ||
         surface == SystemSurface.WidgetConfigure
 
-internal fun libraryDerivesFavorites(mode: LibraryMode): Boolean = mode is LibraryMode.Tabs
+internal fun libraryDerivesFavorites(mode: LibraryMode): Boolean =
+    mode is LibraryMode.Tabs || mode is LibraryMode.Search
 
 internal fun libraryDerivesPhotoConfigs(mode: LibraryMode): Boolean =
     mode is LibraryMode.Tabs || mode is LibraryMode.PhotoConfigs
