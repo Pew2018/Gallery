@@ -179,11 +179,20 @@ fun AppFilledTonalButton(
     content: @Composable RowScope.() -> Unit,
 ) {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
-        // M2 has no tonal button; the same role is a contained button in the secondary color.
-        // Labels are white, so the fill is contrast-normalized for white text.
+        // M2 has no tonal button; the same role is a contained button in the accent color.
+        // Light mode pairs the normalized fill with white labels; dark mode keeps the lifted
+        // accent tone with dark labels (same MD2 dark pairing as filled buttons).
         val colors = M2MaterialTheme.colors
-        val background = if (enabled) m2WhiteTextFill(colors.secondary) else colors.onSurface.copy(alpha = 0.12f)
-        val foreground = if (enabled) Color.White else M2DisabledContent(colors)
+        val background = if (enabled) {
+            if (colors.isLight) m2WhiteTextFill(colors.secondary) else colors.secondary
+        } else {
+            colors.onSurface.copy(alpha = 0.12f)
+        }
+        val foreground = if (enabled) {
+            if (colors.isLight) Color.White else colors.onSecondary
+        } else {
+            M2DisabledContent(colors)
+        }
         val buttonColors = M2ButtonDefaults.buttonColors(
             backgroundColor = background,
             contentColor = foreground,
@@ -645,7 +654,7 @@ private fun M2ToggleSurface(
     val contentColor = when {
         !enabled -> colors.onSurface.copy(alpha = 0.38f)
         checked -> colors.onPrimary
-        else -> colors.onSurface
+        else -> colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
     }
     val borderColor = if (enabled) {
         colors.onSurface.copy(alpha = 0.28f)

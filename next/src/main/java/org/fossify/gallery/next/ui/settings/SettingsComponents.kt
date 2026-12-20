@@ -548,15 +548,16 @@ private fun SettingsIconWellIcon(
     enabled: Boolean,
 ) {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
-        // M2 settings icons are plain primary glyphs, not tonal circles.
+        // M2 settings icons are plain accent glyphs, not tonal circles.
+        val m2 = M2MaterialTheme.colors
         Icon(
             imageVector = image,
             contentDescription = null,
             modifier = Modifier.size(24.dp),
             tint = if (enabled) {
-                MaterialTheme.colorScheme.primary
+                LocalM2Roles.current.accentText
             } else {
-                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                m2.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
             },
         )
         return

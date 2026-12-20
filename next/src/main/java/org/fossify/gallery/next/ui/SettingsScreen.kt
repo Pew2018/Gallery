@@ -439,9 +439,9 @@ private fun BrowseSettingsPage(
                                 modifier = Modifier.weight(1f),
                                 style = M2MaterialTheme.typography.subtitle1,
                                 color = if (checkboxEnabled) {
-                                    MaterialTheme.colorScheme.onSurface
+                                    M2MaterialTheme.colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
                                 } else {
-                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                    M2MaterialTheme.colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
                                 },
                             )
                             if (checked) {
@@ -1087,18 +1087,18 @@ private fun RestorePreviewDialog(
                                     text = transferKindLabel(kind),
                                     style = M2MaterialTheme.typography.subtitle1,
                                     color = if (readable) {
-                                        MaterialTheme.colorScheme.onSurface
+                                        M2MaterialTheme.colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
                                     } else {
-                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                        M2MaterialTheme.colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
                                     },
                                 )
                                 Text(
                                     text = transferKindSummary(kind, preview),
                                     style = M2MaterialTheme.typography.body2,
                                     color = if (readable) {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                        M2MaterialTheme.colors.onSurface.copy(alpha = M2Tokens.EmphasisMedium)
                                     } else {
-                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                        M2MaterialTheme.colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
                                     },
                                 )
                             }

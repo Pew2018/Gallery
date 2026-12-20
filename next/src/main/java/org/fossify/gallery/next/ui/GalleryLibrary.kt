@@ -31,6 +31,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import org.fossify.gallery.next.ui.settings.LocalThemeStyle
+import org.fossify.gallery.next.ui.settings.ThemeStyle
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -1678,10 +1680,18 @@ private fun toggleFavoriteFiles(runtime: GalleryRuntime, paths: List<String>) {
  */
 @Composable
 private fun StandaloneActivityFrame(content: @Composable () -> Unit) {
+    // M2 pages are padded here rather than by their own top bar, so the strip behind the
+    // status bar comes from this frame. Use the M2 bar surface there so it matches the
+    // white (light) / #121212 (dark) top bar instead of the #FAFAFA page background.
+    val frameColor = if (LocalThemeStyle.current == ThemeStyle.Material2) {
+        LocalM2Roles.current.topBar
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(frameColor)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {

@@ -542,6 +542,8 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
                         }
                     }
                     val m2Row = material2
+                    val m2Colors = M2MaterialTheme.colors
+                    val m2Roles = LocalM2Roles.current
                     val rowShape: androidx.compose.ui.graphics.Shape = if (m2Row) {
                         RoundedCornerShape(4.dp)
                     } else {
@@ -558,9 +560,9 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
                                     Modifier.border(
                                         1.dp,
                                         if (rowSelected) {
-                                            MaterialTheme.colorScheme.primary
+                                            m2Roles.accentText
                                         } else {
-                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                                            m2Colors.onSurface.copy(alpha = 0.12f)
                                         },
                                         rowShape,
                                     )
@@ -570,9 +572,9 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
                             )
                             .background(
                                 when {
-                                    rowSelected && m2Row -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                    rowSelected && m2Row -> m2Roles.selectedBg
                                     rowSelected -> MaterialTheme.colorScheme.secondaryContainer
-                                    m2Row -> MaterialTheme.colorScheme.surfaceContainerLowest
+                                    m2Row -> m2Colors.surface
                                     else -> MaterialTheme.colorScheme.surfaceContainerLow
                                 },
                             )

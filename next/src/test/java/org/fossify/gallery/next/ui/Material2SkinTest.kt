@@ -55,14 +55,23 @@ class Material2SkinTest {
                 val palette = buildM2ThemePalette(m2SeedSetForPreset(preset), isLight = light)
                 val c = palette.colors
                 val s = palette.scheme
-                // Filled controls always pair with white labels; when a preset seed is too
-                // light for white text the fill is darkened along the same hue until >= 4.5:1.
-                if (c.onPrimary.toArgb() != 0xFFFFFFFF.toInt()) {
-                    violations += "$where onPrimary=${Integer.toHexString(c.onPrimary.toArgb())} not white"
+                // Filled controls pair with white labels in light mode and dark labels on
+                // the lifted 200-tone fill in dark mode (classic MD2 dark pairing). Preset
+                // dark seeds are already light; custom seeds are lifted until readable.
+                val expectedOnPrimary = if (light) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
+                if (c.onPrimary.toArgb() != expectedOnPrimary) {
+                    violations += "$where onPrimary=${Integer.toHexString(c.onPrimary.toArgb())}"
                 }
                 val onPrimaryRatio = contrastRatio(c.onPrimary, c.primary)
                 if (onPrimaryRatio < 4.5) {
                     violations += "$where onPrimary/primary=${"%.2f".format(onPrimaryRatio)}"
+                }
+                if (!light) {
+                    // Classic presets keep their exact dark seed as the filled-control color.
+                    val expectedDarkSeed = M2ThemeColorUtils.preset(where.substringBefore('/'))!!.darkSeedArgb
+                    if (c.primary.toArgb() != expectedDarkSeed) {
+                        violations += "$where dark primary=${Integer.toHexString(c.primary.toArgb())} not exact dark seed"
+                    }
                 }
                 // MD2 neutral surfaces: #FAFAFA background / #FFFFFF surface, or #121212 dark.
                 val expectedBackground = if (light) 0xFFFAFAFA.toInt() else 0xFF121212.toInt()
@@ -110,13 +119,19 @@ class Material2SkinTest {
                 assertEquals(where, r.statusBar, r.settingsStatusBar)
                 assertEquals(where, r.onTopBar, r.onSettingsTopBar)
                 assertEquals(where, r.accentFill, c.primary)
-                assertEquals(where, r.onAccentFill, Color.White)
+                assertEquals(where, r.onAccentFill, if (light) Color.White else Color.Black)
                 assertEquals(where, r.selectedBg, r.accentMuted)
                 assertEquals(where, r.onSelectedBg, r.onAccentMuted)
                 assertEquals(where, r.topBar, c.surface)
                 assertEquals(where, r.statusBar, c.surface)
                 assertEquals(where, r.settingsStatusBar, c.surface)
                 assertEquals(where, r.topBarSurface, c.surface)
+                // M2 viewer roles stay on MD2 tokens, never the M3 bridge containers:
+                // FollowTheme = page background, Dark = #121212/#212121, chrome = surface.
+                assertEquals(where, r.viewerStage, c.background)
+                assertEquals(where, r.viewerChrome, c.surface)
+                val expectedStageDark = if (light) 0xFF212121.toInt() else 0xFF121212.toInt()
+                assertEquals(where, r.viewerStageDark.toArgb(), expectedStageDark)
                 check("scheme.primary/surface", s.primary, s.surface)
                 check("scheme.secondary/surface", s.secondary, s.surface)
                 check("scheme.tertiary/surface", s.tertiary, s.surface)
@@ -228,7 +243,7 @@ class Material2SkinTest {
         val customPalette = buildM2ThemePalette(custom, isLight = true)
         assertTrue(contrastRatio(customPalette.colors.secondary, customPalette.colors.surface) >= 4.5)
         // Default Material blue (#2196F3) previously picked black labels by max-contrast;
-        // now its fill is darkened for white labels instead.
+        // now its light fill is darkened for white labels instead.
         val defaultLight = buildM2ThemePalette(
             m2SeedSetFor(M2ThemeColorUtils.DEFAULT_SOURCE),
             isLight = true,
@@ -236,6 +251,22 @@ class Material2SkinTest {
         assertEquals(0xFFFFFFFF.toInt(), defaultLight.colors.onPrimary.toArgb())
         assertTrue(defaultLight.colors.primary.toArgb() != 0xFF2196F3.toInt())
         assertTrue(contrastRatio(defaultLight.colors.onPrimary, defaultLight.colors.primary) >= 4.5)
+        // Dark mode keeps the lifted 200-tone dark seed as the fill with dark labels, and
+        // custom dark accents are held to a stronger 7:1 target so they do not wash out.
+        val defaultDark = buildM2ThemePalette(
+            m2SeedSetFor(M2ThemeColorUtils.DEFAULT_SOURCE),
+            isLight = false,
+        )
+        assertEquals(
+            M2ThemeColorUtils.preset(M2ThemeColorUtils.DEFAULT_SOURCE)!!.darkSeedArgb,
+            defaultDark.colors.primary.toArgb(),
+        )
+        assertEquals(0xFF000000.toInt(), defaultDark.colors.onPrimary.toArgb())
+        assertTrue(contrastRatio(defaultDark.colors.onPrimary, defaultDark.colors.primary) >= 4.5)
+        val customDark = buildM2ThemePalette(custom, isLight = false)
+        assertTrue(contrastRatio(customDark.colors.onPrimary, customDark.colors.primary) >= 4.5)
+        assertTrue(contrastRatio(customDark.colors.secondary, customDark.colors.background) >= 7.0)
+        assertTrue(contrastRatio(customDark.roles.accentText, customDark.colors.surface) >= 7.0)
     }
 
     @Test
@@ -279,6 +310,7 @@ class Material2SkinTest {
         assertEquals(56, M2Tokens.SettingsIconSlot.value.toInt())
         assertEquals(36, M2Tokens.SettingsIconSize.value.toInt())
         assertEquals(0.12f, M2Tokens.DividerAlpha)
+        assertEquals(0.32f, M2Tokens.ScrimAlpha)
 
         // MD2 menus use 14sp Medium at high emphasis, not M2's 16sp subtitle1.
         assertEquals(14.sp, M2MenuTextStyle.fontSize)

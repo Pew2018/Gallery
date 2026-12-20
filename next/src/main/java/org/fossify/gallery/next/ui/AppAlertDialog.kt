@@ -59,6 +59,7 @@ fun AppAlertDialog(
         val highEmphasis = m2.colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh)
         val hasBodyContent = icon != null || title != null || text != null
         Dialog(onDismissRequest = onDismissRequest) {
+            AppDialogSystemBars()
             M2DialogEntrance {
             M2Surface(
                 modifier = modifier

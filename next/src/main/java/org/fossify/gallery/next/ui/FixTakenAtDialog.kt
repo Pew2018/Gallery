@@ -403,6 +403,7 @@ private fun FixTakenAtDialogM2(
     }
     val action = if (pickingTime) onBackToCalendar else onToggleTyping
     Dialog(onDismissRequest = onDismiss) {
+        AppDialogSystemBars()
         M2DialogEntrance {
         M2Surface(
             modifier = Modifier

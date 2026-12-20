@@ -183,7 +183,9 @@ private fun BoxScope.M2ClassicSwitchImpl(
     val surface = m2.surface
     val disabledAlpha = 0.38f
     val checkedThumb = accent
-    val checkedTrack = accent.copy(alpha = 0.45f)
+    // Composite the translucent track over the surface so it reads the same on page,
+    // dialog and sheet backgrounds instead of blending with whatever is behind the Canvas.
+    val checkedTrack = accent.copy(alpha = 0.45f).compositeOver(surface)
     val uncheckedThumb = Color(0xFFE6E6E6)
     val uncheckedTrack = if (m2.isLight) Color(0xFFD6D6D6) else Color(0xFF5A5A5A)
     val disabledCheckedThumb = checkedThumb.copy(alpha = disabledAlpha).compositeOver(surface)

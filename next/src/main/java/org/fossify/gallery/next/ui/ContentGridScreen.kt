@@ -94,6 +94,7 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.MaterialTheme as M2MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -1900,8 +1901,15 @@ private fun ContentScrubber(
         label = "scrub-strength",
     )
     val density = LocalDensity.current
-    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f + 0.08f * strength)
-    val thumbColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.34f + 0.34f * strength)
+    // M2's bridged onSurface is already 87% ink; apply the scrub alpha to the pure M2 ink
+    // instead so the scrollbar does not get dimmed twice in dark mode.
+    val scrubInk = if (LocalThemeStyle.current == ThemeStyle.Material2) {
+        M2MaterialTheme.colors.onSurface
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val trackColor = scrubInk.copy(alpha = 0.10f + 0.08f * strength)
+    val thumbColor = scrubInk.copy(alpha = 0.34f + 0.34f * strength)
     val thumbWidthPx = with(density) {
         val idle = ScrubThumbWidth.toPx()
         val held = ScrubThumbActiveWidth.toPx()

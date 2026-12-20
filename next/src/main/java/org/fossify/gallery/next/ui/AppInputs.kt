@@ -244,20 +244,22 @@ fun AppTopBar(
 ) {
     if (LocalThemeStyle.current == ThemeStyle.Material2) {
         val roles = LocalM2Roles.current
-        val topInsetPx = windowInsets.getTop(LocalDensity.current)
         Column(
             modifier = modifier
                 .fillMaxWidth()
                 .background(roles.topBar),
         ) {
-            if (topInsetPx > 0) {
-                Spacer(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .windowInsetsTopHeight(windowInsets)
-                        .background(roles.statusBar),
-                )
-            }
+            // M2 bars paint their own status-bar strip so it matches the bar surface. Pages
+            // that pass zero insets (M3E lets its Scaffold handle the status bar) used to
+            // leave the strip to the page background, which is #FAFAFA in light mode and
+            // did not match the white bar. windowInsetsTopHeight subtracts insets already
+            // consumed by an ancestor (StandaloneActivityFrame), so this never double-pads.
+            Spacer(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsTopHeight(WindowInsets.statusBars)
+                    .background(roles.statusBar),
+            )
             M2TopAppBar(
                 title = { M2TopBarSlotLocals(title) },
                 windowInsets = WindowInsets(0),

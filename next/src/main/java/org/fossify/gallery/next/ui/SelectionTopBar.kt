@@ -33,6 +33,7 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material.MaterialTheme as M2MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -155,7 +156,7 @@ fun SelectionTopBar(
                 onClick = onDelete,
                 tint = when {
                     !deleteEnabled -> if (material2) {
-                        m2TopBar.copy(alpha = 0.38f)
+                        M2MaterialTheme.colors.onSurface.copy(alpha = M2Tokens.EmphasisDisabled)
                     } else {
                         MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                     }

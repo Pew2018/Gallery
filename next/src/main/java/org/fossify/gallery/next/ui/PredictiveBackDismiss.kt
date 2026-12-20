@@ -51,6 +51,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import org.fossify.gallery.next.browse.DEFAULT_NAV_SLOTS
 import org.fossify.gallery.next.browse.HomeNavSlot
+import org.fossify.gallery.next.ui.settings.LocalThemeStyle
+import org.fossify.gallery.next.ui.settings.ThemeStyle
 
 /**
  * Bridge between the toolbar up arrow and the predictive-dismiss card.
@@ -725,12 +727,20 @@ fun PredictiveBackDestinationLayers(
         // media can draw under the pill; folder cards still cover the bar visually.
         LocalFloatingNavBottomInset provides navHeight,
     ) {
+        // The status-bar band above this padded box shows this frame colour. M2 pages
+        // use the MD2 top-bar surface there so the strip matches the white (light) /
+        // #121212 (dark) top bar instead of the #FAFAFA page background.
+        val frameColor = if (LocalThemeStyle.current == ThemeStyle.Material2) {
+            LocalM2Roles.current.topBar
+        } else {
+            MaterialTheme.colorScheme.surface
+        }
         Box(
             modifier = modifier
                 .fillMaxSize()
                 // Paint the full window (status + gesture bands) so transparent
                 // system bars never show the platform dark windowBackground.
-                .background(MaterialTheme.colorScheme.surface)
+                .background(frameColor)
                 // Replaces the top inset the old Scaffold used to provide; the
                 // bottom is a floating overlay — grids read LocalFloatingNavBottomInset.
                 .statusBarsPadding()

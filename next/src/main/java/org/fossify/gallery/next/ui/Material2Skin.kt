@@ -3,6 +3,8 @@
 package org.fossify.gallery.next.ui
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.ElevationOverlay
+import androidx.compose.material.LocalElevationOverlay
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -15,6 +17,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.fossify.gallery.next.ui.settings.AppTypographyM2
@@ -49,6 +52,18 @@ internal val LocalM2Roles = staticCompositionLocalOf {
  */
 internal val LocalM2TopBarContentColor = staticCompositionLocalOf<Color?> { null }
 
+/**
+ * Material 2 colors are already final: dark surfaces are #121212 and elevation is expressed by
+ * explicit role tokens, never by Material 2's white elevation overlay. The library's default
+ * overlay lightened a 4dp top bar to #282828 while the status bar stayed #121212, a 16dp sheet
+ * to #353535 and a 24dp dialog to #393939 — gray, washed-out dark surfaces. Keep every M2
+ * surface at the palette color it asked for.
+ */
+private object M2FlatElevationOverlay : ElevationOverlay {
+    @Composable
+    override fun apply(color: Color, elevation: Dp): Color = color
+}
+
 @Composable
 internal fun Material2Theme(
     m2Colors: M2Colors,
@@ -62,7 +77,11 @@ internal fun Material2Theme(
         shapes = M2Shapes(),
     ) {
         CompositionLocalProvider(
-            LocalContentColor provides m2Colors.onSurface,
+            LocalElevationOverlay provides M2FlatElevationOverlay,
+            // M2 components apply LocalContentAlpha themselves; M3 text/icons only read
+            // LocalContentColor, so give them the MD2 high-emphasis ink (87%) instead of
+            // pure white/black, which looked brighter and mismatched beside M2 text.
+            LocalContentColor provides m2Colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
             M2LocalContentColor provides m2Colors.onSurface,
             LocalM2Roles provides m2Roles,
         ) {
@@ -105,6 +124,7 @@ internal object M2Tokens {
     val SettingsIconSlot = 56.dp
     val SettingsIconSize = 36.dp
     const val DividerAlpha = 0.12f
+    const val ScrimAlpha = 0.32f
 }
 
 /** M2 button text style; Latin label tracking is 1.25sp per MD2 (CJK uses 0.4sp). */
@@ -287,7 +307,7 @@ internal fun M2TopBarSlotLocals(content: @Composable () -> Unit) {
 internal fun M2LayerLocals(content: @Composable () -> Unit) {
     val colors = M2MaterialTheme.colors
     CompositionLocalProvider(
-        LocalContentColor provides colors.onSurface,
+        LocalContentColor provides colors.onSurface.copy(alpha = M2Tokens.EmphasisHigh),
         M2LocalContentColor provides colors.onSurface,
         M2LocalContentAlpha provides M2Tokens.EmphasisHigh,
         LocalM2TopBarContentColor provides null,

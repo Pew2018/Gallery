@@ -341,40 +341,42 @@ fun ViewerScreen(
     // theme themselves. D041.
     val motion = MaterialTheme.motionScheme
     val mediaBackdrop = rememberMediaBackdrop(mediaBackground)
+    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+    val themeIsDark = LocalDarkTheme.current
+    val m2Roles = LocalM2Roles.current
+    // A dark matte under a light M2 theme still needs dark MD2 bars: reuse the dark palette's
+    // roles instead of the M3 bridge's surfaceContainer/outlineVariant tokens.
+    val viewerM2Roles = if (material2 && mediaBackdrop.isDark && !themeIsDark) {
+        rememberM2ThemePalette(darkTheme = true).roles
+    } else {
+        m2Roles
+    }
     // Chrome follows the matte: a dark stage needs dark bars with light content, even
     // when the app theme itself is light.
     val chromeScheme = mediaBackdrop.chromeScheme ?: MaterialTheme.colorScheme
     // Docked chrome (D051): the bar is an opaque band, not a translucent pill, and the
     // media is fitted between the bars. Nothing is ever drawn over the picture, so the
     // scrim ramps the floating version needed are gone.
-    val chromeSurface = chromeScheme.surfaceContainer
+    val chromeSurface = if (material2) viewerM2Roles.viewerChrome else chromeScheme.surfaceContainer
     // Larger system fonts get a taller bar instead of a clipped label (D059).
     val barHeight = viewerBarHeight(rememberFontTier())
     val bottomBarHeight = barHeight
-    val chromeContent = chromeScheme.onSurface
+    val chromeContent = if (material2) viewerM2Roles.onTopBar else chromeScheme.onSurface
     /** Docked bars separate from the media with a hairline, not with a shadow (D051). */
-    val chromeDivider = chromeScheme.outlineVariant.copy(alpha = 0.6f)
-    val view = LocalView.current
-    val themeIsDark = LocalDarkTheme.current
-    if (!view.isInEditMode) {
-        // The status/nav icons must follow the matte, not only the theme: a black
-        // stage under a light theme would otherwise hide them.
-        SideEffect {
-            val host = view.context as? android.app.Activity ?: return@SideEffect
-            WindowCompat.getInsetsController(host.window, view).apply {
-                isAppearanceLightStatusBars = !mediaBackdrop.isDark
-                isAppearanceLightNavigationBars = !mediaBackdrop.isDark
-            }
-        }
-        DisposableEffect(Unit) {
-            onDispose {
-                val host = view.context as? android.app.Activity
-                if (host != null) {
-                    WindowCompat.getInsetsController(host.window, view).apply {
-                        isAppearanceLightStatusBars = !themeIsDark
-                        isAppearanceLightNavigationBars = !themeIsDark
-                    }
-                }
+    val chromeDivider = if (material2) {
+        viewerM2Roles.divider
+    } else {
+        chromeScheme.outlineVariant.copy(alpha = 0.6f)
+    }
+    // The status/nav icons follow the matte, not only the theme: a black stage under a light
+    // theme would otherwise hide them. NextTheme owns the window flags; publishing the
+    // override here keeps the viewer and the theme from fighting over the last write.
+    val systemBars = LocalSystemBarAppearance.current
+    DisposableEffect(mediaBackdrop.isDark) {
+        systemBars.backdropDark = mediaBackdrop.isDark
+        onDispose {
+            if (systemBars.backdropDark == mediaBackdrop.isDark) {
+                systemBars.backdropDark = null
             }
         }
     }
@@ -1961,7 +1963,8 @@ private fun M2DetailSection(
         Text(
             text = title,
             style = MaterialTheme.typography.labelMedium,
-            color = M2MaterialTheme.colors.onSurface.copy(alpha = M2Tokens.EmphasisMedium),
+            // Same accent group-label role as the settings page headers.
+            color = LocalM2Roles.current.accentText,
             modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
         )
         rows.forEach { row ->
@@ -2006,7 +2009,7 @@ private fun M2DetailDivider() {
             .fillMaxWidth()
             .padding(vertical = 8.dp)
             .height(1.dp)
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
+            .background(LocalM2Roles.current.divider),
     )
 }
 
@@ -3048,7 +3051,14 @@ private fun VideoTransportChrome(
         val scrim = flightClock?.drawnScrim(1f) ?: 1f
         alpha = chromeAlpha * if (flightClock?.driving == true) scrim else 1f
     }) {
-        MaterialTheme(colorScheme = backdrop.chromeScheme ?: MaterialTheme.colorScheme) {
+        val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+        val darkMatteInLight = material2 && backdrop.isDark && !LocalDarkTheme.current
+        val darkM2Palette = if (darkMatteInLight) {
+            rememberM2ThemePalette(darkTheme = true)
+        } else {
+            null
+        }
+        val playback: @Composable () -> Unit = {
             VideoPlaybackBar(
                 positionMs = positionMs,
                 durationMs = durationMs,
@@ -3073,6 +3083,16 @@ private fun VideoTransportChrome(
                 onExportFrame = onExportFrame,
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+        MaterialTheme(colorScheme = backdrop.chromeScheme ?: MaterialTheme.colorScheme) {
+            val palette = darkM2Palette
+            if (palette != null) {
+                // M2 light theme on a dark matte: the transport band's M2 controls must
+                // use the dark MD2 palette too, not the light M2 locals from the theme.
+                Material2Theme(palette.colors, palette.roles, playback)
+            } else {
+                playback()
+            }
         }
     }
 }

@@ -116,6 +116,9 @@ private fun AppModalBottomSheetM2(
             scrimAlpha = 0f,
         ),
     ) {
+        // The dialog window needs its own system-bar appearance (and must not add the
+        // platform dim on top of the M2 scrim drawn below).
+        AppDialogSystemBars(zeroDim = true)
         LaunchedEffect(sheetState) {
             // Wait for the dialog's first layout so the sheet anchors exist before animating.
             withFrameNanos { }
@@ -138,7 +141,10 @@ private fun AppModalBottomSheetM2(
             sheetShape = shape,
             sheetElevation = M2ModalBottomSheetDefaults.Elevation,
             sheetBackgroundColor = containerColor,
-            scrimColor = M2ModalBottomSheetDefaults.scrimColor,
+            // MD2 scrim is always black at 32%. The library default is
+            // `MaterialTheme.colors.onSurface.copy(alpha = 0.32f)`, and in a dark M2 theme
+            // onSurface is white — it washed the whole stage behind the sheet to gray.
+            scrimColor = Color.Black.copy(alpha = M2Tokens.ScrimAlpha),
             sheetContent = {
                 Column(
                     modifier = Modifier

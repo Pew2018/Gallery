@@ -45,8 +45,8 @@ internal fun rememberM2ThemePalette(darkTheme: Boolean): M2ThemePalette {
     val customAccentHex by ThemeManager.customAccentHex.collectAsState()
     val context = LocalContext.current
     val customAccentArgb = ThemeColorUtils.parseAccentHex(customAccentHex)
-    val dynamicSeeds = remember(colorSource) {
-        if (colorSource == ThemeManager.COLOR_SOURCE_MONET) dynamicM2Seeds(context) else null
+    val dynamicSeeds = remember(colorSource, darkTheme) {
+        if (colorSource == ThemeManager.COLOR_SOURCE_MONET) dynamicM2Seeds(context, darkTheme) else null
     }
     val seeds = remember(colorSource, customAccentArgb, dynamicSeeds) {
         m2SeedSetFor(colorSource, customAccentArgb, dynamicSeeds)
@@ -64,8 +64,8 @@ internal fun rememberM2PreviewPalette(
     darkTheme: Boolean,
 ): M2ThemePalette {
     val context = LocalContext.current
-    val dynamicSeeds = remember(source) {
-        if (source == ThemeManager.COLOR_SOURCE_MONET) dynamicM2Seeds(context) else null
+    val dynamicSeeds = remember(source, darkTheme) {
+        if (source == ThemeManager.COLOR_SOURCE_MONET) dynamicM2Seeds(context, darkTheme) else null
     }
     val seeds = remember(source, customAccentArgb, dynamicSeeds) {
         m2SeedSetFor(source, customAccentArgb, dynamicSeeds)
@@ -121,6 +121,21 @@ fun NextTheme(
     }
     val colorScheme = m2Palette?.scheme ?: rememberAppColorScheme(darkTheme)
     val view = LocalView.current
+    // Single owner of system-bar icon appearance for the activity window. The viewer and
+    // Compose dialogs publish a backdrop override through this state instead of writing
+    // window flags themselves, so a recomposition can never clobber the viewer's matte.
+    val systemBars = remember { SystemBarAppearanceState() }
+    val backdropDark = systemBars.backdropDark
+    val themeLightStatusBars = if (m2Palette != null) {
+        // M2 top bars are neutral surface with no seed coloring; pick status-bar icon
+        // brightness from that surface role.
+        val statusArgb = m2Palette.roles.statusBar.toArgb()
+        contrastArgb(0xFF212121.toInt(), statusArgb) > contrastArgb(0xFFFFFFFF.toInt(), statusArgb)
+    } else {
+        !darkTheme
+    }
+    val lightStatusBars = backdropDark?.let { !it } ?: themeLightStatusBars
+    val lightNavBars = backdropDark?.let { !it } ?: !darkTheme
     if (!view.isInEditMode) {
         // The window background comes from a resource that follows the *system*
         // night mode, while the theme can be forced dark in-app. Painting it with
@@ -129,24 +144,19 @@ fun NextTheme(
         val windowBackground = remember(colorScheme.surface) {
             ColorDrawable(colorScheme.surface.toArgb())
         }
-        val lightStatusBarIcons = if (m2Palette != null) {
-            // M2 top bars are neutral surface with no seed coloring; pick status-bar icon
-            // brightness from that surface role.
-            val statusArgb = m2Palette.roles.statusBar.toArgb()
-            contrastArgb(0xFF212121.toInt(), statusArgb) > contrastArgb(0xFFFFFFFF.toInt(), statusArgb)
-        } else {
-            !darkTheme
-        }
         SideEffect {
             val activity = view.context as? Activity ?: return@SideEffect
             activity.window.setBackgroundDrawable(windowBackground)
             WindowCompat.getInsetsController(activity.window, view).apply {
-                isAppearanceLightStatusBars = lightStatusBarIcons
-                isAppearanceLightNavigationBars = !darkTheme
+                isAppearanceLightStatusBars = lightStatusBars
+                isAppearanceLightNavigationBars = lightNavBars
             }
         }
     }
-    CompositionLocalProvider(LocalDarkTheme provides darkTheme) {
+    CompositionLocalProvider(
+        LocalDarkTheme provides darkTheme,
+        LocalSystemBarAppearance provides systemBars,
+    ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
             // Pinned rather than inherited: the theme's default scheme is the

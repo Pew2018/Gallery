@@ -61,6 +61,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.fossify.gallery.next.R
+import org.fossify.gallery.next.ui.settings.LocalThemeStyle
+import org.fossify.gallery.next.ui.settings.ThemeStyle
 import org.fossify.gallery.next.viewer.VIDEO_SPEED_CHOICES
 import org.fossify.gallery.next.viewer.videoTimecode
 
@@ -105,8 +107,15 @@ fun VideoPlaybackBar(
         speed to stringResource(R.string.viewer_video_speed, speed)
     }
     var speedMenuOpen by remember { mutableStateOf(false) }
-    val divider = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+    val m2Roles = LocalM2Roles.current
+    val divider = if (material2) {
+        m2Roles.divider
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    }
     val scheme = MaterialTheme.colorScheme
+    val bandColor = if (material2) m2Roles.viewerChrome else scheme.surfaceContainer
     // Tabular figures so the slider does not shift as the clock ticks.
     val timeStyle = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
     val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
@@ -117,7 +126,7 @@ fun VideoPlaybackBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(VideoTransportHeight)
-                .background(scheme.surfaceContainer)
+                .background(bandColor)
                 .drawBehind {
                     val stroke = 1.dp.toPx()
                     drawLine(

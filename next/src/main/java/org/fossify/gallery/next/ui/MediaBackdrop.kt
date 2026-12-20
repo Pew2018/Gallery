@@ -5,6 +5,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import org.fossify.gallery.next.ui.settings.LocalDarkTheme
+import org.fossify.gallery.next.ui.settings.LocalThemeStyle
+import org.fossify.gallery.next.ui.settings.ThemeStyle
 import org.fossify.gallery.next.userdata.MediaBackgroundMode
 import org.fossify.gallery.next.userdata.backdropIsDark
 
@@ -24,14 +26,19 @@ data class MediaBackdrop(
 fun rememberMediaBackdrop(mode: MediaBackgroundMode): MediaBackdrop {
     val scheme = MaterialTheme.colorScheme
     val themeIsDark = LocalDarkTheme.current
+    val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+    val m2Roles = LocalM2Roles.current
     val isDark = backdropIsDark(mode, themeIsDark)
     val color = when (mode) {
-        MediaBackgroundMode.FollowTheme -> scheme.surface
-        // The darkest stage that still belongs to the palette: the lowest container
-        // in dark mode, and the inverse (dark) surface in light mode, where M3 has
-        // no dark container token.
-        MediaBackgroundMode.Dark ->
+        MediaBackgroundMode.FollowTheme -> if (material2) m2Roles.viewerStage else scheme.surface
+        // The darkest stage that still belongs to the palette. M2 uses its own matte
+        // role instead of the M3 bridge containers; M3E keeps the lowest dark container
+        // in dark mode and the inverse (dark) surface in light mode.
+        MediaBackgroundMode.Dark -> if (material2) {
+            m2Roles.viewerStageDark
+        } else {
             if (themeIsDark) scheme.surfaceContainerLowest else scheme.inverseSurface
+        }
         MediaBackgroundMode.Black -> Color.Black
     }
     val chromeScheme = if (isDark && !themeIsDark) {

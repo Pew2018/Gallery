@@ -337,12 +337,12 @@ private fun HexField(value: String, onValueChange: (String) -> Unit) {
             .padding(top = 4.dp),
         shape = shape,
         color = if (material2) {
-            MaterialTheme.colorScheme.surface
+            M2MaterialTheme.colors.surface
         } else {
             MaterialTheme.colorScheme.surfaceContainerHighest
         },
         border = if (material2) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+            BorderStroke(1.dp, M2MaterialTheme.colors.onSurface.copy(alpha = 0.12f))
         } else {
             null
         },
