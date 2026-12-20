@@ -1,5 +1,6 @@
 package org.fossify.gallery.next.ui
 
+import org.fossify.gallery.next.ui.settings.ThemeStyle
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -17,5 +18,26 @@ class GalleryBottomBarTest {
     @Test(expected = IllegalArgumentException::class)
     fun toolbarWidthRejectsANegativeCount() {
         galleryNavToolbarWidth(-1)
+    }
+
+    @Test
+    fun onlyM3EWithFloatingEnabledOverlaysContent() {
+        assertEquals(
+            BottomBarPlacement.Overlay,
+            galleryBottomBarPlacement(ThemeStyle.Material3Expressive, floatingBottomBar = true),
+        )
+        assertEquals(
+            BottomBarPlacement.InFlow,
+            galleryBottomBarPlacement(ThemeStyle.Material3Expressive, floatingBottomBar = false),
+        )
+        // M2 always pins its bottom navigation, whatever the persisted flag says.
+        assertEquals(
+            BottomBarPlacement.InFlow,
+            galleryBottomBarPlacement(ThemeStyle.Material2, floatingBottomBar = true),
+        )
+        assertEquals(
+            BottomBarPlacement.InFlow,
+            galleryBottomBarPlacement(ThemeStyle.Material2, floatingBottomBar = false),
+        )
     }
 }

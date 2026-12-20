@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +43,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -671,6 +673,19 @@ fun PredictiveBackDestinationLayers(
     } else {
         1
     }
+    // How the bar sits relative to pages. When it is in flow, each non-card page reserves
+    // the measured bar height below itself so the bar can never paint over or steal touches
+    // from grid content, albums or the right-edge scrubber. Folder cards stay full-screen
+    // and cover the bar; their parent underlay keeps the same reserved strip so opening a
+    // card does not reflow the grid behind it.
+    val barPlacement = galleryBottomBarPlacement(
+        style = LocalThemeStyle.current,
+        floatingBottomBar = LocalFloatingBottomBar.current,
+    )
+    val barOverlaysContent = barPlacement == BottomBarPlacement.Overlay
+    // Reset the measured height when the bar changes placement so a floating capsule's
+    // height is never reused as a docked strip (or the other way round).
+    var navHeight by remember(barPlacement) { mutableStateOf(0.dp) }
     val movableKeys = (
         listOf(destination) +
             listOfNotNull(underlayParent) +
@@ -678,6 +693,7 @@ fun PredictiveBackDestinationLayers(
         ).distinct()
     val movables = rememberDestinationMovables(
         destinations = movableKeys,
+        bottomInset = if (barOverlaysContent) 0.dp else navHeight,
         content = content,
     )
     SideEffect {
@@ -717,15 +733,13 @@ fun PredictiveBackDestinationLayers(
     val composeForeground = shouldComposeDismissForeground(destination, revealedParent)
     val dismissController = remember { HierarchicalDismissController() }
     val density = LocalDensity.current
-    // The nav is measured once and reused as the primary pages' bottom inset.
-    // Folder cards ignore it: they are full-screen and cover the bar.
-    var navHeight by remember { mutableStateOf(0.dp) }
 
     CompositionLocalProvider(
         LocalHierarchicalDismissController provides dismissController.takeIf { cardExit },
-        // Always the measured overlay height. Grids add it to contentPadding so
-        // media can draw under the pill; folder cards still cover the bar visually.
-        LocalFloatingNavBottomInset provides navHeight,
+        // Overlay clearance only: grids add it to contentPadding so media can draw
+        // under a floating pill. Docked pages already end above the bar, so this stays
+        // zero and must not be added a second time inside the page.
+        LocalFloatingNavBottomInset provides if (barOverlaysContent) navHeight else 0.dp,
     ) {
         // The status-bar band above this padded box shows this frame colour. M2 pages
         // use the MD2 top-bar surface there so the strip matches the white (light) /
@@ -742,7 +756,8 @@ fun PredictiveBackDestinationLayers(
                 // system bars never show the platform dark windowBackground.
                 .background(frameColor)
                 // Replaces the top inset the old Scaffold used to provide; the
-                // bottom is a floating overlay — grids read LocalFloatingNavBottomInset.
+                // bottom is either a floating overlay or a reserved strip inside
+                // each movable page, read through LocalFloatingNavBottomInset.
                 .statusBarsPadding()
                 .clipToBounds(),
         ) {
@@ -871,19 +886,28 @@ private fun Modifier.consumePointerEvents(): Modifier = pointerInput(Unit) {
 @Composable
 private fun rememberDestinationMovables(
     destinations: List<GalleryDestination>,
+    bottomInset: Dp,
     content: @Composable (GalleryDestination, Boolean) -> Unit,
 ): Map<GalleryDestination, @Composable (Boolean) -> Unit> {
     val latest = rememberUpdatedState(content)
+    // Read at composition time inside each movable: the bar height arrives after its
+    // first measure and must resize the already-remembered page wrapper in place.
+    val latestInset = rememberUpdatedState(bottomInset)
     val movables = HashMap<GalleryDestination, @Composable (Boolean) -> Unit>(destinations.size)
     destinations.distinct().forEach { dest ->
         key(dest) {
             movables[dest] = remember(dest) {
-                // Full-bleed surface: the floating pill overlays content. Lists
-                // clear the last row via LocalFloatingNavBottomInset contentPadding.
+                // Full-bleed for folder cards and overlay bars. A docked bar gives the
+                // page itself a shorter bottom edge, so every child (grid, scrubber,
+                // album lists, empty states) is clipped above the bar by layout instead
+                // of scrolling underneath it.
+                val cardPage = dest.usesCardExit()
                 movableContentOf { interactive: Boolean ->
+                    val reserve = if (cardPage) 0.dp else latestInset.value
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .padding(bottom = reserve)
                             .background(MaterialTheme.colorScheme.surface),
                     ) {
                         latest.value(dest, interactive)

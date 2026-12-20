@@ -88,11 +88,28 @@ import androidx.compose.material.Icon as M2Icon
 import androidx.compose.material.IconButton as M2IconButton
 import androidx.compose.material.MaterialTheme as M2MaterialTheme
 
-/** Measured floating-nav overlay height; grids add this to contentPadding.bottom. */
+/** Measured overlay height when the bar floats over content; zero while it is docked. */
 val LocalFloatingNavBottomInset = compositionLocalOf { 0.dp }
 
 /** M3E only: true keeps the floating pill toolbar, false docks the official NavigationBar. */
 val LocalFloatingBottomBar = compositionLocalOf { true }
+
+/** How the bottom bar relates to pages: floating over them, or owning its own bottom strip. */
+internal enum class BottomBarPlacement { Overlay, InFlow }
+
+/**
+ * M2 ignores the floating setting and always pins a bottom navigation; M3E floats by default
+ * and docks when the user turns the pill off. Both the bar and the destination shell read this
+ * one decision so pages never have to ask which skin is active.
+ */
+internal fun galleryBottomBarPlacement(
+    style: ThemeStyle,
+    floatingBottomBar: Boolean,
+): BottomBarPlacement = if (style != ThemeStyle.Material2 && floatingBottomBar) {
+    BottomBarPlacement.Overlay
+} else {
+    BottomBarPlacement.InFlow
+}
 
 @Composable
 fun ToolIconButton(
@@ -217,13 +234,17 @@ fun GalleryBottomBar(
     onSelect: (HomeNavSlot) -> Unit,
     onSearch: () -> Unit,
 ) {
-    if (LocalThemeStyle.current == ThemeStyle.Material2) {
-        GalleryBottomBarM2(slots, selected, searchSelected, onSelect, onSearch)
-        return
-    }
-    if (!LocalFloatingBottomBar.current) {
-        GalleryBottomBarM3Docked(slots, selected, searchSelected, onSelect, onSearch)
-        return
+    val style = LocalThemeStyle.current
+    when (galleryBottomBarPlacement(style, LocalFloatingBottomBar.current)) {
+        BottomBarPlacement.InFlow -> {
+            if (style == ThemeStyle.Material2) {
+                GalleryBottomBarM2(slots, selected, searchSelected, onSelect, onSearch)
+            } else {
+                GalleryBottomBarM3Docked(slots, selected, searchSelected, onSelect, onSearch)
+            }
+            return
+        }
+        BottomBarPlacement.Overlay -> Unit
     }
     val scheme = MaterialTheme.colorScheme
     val barColor = scheme.surfaceContainerHighest
@@ -366,7 +387,7 @@ private fun GalleryBottomBarM3Docked(
  * Material 2 skin bottom bar: a real M2 [M2BottomNavigation], pinned edge to edge, with the
  * same slots, selection, search action and measured height contract as the M3E capsule.
  * It still lives inside the single outer box measured by `PredictiveBackDismiss`, so the
- * grid inset follows the taller/shorter bar without any other screen knowing the skin.
+ * reserved page strip follows the taller/shorter bar without any other screen knowing the skin.
  */
 @Composable
 private fun GalleryBottomBarM2(

@@ -828,6 +828,7 @@ private fun AllResultsList(
     onSeeAllFiles: () -> Unit,
 ) {
     val allFileItems = remember(results.files) { results.files.map { it.item } }
+    val navInset = floatingNavBottomInset()
     LazyColumn(
         state = state,
         modifier = Modifier
@@ -835,7 +836,7 @@ private fun AllResultsList(
             .onGloballyPositioned { coordinates ->
                 onContentOriginY(coordinates.positionInRoot().y)
             },
-        contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 16.dp + navInset),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (results.albums.isNotEmpty()) {
@@ -879,9 +880,10 @@ private fun AlbumsResultList(
     hits: List<AlbumHit>,
     onOpenAlbum: (PresentedAlbum) -> Unit,
 ) {
+    val navInset = floatingNavBottomInset()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 16.dp + navInset),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         items(hits, key = { it.album.path }) { hit ->
@@ -901,6 +903,7 @@ private fun FilesResultGrid(
     onOpenFile: (MediaItem, List<MediaItem>) -> Unit,
 ) {
     val allItems = remember(hits) { hits.map { it.item } }
+    val navInset = floatingNavBottomInset()
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),
         state = state,
@@ -909,7 +912,7 @@ private fun FilesResultGrid(
             .onGloballyPositioned { coordinates ->
                 onContentOriginY(coordinates.positionInRoot().y)
             },
-        contentPadding = PaddingValues(start = 12.dp, top = 4.dp, end = 12.dp, bottom = 16.dp),
+        contentPadding = PaddingValues(start = 12.dp, top = 4.dp, end = 12.dp, bottom = 16.dp + navInset),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
