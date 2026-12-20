@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Debug-only probe for the Fluent UI dependency (Phase 0). Never merged into release. -->
+    <application>
+        <activity
+            android:name=".FluentProbeActivity"
+            android:exported="false"
+            android:label="Fluent probe"
+            android:theme="@style/Theme.GalleryNext" />
+    </application>
+</manifest>
