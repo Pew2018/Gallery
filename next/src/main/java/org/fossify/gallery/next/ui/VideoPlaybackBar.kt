@@ -195,9 +195,18 @@ fun VideoPlaybackBar(
                     playing -> PlayGlyph.Pause
                     else -> PlayGlyph.Play
                 }
+                val playDescription = stringResource(
+                    when (playGlyph) {
+                        PlayGlyph.Replay -> R.string.viewer_replay
+                        PlayGlyph.Pause -> R.string.viewer_pause
+                        PlayGlyph.Play -> R.string.viewer_play
+                    },
+                )
                 AppFilledIconButton(
                     onClick = onTogglePlay,
                     modifier = Modifier.size(PlayButtonSize),
+                    touchTargetSize = PlayButtonTouchTargetSize,
+                    contentDescription = playDescription,
                     containerColor = scheme.primary,
                     contentColor = scheme.onPrimary,
                 ) {
@@ -426,8 +435,14 @@ private val TransportScrubRow = 48.dp
 /** Tall enough for [PlayButtonSize]. The other controls centre in it. */
 private val TransportActionsRow = 56.dp
 
-/** Primary transport control. The layout size is the touch target. */
-private val PlayButtonSize = 48.dp
+/** Primary transport control: visual circle diameter and glyph box. */
+internal val PlayButtonSize = 48.dp
+
+/**
+ * Touch target around [PlayButtonSize]. Fills the action row so taps just outside the
+ * drawn circle still hit play/pause, while the visual button stays 48dp.
+ */
+internal val PlayButtonTouchTargetSize = TransportActionsRow
 
 private enum class PlayGlyph { Play, Pause, Replay }
 

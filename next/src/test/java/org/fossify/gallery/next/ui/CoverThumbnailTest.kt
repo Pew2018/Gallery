@@ -71,6 +71,19 @@ class CoverThumbnailTest {
     }
 
     @Test
+    fun videoCoversAlwaysUseTheFirstFrameInsteadOfStoreThumbnails() {
+        // MediaStore video thumbnails may come from a different representative frame;
+        // video covers decode the first frame at t=0 to match the player before playback.
+        assertEquals(false, coverUsesStoreThumbnail(video = true, sdkInt = 34, mediaStoreId = 12L))
+        assertEquals(false, coverUsesStoreThumbnail(video = true, sdkInt = 26, mediaStoreId = null))
+        assertEquals(0L, VIDEO_FIRST_FRAME_US)
+        // Images still take the oriented system thumbnail when it is available.
+        assertEquals(true, coverUsesStoreThumbnail(video = false, sdkInt = 29, mediaStoreId = 12L))
+        assertEquals(false, coverUsesStoreThumbnail(video = false, sdkInt = 28, mediaStoreId = 12L))
+        assertEquals(false, coverUsesStoreThumbnail(video = false, sdkInt = 34, mediaStoreId = null))
+    }
+
+    @Test
     fun onlyOpaquePhotoFormatsDropTheCoverUnderTheDecode() {
         // Opaque camera formats: the cover crop underneath is fully hidden once the
         // decode has faded in.

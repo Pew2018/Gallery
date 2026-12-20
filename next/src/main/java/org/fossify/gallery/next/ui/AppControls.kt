@@ -2,7 +2,10 @@ package org.fossify.gallery.next.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -55,6 +58,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -371,6 +377,54 @@ fun AppTextButton(
 fun AppFilledIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    containerColor: Color,
+    contentColor: Color,
+    /**
+     * Optional larger touch target around the visual button. [modifier] still carries the
+     * visual size, so growing the target does not change the drawn circle or its glyph.
+     */
+    touchTargetSize: Dp? = null,
+    /** Accessible name for the expanded target; ignored when [touchTargetSize] is null. */
+    contentDescription: String? = null,
+    content: @Composable () -> Unit,
+) {
+    if (touchTargetSize == null) {
+        FilledIconButtonVisual(onClick, modifier, containerColor, contentColor, content)
+        return
+    }
+    // The visual button keeps its skin styling, press indication and own 48dp hit area;
+    // the outer box extends taps into the surrounding row. Clear the inner semantics so
+    // accessibility exposes one button covering the whole enlarged target.
+    Box(
+        modifier = Modifier
+            .size(touchTargetSize)
+            .clickable(
+                interactionSource = null,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .then(
+                if (contentDescription != null) {
+                    Modifier.semantics { this.contentDescription = contentDescription }
+                } else {
+                    Modifier
+                },
+            ),
+        // Keep the drawn button on the start edge and vertically centred, matching the
+        // original placement in the transport row; the extra hit area trails it.
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(modifier = Modifier.clearAndSetSemantics { }) {
+            FilledIconButtonVisual(onClick, modifier, containerColor, contentColor, content)
+        }
+    }
+}
+
+@Composable
+private fun FilledIconButtonVisual(
+    onClick: () -> Unit,
+    modifier: Modifier,
     containerColor: Color,
     contentColor: Color,
     content: @Composable () -> Unit,

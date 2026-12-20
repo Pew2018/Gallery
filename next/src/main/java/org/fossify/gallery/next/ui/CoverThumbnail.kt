@@ -424,6 +424,18 @@ internal suspend fun prefetchCoverThumbnail(
     if (decoded != null) withContext(NonCancellable) { thumbnailCache.put(key, decoded) }
 }
 
+/**
+ * Whether a cover may come from MediaStore's generated thumbnail. Videos never do:
+ * MediaStore chooses its own representative frame, while a video cover must match the
+ * first frame the fullscreen player shows before playback starts. Images keep the
+ * system thumbnail on API 29+ because it is already oriented and cheap to load.
+ */
+internal fun coverUsesStoreThumbnail(video: Boolean, sdkInt: Int, mediaStoreId: Long?): Boolean =
+    !video && sdkInt >= 29 && mediaStoreId != null
+
+/** Sample time of a video cover: the first frame, before playback starts. */
+internal const val VIDEO_FIRST_FRAME_US = 0L
+
 private fun decodeCover(
     resolver: ContentResolver,
     path: String,
@@ -431,21 +443,19 @@ private fun decodeCover(
     video: Boolean,
 ): Bitmap? {
     val treatAsVideo = video || isVideoPath(path)
-    if (Build.VERSION.SDK_INT >= 29 && mediaStoreId != null) {
-        val collection = if (treatAsVideo) {
-            MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-        } else {
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        }
-        val uri = Uri.withAppendedPath(collection, mediaStoreId.toString())
+    if (coverUsesStoreThumbnail(treatAsVideo, Build.VERSION.SDK_INT, mediaStoreId)) {
+        val uri = Uri.withAppendedPath(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            mediaStoreId.toString(),
+        )
         val loaded = loadStoreThumbnail(resolver, uri)
         if (loaded != null) return loaded
     }
     if (isJpegXlPath(path)) return decodeJpegXl(path, DECODE_TARGET_PX)
     if (treatAsVideo) {
-        return decodeVideoFrame(path)
+        return decodeFirstVideoFrame(path)
     }
-    return decodeSampled(path, DECODE_TARGET_PX) ?: decodeVideoFrame(path)
+    return decodeSampled(path, DECODE_TARGET_PX) ?: decodeFirstVideoFrame(path)
 }
 
 private fun loadStoreThumbnail(resolver: ContentResolver, uri: Uri): Bitmap? {
@@ -457,21 +467,26 @@ private fun loadStoreThumbnail(resolver: ContentResolver, uri: Uri): Bitmap? {
     }
 }
 
-private fun decodeVideoFrame(path: String): Bitmap? {
+private fun decodeFirstVideoFrame(path: String): Bitmap? {
     val file = File(path)
     if (!file.isFile) return null
     val retriever = MediaMetadataRetriever()
     return try {
         retriever.setDataSource(path)
+        // Same decoded size as the image cover target: scale to fit DECODE_TARGET_PX
+        // square while preserving the clip's aspect ratio.
         if (Build.VERSION.SDK_INT >= 27) {
             retriever.getScaledFrameAtTime(
-                0,
+                VIDEO_FIRST_FRAME_US,
                 MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
                 DECODE_TARGET_PX,
                 DECODE_TARGET_PX,
             )
         } else {
-            retriever.frameAtTime?.let { frame -> scaleDown(frame, DECODE_TARGET_PX) }
+            retriever.getFrameAtTime(
+                VIDEO_FIRST_FRAME_US,
+                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+            )?.let { frame -> scaleDown(frame, DECODE_TARGET_PX) }
         }
     } catch (_: Exception) {
         null
