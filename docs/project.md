@@ -110,3 +110,17 @@ JDK 17。Android SDK 需要 `platforms;android-37.1`。`compileSdk` 是 37.1，`
 ```
 
 签名用根目录 `keystore.properties`，或环境变量 `SIGNING_STORE_FILE`、`SIGNING_KEY_ALIAS`、`SIGNING_KEY_PASSWORD`、`SIGNING_STORE_PASSWORD`。CI 在 `.github/workflows/rewrite.yml`，推送或提交 PR 到 `rewrite/material3` 或 `main` 时跑上面两条。
+
+## 文档一览
+
+| 文件 | 写什么 |
+| --- | --- |
+| `AGENT.md` | 仓库规则、构建与文案约定 |
+| `README.md` | 用户说明（英语） |
+| `docs/project.md` | 本文件：代码布局、运行时、行为、存储、构建 |
+| `docs/removed-code.md` | 已下线功能仍留在代码里的位置 |
+| `docs/file-inventory.md` | 工程文件清单（源码、资源、测试、i18n） |
+| `docs/ui-inventory.md` | UI 屏幕/弹层/工具栏/组件清单 |
+| `docs/skin-inventory.md` | 皮肤清单（M3E/M2/Fluent 的配色、字体、token、结构） |
+| `docs/widget-wrapper-matrix.md` | 包装组件与三套皮肤映射 |
+| `docs/adding-a-skin.md` | 新增 UI 皮肤指导 |
