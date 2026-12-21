@@ -65,7 +65,7 @@ AccessSnapshot
 - 视频首帧缩略图有磁盘 L2 缓存：存 `filesDir/thumbs/video`，单一规格 256px 最大边、WebP 质量 75（失败退回 JPEG 80），单条上限 256KB 超过则放弃写入；键为 `版本|路径|文件 mtime|文件大小`，读取命中时刷新 mtime 作为近似 LRU，写入用临时文件原子替换，超过总量时删除最旧条目且保护刚写入的一条。总量上限存在 `app_settings.json.videoThumbnailCacheLimitMb`，默认 300MB，范围 50MB–3GB（越界归一/备份校验拒绝），设置 → 数据 → 缓存里提供 50MB/100MB/200MB/300MB/500MB/1GB/2GB/3GB 预设入口；非预设值也会出现在列表里。该上限随外观备份（`settings-appearance.json`，也被“设置”分类和“导出全部”zip 包含）导出；恢复外观时校验范围后写回，旧备份缺该字段则保留当前值，恢复成更低上限会立即裁剪磁盘缓存。设置页修改上限同样立即按新上限裁剪。清除缩略图缓存会同时删除内存、图片/查看器解码缓存与整个 `thumbs`（含 `video`）。图片封面仍走原有 MediaStore/文件解码路径。
 - 查看器打开飞行前先预热当前页封面（内存命中同步生效，磁盘命中数毫秒，冷首帧解码最多额外等 150ms，与页面尺寸读取并行），网格/搜索/收藏与查看器内的 `CoverThumbnail` 统一传 `modifiedAt` 以共用 `mtime|path` 内存键，避免视频因首帧解码慢而在飞行期间无图可画。
 - 视频页支持双指捏合缩放（1–10x，受查看器 `allowZoom` 控制）与放大后的单指平移；手势与点击切控件、长按 2x、竖向音量、横向翻页合并为一套指针状态机，避免同时触发。放大时由查看器锁定翻页，松手按图片查看器同一套阈值回弹/夹紧；切页或离开视频页时重置缩放。缩放只作用在视频画面层，顶/底栏与传输栏不跟随。
-- 视频页点击隐藏控件时，顶部栏、底部栏与传输栏的布局占位随同一段快速动画收回，视频画面重新按整个窗口适配放大（控件显示时恢复原布局）；图片页仍保留 D080 的占位不改变画面大小。关闭飞行开始时冻结当前展开比例，落点仍按实际视口计算。隐藏后的栏不再拦截点击或拖动。
+- 视频页点击隐藏控件时，顶部栏、底部栏与传输栏的布局占位随同一段快速动画收回，视频画面重新按整个窗口适配放大（控件显示时恢复原布局）；图片页仍保留原有占位不改变画面大小。关闭飞行开始时冻结当前展开比例，落点仍按实际视口计算。隐藏后的栏不再拦截点击或拖动。
 - 进入全屏查看器时统一收起输入法：查看器打开即清焦点并隐藏 IME（覆盖网格、搜索结果、收藏、相册与外部 VIEW 等所有入口），搜索结果打开文件/相册与页内搜索点开媒体时也先清焦点再进入，返回后搜索框保持失焦、不会自动重弹键盘。
 - 选择只属于当前页面（媒体或相册），换页清空。相册网格格子和列表行复用媒体网格的左上角勾选控件（`SelectionMark.GridCheck`）：整格点击、选中/取消反馈、拖动涂抹和出现/勾选动画保持一致，不再使用右上角勾选。复制和移动打开全屏选择器。目标目录必须已经存在，应用不会为了落文件去 `mkdirs`。同名时每次操作问一次：重命名、跳过或覆盖。覆盖直接替换，不进回收站。
 - 默认删除进回收站。回收站留在快照里，普通相册和「全部」里不显示，相册列表末尾合成一项。恢复、清空、永久删除都走 `applyChange`。
@@ -109,4 +109,4 @@ JDK 17。Android SDK 需要 `platforms;android-37.1`。`compileSdk` 是 37.1，`
 ./gradlew :next:assembleRelease -PABI_SPLITS=true -PABI_TARGET=arm64-v8a --stacktrace
 ```
 
-签名用根目录 `keystore.properties`，或环境变量 `SIGNING_STORE_FILE`、`SIGNING_KEY_ALIAS`、`SIGNING_KEY_PASSWORD`、`SIGNING_STORE_PASSWORD`。CI 在 `.github/workflows/rewrite.yml`，推送到 `main` 或 `rewrite/material3` 时跑上面两条。
+签名用根目录 `keystore.properties`，或环境变量 `SIGNING_STORE_FILE`、`SIGNING_KEY_ALIAS`、`SIGNING_KEY_PASSWORD`、`SIGNING_STORE_PASSWORD`。CI 在 `.github/workflows/rewrite.yml`，推送或提交 PR 到 `main`（工作流里也保留旧的 `rewrite/material3` 触发）时跑上面两条。
