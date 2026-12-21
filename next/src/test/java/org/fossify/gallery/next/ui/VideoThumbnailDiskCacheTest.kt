@@ -1,6 +1,7 @@
 package org.fossify.gallery.next.ui
 
 import java.io.File
+import java.io.RandomAccessFile
 import org.fossify.gallery.next.backup.THUMB_CACHE_DIR_NAME
 import org.fossify.gallery.next.backup.clearThumbnailCache
 import org.fossify.gallery.next.userdata.VIDEO_THUMBNAIL_CACHE_LIMIT_DEFAULT_MB
@@ -149,6 +150,27 @@ class VideoThumbnailDiskCacheTest {
         )
         // The cache lives under filesDir/thumbs but the setting lives in userdata.
         assertEquals(500L * 1024 * 1024, videoThumbnailCacheLimitBytesFor(filesDir))
+    }
+
+    @Test
+    fun trimmingAfterALimitChangeOrRestoreEvictsOverBudgetEntries() {
+        val filesDir = temp.newFolder("files-trim")
+        val dir = videoThumbnailCacheDir(filesDir).apply { mkdirs() }
+        val oldest = File(dir, "oldest.thumb")
+        val newest = File(dir, "newest.thumb")
+        // Sparse files: 2 x 30 MB exceeds the 50 MB lower bound without writing 60 MB to disk.
+        RandomAccessFile(oldest, "rw").use { it.setLength(30L * 1024 * 1024) }
+        RandomAccessFile(newest, "rw").use { it.setLength(30L * 1024 * 1024) }
+        oldest.setLastModified(1_000_000L)
+        newest.setLastModified(2_000_000L)
+        assertEquals(60L * 1024 * 1024, videoThumbnailCacheBytes(dir))
+
+        assertEquals(1, trimVideoThumbnailCache(filesDir, 50))
+        assertFalse(oldest.exists())
+        assertTrue(newest.exists())
+        assertEquals(30L * 1024 * 1024, videoThumbnailCacheBytes(dir))
+        // Already inside the restored budget: a second pass leaves it alone.
+        assertEquals(0, trimVideoThumbnailCache(filesDir, 50))
     }
 
 }

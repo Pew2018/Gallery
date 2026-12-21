@@ -39,6 +39,17 @@ internal fun videoThumbnailCacheLimitBytesFor(filesDir: File): Long =
         peekAppSettings(File(filesDir, "userdata")).videoThumbnailCacheLimitMb,
     )
 
+/**
+ * Trims the on-disk covers to [limitMb] right away. Called when the limit is edited or a
+ * backup restores a lower value, instead of leaving the directory over budget until the
+ * next cover write happens to run eviction.
+ */
+internal fun trimVideoThumbnailCache(filesDir: File, limitMb: Int): Int =
+    evictVideoThumbnails(
+        videoThumbnailCacheDir(filesDir),
+        videoThumbnailCacheLimitBytes(limitMb),
+    )
+
 internal fun videoThumbnailCacheDir(filesDir: File): File =
     File(File(filesDir, THUMB_CACHE_DIR_NAME), VIDEO_THUMB_CACHE_DIR)
 

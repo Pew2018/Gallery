@@ -79,9 +79,7 @@ import org.fossify.gallery.next.ui.UnlockDialog
 import org.fossify.gallery.next.ui.NextTheme
 import org.fossify.gallery.next.ui.clearCoverThumbnailCache
 import org.fossify.gallery.next.ui.clearViewerBitmapCache
-import org.fossify.gallery.next.ui.evictVideoThumbnails
-import org.fossify.gallery.next.ui.videoThumbnailCacheDir
-import org.fossify.gallery.next.ui.videoThumbnailCacheLimitBytes
+import org.fossify.gallery.next.ui.trimVideoThumbnailCache
 import org.fossify.gallery.next.ui.SettingsPage
 import org.fossify.gallery.next.ui.SettingsScreen
 import org.fossify.gallery.next.userdata.FavoriteFolderAdded
@@ -331,10 +329,7 @@ class SettingsActivity : FragmentActivity() {
                                 // Lowering the budget trims existing entries right away
                                 // instead of waiting for the next cover write.
                                 lifecycleScope.launch(Dispatchers.IO) {
-                                    evictVideoThumbnails(
-                                        videoThumbnailCacheDir(filesDir),
-                                        videoThumbnailCacheLimitBytes(mb),
-                                    )
+                                    trimVideoThumbnailCache(filesDir, mb)
                                 }
                             },
                             onExportDiagnostics = {
@@ -626,6 +621,11 @@ class SettingsActivity : FragmentActivity() {
                 val transfer = decodeAppearanceTransfer(bytes)
                 val next = appearanceToAppSettings(transfer, runtime.appSettingsStore.state.value)
                 runtime.appSettingsStore.replace(next)
+                // The restored video-cover budget takes effect immediately: a backup with
+                // a lower limit trims existing thumbnails instead of waiting for a new write.
+                withContext(Dispatchers.IO) {
+                    trimVideoThumbnailCache(filesDir, next.videoThumbnailCacheLimitMb)
+                }
             }
             TransferKind.Browse -> {
                 val transfer = decodeBrowseTransfer(bytes)
