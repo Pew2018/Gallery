@@ -724,4 +724,6 @@
     <string name="fluent_preset_red">Fluent 红</string>
     <string name="fluent_preset_pink">Fluent 粉</string>
     <string name="fluent_preset_indigo">Fluent 靛蓝</string>
+    <string name="settings_video_thumb_cache_limit">视频缩略图缓存上限</string>
+    <string name="settings_video_thumb_cache_limit_desc">当前 %1$s，可设 50 MB–3 GB</string>
 </resources>

@@ -35,6 +35,8 @@ import org.fossify.gallery.next.userdata.THEME_STYLE_M3E
 import org.fossify.gallery.next.userdata.UI_MODE_DARK
 import org.fossify.gallery.next.userdata.UI_MODE_FOLLOW_SYSTEM
 import org.fossify.gallery.next.userdata.UI_MODE_LIGHT
+import org.fossify.gallery.next.userdata.VIDEO_THUMBNAIL_CACHE_LIMIT_MAX_MB
+import org.fossify.gallery.next.userdata.VIDEO_THUMBNAIL_CACHE_LIMIT_MIN_MB
 import org.fossify.gallery.next.userdata.MediaBackgroundMode
 import org.fossify.gallery.next.userdata.mediaBackgroundModeOf
 import org.fossify.gallery.next.userdata.mediaBackgroundStored
@@ -75,6 +77,8 @@ data class AppearanceTransfer(
     val floatingBottomBar: Boolean = true,
     /** Fluent bottom bar switch, exported independently from M3E's. */
     val fluentFloatingBottomBar: Boolean = true,
+    /** Null on backups written before the video cover cache budget existed. */
+    val videoThumbnailCacheLimitMb: Int? = null,
 )
 
 @Serializable
@@ -167,6 +171,7 @@ fun encodeAppearanceTransfer(settings: AppSettingsFile): ByteArray {
         showScanBar = n.showScanBar,
         floatingBottomBar = n.floatingBottomBar,
         fluentFloatingBottomBar = n.fluentFloatingBottomBar,
+        videoThumbnailCacheLimitMb = n.videoThumbnailCacheLimitMb,
     )
     return encode(payload, AppearanceTransfer.serializer())
 }
@@ -213,6 +218,10 @@ fun decodeAppearanceTransfer(bytes: ByteArray): AppearanceTransfer {
     if (decoded.dateFormat !in DATE_FORMATS) throw BackupCorruptException("appearance dateFormat")
     val mediaBackground = runCatching { MediaBackgroundMode.valueOf(decoded.mediaBackground) }
         .getOrElse { throw BackupCorruptException("appearance media background") }
+    val cacheLimit = decoded.videoThumbnailCacheLimitMb
+    if (cacheLimit != null && cacheLimit !in VIDEO_THUMBNAIL_CACHE_LIMIT_MIN_MB..VIDEO_THUMBNAIL_CACHE_LIMIT_MAX_MB) {
+        throw BackupCorruptException("appearance thumbnail cache limit")
+    }
     return decoded.copy(language = language, mediaBackground = mediaBackground.name)
 }
 
@@ -234,6 +243,8 @@ fun appearanceToAppSettings(transfer: AppearanceTransfer, base: AppSettingsFile)
         showScanBar = transfer.showScanBar,
         floatingBottomBar = transfer.floatingBottomBar,
         fluentFloatingBottomBar = transfer.fluentFloatingBottomBar,
+        videoThumbnailCacheLimitMb = transfer.videoThumbnailCacheLimitMb
+            ?: base.videoThumbnailCacheLimitMb,
         diagnosticsEnabled = base.diagnosticsEnabled,
         loadPriority = base.loadPriority,
     ).normalized()

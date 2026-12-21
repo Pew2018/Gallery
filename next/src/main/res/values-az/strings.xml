@@ -724,6 +724,8 @@
     <string name="fluent_preset_red">Fluent qırmızısı</string>
     <string name="fluent_preset_pink">Fluent çəhrayısı</string>
     <string name="fluent_preset_indigo">Fluent indiqosu</string>
+    <string name="settings_video_thumb_cache_limit">Video miniatür keşi həddi</string>
+    <string name="settings_video_thumb_cache_limit_desc">Hazırda %1$s; 50 MB–3 GB aralığında seçilə bilər</string>
     <string-array name="ui_mode_night">
         <item>Sistem kimi</item>
         <item>İşıq</item>

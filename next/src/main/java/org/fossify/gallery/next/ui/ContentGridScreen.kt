@@ -425,6 +425,7 @@ fun ContentGridScreen(
         dragPainted = null
     }
     val keyboard = LocalSoftwareKeyboardController.current
+    val dismissIme = rememberImeDismisser()
     var searchOpen by remember(folderKey) { mutableStateOf(localSearch && nameQuery.isNotEmpty()) }
     var focusSearch by remember(folderKey) { mutableStateOf(false) }
     LaunchedEffect(nameQuery) {
@@ -1062,7 +1063,13 @@ fun ContentGridScreen(
                                         cellBounds?.update(item.id, coords)
                                     },
                                     onClick = {
-                                        if (selecting) onToggleSelect(item.id) else onOpenItem(item)
+                                        if (selecting) {
+                                            onToggleSelect(item.id)
+                                        } else {
+                                            // Opening the viewer dismisses a focused in-page search field.
+                                            dismissIme()
+                                            onOpenItem(item)
+                                        }
                                     },
                                     onLongClick = { onEnterSelect(item.id) },
                                 )
@@ -1102,6 +1109,7 @@ fun ContentGridScreen(
                                     mediaStoreId = item.mediaStoreId,
                                     video = item.kind == MediaKind.Video,
                                     modifiedAt = item.modifiedAt,
+                                    filesDir = context.filesDir,
                                 )
                             }
                         }
@@ -1252,7 +1260,12 @@ fun ContentGridScreen(
                                             cellBounds?.update(item.id, coords)
                                         },
                                         onClick = {
-                                            if (selecting) onToggleSelect(item.id) else onOpenItem(item)
+                                            if (selecting) {
+                                                onToggleSelect(item.id)
+                                            } else {
+                                                dismissIme()
+                                                onOpenItem(item)
+                                            }
                                         },
                                         onLongClick = { onEnterSelect(item.id) },
                                     )

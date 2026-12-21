@@ -724,6 +724,8 @@
     <string name="fluent_preset_red">Đỏ Fluent</string>
     <string name="fluent_preset_pink">Hồng Fluent</string>
     <string name="fluent_preset_indigo">Chàm Fluent</string>
+    <string name="settings_video_thumb_cache_limit">Giới hạn bộ nhớ đệm ảnh thu nhỏ video</string>
+    <string name="settings_video_thumb_cache_limit_desc">Hiện tại %1$s; chọn 50 MB–3 GB</string>
     <string-array name="ui_mode_night">
         <item>Theo hệ thống</item>
         <item>Sáng</item>

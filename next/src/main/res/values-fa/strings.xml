@@ -724,6 +724,8 @@
     <string name="fluent_preset_red">قرمز Fluent</string>
     <string name="fluent_preset_pink">صورتی Fluent</string>
     <string name="fluent_preset_indigo">نیلی Fluent</string>
+    <string name="settings_video_thumb_cache_limit">سقف حافظهٔ تصویرک‌های ویدیو</string>
+    <string name="settings_video_thumb_cache_limit_desc">فعلی %1$s؛ قابل تنظیم از 50 MB تا 3 GB</string>
     <string-array name="ui_mode_night">
         <item>مثل سیستم</item>
         <item>روشن</item>

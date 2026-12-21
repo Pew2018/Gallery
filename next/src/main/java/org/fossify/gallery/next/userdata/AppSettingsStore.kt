@@ -43,6 +43,11 @@ const val THEME_SOURCE_MONET = "monet"
 const val THEME_ACCENT_DEFAULT = "#D97197"
 
 /** Theme skins. [THEME_STYLE_M3E] is the untouched default; M2 and Fluent are opt-in skins. */
+/** Video first-frame cover disk cache budget, in MB. */
+const val VIDEO_THUMBNAIL_CACHE_LIMIT_MIN_MB = 50
+const val VIDEO_THUMBNAIL_CACHE_LIMIT_MAX_MB = 3072
+const val VIDEO_THUMBNAIL_CACHE_LIMIT_DEFAULT_MB = 300
+
 const val THEME_STYLE_M3E = "m3e"
 const val THEME_STYLE_M2 = "m2"
 const val THEME_STYLE_FLUENT = "fluent"
@@ -116,6 +121,11 @@ data class AppSettingsFile(
      * matte; the viewer resolves it to follow-theme meanwhile.
      */
     val mediaBackground: String = MEDIA_BACKGROUND_UNSET,
+    /**
+     * Total budget for the disk cache of video first-frame covers, in MB.
+     * Older files without the key get the 300 MB default.
+     */
+    val videoThumbnailCacheLimitMb: Int = VIDEO_THUMBNAIL_CACHE_LIMIT_DEFAULT_MB,
 )
 
 fun AppSettingsFile.resolvedLanguage(): AppLanguage = when (language) {
@@ -168,6 +178,10 @@ fun AppSettingsFile.normalized(): AppSettingsFile = copy(
     } else {
         mediaBackgroundStored(mediaBackgroundModeOf(mediaBackground))
     },
+    videoThumbnailCacheLimitMb = videoThumbnailCacheLimitMb.coerceIn(
+        VIDEO_THUMBNAIL_CACHE_LIMIT_MIN_MB,
+        VIDEO_THUMBNAIL_CACHE_LIMIT_MAX_MB,
+    ),
 )
 
 class FileAppSettingsStore(
@@ -253,6 +267,10 @@ class FileAppSettingsStore(
 
     fun setMediaBackground(mode: MediaBackgroundMode) {
         update { it.copy(mediaBackground = mediaBackgroundStored(mode)) }
+    }
+
+    fun setVideoThumbnailCacheLimitMb(mb: Int) {
+        update { it.copy(videoThumbnailCacheLimitMb = mb) }
     }
 
     fun replace(settings: AppSettingsFile) {

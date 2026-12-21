@@ -447,6 +447,7 @@ fun SearchScreen(
     }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val dismissIme = rememberImeDismisser()
     val textFieldState = rememberTextFieldState(initialText = state.query)
     val searchBarState = rememberSearchBarState(initialValue = SearchBarValue.Expanded)
     LaunchedEffect(Unit) {
@@ -473,13 +474,15 @@ fun SearchScreen(
 
     fun openAlbum(album: PresentedAlbum) {
         recordCurrent()
-        keyboard?.hide()
+        // Also drops focus: a still-focused search field would raise the IME again
+        // on top of the folder or viewer that just opened.
+        dismissIme()
         onOpenFolder(album)
     }
 
     fun openFile(item: MediaItem, list: List<MediaItem>) {
         recordCurrent()
-        keyboard?.hide()
+        dismissIme()
         onOpenItem(item, list)
     }
 

@@ -114,6 +114,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -261,6 +262,9 @@ import org.fossify.gallery.next.viewer.settleZoomTarget
 import org.fossify.gallery.next.viewer.zoomedPhotoRect
 import org.fossify.gallery.next.viewer.PINCH_MAX_SCALE
 import org.fossify.gallery.next.viewer.volumeAfterVerticalDrag
+import org.fossify.gallery.next.viewer.videoStageRect
+import org.fossify.gallery.next.viewer.videoPageFocal
+import org.fossify.gallery.next.viewer.settleVideoZoom
 import pl.droidsonroids.gif.GifDrawable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.platform.LocalConfiguration
@@ -313,6 +317,10 @@ fun ViewerScreen(
     val context = LocalContext.current
     val activity = context as? android.app.Activity
     val scope = rememberCoroutineScope()
+    // Any viewer entry (grid, search results, favorites, external VIEW) dismisses the
+    // IME and drops focus here, so the keyboard can never sit on top of fullscreen media.
+    val dismissIme = rememberImeDismisser()
+    LaunchedEffect(Unit) { dismissIme() }
     val frameSnackbar = remember { SnackbarHostState() }
     fun showFrameNotice(notice: FrameNotice) {
         scope.launch {
@@ -463,6 +471,9 @@ fun ViewerScreen(
     // [5] top of the media viewport (the docked top bar above it).
     val gestureViewport = remember { FloatArray(6) }
     val fitHolder = remember { arrayOf(ViewerRect.Zero) }
+    // Latest target fit (follows the animated video expansion). The close flight reads
+    // this so closing while controls are hidden takes off from the enlarged picture.
+    val liveFitHolder = remember { arrayOf(ViewerRect.Zero) }
     fun viewportFallback(): ViewerRect {
         val width = gestureViewport[0]
         val height = gestureViewport[1]
@@ -685,7 +696,9 @@ fun ViewerScreen(
                     scrollNow = scrollNow,
                 )
                 val viewport = currentViewport()
-                val fit = fitHolder[0].takeIf { it.width > 1f } ?: viewport
+                val fit = liveFitHolder[0].takeIf { it.width > 1f }
+                    ?: fitHolder[0].takeIf { it.width > 1f }
+                    ?: viewport
                 val cell = landingCell(landed)
                 val aspect = aspectOf(session.ids.getOrNull(page), fit)
                 runCloseFlight(
@@ -982,11 +995,37 @@ fun ViewerScreen(
         val eightDpPx = with(density) { 8.dp.toPx() }
         val dismissRangePx = with(density) { DISMISS_RANGE_DP.dp.toPx() }
         val dismissFastPx = with(density) { DISMISS_FAST_VELOCITY_DP.dp.toPx() }
+        // Hiding the chrome on a video page reclaims the docked bars and the transport
+        // band, so the picture refits the whole window instead of keeping their slots
+        // (images still follow D080). The value is frozen once a close starts, so the
+        // close flight keeps measuring the viewport it took off from.
+        var frozenVideoExpand by remember { mutableFloatStateOf(0f) }
+        val videoExpand by animateFloatAsState(
+            targetValue = when {
+                closing -> frozenVideoExpand
+                hasVideoPage && transitionSettled && !chromeVisible -> 1f
+                else -> 0f
+            },
+            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+            label = "video-expand",
+        )
+        SideEffect { if (!closing) frozenVideoExpand = videoExpand }
+        val expandFraction = videoExpand.coerceIn(0f, 1f)
+        val videoTopInset = topInset * (1f - expandFraction)
+        val videoBottomInset = bottomInset * (1f - expandFraction)
+        val videoTransportDp = if (!prefs.useSystemVideoPlayer) {
+            VideoTransportHeight * (1f - expandFraction)
+        } else {
+            0.dp
+        }
+        val currentTopInset = if (hasVideoPage) videoTopInset else topInset
+        val currentBottomInset = if (hasVideoPage) videoBottomInset else bottomInset
+        val currentTransportDp = if (hasVideoPage) videoTransportDp else 0.dp
         // The media viewport: the window minus the docked bars. Every rect that leaves this
         // screen (fit, flight, landing cell) is expressed in it, so the bars are simply not
         // part of the picture's world.
-        val mediaTopPx = with(density) { topInset.toPx() }
-        val mediaBottomPx = with(density) { bottomInset.toPx() }
+        val mediaTopPx = with(density) { currentTopInset.toPx() }
+        val mediaBottomPx = with(density) { currentBottomInset.toPx() }
         val mediaHeight = (viewportH - mediaTopPx - mediaBottomPx).coerceAtLeast(1f)
         gestureViewport[0] = viewportW
         gestureViewport[1] = mediaHeight
@@ -996,13 +1035,9 @@ fun ViewerScreen(
         gestureViewport[5] = mediaTopPx
         // A video's picture stops above its transport band. The fit rect has to
         // match that, or the open flight lands too low and the picture jumps up
-        // when the band takes its place (D076). The band keeps its slot while the
-        // bars are hidden, so this reservation no longer follows the chrome (D080).
-        val liveTransportPx = if (hasVideoPage && !prefs.useSystemVideoPlayer) {
-            with(density) { VideoTransportHeight.toPx() }
-        } else {
-            0f
-        }
+        // when the band takes its place (D076). The band shrinks with the chrome hide
+        // animation so the picture grows into the reclaimed strip.
+        val liveTransportPx = with(density) { currentTransportDp.toPx() }
         val pictureHeight = (mediaHeight - liveTransportPx).coerceAtLeast(1f)
         val fitNow = centeredFitRect(
             viewportWidth = viewportW,
@@ -1010,6 +1045,7 @@ fun ViewerScreen(
             imageWidthPx = orientedSize.width,
             imageHeightPx = orientedSize.height,
         ).offsetBy(0f, mediaTopPx)
+        liveFitHolder[0] = fitNow
         // Cell → fit open flight. Keyed on Unit, i.e. once per viewer entry, on
         // purpose: the previous version also keyed on fitReady/orientedSize, so
         // the page reporting its decoded size a frame into the flight restarted
@@ -1024,6 +1060,24 @@ fun ViewerScreen(
                 return@LaunchedEffect
             }
             val hero = session.heroCell
+            val heroItem = session.ids.getOrNull(openedPage)?.let { itemsById[it] }
+            // Warm the hero cover while the page reports its size. A grid cell hit is
+            // synchronous, a disk hit is a few ms; without this a cold video first
+            // frame decoded too late and the open flight had nothing to fly.
+            val coverWarm = if (heroItem != null) {
+                launch {
+                    prefetchCoverThumbnail(
+                        resolver = context.contentResolver,
+                        path = heroItem.id,
+                        mediaStoreId = heroItem.mediaStoreId,
+                        video = heroItem.kind == MediaKind.Video,
+                        modifiedAt = heroItem.modifiedAt,
+                        filesDir = context.filesDir,
+                    )
+                }
+            } else {
+                null
+            }
             if (orientedSize.width <= 0) {
                 val openedItem = session.ids.getOrNull(openedPage)?.let { itemsById[it] }
                 if (openedItem != null && openedItem.kind != MediaKind.Video) {
@@ -1039,6 +1093,10 @@ fun ViewerScreen(
             }
             // Back pressed while waiting: the close flight owns the scrim now.
             if (closing) return@LaunchedEffect
+            if (coverWarm != null) {
+                withTimeoutOrNull(OPEN_COVER_WAIT_MS) { coverWarm.join() }
+                if (closing) return@LaunchedEffect
+            }
             val viewport = ViewerRect(0f, mediaTopPx, viewportW, mediaTopPx + mediaHeight)
             // Read after the size wait: the opened page (not whichever page a swipe
             // has reached) decides whether the landing rect leaves room for the
@@ -1099,7 +1157,16 @@ fun ViewerScreen(
         }
         // 尺寸/内边距变化时，fit 从旧值 165ms 过渡到新值（文档 §6.2），避免瞬间跳位。
         // 仅在不飞行、不关闭、非预测返回时启用，否则直接 snap，防止与飞行矩形争用。
-        LaunchedEffect(viewportW, viewportH, orientedSize.width, orientedSize.height) {
+        LaunchedEffect(
+            viewportW,
+            viewportH,
+            orientedSize.width,
+            orientedSize.height,
+            mediaTopPx,
+            mediaBottomPx,
+            liveTransportPx,
+            hasVideoPage,
+        ) {
             val target = fitNow.takeIf { it.width > 1f && it.height > 1f } ?: return@LaunchedEffect
             val start = fitHolder[0].takeIf { it.width > 1f && it.height > 1f }
             if (start == null || (abs(start.width - target.width) < 0.5f && abs(start.height - target.height) < 0.5f)) {
@@ -1174,15 +1241,15 @@ fun ViewerScreen(
                     mediaStoreId = item.mediaStoreId,
                     video = item.kind == MediaKind.Video,
                     modifiedAt = item.modifiedAt,
+                    filesDir = context.filesDir,
                 )
             }
         }
         HorizontalPager(
             state = pagerState,
-            // The bars take their height out of the pager, not out of the picture.
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = topInset, bottom = bottomInset),
+            // The pager fills the window; each page reserves its own chrome insets so a
+            // video can reclaim them when the controls hide without resizing stills.
+            modifier = Modifier.fillMaxSize(),
             userScrollEnabled = !pageZoomed && !closing &&
                 transitionSettled && !dismiss.active && editorItem == null,
             key = { session.ids[it] },
@@ -1211,103 +1278,113 @@ fun ViewerScreen(
                 )
             val pagePose = if (isCurrent) posedFrame else null
             val revealMedia = pagePose != null || transitionSettled || (isCurrent && flightClock.driving)
-            if (item == null) {
-                MissingPage(
-                    modifier = pageModifier,
-                    contentColor = chromeContent,
-                )
-            } else if (item.kind == MediaKind.Video) {
-                VideoPage(
-                    item = item,
-                    prefs = prefs,
-                    backdrop = mediaBackdrop,
-                    onViewerPrefs = onViewerPrefs,
-                    viewModel = viewModel,
-                    isCurrent = isCurrent,
-                    // Stay on the player until the flight frame exists. Tearing it down
-                    // when `closing` flips, and only then waiting on the grid, swaps
-                    // the surface for a cover while the matte is still up (D075).
-                    playback = isCurrent && transitionSettled && pagePose == null && !flightClock.driving,
-                    chromeVisible = chromeInteractive,
-                    chromeAlpha = chromePaintAlpha,
-                    onToggleChrome = ::toggleChrome,
-                    contentTopPx = mediaTopPx,
-                    // Reserved for every in-app video page, shown or hidden: the band's
-                    // slot is part of the page's geometry, not of the chrome's (D080).
-                    transportInset = if (!prefs.useSystemVideoPlayer) {
-                        VideoTransportHeight
-                    } else {
-                        0.dp
-                    },
-                    flightFrame = pagePose,
-                    flightClock = if (isCurrent) flightClock else null,
-                    clipRadiusDp = if (isCurrent) poseCorner else 0f,
-                    shadowElevationDp = if (isCurrent) closeElevation else 0f,
-                    reveal = revealMedia,
-                    onOrientedSize = { size ->
-                        pageSizes[id] = size
-                        if (isCurrent) orientedSize = size
-                    },
-                    onFitReady = {
-                        if (isCurrent) fitReady = true
-                    },
-                    onHoldingScreen = { id, holding ->
-                        playingVideoId = if (holding) id else playingVideoId.takeIf { it != id }
-                    },
-                    onFrameNotice = ::showFrameNotice,
-                    modifier = pageModifier,
-                )
-            } else {
-                ImagePage(
-                    item = item,
-                    rotation = rotations[id] ?: 0,
-                    prefs = prefs,
-                    backdrop = mediaBackdrop,
-                    isCurrent = isCurrent,
-                    oneToOneTick = oneToOneTick,
-                    dismiss = if (isCurrent) dismiss else DismissDrag.Zero,
-                    dismissRangePx = dismissRangePx,
-                    contentTopPx = mediaTopPx,
-                    flightFrame = pagePose,
-                    flightClock = if (isCurrent) flightClock else null,
-                    clipRadiusDp = if (isCurrent) poseCorner else 0f,
-                    shadowElevationDp = if (isCurrent) closeElevation else 0f,
-                    reveal = revealMedia,
-                    // A close already has the decoded photo on screen. The cover under
-                    // it is a second crop of a different bitmap; the two disagree by
-                    // a pixel as the window moves, which reads as flicker (D075).
-                    drawCover = !(closing && (pagePose != null || flightClock.driving)),
-                    crossfadeDecoded = transitionSettled && posed == null &&
-                        !flightClock.driving && !pagerState.isScrollInProgress,
-                    onOrientedSize = { size ->
-                        pageSizes[id] = size
-                        if (isCurrent) orientedSize = size
-                    },
-                    onFitReady = {
-                        if (isCurrent) fitReady = true
-                    },
-                    onZoomedChanged = { zoomed ->
-                        if (isCurrent) pageZoomed = zoomed
-                    },
-                    onToggleChrome = ::toggleChrome,
-                    onFitDrag = { dx, dy ->
-                        if (isCurrent) applyDismissDrag(dx, dy, mediaHeight)
-                    },
-                    onCommitDismiss = ::commitDismiss,
-                    onFitDragEnd = ::settleVerticalDrag,
-                    photoHidden = editorItem != null && !editorRevealViewer && isCurrent,
-                    onVisualRect = { rect, rotation ->
-                        if (isCurrent) {
-                            if (rect != livePhotoRect) livePhotoRect = rect
-                            if (rotation != livePhotoRotation) livePhotoRotation = rotation
-                        }
-                    },
-                    onFitDragCancel = {
-                        val start = dismiss
-                        scope.launch { animateDismissBack(start) }
-                    },
-                    modifier = pageModifier,
-                )
+            val pageIsVideo = item?.kind == MediaKind.Video
+            val pageTopInset = if (pageIsVideo) videoTopInset else topInset
+            val pageBottomInset = if (pageIsVideo) videoBottomInset else bottomInset
+            Box(
+                modifier = pageModifier.padding(top = pageTopInset, bottom = pageBottomInset),
+            ) {
+                if (item == null) {
+                    MissingPage(
+                        modifier = Modifier.fillMaxSize(),
+                        contentColor = chromeContent,
+                    )
+                } else if (item.kind == MediaKind.Video) {
+                    VideoPage(
+                        item = item,
+                        prefs = prefs,
+                        backdrop = mediaBackdrop,
+                        onViewerPrefs = onViewerPrefs,
+                        viewModel = viewModel,
+                        isCurrent = isCurrent,
+                        // Stay on the player until the flight frame exists. Tearing it down
+                        // when `closing` flips, and only then waiting on the grid, swaps
+                        // the surface for a cover while the matte is still up (D075).
+                        playback = isCurrent && transitionSettled && pagePose == null && !flightClock.driving,
+                        chromeVisible = chromeInteractive,
+                        chromeAlpha = chromePaintAlpha,
+                        onToggleChrome = ::toggleChrome,
+                        contentTopPx = with(density) { pageTopInset.toPx() },
+                        // Shrinks to zero as the chrome hides, so the stage grows into the
+                        // transport band's strip instead of leaving an empty hole.
+                        transportInset = if (!prefs.useSystemVideoPlayer) {
+                            videoTransportDp
+                        } else {
+                            0.dp
+                        },
+                        flightFrame = pagePose,
+                        flightClock = if (isCurrent) flightClock else null,
+                        clipRadiusDp = if (isCurrent) poseCorner else 0f,
+                        shadowElevationDp = if (isCurrent) closeElevation else 0f,
+                        reveal = revealMedia,
+                        onOrientedSize = { size ->
+                            pageSizes[id] = size
+                            if (isCurrent) orientedSize = size
+                        },
+                        onFitReady = {
+                            if (isCurrent) fitReady = true
+                        },
+                        onHoldingScreen = { id, holding ->
+                            playingVideoId = if (holding) id else playingVideoId.takeIf { it != id }
+                        },
+                        onZoomedChanged = { zoomed ->
+                            if (isCurrent) pageZoomed = zoomed
+                        },
+                        onFrameNotice = ::showFrameNotice,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    ImagePage(
+                        item = item,
+                        rotation = rotations[id] ?: 0,
+                        prefs = prefs,
+                        backdrop = mediaBackdrop,
+                        isCurrent = isCurrent,
+                        oneToOneTick = oneToOneTick,
+                        dismiss = if (isCurrent) dismiss else DismissDrag.Zero,
+                        dismissRangePx = dismissRangePx,
+                        contentTopPx = with(density) { topInset.toPx() },
+                        flightFrame = pagePose,
+                        flightClock = if (isCurrent) flightClock else null,
+                        clipRadiusDp = if (isCurrent) poseCorner else 0f,
+                        shadowElevationDp = if (isCurrent) closeElevation else 0f,
+                        reveal = revealMedia,
+                        // A close already has the decoded photo on screen. The cover under
+                        // it is a second crop of a different bitmap; the two disagree by
+                        // a pixel as the window moves, which reads as flicker (D075).
+                        drawCover = !(closing && (pagePose != null || flightClock.driving)),
+                        crossfadeDecoded = transitionSettled && posed == null &&
+                            !flightClock.driving && !pagerState.isScrollInProgress,
+                        onOrientedSize = { size ->
+                            pageSizes[id] = size
+                            if (isCurrent) orientedSize = size
+                        },
+                        onFitReady = {
+                            if (isCurrent) fitReady = true
+                        },
+                        onZoomedChanged = { zoomed ->
+                            if (isCurrent) pageZoomed = zoomed
+                        },
+                        onToggleChrome = ::toggleChrome,
+                        onFitDrag = { dx, dy ->
+                            if (isCurrent) applyDismissDrag(dx, dy, mediaHeight)
+                        },
+                        onCommitDismiss = ::commitDismiss,
+                        onFitDragEnd = ::settleVerticalDrag,
+                        photoHidden = editorItem != null && !editorRevealViewer && isCurrent,
+                        onVisualRect = { rect, rotation ->
+                            if (isCurrent) {
+                                if (rect != livePhotoRect) livePhotoRect = rect
+                                if (rotation != livePhotoRotation) livePhotoRotation = rotation
+                            }
+                        },
+                        onFitDragCancel = {
+                            val start = dismiss
+                            scope.launch { animateDismissBack(start) }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
 
@@ -1352,6 +1429,7 @@ fun ViewerScreen(
                             strokeWidth = stroke,
                         )
                     }
+                    .then(if (chromeInteractive) Modifier.blockViewerDrags() else Modifier)
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1371,12 +1449,18 @@ fun ViewerScreen(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .pointerInput(Unit) {
-                            awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = false)
-                                waitForUpOrCancellation()?.consume()
-                            }
-                        },
+                        .then(
+                            if (chromeInteractive) {
+                                Modifier.pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        awaitFirstDown(requireUnconsumed = false)
+                                        waitForUpOrCancellation()?.consume()
+                                    }
+                                }
+                            } else {
+                                Modifier
+                            },
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     // Paging changes the timestamp in place; a crossfade keeps it from
@@ -1484,15 +1568,22 @@ fun ViewerScreen(
                             strokeWidth = stroke,
                         )
                     }
-                    .pointerInput(Unit) {
-                        // The bar owns every tap in its strip. Empty space next to
-                        // the four segments used to fall through to the photo and
-                        // hide the chrome, which read as a missed button.
-                        awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
-                            waitForUpOrCancellation()?.consume()
-                        }
-                    },
+                    .then(
+                        if (chromeInteractive) {
+                            // The bar owns every tap and drag in its strip while shown;
+                            // hidden bars must not keep a dead hit area over an expanded video.
+                            Modifier
+                                .blockViewerDrags()
+                                .pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        awaitFirstDown(requireUnconsumed = false)
+                                        waitForUpOrCancellation()?.consume()
+                                    }
+                                }
+                        } else {
+                            Modifier
+                        },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Row(
@@ -2768,6 +2859,9 @@ private fun ImagePage(
                         path = item.id,
                         mediaStoreId = item.mediaStoreId,
                         video = false,
+                        // Same mtime|path key the grid cell used, so the flight starts on
+                        // the bitmap that is already decoded instead of a fresh miss.
+                        modifiedAt = item.modifiedAt,
                         // In flight the cover is drawn through the same source window as the
                         // decoded page, so the first frame is the cell's crop, not a letterbox.
                         contentScale = ContentScale.Crop,
@@ -3213,6 +3307,8 @@ private fun VideoPage(
     onFitReady: () -> Unit,
     /** Current page only. [holding] is true while this page's player is actually playing. */
     onHoldingScreen: (pageId: String, holding: Boolean) -> Unit,
+    /** Zoom state for the current page; the host locks paging while the clip is zoomed. */
+    onZoomedChanged: (Boolean) -> Unit = {},
     onFrameNotice: (FrameNotice) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -3221,6 +3317,14 @@ private fun VideoPage(
     // Shape of the clip, known before the first frame: it lets the cover, the
     // placeholder and the player share one rect instead of painting the whole stage.
     var videoSize by remember(item.id) { mutableStateOf(IntSize.Zero) }
+    var pageSize by remember(item.id) { mutableStateOf(IntSize.Zero) }
+    // Video zoom/pan pose, mirroring the still viewer: the picture layer scales about
+    // its own centre and pans inside the stage; chrome and transport never move with it.
+    val zoomScale = remember(item.id) { Animatable(1f) }
+    val zoomX = remember(item.id) { Animatable(0f) }
+    val zoomY = remember(item.id) { Animatable(0f) }
+    val zoomJob = remember { arrayOf<Job?>(null) }
+    val transportInsetPx = with(density) { transportInset.toPx() }
     LaunchedEffect(item.id, isCurrent) {
         val size = withContext(Dispatchers.IO) { readOrientedVideoSize(item.id) }
         if (!isCurrent) return@LaunchedEffect
@@ -3230,7 +3334,18 @@ private fun VideoPage(
         }
         onFitReady()
     }
-    Box(modifier = modifier) {
+    LaunchedEffect(item.id, isCurrent) {
+        if (!isCurrent) {
+            zoomJob[0]?.cancel()
+            zoomScale.snapTo(1f)
+            zoomX.snapTo(0f)
+            zoomY.snapTo(0f)
+            onZoomedChanged(false)
+            return@LaunchedEffect
+        }
+        snapshotFlow { zoomScale.value > 1.05f }.collect { zoomed -> onZoomedChanged(zoomed) }
+    }
+    Box(modifier = modifier.onSizeChanged { pageSize = it }) {
     if (!reveal) return@Box
     // Drawn on every in-app video page, including neighbours and the open flight.
     // Gating it on playback left an empty slot that the band then popped into
@@ -3360,6 +3475,7 @@ private fun VideoPage(
                 path = item.id,
                 mediaStoreId = item.mediaStoreId,
                 video = true,
+                modifiedAt = item.modifiedAt,
                 contentScale = ContentScale.Fit,
                 crop = if (videoCropSource == null) flightFrame?.crop else null,
                 cropSource = videoCropSource,
@@ -3384,6 +3500,7 @@ private fun VideoPage(
                 path = item.id,
                 mediaStoreId = item.mediaStoreId,
                 video = true,
+                modifiedAt = item.modifiedAt,
                 contentScale = ContentScale.Fit,
                 crop = if (videoCropSource == null) flightFrame?.crop else null,
                 cropSource = videoCropSource,
@@ -3496,6 +3613,65 @@ private fun VideoPage(
     val frameClock = remember(item.id) { PinnedFrameClock() }
     val frameScope = rememberCoroutineScope()
     var scrubbing by remember(item.id) { mutableStateOf(false) }
+    fun currentVideoStageRect(): ViewerRect {
+        val pageW = pageSize.width.toFloat()
+        val pageH = pageSize.height.toFloat()
+        if (pageW <= 1f || pageH <= 1f) return ViewerRect.Zero
+        val stageH = (pageH - transportInsetPx).coerceAtLeast(1f)
+        return videoStageRect(videoSize.width, videoSize.height, pageW, stageH)
+    }
+    fun currentStageHeight(): Float =
+        (pageSize.height - transportInsetPx).coerceAtLeast(1f)
+    fun animateVideoPose(
+        targetScale: Float,
+        target: ViewerOffset,
+        durationMs: Int = ZOOM_ANIM_MS,
+    ) {
+        zoomJob[0]?.cancel()
+        zoomJob[0] = frameScope.launch {
+            val startScale = zoomScale.value
+            val startX = zoomX.value
+            val startY = zoomY.value
+            if (durationMs <= 0) {
+                zoomScale.snapTo(targetScale)
+                zoomX.snapTo(target.x)
+                zoomY.snapTo(target.y)
+                return@launch
+            }
+            val anim = TargetBasedAnimation(
+                animationSpec = tween(durationMs, easing = ZoomDecelerateEasing),
+                typeConverter = Float.VectorConverter,
+                initialValue = 0f,
+                targetValue = 1f,
+            )
+            val startNanos = withFrameNanos { it }
+            while (true) {
+                val playTime = withFrameNanos { it } - startNanos
+                val p = anim.getValueFromNanos(playTime)
+                zoomScale.snapTo(lerpUnit(startScale, targetScale, p))
+                zoomX.snapTo(lerpUnit(startX, target.x, p))
+                zoomY.snapTo(lerpUnit(startY, target.y, p))
+                if (anim.isFinishedFromNanos(playTime)) break
+            }
+        }
+    }
+    fun settleVideoPose(liveScale: Float, liveX: Float, liveY: Float) {
+        val pageW = pageSize.width.toFloat()
+        val stageH = currentStageHeight()
+        val settled = if (pageW > 1f && pageSize.height > 1f) {
+            settleVideoZoom(
+                scale = liveScale,
+                offset = ViewerOffset(liveX, liveY),
+                videoWidthPx = videoSize.width,
+                videoHeightPx = videoSize.height,
+                stageWidthPx = pageW,
+                stageHeightPx = stageH,
+            )
+        } else {
+            1f to ViewerOffset.Zero
+        }
+        animateVideoPose(settled.first, settled.second)
+    }
     fun seekVideo(position: Long, scrub: Boolean = false) {
         frameClock.pinnedMs = null
         positionMs = position
@@ -3670,13 +3846,22 @@ private fun VideoPage(
         Box(
             modifier = Modifier
                 .align(Alignment.Center)
-                .then(mediaRect),
+                .then(mediaRect)
+                .graphicsLayer {
+                    // Pinch/pan transform lives on the picture only, so the docked bars
+                    // and transport band stay put while the video zooms underneath them.
+                    scaleX = zoomScale.value
+                    scaleY = zoomScale.value
+                    translationX = zoomX.value
+                    translationY = zoomY.value
+                },
         ) {
             if (!hasFrame || playerAlpha < 0.999f) {
                 CoverThumbnail(
                     path = item.id,
                     mediaStoreId = item.mediaStoreId,
                     video = true,
+                    modifiedAt = item.modifiedAt,
                     contentScale = ContentScale.Fit,
                     cornerRadius = 0.dp,
                     drawPlaceholder = true,
@@ -3706,55 +3891,239 @@ private fun VideoPage(
             )
         }
     }
-        // Full page, not just the stage: the band's slot stays reserved after the bars
-        // fade, so the strip it keeps free is part of the picture's world and a tap
-        // there has to toggle the chrome like anywhere else (D080). The band is drawn
-        // after this layer, so it still owns the touches in its own area.
+        // One pointer pipeline for the picture: pinch/pan while zoomed, tap for chrome,
+        // hold for 2x, vertical drag for volume, horizontal drag handed to the pager.
+        // Merging them avoids three detectors fighting over the same drag (a pinch used
+        // to also start a volume drag, and a pan could trigger the 2x hold).
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(item.id) {
-                    detectTapGestures(
-                        onTap = { onToggleChrome() },
-                    )
-                }
-                .pointerInput(item.id) {
+                .pointerInput(item.id, transportInset, prefs.allowZoom) {
                     val slop = viewConfiguration.touchSlop
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val origin = down.position
-                        val started = down.uptimeMillis
-                        var moved = false
-                        var holding = false
-                        while (true) {
-                            val elapsed = SystemClock.uptimeMillis() - started
-                            val budget = if (holding) 60_000L else (HOLD_2X_MS - elapsed).coerceAtLeast(1L)
-                            val event = withTimeoutOrNull(budget) { awaitPointerEvent() }
-                            if (event == null) {
-                                if (!holding && hold2xStarts(SystemClock.uptimeMillis() - started, moved)) {
-                                    holding = true
-                                    holdState = beginHold2x(selectedSpeed)
-                                    player.setPlaybackSpeed(holdPlaybackSpeed(holdState))
-                                    continue
+                    val zoomUpdates = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+                    coroutineScope {
+                        launch {
+                            for (op in zoomUpdates) op()
+                        }
+                        try {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                zoomJob[0]?.cancel()
+                                var liveScale = zoomScale.value
+                                var liveX = zoomX.value
+                                var liveY = zoomY.value
+                                fun pushZoom() {
+                                    val nextScale = liveScale
+                                    val nextX = liveX
+                                    val nextY = liveY
+                                    zoomUpdates.trySend {
+                                        zoomScale.snapTo(nextScale)
+                                        zoomX.snapTo(nextX)
+                                        zoomY.snapTo(nextY)
+                                    }
                                 }
-                                break
+                                fun applyPinch(next: Float, centroid: Offset, box: ViewerRect) {
+                                    if (next == liveScale || centroid == Offset.Unspecified || box.width <= 0f) {
+                                        liveScale = next
+                                        return
+                                    }
+                                    val focal = videoPageFocal(
+                                        pageX = centroid.x,
+                                        pageY = centroid.y,
+                                        box = box,
+                                        zoom = liveScale,
+                                        panX = liveX,
+                                        panY = liveY,
+                                    )
+                                    val zoomedOffset = offsetAfterZoomAbout(
+                                        currentScale = liveScale.coerceAtLeast(0.01f),
+                                        targetScale = next,
+                                        offset = ViewerOffset(liveX, liveY),
+                                        focalX = focal.x,
+                                        focalY = focal.y,
+                                        viewWidthPx = box.width,
+                                        viewHeightPx = box.height,
+                                    )
+                                    liveScale = next
+                                    if (next <= 1f) {
+                                        liveX = 0f
+                                        liveY = 0f
+                                    } else {
+                                        liveX = zoomedOffset.x
+                                        liveY = zoomedOffset.y
+                                    }
+                                }
+                                zoomUpdates.trySend {
+                                    zoomScale.stop()
+                                    zoomX.stop()
+                                    zoomY.stop()
+                                }
+                                val origin = down.position
+                                val started = down.uptimeMillis
+                                var moved = false
+                                var holding = false
+                                var blockedTap = false
+                                var zooming = false
+                                var handedToPager = false
+                                var verticalVolume = false
+                                var startSpan = 0f
+                                var lastSpan = 0f
+                                try {
+                                    while (true) {
+                                        val elapsed = SystemClock.uptimeMillis() - started
+                                        val budget = if (holding) {
+                                            60_000L
+                                        } else {
+                                            (HOLD_2X_MS - elapsed).coerceAtLeast(1L)
+                                        }
+                                        val event = withTimeoutOrNull(budget) { awaitPointerEvent() }
+                                        if (event == null) {
+                                            if (
+                                                !holding && !blockedTap && !zooming &&
+                                                !handedToPager && !verticalVolume &&
+                                                hold2xStarts(SystemClock.uptimeMillis() - started, moved)
+                                            ) {
+                                                holding = true
+                                                blockedTap = true
+                                                holdState = beginHold2x(selectedSpeed)
+                                                player.setPlaybackSpeed(holdPlaybackSpeed(holdState))
+                                                continue
+                                            }
+                                            break
+                                        }
+                                        val pressed = event.changes.filter { it.pressed }
+                                        if (pressed.isEmpty()) {
+                                            if (holding) {
+                                                holding = false
+                                                holdState = endHold2x(holdState)
+                                                player.setPlaybackSpeed(holdPlaybackSpeed(holdState))
+                                            }
+                                            val release = classifyZoomRelease(
+                                                pinch = zooming || blockedTap,
+                                                moved = moved,
+                                                handedToPager = handedToPager,
+                                                verticalDrag = verticalVolume,
+                                                liveScale = liveScale,
+                                                doubleTap = false,
+                                                allowDoubleTap = false,
+                                            )
+                                            when (release) {
+                                                ZoomRelease.ToggleChrome -> onToggleChrome()
+                                                ZoomRelease.Settle -> settleVideoPose(liveScale, liveX, liveY)
+                                                else -> Unit
+                                            }
+                                            break
+                                        }
+                                        if (pressed.size >= 2 && prefs.allowZoom) {
+                                            if (holding) {
+                                                holding = false
+                                                holdState = endHold2x(holdState)
+                                                player.setPlaybackSpeed(holdPlaybackSpeed(holdState))
+                                            }
+                                            val box = currentVideoStageRect()
+                                            val span = pointerSpan(
+                                                pressed[0].position.x,
+                                                pressed[0].position.y,
+                                                pressed[1].position.x,
+                                                pressed[1].position.y,
+                                            )
+                                            if (startSpan <= 0f) {
+                                                startSpan = span
+                                                lastSpan = span
+                                            }
+                                            val zoomChange = if (lastSpan > 0.01f) span / lastSpan else 1f
+                                            lastSpan = span
+                                            if (box.width > 0f && pageSize.width > 0) {
+                                                val next = stepScale(liveScale, zoomChange)
+                                                val centroid = event.calculateCentroid()
+                                                applyPinch(next, centroid, box)
+                                                val pan = event.calculatePan()
+                                                if (pan != Offset.Zero && liveScale > ZOOM_SETTLE_SCALE) {
+                                                    val raw = ViewerOffset(liveX + pan.x, liveY + pan.y)
+                                                    val band = rubberBandPanOffset(
+                                                        offset = raw,
+                                                        scale = liveScale,
+                                                        imageWidthPx = videoSize.width,
+                                                        imageHeightPx = videoSize.height,
+                                                        viewWidthPx = pageSize.width.toFloat(),
+                                                        viewHeightPx = currentStageHeight(),
+                                                    )
+                                                    liveX = band.x
+                                                    liveY = band.y
+                                                }
+                                                if (zoomChange != 1f || zooming) {
+                                                    zooming = true
+                                                    blockedTap = true
+                                                    moved = true
+                                                    pushZoom()
+                                                }
+                                            }
+                                            event.changes.forEach { change ->
+                                                if (change.positionChanged()) change.consume()
+                                            }
+                                            continue
+                                        }
+                                        if (pressed.size == 1) {
+                                            val change = pressed.first()
+                                            val dx = change.position.x - origin.x
+                                            val dy = change.position.y - origin.y
+                                            if ((change.position - origin).getDistance() > slop) moved = true
+                                            if (holding) {
+                                                change.consume()
+                                                continue
+                                            }
+                                            if (zooming) {
+                                                // One finger left after a pinch: swallow it until lift.
+                                                if (change.positionChanged()) change.consume()
+                                                continue
+                                            }
+                                            val liveZoomed = liveScale > ZOOM_SETTLE_SCALE
+                                            if (liveZoomed) {
+                                                val pan = event.calculatePan()
+                                                if (pan != Offset.Zero && pageSize.width > 0) {
+                                                    val raw = ViewerOffset(liveX + pan.x, liveY + pan.y)
+                                                    val band = rubberBandPanOffset(
+                                                        offset = raw,
+                                                        scale = liveScale,
+                                                        imageWidthPx = videoSize.width,
+                                                        imageHeightPx = videoSize.height,
+                                                        viewWidthPx = pageSize.width.toFloat(),
+                                                        viewHeightPx = currentStageHeight(),
+                                                    )
+                                                    liveX = band.x
+                                                    liveY = band.y
+                                                    pushZoom()
+                                                }
+                                                if (change.positionChanged()) change.consume()
+                                            } else if (!handedToPager && !verticalVolume) {
+                                                if (abs(dx) > slop || abs(dy) > slop) {
+                                                    if (abs(dy) > abs(dx)) {
+                                                        verticalVolume = true
+                                                    } else {
+                                                        handedToPager = true
+                                                    }
+                                                }
+                                            }
+                                            if (verticalVolume) {
+                                                if (!muted) {
+                                                    val pan = event.calculatePan()
+                                                    volume = volumeAfterVerticalDrag(volume, pan.y)
+                                                    player.volume = volume
+                                                }
+                                                if (change.positionChanged()) change.consume()
+                                            }
+                                        }
+                                    }
+                                } finally {
+                                    if (holding) {
+                                        holdState = endHold2x(holdState)
+                                        player.setPlaybackSpeed(holdPlaybackSpeed(holdState))
+                                    }
+                                }
                             }
-                            val change = event.changes.firstOrNull { it.id == down.id }
-                            if (change == null || !change.pressed) break
-                            if ((change.position - origin).getDistance() > slop) moved = true
-                            if (holding) change.consume()
+                        } finally {
+                            zoomUpdates.close()
                         }
-                        if (holding) {
-                            holdState = endHold2x(holdState)
-                            player.setPlaybackSpeed(holdPlaybackSpeed(holdState))
-                        }
-                    }
-                }
-                .pointerInput(item.id, muted) {
-                    if (muted) return@pointerInput
-                    detectVerticalDragGestures { _, dragAmount ->
-                        volume = volumeAfterVerticalDrag(volume, dragAmount)
-                        player.volume = volume
                     }
                 },
         )
@@ -3844,6 +4213,13 @@ private fun VideoPage(
  * before giving up and showing the viewer without the cell animation.
  */
 private const val OPEN_FLIGHT_WAIT_MS = 400L
+
+/**
+ * Extra wait, after the page knows its size, for the hero cover to arrive. It runs in
+ * parallel with the size wait and a memory hit is instant; the cap only keeps a cold
+ * first-frame decode from making the tap feel late.
+ */
+private const val OPEN_COVER_WAIT_MS = 150L
 
 /**
  * Ceiling on the close hand-off: about four frames at 60 Hz.
@@ -3997,4 +4373,17 @@ private fun openSystemVideo(
     }
     @Suppress("UNUSED_VARIABLE")
     val ignored = prefs
+}
+
+
+/** Keeps drags that start on a docked bar from reaching the pager underneath. */
+private fun Modifier.blockViewerDrags(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            event.changes.forEach { change ->
+                if (change.positionChanged()) change.consume()
+            }
+        }
+    }
 }

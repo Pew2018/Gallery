@@ -649,17 +649,19 @@ fun SettingsListItem(
     icon: ImageVector? = null,
     enabled: Boolean = true,
     showNavigationChevron: Boolean = false,
+    /** Overrides the trailing summary; defaults to the selected option's label. */
+    summary: String? = null,
 ) {
     var showDialog by remember { mutableStateOf(false) }
     val options = entries.zip(values)
     val selectedOption = options.find { it.second == selectedValue } ?: options.firstOrNull()
-    val summary = selectedOption?.first.orEmpty()
+    val summaryText = summary ?: selectedOption?.first.orEmpty()
     val showChevron = showNavigationChevron && LocalThemeStyle.current != ThemeStyle.Material2
     val fluentChevron = LocalThemeStyle.current == ThemeStyle.Fluent
     SettingsItemRow(
         icon = icon,
         title = title,
-        description = summary.ifEmpty { null },
+        description = summaryText.ifEmpty { null },
         enabled = enabled,
         onClick = if (enabled) {
             { showDialog = true }

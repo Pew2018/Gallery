@@ -769,6 +769,8 @@
     <string name="fluent_preset_red">أحمر Fluent</string>
     <string name="fluent_preset_pink">وردي Fluent</string>
     <string name="fluent_preset_indigo">نيلي Fluent</string>
+    <string name="settings_video_thumb_cache_limit">حد ذخیره صور مصغرة الفيديو</string>
+    <string name="settings_video_thumb_cache_limit_desc">الحالي %1$s؛ يمكن الضبط من 50 MB إلى 3 GB</string>
     <string-array name="ui_mode_night">
         <item>حسب النظام</item>
         <item>فاتح</item>

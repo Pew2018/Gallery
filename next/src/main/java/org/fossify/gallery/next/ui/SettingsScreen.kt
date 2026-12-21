@@ -153,6 +153,7 @@ fun SettingsScreen(
     cacheMessage: String?,
     settingsUnavailable: Boolean,
     diagnosticsEnabled: Boolean,
+    videoThumbnailCacheLimitMb: Int,
     onExportAll: () -> Unit,
     onExportCategory: (TransferPickCategory) -> Unit,
     onImport: () -> Unit,
@@ -169,6 +170,7 @@ fun SettingsScreen(
     onPickFrameExportFolder: () -> Unit,
     onDiagnosticsEnabled: (Boolean) -> Unit,
     onClearThumbs: () -> Unit,
+    onVideoThumbnailCacheLimitMb: (Int) -> Unit,
     onExportDiagnostics: () -> Unit,
     onOpenSystemSettings: () -> Unit,
     navSlots: List<HomeNavSlot>,
@@ -265,6 +267,8 @@ fun SettingsScreen(
                     onImportCategory,
                     onDiagnosticsEnabled,
                     onClearThumbs,
+                    videoThumbnailCacheLimitMb,
+                    onVideoThumbnailCacheLimitMb,
                     onExportDiagnostics,
                 )
             }
@@ -959,6 +963,12 @@ private fun orientationLabel(mode: ViewerOrientationMode): String = stringResour
     },
 )
 
+/** Preset budgets; a stored non-preset value from a backup is added to the list. */
+private val VIDEO_THUMBNAIL_CACHE_LIMIT_CHOICES = listOf(50, 100, 200, 300, 500, 1024, 2048, 3072)
+
+private fun thumbnailCacheLimitLabel(mb: Int): String =
+    if (mb >= 1024 && mb % 1024 == 0) "${mb / 1024} GB" else "$mb MB"
+
 @Composable
 private fun DataSettingsPage(
     modifier: Modifier,
@@ -971,6 +981,8 @@ private fun DataSettingsPage(
     onImportCategory: (TransferPickCategory) -> Unit,
     onDiagnosticsEnabled: (Boolean) -> Unit,
     onClearThumbs: () -> Unit,
+    videoThumbnailCacheLimitMb: Int,
+    onVideoThumbnailCacheLimitMb: (Int) -> Unit,
     onExportDiagnostics: () -> Unit,
 ) {
     var showExportKinds by remember { mutableStateOf(false) }
@@ -1043,6 +1055,25 @@ private fun DataSettingsPage(
         item(key = "data-cache") {
             AppSettingsCard {
                 PreferenceGroupHeader(title = stringResource(R.string.settings_section_cache))
+                val limitMb = clampVideoThumbnailCacheLimitMb(videoThumbnailCacheLimitMb)
+                val choices = remember(limitMb) {
+                    (VIDEO_THUMBNAIL_CACHE_LIMIT_CHOICES + limitMb).distinct().sorted()
+                }
+                SettingsListItem(
+                    title = stringResource(R.string.settings_video_thumb_cache_limit),
+                    entries = choices.map { thumbnailCacheLimitLabel(it) },
+                    values = choices.map { it.toString() },
+                    selectedValue = limitMb.toString(),
+                    onSelected = { value ->
+                        value.toIntOrNull()?.let(onVideoThumbnailCacheLimitMb)
+                    },
+                    summary = stringResource(
+                        R.string.settings_video_thumb_cache_limit_desc,
+                        thumbnailCacheLimitLabel(limitMb),
+                    ),
+                    showNavigationChevron = true,
+                )
+                SettingsDivider()
                 AppOutlinedButton(
                     onClick = onClearThumbs,
                     modifier = Modifier

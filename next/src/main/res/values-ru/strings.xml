@@ -751,6 +751,8 @@
     <string name="fluent_preset_red">Красный Fluent</string>
     <string name="fluent_preset_pink">Розовый Fluent</string>
     <string name="fluent_preset_indigo">Индиго Fluent</string>
+    <string name="settings_video_thumb_cache_limit">Лимит кеша миниатюр видео</string>
+    <string name="settings_video_thumb_cache_limit_desc">Сейчас %1$s; можно 50 МБ–3 ГБ</string>
     <string-array name="ui_mode_night">
         <item>Как в системе</item>
         <item>Светлая</item>

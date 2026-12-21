@@ -36,9 +36,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import android.net.Uri
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 import com.awxkee.jxlcoder.JxlCoder
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -250,7 +253,7 @@ fun CoverThumbnail(
         if (deferDecode) return@LaunchedEffect
         val decoded = coverDecodeGate.withPermit {
             withContext(Dispatchers.IO) {
-                decodeCover(context.contentResolver, path, mediaStoreId, video)
+                decodeCover(context.contentResolver, path, mediaStoreId, video, context.filesDir)
             }
         }
         if (decoded != null) {
@@ -407,21 +410,36 @@ internal fun readOrientedImageSize(path: String): Pair<Int, Int>? {
     }
 }
 
+/** One prefetch per key at a time; the viewer hero warm-up and the neighbour loop may ask for the same cover. */
+private val coverPrefetchInFlight = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
+
 internal suspend fun prefetchCoverThumbnail(
     resolver: ContentResolver,
     path: String,
     mediaStoreId: Long?,
     video: Boolean,
     modifiedAt: Long = 0L,
+    filesDir: File? = null,
 ) {
     val key = coverCacheKey(path, modifiedAt)
     if (thumbnailCache.get(key) != null) return
-    val decoded = coverDecodeGate.withPermit {
-        withContext(Dispatchers.IO) {
-            decodeCover(resolver, path, mediaStoreId, video)
-        }
+    val mine = CompletableDeferred<Unit>()
+    val existing = coverPrefetchInFlight.putIfAbsent(key, mine)
+    if (existing != null) {
+        existing.await()
+        return
     }
-    if (decoded != null) withContext(NonCancellable) { thumbnailCache.put(key, decoded) }
+    try {
+        val decoded = coverDecodeGate.withPermit {
+            withContext(Dispatchers.IO) {
+                decodeCover(resolver, path, mediaStoreId, video, filesDir)
+            }
+        }
+        if (decoded != null) withContext(NonCancellable) { thumbnailCache.put(key, decoded) }
+    } finally {
+        coverPrefetchInFlight.remove(key, mine)
+        mine.complete(Unit)
+    }
 }
 
 /**
@@ -441,6 +459,7 @@ private fun decodeCover(
     path: String,
     mediaStoreId: Long?,
     video: Boolean,
+    filesDir: File?,
 ): Bitmap? {
     val treatAsVideo = video || isVideoPath(path)
     if (coverUsesStoreThumbnail(treatAsVideo, Build.VERSION.SDK_INT, mediaStoreId)) {
@@ -453,10 +472,78 @@ private fun decodeCover(
     }
     if (isJpegXlPath(path)) return decodeJpegXl(path, DECODE_TARGET_PX)
     if (treatAsVideo) {
-        return decodeFirstVideoFrame(path)
+        return decodeVideoCover(filesDir, path)
     }
-    return decodeSampled(path, DECODE_TARGET_PX) ?: decodeFirstVideoFrame(path)
+    return decodeSampled(path, DECODE_TARGET_PX) ?: decodeVideoCover(filesDir, path)
 }
+
+/**
+ * Video cover: memory cache (above) -> disk cache -> first frame decode -> disk write.
+ * The cache key follows the file's mtime and length, so a replaced clip misses at once.
+ * Only videos use the disk tier; image covers keep their existing system-thumbnail path.
+ */
+private fun decodeVideoCover(filesDir: File?, path: String): Bitmap? {
+    val file = File(path)
+    if (!file.isFile) return null
+    val dir = filesDir?.let(::videoThumbnailCacheDir)
+    val key = if (dir != null) {
+        videoThumbCacheKey(path, file.lastModified(), file.length())
+    } else {
+        null
+    }
+    if (dir != null && key != null) {
+        val bytes = readVideoThumbnailBytes(dir, key)
+        if (bytes != null) {
+            val cached = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            if (cached != null) return cached
+            // A truncated or unreadable entry is deleted so the next open retries cleanly.
+            deleteVideoThumbnail(dir, key)
+        }
+    }
+    val frame = decodeFirstVideoFrame(path) ?: return null
+    if (dir != null && key != null && filesDir != null) {
+        val encoded = encodeVideoThumbnail(frame)
+        if (encoded != null) {
+            writeVideoThumbnail(
+                dir,
+                key,
+                encoded,
+                videoThumbnailCacheLimitBytesFor(filesDir),
+            )
+        }
+    }
+    return frame
+}
+
+/** WebP q75 for the same 256px frame (10-40 KB); JPEG q80 is the fallback when WebP fails. */
+private fun encodeVideoThumbnail(bitmap: Bitmap): ByteArray? {
+    val webp = compressThumbnail(bitmap, webpFormat(), VIDEO_THUMB_QUALITY)
+    if (webp != null && webp.size <= VIDEO_THUMB_MAX_ENTRY_BYTES) return webp
+    val jpeg = compressThumbnail(bitmap, Bitmap.CompressFormat.JPEG, VIDEO_THUMB_JPEG_QUALITY)
+    return jpeg?.takeIf { it.size <= VIDEO_THUMB_MAX_ENTRY_BYTES }
+}
+
+private fun webpFormat(): Bitmap.CompressFormat =
+    if (Build.VERSION.SDK_INT >= 30) {
+        Bitmap.CompressFormat.WEBP_LOSSY
+    } else {
+        @Suppress("DEPRECATION")
+        Bitmap.CompressFormat.WEBP
+    }
+
+private fun compressThumbnail(
+    bitmap: Bitmap,
+    format: Bitmap.CompressFormat,
+    quality: Int,
+): ByteArray? = try {
+    val out = ByteArrayOutputStream()
+    if (bitmap.compress(format, quality, out)) out.toByteArray() else null
+} catch (_: Exception) {
+    null
+}
+
+private const val VIDEO_THUMB_QUALITY = 75
+private const val VIDEO_THUMB_JPEG_QUALITY = 80
 
 private fun loadStoreThumbnail(resolver: ContentResolver, uri: Uri): Bitmap? {
     if (Build.VERSION.SDK_INT < 29) return null

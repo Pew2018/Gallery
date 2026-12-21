@@ -733,6 +733,8 @@
     <string name="fluent_preset_red">Fluent red</string>
     <string name="fluent_preset_pink">Fluent pink</string>
     <string name="fluent_preset_indigo">Fluent indigo</string>
+    <string name="settings_video_thumb_cache_limit">Video thumbnail cache limit</string>
+    <string name="settings_video_thumb_cache_limit_desc">Current %1$s; choose 50 MB–3 GB</string>
     <string-array name="ui_mode_night">
         <item>Follow system</item>
         <item>Light</item>

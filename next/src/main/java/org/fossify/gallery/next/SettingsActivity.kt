@@ -79,6 +79,9 @@ import org.fossify.gallery.next.ui.UnlockDialog
 import org.fossify.gallery.next.ui.NextTheme
 import org.fossify.gallery.next.ui.clearCoverThumbnailCache
 import org.fossify.gallery.next.ui.clearViewerBitmapCache
+import org.fossify.gallery.next.ui.evictVideoThumbnails
+import org.fossify.gallery.next.ui.videoThumbnailCacheDir
+import org.fossify.gallery.next.ui.videoThumbnailCacheLimitBytes
 import org.fossify.gallery.next.ui.SettingsPage
 import org.fossify.gallery.next.ui.SettingsScreen
 import org.fossify.gallery.next.userdata.FavoriteFolderAdded
@@ -260,6 +263,7 @@ class SettingsActivity : FragmentActivity() {
                             cacheMessage = cacheMessage,
                             settingsUnavailable = settingsUnavailable,
                             diagnosticsEnabled = appSettings.diagnosticsEnabled,
+                            videoThumbnailCacheLimitMb = appSettings.videoThumbnailCacheLimitMb,
                             onExportAll = {
                                 pendingExportKinds = TransferKind.entries.toSet()
                                 exportZipLauncher.launch("gallery-transfer.zip")
@@ -320,6 +324,17 @@ class SettingsActivity : FragmentActivity() {
                                     getString(R.string.settings_thumbs_empty)
                                 } else {
                                     getString(R.string.settings_thumbs_cleared, cleared.removedFiles)
+                                }
+                            },
+                            onVideoThumbnailCacheLimitMb = { mb ->
+                                runtime.appSettingsStore.setVideoThumbnailCacheLimitMb(mb)
+                                // Lowering the budget trims existing entries right away
+                                // instead of waiting for the next cover write.
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    evictVideoThumbnails(
+                                        videoThumbnailCacheDir(filesDir),
+                                        videoThumbnailCacheLimitBytes(mb),
+                                    )
                                 }
                             },
                             onExportDiagnostics = {

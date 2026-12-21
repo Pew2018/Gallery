@@ -724,6 +724,8 @@
     <string name="fluent_preset_red">Fluent লাল</string>
     <string name="fluent_preset_pink">Fluent গোলাপি</string>
     <string name="fluent_preset_indigo">Fluent ইন্ডিগো</string>
+    <string name="settings_video_thumb_cache_limit">ভিডিও থাম্বনেইল ক্যাশের সীমা</string>
+    <string name="settings_video_thumb_cache_limit_desc">বর্তমান %1$s; 50 MB–3 GB নির্বাচনযোগ্য</string>
     <string-array name="ui_mode_night">
         <item>সিস্টেম অনুযায়ী</item>
         <item>হালকা</item>

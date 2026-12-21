@@ -724,6 +724,8 @@
     <string name="fluent_preset_red">Fluent 紅</string>
     <string name="fluent_preset_pink">Fluent 粉</string>
     <string name="fluent_preset_indigo">Fluent 靛藍</string>
+    <string name="settings_video_thumb_cache_limit">影片縮圖快取上限</string>
+    <string name="settings_video_thumb_cache_limit_desc">目前 %1$s，可設 50 MB–3 GB</string>
     <string-array name="ui_mode_night">
         <item>跟隨系統</item>
         <item>淺色</item>
