@@ -186,6 +186,9 @@ fun AppAlertDialog(
     if (LocalThemeStyle.current == ThemeStyle.Fluent) {
         // Fluent Dialog paints its own token surface (Background2, 8dp corner, Shadow04 and
         // Stroke1 border); callers' containerColor is ignored exactly like on the M2 skin.
+        // Labels keep Fluent's own DialogTokens colours (neutral ink, brand accent actions,
+        // DangerForeground1 for a destructive label) so the ContentColor override from the
+        // button wrapper never bleeds into the button text.
         val typography = FluentTheme.aliasTokens.typography
         val bodyColor = fluentColor(
             FluentTheme.aliasTokens.neutralForegroundColor[NeutralForegroundColorTokens.Foreground1],
@@ -244,9 +247,23 @@ fun AppAlertDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (dismissButton != null) {
-                        dismissButton()
+                        CompositionLocalProvider(
+                            LocalContentColor provides bodyColor,
+                            LocalTextStyle provides typography[TypographyTokens.Body2Strong].merge(
+                                TextStyle(color = bodyColor),
+                            ),
+                        ) {
+                            dismissButton()
+                        }
                     }
-                    confirmButton()
+                    CompositionLocalProvider(
+                        LocalContentColor provides bodyColor,
+                        LocalTextStyle provides typography[TypographyTokens.Body2Strong].merge(
+                            TextStyle(color = bodyColor),
+                        ),
+                    ) {
+                        confirmButton()
+                    }
                 }
             }
         }

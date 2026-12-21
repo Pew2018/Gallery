@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
@@ -25,9 +26,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -46,6 +50,7 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
@@ -233,9 +238,10 @@ internal fun FluentButtonSurface(
     val shape = RoundedCornerShape(tokens.cornerRadius(info))
     val padding = contentPadding ?: tokens.padding(info)
     val typography = tokens.typography(info)
+    val accentText = LocalFluentRoles.current.accentText
 
     val backgroundBrush: Brush
-    val resolvedContent: Color
+    val tokenContent: Color
     val borderModifier: Modifier
     if (kind == FluentButtonKind.Tonal) {
         val pressed by interactionSource.collectIsPressedAsState()
@@ -252,7 +258,7 @@ internal fun FluentButtonSurface(
                 else -> fluentColor(rest)
             },
         )
-        resolvedContent = when {
+        tokenContent = when {
             !enabled -> fluentColor(disabledForeground)
             contentColor != null -> contentColor
             else -> fluentColor(foreground)
@@ -263,7 +269,7 @@ internal fun FluentButtonSurface(
             .getBrushByState(enabled = enabled, selected = false, interactionSource = interactionSource)
         val tokenText = tokens.textColor(info)
             .getColorByState(enabled = enabled, selected = false, interactionSource = interactionSource)
-        resolvedContent = if (!enabled || contentColor == null) tokenText else contentColor
+        tokenContent = if (!enabled || contentColor == null) tokenText else contentColor
         val borders = tokens.borderStroke(info)
             .getBorderStrokeByState(enabled = enabled, selected = false, interactionSource = interactionSource)
         var borderWidth = 0.dp
@@ -277,6 +283,14 @@ internal fun FluentButtonSurface(
         } else {
             Modifier
         }
+    }
+    // Fluent's TextButton token paints the neutral Foreground1 ink; dialog actions sit on the
+    // neutral Background2 dialog like Microsoft's dialogs, so they take the brand foreground
+    // as their default unless the caller overrides it (e.g. DangerForeground1 for destructive).
+    val resolvedContent = if (kind == FluentButtonKind.Text && enabled && contentColor == null) {
+        accentText
+    } else {
+        tokenContent
     }
 
     Box(
@@ -769,18 +783,20 @@ internal fun FluentSheetHandle(modifier: Modifier = Modifier) {
 
 /**
  * Fluent AppBar tokens: the Neutral default paints Background3 while the Fluent skin's top bars
- * and status strip are Background1 (roles.topBar), so unify the surface to Background1. Large
- * system fonts drop the title/subtitle to shorter Fluent tokens so AppBar's fixed 56dp content
- * band does not clip the single-line title (TabBar/ListItem rows already grow by content).
+ * and status strip are Background1 (roles.topBar), so unify the surface to Background1 unless
+ * the caller passes a skin-specific backdrop (settings use the Canvas page colour so the large
+ * page title sits on the same surface as the scrolling content). Large system fonts drop the
+ * title/subtitle to shorter Fluent tokens so AppBar's fixed 56dp content band does not clip the
+ * single-line title (TabBar/ListItem rows already grow by content).
  */
 @Composable
-internal fun rememberFluentAppBarTokens(): AppBarTokens {
+internal fun rememberFluentAppBarTokens(background: Color? = null): AppBarTokens {
     val alias = FluentTheme.aliasTokens
-    return remember(alias) {
+    return remember(alias, background) {
         object : AppBarTokens() {
             @Composable
             override fun backgroundBrush(info: AppBarInfo): Brush = SolidColor(
-                fluentColor(
+                background ?: fluentColor(
                     alias.neutralBackgroundColor[NeutralBackgroundColorTokens.Background1],
                 ),
             )
@@ -882,5 +898,108 @@ internal fun FluentChoiceChip(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/**
+ * Full-width Fluent radio row for settings cards: 56dp minimum height, 16dp text keyline,
+ * Background1Selected highlight when chosen and a trailing Fluent radio (brand ring + dot) so
+ * selection never rests on colour alone. [indent] lets nested sub-options (fixed orientation
+ * modes) align under their parent label. Dividers between rows stay with the host card.
+ */
+@Composable
+internal fun FluentRadioRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    indent: Dp = 0.dp,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val roles = LocalFluentRoles.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = FluentTokens.RadioRowMinHeight)
+            .background(if (selected) scheme.secondaryContainer else Color.Transparent)
+            .selectable(
+                selected = selected,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = onClick,
+            )
+            .padding(start = 16.dp + indent, end = 4.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (enabled) scheme.onSurface else roles.textDisabled,
+            modifier = Modifier.weight(1f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        FluentRadioButton(selected = selected, onClick = null, enabled = enabled)
+    }
+}
+
+/**
+ * Dialog list row shared by Fluent selection/action dialogs: 52dp minimum height, 16sp label
+ * on the dialog's 24dp keyline and either a trailing radio (single-choice lists) or a trailing
+ * chevron (action lists). Keeping the rows at the dialog padding avoids the double inset that
+ * came from nesting menu rows inside the dialog body.
+ */
+@Composable
+internal fun FluentDialogListRow(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean? = null,
+    showChevron: Boolean = false,
+    enabled: Boolean = true,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val roles = LocalFluentRoles.current
+    val interaction = if (selected != null) {
+        Modifier.selectable(
+            selected = selected,
+            enabled = enabled,
+            role = Role.RadioButton,
+            onClick = onClick,
+        )
+    } else {
+        Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = FluentTokens.DialogOptionMinHeight)
+            .then(interaction)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (enabled) scheme.onSurface else roles.textDisabled,
+            modifier = Modifier.weight(1f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (selected != null) {
+            FluentRadioButton(selected = selected, onClick = null, enabled = enabled)
+        } else if (showChevron) {
+            Icon(
+                imageVector = if (LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) {
+                    Icons.Filled.ChevronLeft
+                } else {
+                    Icons.Filled.ChevronRight
+                },
+                contentDescription = null,
+                tint = if (enabled) roles.textSecondary else roles.textDisabled,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }

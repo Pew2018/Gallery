@@ -38,6 +38,7 @@ import androidx.compose.material.Surface as M2Surface
 import androidx.compose.material.Text as M2Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
@@ -90,8 +91,9 @@ import org.fossify.gallery.next.ui.LocalM2Roles
 import org.fossify.gallery.next.ui.M2Tokens
 import org.fossify.gallery.next.ui.M2TopBarSlotLocals
 import org.fossify.gallery.next.ui.FluentCard
+import org.fossify.gallery.next.ui.FluentDialogListRow
 import org.fossify.gallery.next.ui.FluentIconWell
-import org.fossify.gallery.next.ui.FluentMenuRow
+import org.fossify.gallery.next.ui.FluentRadioRow
 import org.fossify.gallery.next.ui.FluentSectionDivider
 import org.fossify.gallery.next.ui.FluentTokens
 import org.fossify.gallery.next.ui.LocalFluentRoles
@@ -208,7 +210,9 @@ fun AppTopBar(
                     flipOnRtl = true,
                     onClick = onUp,
                 ),
-                appBarTokens = org.fossify.gallery.next.ui.rememberFluentAppBarTokens(),
+                appBarTokens = org.fossify.gallery.next.ui.rememberFluentAppBarTokens(
+                    background = roles.settingsTopBar,
+                ),
             )
         }
         return
@@ -250,7 +254,10 @@ fun AppSettingsCard(
         FluentCard(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(
+                    horizontal = 16.dp,
+                    vertical = FluentTokens.SettingsCardMarginVertical,
+                ),
             content = content,
         )
         return
@@ -264,6 +271,69 @@ fun AppSettingsCard(
         shadowElevation = 0.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth(), content = content)
+    }
+}
+
+/**
+ * Windows 11-style settings section. On the Fluent skin the group title sits outside the card
+ * on the Canvas page backdrop (Body1Strong, 16dp left keyline, optional trailing value such as
+ * the selected palette name) and the rows live in one FluentCard. M2 and M3E keep the original
+ * "header inside the tonal card" markup unchanged.
+ */
+@Composable
+fun AppSettingsSection(
+    title: String,
+    modifier: Modifier = Modifier,
+    value: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        val roles = LocalFluentRoles.current
+        val titleStyle = FluentTheme.aliasTokens.typography[TypographyTokens.Body1Strong]
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(top = FluentTokens.SectionTopSpacing),
+        ) {
+            if (title.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            bottom = FluentTokens.SectionHeaderBottom,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = title,
+                        style = titleStyle,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!value.isNullOrEmpty()) {
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = value,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = roles.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            FluentCard(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                content = content,
+            )
+        }
+        return
+    }
+    AppSettingsCard(modifier = modifier) {
+        PreferenceGroupHeader(title = title)
+        content()
     }
 }
 
@@ -311,20 +381,6 @@ fun PreferenceGroupHeader(title: String, modifier: Modifier = Modifier) {
         )
         return
     }
-    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
-        // Fluent card eyebrow: Body2Strong in Foreground2, grouped inside the 8dp card.
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            color = LocalFluentRoles.current.onTopBarSecondary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 2.dp),
-        )
-        return
-    }
     Text(
         text = title,
         style = MaterialTheme.typography.titleSmall,
@@ -336,13 +392,17 @@ fun PreferenceGroupHeader(title: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * Fluent settings row tokens: Background1Pressed press state, 16/10 padding, Body1 title and
- * Caption1 summary, so rows inside the cards read as one Fluent list.
+ * Fluent settings row tokens: Background1Pressed press state, 16/12 padding, Body1 title
+ * (Body1Strong when [emphasized]) and Caption1 summary, so rows inside the cards read as one
+ * Fluent list. [titleColor] carries the DangerForeground1 ink for destructive action rows.
  */
 @Composable
-private fun rememberFluentSettingsRowTokens(): ListItemTokens {
+private fun rememberFluentSettingsRowTokens(
+    emphasized: Boolean,
+    titleColor: Color?,
+): ListItemTokens {
     val alias = FluentTheme.aliasTokens
-    return remember(alias) {
+    return remember(alias, emphasized, titleColor) {
         object : ListItemTokens() {
             @Composable
             override fun backgroundBrush(listItemInfo: ListItemInfo): StateBrush = StateBrush(
@@ -357,11 +417,14 @@ private fun rememberFluentSettingsRowTokens(): ListItemTokens {
 
             @Composable
             override fun padding(listItemInfo: ListItemInfo): PaddingValues =
-                PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                PaddingValues(
+                    horizontal = 16.dp,
+                    vertical = FluentTokens.SettingsRowPaddingVertical,
+                )
 
             @Composable
             override fun primaryTextColor(listItemInfo: ListItemInfo): StateColor = StateColor(
-                rest = fluentColor(
+                rest = titleColor ?: fluentColor(
                     alias.neutralForegroundColor[NeutralForegroundColorTokens.Foreground1],
                 ),
                 disabled = fluentColor(
@@ -381,7 +444,9 @@ private fun rememberFluentSettingsRowTokens(): ListItemTokens {
 
             @Composable
             override fun primaryTextTypography(listItemInfo: ListItemInfo): TextStyle =
-                alias.typography[TypographyTokens.Body1]
+                alias.typography[
+                    if (emphasized) TypographyTokens.Body1Strong else TypographyTokens.Body1,
+                ]
 
             @Composable
             override fun subTextTypography(listItemInfo: ListItemInfo): TextStyle =
@@ -391,6 +456,22 @@ private fun rememberFluentSettingsRowTokens(): ListItemTokens {
             override fun textOverflow(listItemInfo: ListItemInfo): TextOverflow = TextOverflow.Ellipsis
         }
     }
+}
+
+/** Trailing navigation chevron (20dp, Foreground2, RTL aware) for Fluent settings rows. */
+@Composable
+private fun FluentChevronGlyph(enabled: Boolean = true) {
+    val roles = LocalFluentRoles.current
+    Icon(
+        imageVector = if (LocalLayoutDirection.current == LayoutDirection.Rtl) {
+            Icons.Filled.ChevronLeft
+        } else {
+            Icons.Filled.ChevronRight
+        },
+        contentDescription = null,
+        tint = if (enabled) roles.textSecondary else roles.textDisabled,
+        modifier = Modifier.size(20.dp),
+    )
 }
 
 @Composable
@@ -405,6 +486,12 @@ private fun SettingsItemRow(
     toggleState: Boolean? = null,
     iconWell: Boolean = false,
     trailing: @Composable (() -> Unit)? = null,
+    /** Fluent only: navigation chevron at the trailing edge. */
+    showChevron: Boolean = false,
+    /** Fluent only: Body1Strong title for top-level home categories. */
+    emphasized: Boolean = false,
+    /** Fluent only: ink override (DangerForeground1 for destructive action rows). */
+    titleColorOverride: Color? = null,
 ) {
     val titleColor = if (enabled) {
         MaterialTheme.colorScheme.onSurface
@@ -502,13 +589,17 @@ private fun SettingsItemRow(
         return
     }
     if (LocalThemeStyle.current == ThemeStyle.Fluent) {
-        val scheme = MaterialTheme.colorScheme
         val roles = LocalFluentRoles.current
+        val trailingSlot: (@Composable () -> Unit)? = trailing ?: if (showChevron) {
+            { FluentChevronGlyph(enabled = enabled) }
+        } else {
+            null
+        }
         FluentListItem.Item(
             text = title,
             modifier = modifier
                 .fillMaxWidth()
-                .heightIn(min = FluentTokens.SettingsRowMinHeight)
+                .heightIn(min = FluentTokens.settingsRowMinHeight(!description.isNullOrEmpty()))
                 .then(rowInteraction),
             subText = description?.takeIf { it.isNotEmpty() },
             enabled = enabled,
@@ -524,17 +615,16 @@ private fun SettingsItemRow(
                             imageVector = image,
                             contentDescription = null,
                             modifier = Modifier.size(FluentTokens.SettingsIconSize),
-                            tint = if (enabled) {
-                                roles.accentText
-                            } else {
-                                scheme.onSurface.copy(alpha = 0.38f)
-                            },
+                            tint = if (enabled) roles.textSecondary else roles.textDisabled,
                         )
                     }
                 }
             },
-            trailingAccessoryContent = trailing,
-            listItemTokens = rememberFluentSettingsRowTokens(),
+            trailingAccessoryContent = trailingSlot,
+            listItemTokens = rememberFluentSettingsRowTokens(
+                emphasized = emphasized,
+                titleColor = titleColorOverride,
+            ),
         )
         return
     }
@@ -669,25 +759,22 @@ fun SettingsListItem(
             null
         },
         modifier = modifier,
-        trailing = if (showChevron) {
+        showChevron = showChevron && fluentChevron,
+        trailing = if (showChevron && !fluentChevron) {
             {
                 Box(
-                    modifier = Modifier.width(if (fluentChevron) 40.dp else 52.dp),
+                    modifier = Modifier.width(52.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = if (LocalLayoutDirection.current == LayoutDirection.Rtl) Icons.Filled.ChevronLeft else Icons.Filled.ChevronRight,
                         contentDescription = null,
                         tint = if (enabled) {
-                            if (fluentChevron) {
-                                LocalFluentRoles.current.onTopBarSecondary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
                         },
-                        modifier = Modifier.size(if (fluentChevron) 20.dp else 24.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                 }
             }
@@ -719,7 +806,33 @@ fun SettingsMenuItem(
     icon: ImageVector? = null,
     subtitle: String? = null,
     iconWell: Boolean = false,
+    /** Fluent only: trailing navigation chevron. */
+    showChevron: Boolean = false,
+    /** Fluent only: Body1Strong title for top-level home categories. */
+    emphasized: Boolean = false,
+    /** Fluent only: destructive ink (DangerForeground1). */
+    danger: Boolean = false,
 ) {
+    val fluent = LocalThemeStyle.current == ThemeStyle.Fluent
+    val roles = LocalFluentRoles.current
+    val fluentTrailing: (@Composable () -> Unit)? = if (fluent && (danger || showChevron)) {
+        {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (danger) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = roles.dangerText,
+                        modifier = Modifier.size(20.dp),
+                    )
+                } else {
+                    FluentChevronGlyph()
+                }
+            }
+        }
+    } else {
+        null
+    }
     SettingsItemRow(
         icon = icon,
         title = title,
@@ -728,6 +841,9 @@ fun SettingsMenuItem(
         onClick = onClick,
         modifier = modifier,
         iconWell = iconWell,
+        trailing = fluentTrailing,
+        emphasized = emphasized,
+        titleColorOverride = if (fluent && danger) roles.dangerText else null,
     )
 }
 
@@ -889,14 +1005,24 @@ fun <T> SelectListDialog(
         title = title?.let { { Text(it) } },
         text = {
             if (fluent) {
+                // Fluent single-choice / action list: 52dp rows on the dialog's 24dp keyline,
+                // trailing radio for single-choice or chevron for action lists.
                 LazyColumn(modifier = Modifier.heightIn(max = 480.dp)) {
                     items(options) { option ->
-                        val isSelected = showRadio && option == selectedOption
-                        FluentMenuRow(
-                            text = optionText(option),
-                            onClick = { onSelected(option) },
-                            checked = isSelected,
-                        )
+                        val text = optionText(option)
+                        if (showRadio) {
+                            FluentDialogListRow(
+                                label = text,
+                                selected = option == selectedOption,
+                                onClick = { onSelected(option) },
+                            )
+                        } else {
+                            FluentDialogListRow(
+                                label = text,
+                                showChevron = true,
+                                onClick = { onSelected(option) },
+                            )
+                        }
                     }
                 }
             } else if (material2) {
@@ -1020,8 +1146,13 @@ fun SettingsColorEditItem(
     value: String,
     onValueChanged: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** Fluent only: live brand swatch (falls back to the bridge primary) beside the title. */
+    swatch: Color? = null,
 ) {
     var showDialog by remember { mutableStateOf(false) }
+    val fluent = LocalThemeStyle.current == ThemeStyle.Fluent
+    val fluentSwatch = swatch ?: MaterialTheme.colorScheme.primary
+    val fluentBorder = LocalFluentRoles.current.textDisabled
     SettingsItemRow(
         icon = null,
         title = title,
@@ -1029,12 +1160,25 @@ fun SettingsColorEditItem(
         enabled = true,
         onClick = { showDialog = true },
         modifier = modifier,
+        trailing = if (fluent) {
+            {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(fluentSwatch)
+                        .border(1.dp, fluentBorder, CircleShape)
+                        .clearAndSetSemantics { },
+                )
+            }
+        } else {
+            null
+        },
     )
     if (showDialog) {
         var text by remember(value) { mutableStateOf(value) }
         val parsed = ThemeColorUtils.parseAccentHex(text)
         val m2 = M2MaterialTheme.colors
-        val fluent = LocalThemeStyle.current == ThemeStyle.Fluent
         val scheme = MaterialTheme.colorScheme
         val fallback = if (fluent) {
             scheme.onSurface.copy(alpha = 0.12f)

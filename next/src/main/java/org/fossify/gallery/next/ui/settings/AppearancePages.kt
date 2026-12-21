@@ -73,18 +73,19 @@ import org.fossify.gallery.next.userdata.THEME_STYLE_FLUENT
 import org.fossify.gallery.next.userdata.THEME_STYLE_M2
 import org.fossify.gallery.next.userdata.THEME_STYLE_M3E
 import org.fossify.gallery.next.userdata.mediaBackgroundModeOf
+import org.fossify.gallery.next.ui.AppRadioButton
 import org.fossify.gallery.next.ui.FluentCard
+import org.fossify.gallery.next.ui.FluentRadioRow
 import org.fossify.gallery.next.ui.FluentTokens
 import org.fossify.gallery.next.ui.LocalFluentRoles
+import org.fossify.gallery.next.ui.LocalM2Roles
+import org.fossify.gallery.next.ui.M2RadioRow
+import org.fossify.gallery.next.ui.M2Tokens
 import org.fossify.gallery.next.ui.rememberFluentPreviewPalette
 import org.fossify.gallery.next.ui.rememberM2PreviewPalette
 import androidx.compose.material.MaterialTheme as M2MaterialTheme
 import androidx.compose.material.Surface as M2Surface
 import androidx.compose.material.Text as M2Text
-import org.fossify.gallery.next.ui.AppRadioButton
-import org.fossify.gallery.next.ui.LocalM2Roles
-import org.fossify.gallery.next.ui.M2RadioRow
-import org.fossify.gallery.next.ui.M2Tokens
 
 @Composable
 fun AppearanceSettingsPage(
@@ -133,75 +134,178 @@ fun AppearanceSettingsPage(
     val mediaBackgroundValues = MediaBackgroundMode.entries.map { it.name }
 
     val scrollState = rememberLazyListState()
+    val fluent = themeStyle == THEME_STYLE_FLUENT
     LazyColumn(modifier = modifier, state = scrollState) {
-        // Skin switch sits first so M3E / M2 is the first choice on the appearance page.
-        item(key = "appearance-group-skin") {
-            AppSettingsCard {
-                PreferenceGroupHeader(title = stringResource(R.string.theme_skin_heading))
-                ThemeModeGrid(
-                    entries = listOf(
-                        stringResource(R.string.theme_skin_m3e),
-                        stringResource(R.string.theme_skin_m2),
-                        stringResource(R.string.theme_skin_fluent),
-                    ),
-                    values = listOf(THEME_STYLE_M3E, THEME_STYLE_M2, THEME_STYLE_FLUENT),
-                    selectedValue = themeStyle,
-                    onSelect = ThemeManager::setThemeStyle,
-                )
-                Spacer(Modifier.height(8.dp))
-            }
-        }
-        item(key = "appearance-group-theme") {
-            AppSettingsCard {
-                PreferenceGroupHeader(title = stringResource(R.string.appearance_group_theme))
-                ThemeCurrentPreview(
-                    source = when (themeStyle) {
-                        THEME_STYLE_M2 -> m2ColorSource
-                        THEME_STYLE_FLUENT -> fluentColorSource
-                        else -> themeColorSource
-                    },
-                    onOpenColors = onOpenColors,
-                )
-            }
-        }
-        // M2 has its own MD2 palette system and Fluent has its own brand ramp; the M3 tonal
-        // palette styles only apply to the M3E skin.
-        if (themeStyle == THEME_STYLE_M3E) {
-            item(key = "appearance-group-style") {
+        if (!fluent) {
+            // Skin switch sits first so M3E / M2 is the first choice on the appearance page.
+            item(key = "appearance-group-skin") {
                 AppSettingsCard {
-                    PreferenceGroupHeader(title = stringResource(R.string.theme_style_heading))
-                    ThemeStyleGrid(
-                        selectedId = paletteStyleId,
-                        enabled = themeColorSource != ThemeManager.COLOR_SOURCE_MONET,
-                        onSelect = ThemeManager::setPaletteStyle,
+                    PreferenceGroupHeader(title = stringResource(R.string.theme_skin_heading))
+                    ThemeModeGrid(
+                        entries = listOf(
+                            stringResource(R.string.theme_skin_m3e),
+                            stringResource(R.string.theme_skin_m2),
+                            stringResource(R.string.theme_skin_fluent),
+                        ),
+                        values = listOf(THEME_STYLE_M3E, THEME_STYLE_M2, THEME_STYLE_FLUENT),
+                        selectedValue = themeStyle,
+                        onSelect = ThemeManager::setThemeStyle,
                     )
-                    if (themeColorSource == ThemeManager.COLOR_SOURCE_MONET) {
-                        Text(
-                            text = stringResource(R.string.theme_style_monet_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+            item(key = "appearance-group-theme") {
+                AppSettingsCard {
+                    PreferenceGroupHeader(title = stringResource(R.string.appearance_group_theme))
+                    ThemeCurrentPreview(
+                        source = when (themeStyle) {
+                            THEME_STYLE_M2 -> m2ColorSource
+                            THEME_STYLE_FLUENT -> fluentColorSource
+                            else -> themeColorSource
+                        },
+                        onOpenColors = onOpenColors,
+                    )
+                }
+            }
+            // M2 has its own MD2 palette system and Fluent has its own brand ramp; the M3 tonal
+            // palette styles only apply to the M3E skin.
+            if (themeStyle == THEME_STYLE_M3E) {
+                item(key = "appearance-group-style") {
+                    AppSettingsCard {
+                        PreferenceGroupHeader(title = stringResource(R.string.theme_style_heading))
+                        ThemeStyleGrid(
+                            selectedId = paletteStyleId,
+                            enabled = themeColorSource != ThemeManager.COLOR_SOURCE_MONET,
+                            onSelect = ThemeManager::setPaletteStyle,
                         )
+                        if (themeColorSource == ThemeManager.COLOR_SOURCE_MONET) {
+                            Text(
+                                text = stringResource(R.string.theme_style_monet_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                }
+            }
+            item(key = "appearance-group-dark-mode") {
+                AppSettingsCard {
+                    PreferenceGroupHeader(title = stringResource(R.string.title_pref_ui_mode_night))
+                    ThemeModeGrid(
+                        entries = uiModeNightEntries,
+                        values = uiModeNightValues,
+                        selectedValue = uiModeNight,
+                        onSelect = ThemeManager::setThemeMode,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+            item(key = "appearance-group-display") {
+                AppSettingsCard {
+                    PreferenceGroupHeader(title = stringResource(R.string.appearance_group_display))
+                    SettingsListItem(
+                        title = stringResource(R.string.title_language),
+                        entries = languageEntries,
+                        values = languageValues,
+                        selectedValue = language.code,
+                        showNavigationChevron = true,
+                        onSelected = { onLanguage(AppLanguage.fromCode(it)) },
+                    )
+                    SettingsDivider()
+                    SettingsListItem(
+                        title = stringResource(R.string.settings_section_date),
+                        entries = dateEntries,
+                        values = dateValues,
+                        selectedValue = dateFormatCode(dateFormat),
+                        showNavigationChevron = true,
+                        onSelected = { onDateFormat(dateFormatStyle(it)) },
+                    )
+                    SettingsDivider()
+                    SettingsListItem(
+                        title = stringResource(R.string.settings_media_background),
+                        entries = mediaBackgroundEntries,
+                        values = mediaBackgroundValues,
+                        selectedValue = mediaBackground.name,
+                        showNavigationChevron = true,
+                        onSelected = { onMediaBackground(mediaBackgroundModeOf(it)) },
+                    )
+                    SettingsDivider()
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_scan_bar),
+                        summary = stringResource(R.string.settings_scan_bar_summary),
+                        checked = showScanBar,
+                        onCheckedChange = onShowScanBar,
+                    )
+                    // Floating capsule vs docked bar applies to M3E and Fluent independently; M2
+                    // always pins its bar.
+                    if (themeStyle != THEME_STYLE_M2) {
+                        SettingsDivider()
+                        if (themeStyle == THEME_STYLE_FLUENT) {
+                            SettingsSwitchItem(
+                                title = stringResource(R.string.settings_floating_bottom_bar),
+                                summary = stringResource(R.string.settings_floating_bottom_bar_summary),
+                                checked = fluentFloatingBottomBar,
+                                onCheckedChange = onFluentFloatingBottomBar,
+                            )
+                        } else {
+                            SettingsSwitchItem(
+                                title = stringResource(R.string.settings_floating_bottom_bar),
+                                summary = stringResource(R.string.settings_floating_bottom_bar_summary),
+                                checked = floatingBottomBar,
+                                onCheckedChange = onFloatingBottomBar,
+                            )
+                        }
                     }
                     Spacer(Modifier.height(8.dp))
                 }
             }
+            item(key = "appearance-navigationbarsspacer") {
+                NavigationBarsSpacer()
+            }
+            return@LazyColumn
         }
-        item(key = "appearance-group-dark-mode") {
-            AppSettingsCard {
-                PreferenceGroupHeader(title = stringResource(R.string.title_pref_ui_mode_night))
-                ThemeModeGrid(
-                    entries = uiModeNightEntries,
-                    values = uiModeNightValues,
-                    selectedValue = uiModeNight,
-                    onSelect = ThemeManager::setThemeMode,
-                )
-                Spacer(Modifier.height(8.dp))
+        // Fluent: Windows 11 settings rhythm — section titles sit outside the cards on the
+        // Canvas backdrop, single-choice groups are radio lists instead of tile grids.
+        item(key = "appearance-fluent-skin") {
+            AppSettingsSection(title = stringResource(R.string.theme_skin_heading)) {
+                listOf(
+                    stringResource(R.string.theme_skin_m3e) to THEME_STYLE_M3E,
+                    stringResource(R.string.theme_skin_m2) to THEME_STYLE_M2,
+                    stringResource(R.string.theme_skin_fluent) to THEME_STYLE_FLUENT,
+                ).forEachIndexed { index, (label, value) ->
+                    if (index > 0) SettingsDivider()
+                    FluentRadioRow(
+                        label = label,
+                        selected = themeStyle == value,
+                        onClick = { ThemeManager.setThemeStyle(value) },
+                    )
+                }
             }
         }
-        item(key = "appearance-group-display") {
-            AppSettingsCard {
-                PreferenceGroupHeader(title = stringResource(R.string.appearance_group_display))
+        item(key = "appearance-fluent-theme-color") {
+            AppSettingsSection(title = stringResource(R.string.appearance_group_theme)) {
+                ThemeCurrentPreview(
+                    source = fluentColorSource,
+                    onOpenColors = onOpenColors,
+                )
+            }
+        }
+        item(key = "appearance-fluent-dark-mode") {
+            AppSettingsSection(title = stringResource(R.string.title_pref_ui_mode_night)) {
+                uiModeNightEntries.zip(uiModeNightValues).forEachIndexed { index, (label, value) ->
+                    if (index > 0) SettingsDivider()
+                    FluentRadioRow(
+                        label = label,
+                        selected = uiModeNight == value,
+                        onClick = { ThemeManager.setThemeMode(value) },
+                    )
+                }
+            }
+        }
+        item(key = "appearance-fluent-display") {
+            AppSettingsSection(title = stringResource(R.string.appearance_group_display)) {
                 SettingsListItem(
                     title = stringResource(R.string.title_language),
                     entries = languageEntries,
@@ -235,30 +339,17 @@ fun AppearanceSettingsPage(
                     checked = showScanBar,
                     onCheckedChange = onShowScanBar,
                 )
-                // Floating capsule vs docked bar applies to M3E and Fluent independently; M2
-                // always pins its bar.
-                if (themeStyle != THEME_STYLE_M2) {
-                    SettingsDivider()
-                    if (themeStyle == THEME_STYLE_FLUENT) {
-                        SettingsSwitchItem(
-                            title = stringResource(R.string.settings_floating_bottom_bar),
-                            summary = stringResource(R.string.settings_floating_bottom_bar_summary),
-                            checked = fluentFloatingBottomBar,
-                            onCheckedChange = onFluentFloatingBottomBar,
-                        )
-                    } else {
-                        SettingsSwitchItem(
-                            title = stringResource(R.string.settings_floating_bottom_bar),
-                            summary = stringResource(R.string.settings_floating_bottom_bar_summary),
-                            checked = floatingBottomBar,
-                            onCheckedChange = onFloatingBottomBar,
-                        )
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
+                SettingsDivider()
+                SettingsSwitchItem(
+                    title = stringResource(R.string.settings_floating_bottom_bar),
+                    summary = stringResource(R.string.settings_floating_bottom_bar_summary),
+                    checked = fluentFloatingBottomBar,
+                    onCheckedChange = onFluentFloatingBottomBar,
+                )
             }
         }
         item(key = "appearance-navigationbarsspacer") {
+            Spacer(Modifier.height(24.dp))
             NavigationBarsSpacer()
         }
     }
@@ -293,20 +384,20 @@ private fun ThemeCurrentPreview(source: String, onOpenColors: () -> Unit) {
         }) ?: stringResource(R.string.theme_color_monet)
     }
     if (fluent) {
-        // Fluent entry row: a flat settings row (no nested card inside the settings card) with
-        // an accent action line, brand/neutral swatch tiles and a 20dp chevron.
+        // Fluent entry row: a standard 68dp settings row (Body1 title, Caption1 summary, 28dp
+        // brand swatch, 20dp chevron) on the card's 16dp keyline, so it aligns with every other
+        // settings row on the page.
         val roles = LocalFluentRoles.current
-        val shape = RoundedCornerShape(FluentTokens.Corner)
+        val swatch = scheme.primary
+        val swatchBorder = roles.textDisabled
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .heightIn(min = FluentTokens.SettingsRowDualMinHeight)
                 .testTag("theme-library-entry")
-                .clip(shape)
                 .clickable(onClickLabel = openLabel, role = Role.Button, onClick = onOpenColors)
-                .padding(horizontal = 4.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = FluentTokens.SettingsRowPaddingVertical),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(
                 modifier = Modifier.weight(1f),
@@ -315,31 +406,28 @@ private fun ThemeCurrentPreview(source: String, onOpenColors: () -> Unit) {
                 Text(
                     text = label,
                     color = scheme.onSurface,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.bodyLarge,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = openLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = roles.accentText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = roles.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Row(
-                modifier = Modifier.clearAndSetSemantics { },
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                listOf(roles.accentFill, roles.selectedBg, roles.chip).forEach { color ->
-                    Box(
-                        modifier = Modifier
-                            .size(width = 16.dp, height = 24.dp)
-                            .clip(shape)
-                            .background(color),
-                    )
-                }
-            }
+            Spacer(Modifier.width(12.dp))
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(swatch)
+                    .border(1.dp, swatchBorder, CircleShape)
+                    .clearAndSetSemantics { },
+            )
+            Spacer(Modifier.width(10.dp))
             Icon(
                 imageVector = if (LocalLayoutDirection.current == LayoutDirection.Rtl) {
                     Icons.Filled.ChevronLeft
@@ -347,7 +435,7 @@ private fun ThemeCurrentPreview(source: String, onOpenColors: () -> Unit) {
                     Icons.Filled.ChevronRight
                 },
                 contentDescription = null,
-                tint = roles.onTopBarSecondary,
+                tint = roles.textSecondary,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -504,17 +592,115 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
         else -> ThemeColorUtils.generateColorScheme(ThemeColorUtils.DEFAULT_SOURCE, dark, style)
     }
     val scrollState = rememberLazyListState()
+    if (fluent) {
+        // Fluent palette page: standard sections on the Canvas backdrop — brand presets as
+        // 56dp radio rows with 28dp swatches and a trailing radio, then the custom colour row
+        // (with an inline 68dp HEX editor when chosen). The old 166dp mock-preview card and
+        // the 3-column tile grid are gone so the real palette is visible on the first screen.
+        val roles = LocalFluentRoles.current
+        LazyColumn(modifier = modifier, state = scrollState) {
+            item(key = "fluent-brand-section") {
+                val selectedPreset = FluentThemeColorUtils.preset(source)
+                AppSettingsSection(
+                    title = stringResource(R.string.theme_color_fluent_title),
+                    value = selectedPreset?.let { stringResource(it.nameRes) },
+                ) {
+                    FluentThemeColorUtils.presets.forEachIndexed { index, preset ->
+                        if (index > 0) SettingsDivider()
+                        val chosen = source == preset.id
+                        val swatch = rememberFluentPreviewPalette(preset.id, null, dark).roles.accentFill
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = FluentTokens.SettingsRowMinHeight)
+                                .background(
+                                    if (chosen) {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                )
+                                .selectable(
+                                    selected = chosen,
+                                    role = Role.RadioButton,
+                                    onClick = { onSelectSource(preset.id) },
+                                )
+                                .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(swatch)
+                                    .border(1.dp, roles.textDisabled, CircleShape)
+                                    .clearAndSetSemantics { },
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = stringResource(preset.nameRes),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            AppRadioButton(selected = chosen, onClick = null)
+                        }
+                    }
+                }
+            }
+            item(key = "fluent-custom-section") {
+                val customSelected = source == ThemeManager.COLOR_SOURCE_CUSTOM
+                val customArgb = ThemeColorUtils.parseAccentHex(customAccentHex)
+                val customSwatch = customArgb?.let { Color(it) }
+                    ?: rememberFluentPreviewPalette(
+                        ThemeManager.COLOR_SOURCE_CUSTOM,
+                        customArgb,
+                        dark,
+                    ).roles.accentFill
+                AppSettingsSection(title = stringResource(R.string.theme_custom_heading)) {
+                    FluentRadioRow(
+                        label = stringResource(R.string.theme_color_custom),
+                        selected = customSelected,
+                        onClick = { onSelectSource(ThemeManager.COLOR_SOURCE_CUSTOM) },
+                    )
+                    if (customSelected) {
+                        SettingsDivider()
+                        SettingsColorEditItem(
+                            title = stringResource(R.string.title_custom_accent_hex),
+                            value = customAccentHex,
+                            swatch = customSwatch,
+                            onValueChanged = { value ->
+                                accentError = !ThemeManager.setCustomAccentHex(activeStyle, value)
+                            },
+                        )
+                        if (accentError) {
+                            Text(
+                                text = stringResource(R.string.error_invalid_accent_hex),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    bottom = FluentTokens.SettingsRowPaddingVertical,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+            item(key = "fluent-colors-bottom") {
+                Spacer(Modifier.height(24.dp))
+                NavigationBarsSpacer()
+            }
+        }
+        return
+    }
     LazyColumn(modifier = modifier, state = scrollState) {
         if (material2) {
             item(key = "m2-theme-preview") {
                 M2ThemePreviewCard(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                )
-            }
-        }
-        if (fluent) {
-            item(key = "fluent-theme-preview") {
-                FluentThemePreviewCard(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             }
@@ -551,18 +737,6 @@ fun ThemeColorsPage(modifier: Modifier = Modifier) {
                         onSelect = onSelectSource,
                     )
                 }
-            }
-        } else if (fluent) {
-            item(key = "fluent-heading") {
-                ThemeSectionHeading(stringResource(R.string.theme_color_fluent_title))
-            }
-            item(key = "fluent-grid") {
-                FluentThemePresetGrid(
-                    presets = FluentThemeColorUtils.presets,
-                    selectedSource = source,
-                    dark = dark,
-                    onSelect = onSelectSource,
-                )
             }
         } else {
             listOf(
@@ -1153,76 +1327,6 @@ private fun ThemeModeGrid(
         }
         return
     }
-    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
-        // Fluent selection tiles: 8dp CardCorner squares on Background1, brand-tinted fill +
-        // brand stroke when chosen, and a plain 16dp check instead of a circular badge.
-        val roles = LocalFluentRoles.current
-        val scheme = MaterialTheme.colorScheme
-        val tileShape = RoundedCornerShape(FluentTokens.CardCorner)
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-            val columns = if (maxWidth < 360.dp || LocalDensity.current.fontScale >= 1.3f) 2 else 3
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                entries.zip(values).chunked(columns).forEach { row ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Min)
-                            .heightIn(min = 48.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        row.forEach { (label, value) ->
-                            val chosen = selectedValue == value
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .clip(tileShape)
-                                    .background(
-                                        if (chosen) {
-                                            scheme.primaryContainer
-                                        } else {
-                                            scheme.surfaceContainerLowest
-                                        },
-                                    )
-                                    .border(
-                                        1.dp,
-                                        if (chosen) scheme.primary else roles.cardStroke,
-                                        tileShape,
-                                    )
-                                    .selectable(
-                                        selected = chosen,
-                                        role = Role.RadioButton,
-                                        onClick = { onSelect(value) },
-                                    )
-                                    .padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = scheme.onSurface,
-                                    maxLines = 2,
-                                    modifier = Modifier.weight(1f),
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (chosen) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Check,
-                                        contentDescription = null,
-                                        tint = roles.accentText,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                        }
-                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
-            }
-        }
-        return
-    }
     BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         val columns = if (maxWidth < 360.dp || LocalDensity.current.fontScale >= 1.3f) 2 else 3
         val material2 = false
@@ -1535,233 +1639,6 @@ private fun ThemePresetTile(
     }
 }
 
-/**
- * Fluent ThemePreviewRow: fake colored top bar, two tabs and a settings row drawn in the active
- * Fluent roles (Background1 bar, brand fill accent, threshold-neutral selection) so the palette
- * choice shows top bar, accent and selected states together, in the same spirit as the M2 card.
- */
-@Composable
-private fun FluentThemePreviewCard(modifier: Modifier = Modifier) {
-    val roles = LocalFluentRoles.current
-    val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(FluentTokens.CardCorner)
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(roles.card)
-            .border(1.dp, roles.cardStroke, shape),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .background(roles.topBar)
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.app_name),
-                color = roles.onTopBar,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Icon(
-                imageVector = Icons.Filled.Search,
-                contentDescription = null,
-                tint = roles.onTopBar,
-                modifier = Modifier.size(24.dp),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(roles.divider),
-        )
-        Row(modifier = Modifier.fillMaxWidth().height(44.dp)) {
-            listOf(
-                stringResource(R.string.title_appearance_settings),
-                stringResource(R.string.settings_title),
-            ).forEachIndexed { index, label ->
-                val selected = index == 0
-                Column(
-                    modifier = Modifier.weight(1f).height(44.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = label,
-                            color = if (selected) roles.accentText else roles.onTopBarSecondary,
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.dp)
-                            .background(if (selected) roles.indicator else Color.Transparent),
-                    )
-                }
-            }
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(roles.divider),
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(64.dp)
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(shape)
-                    .background(roles.accentFill),
-            )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_title),
-                    color = scheme.onSurface,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    text = stringResource(R.string.title_theme_color_source),
-                    color = scheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(roles.selectedBg)
-                    .clearAndSetSemantics { },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(roles.onSelectedBg),
-                )
-            }
-        }
-    }
-}
-
-/** Fluent brand preset grid: the 8 curated presets with token-driven preview tiles. */
-@Composable
-private fun FluentThemePresetGrid(
-    presets: List<FluentThemePreset>,
-    selectedSource: String,
-    dark: Boolean,
-    onSelect: (String) -> Unit,
-) {
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        val columns = if (maxWidth < 320.dp || LocalDensity.current.fontScale >= 1.3f) 2 else 3
-        val scheme = MaterialTheme.colorScheme
-        val roles = LocalFluentRoles.current
-        val shape = RoundedCornerShape(FluentTokens.CardCorner)
-        val innerShape = RoundedCornerShape(FluentTokens.Corner)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            presets.chunked(columns).forEach { row ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    row.forEach { preset ->
-                        val selected = selectedSource == preset.id
-                        val preview = rememberFluentPreviewPalette(preset.id, null, dark)
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(shape)
-                                .background(
-                                    if (selected) {
-                                        scheme.primaryContainer
-                                    } else {
-                                        scheme.surfaceContainerLowest
-                                    },
-                                )
-                                .border(
-                                    1.dp,
-                                    if (selected) scheme.primary else roles.cardStroke,
-                                    shape,
-                                )
-                                .selectable(
-                                    selected = selected,
-                                    role = Role.RadioButton,
-                                    onClick = { onSelect(preset.id) },
-                                )
-                                .padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .clearAndSetSemantics { },
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                listOf(
-                                    preview.roles.accentFill,
-                                    preview.roles.selectedBg,
-                                    preview.roles.chip,
-                                ).forEach { color ->
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxHeight()
-                                            .clip(innerShape)
-                                            .background(color),
-                                    )
-                                }
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(preset.nameRes),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = scheme.onSurface,
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (selected) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Check,
-                                        contentDescription = null,
-                                        tint = roles.accentText,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
-    }
-}
 
 private fun dateFormatCode(style: DateFormatStyle): String = when (style) {
     DateFormatStyle.System -> DATE_FORMAT_SYSTEM

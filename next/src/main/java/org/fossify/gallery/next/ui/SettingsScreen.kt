@@ -89,6 +89,7 @@ import org.fossify.gallery.next.browse.moveNavSlot
 import org.fossify.gallery.next.browse.toggleNavSlot
 import org.fossify.gallery.next.ui.settings.AppearanceSettingsPage
 import org.fossify.gallery.next.ui.settings.AppSettingsCard
+import org.fossify.gallery.next.ui.settings.AppSettingsSection
 import org.fossify.gallery.next.ui.settings.AppTopBar
 import org.fossify.gallery.next.ui.settings.NavigationBarsSpacer
 import org.fossify.gallery.next.ui.settings.PreferenceGroupHeader
@@ -104,6 +105,8 @@ import org.fossify.gallery.next.userdata.MediaBackgroundMode
 import org.fossify.gallery.next.userdata.ViewerOrientationMode
 import org.fossify.gallery.next.userdata.ViewerPrefs
 import org.fossify.gallery.next.viewer.FrameExportLocation
+import org.fossify.gallery.next.ui.FluentDialogListRow
+import org.fossify.gallery.next.ui.FluentRadioRow
 import org.fossify.gallery.next.ui.FluentTokens
 import org.fossify.gallery.next.ui.LocalFluentRoles
 import org.fossify.gallery.next.ui.settings.LocalThemeStyle
@@ -297,11 +300,16 @@ private fun SettingsPageSurface(
     onBack: () -> Unit,
     content: @Composable (Modifier) -> Unit,
 ) {
+    val fluentPage = if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        LocalFluentRoles.current.settingsPage
+    } else {
+        MaterialTheme.colorScheme.background
+    }
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        containerColor = MaterialTheme.colorScheme.background,
+            .background(fluentPage),
+        containerColor = fluentPage,
         contentWindowInsets = WindowInsets(0),
         topBar = {
             AppTopBar(
@@ -340,12 +348,77 @@ private fun SettingsHomePage(
 ) {
     val scrollState = rememberLazyListState()
     val material2 = LocalThemeStyle.current == ThemeStyle.Material2
+    val fluent = LocalThemeStyle.current == ThemeStyle.Fluent
     LazyColumn(modifier = modifier, state = scrollState) {
         if (material2) {
             // TiebaLite PrefsScreen starts the flat list with a 12dp top spacer.
             item(key = "settings-home-top-spacer") {
                 Spacer(modifier = Modifier.height(12.dp))
             }
+        }
+        if (fluent) {
+            // Fluent home: no section header; one raised card per category with a Body1Strong
+            // title, Caption1 summary, neutral trailing chevron and steady hairlines.
+            item(key = "settings-home-main") {
+                AppSettingsCard(modifier = Modifier.padding(top = 4.dp)) {
+                    SettingsMenuItem(
+                        title = stringResource(R.string.title_appearance_settings),
+                        subtitle = stringResource(R.string.summary_appearance_settings),
+                        icon = Icons.Filled.Palette,
+                        iconWell = true,
+                        showChevron = true,
+                        emphasized = true,
+                        onClick = { onOpen(SettingsPage.Appearance) },
+                    )
+                    SettingsDivider()
+                    SettingsMenuItem(
+                        title = stringResource(R.string.title_browse_settings),
+                        subtitle = stringResource(R.string.summary_browse_settings),
+                        icon = Icons.Filled.GridView,
+                        iconWell = true,
+                        showChevron = true,
+                        emphasized = true,
+                        onClick = { onOpen(SettingsPage.Browse) },
+                    )
+                    SettingsDivider()
+                    SettingsMenuItem(
+                        title = stringResource(R.string.title_view_settings),
+                        subtitle = stringResource(R.string.summary_view_settings),
+                        icon = Icons.Filled.Photo,
+                        iconWell = true,
+                        showChevron = true,
+                        emphasized = true,
+                        onClick = { onOpen(SettingsPage.View) },
+                    )
+                    SettingsDivider()
+                    SettingsMenuItem(
+                        title = stringResource(R.string.title_security_settings),
+                        subtitle = stringResource(R.string.summary_security_settings),
+                        icon = Icons.Filled.Lock,
+                        iconWell = true,
+                        showChevron = true,
+                        emphasized = true,
+                        onClick = { onOpen(SettingsPage.Security) },
+                    )
+                    SettingsDivider()
+                    SettingsMenuItem(
+                        title = stringResource(R.string.title_data_settings),
+                        subtitle = stringResource(R.string.summary_data_settings),
+                        icon = Icons.Filled.Storage,
+                        iconWell = true,
+                        showChevron = true,
+                        emphasized = true,
+                        onClick = { onOpen(SettingsPage.Data) },
+                    )
+                }
+            }
+            item(key = "settings-spacer-home") {
+                Spacer(modifier = Modifier.height(24.dp))
+            }
+            item(key = "settings-navigationbarsspacer-home") {
+                NavigationBarsSpacer()
+            }
+            return@LazyColumn
         }
         item(key = "settings-home-main") {
             AppSettingsCard {
@@ -410,6 +483,114 @@ private fun BrowseSettingsPage(
     val material2 = LocalThemeStyle.current == ThemeStyle.Material2
     val fluent = LocalThemeStyle.current == ThemeStyle.Fluent
     LazyColumn(modifier = modifier, state = scrollState) {
+        if (fluent) {
+            // Fluent: two Windows-style sections — a live bottom-bar preview, then the four
+            // slots as 56dp checkbox rows with trailing reorder arrows (checkbox on the right
+            // so the reorder glyphs sit on the 16dp keyline beside it).
+            item(key = "browse-slots") {
+                AppSettingsSection(title = stringResource(R.string.nav_bar_section)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        GalleryNavCapsuleRow(
+                            slots = navSlots,
+                            labels = navSlots.map { navSlotLabel(it) },
+                            selected = navSlots.firstOrNull(),
+                            onSelect = {},
+                            interactive = false,
+                        )
+                    }
+                    SettingsDivider()
+                    Text(
+                        text = stringResource(R.string.nav_bar_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LocalFluentRoles.current.textSecondary,
+                        modifier = Modifier.padding(
+                            horizontal = 16.dp,
+                            vertical = FluentTokens.SettingsRowPaddingVertical,
+                        ),
+                    )
+                }
+            }
+            item(key = "browse-fluent-order") {
+                AppSettingsSection(title = stringResource(R.string.settings_title)) {
+                    navOrder.forEachIndexed { index, slot ->
+                        if (index > 0) SettingsDivider()
+                        val checked = slot in navSlots
+                        val slotIndex = navSlots.indexOf(slot)
+                        val checkboxEnabled = if (checked) navSlots.size > 2 else navSlots.size < 4
+                        val roles = LocalFluentRoles.current
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = FluentTokens.SettingsRowMinHeight)
+                                .toggleable(
+                                    value = checked,
+                                    enabled = checkboxEnabled,
+                                    role = Role.Checkbox,
+                                    onValueChange = { enabled ->
+                                        onNavSlots(toggleNavSlot(navSlots, slot, enabled))
+                                    },
+                                )
+                                .padding(start = 16.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = navSlotLabel(slot),
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = if (checkboxEnabled) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    roles.textDisabled
+                                },
+                            )
+                            if (checked) {
+                                AppIconButton(
+                                    onClick = { onNavSlots(moveNavSlot(navSlots, slotIndex, -1)) },
+                                    enabled = slotIndex > 0,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ArrowUpward,
+                                        contentDescription = stringResource(R.string.nav_move_up),
+                                        tint = if (slotIndex > 0) roles.textSecondary else roles.textDisabled,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                AppIconButton(
+                                    onClick = { onNavSlots(moveNavSlot(navSlots, slotIndex, 1)) },
+                                    enabled = slotIndex < navSlots.lastIndex,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ArrowDownward,
+                                        contentDescription = stringResource(R.string.nav_move_down),
+                                        tint = if (slotIndex < navSlots.lastIndex) {
+                                            roles.textSecondary
+                                        } else {
+                                            roles.textDisabled
+                                        },
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                            AppCheckbox(
+                                checked = checked,
+                                onCheckedChange = null,
+                                enabled = checkboxEnabled,
+                            )
+                        }
+                    }
+                }
+            }
+            item(key = "browse-spacer") {
+                Spacer(modifier = Modifier.height(24.dp))
+                NavigationBarsSpacer()
+            }
+            return@LazyColumn
+        }
         item(key = "browse-slots") {
             AppSettingsCard {
                 Box(
@@ -485,66 +666,6 @@ private fun BrowseSettingsPage(
                                 enabled = checkboxEnabled,
                             )
                         }
-                    } else if (fluent) {
-                        // Fluent preference row: label first, reorder glyphs and the checkbox in
-                        // a 40dp trailing slot; the whole row toggles (not just the 20dp box).
-                        val roles = LocalFluentRoles.current
-                        val labelColor = if (checkboxEnabled) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = FluentTokens.DisabledEmphasis)
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = FluentTokens.SettingsRowMinHeight)
-                                .toggleable(
-                                    value = checked,
-                                    enabled = checkboxEnabled,
-                                    role = Role.Checkbox,
-                                    onValueChange = { enabled ->
-                                        onNavSlots(toggleNavSlot(navSlots, slot, enabled))
-                                    },
-                                )
-                                .padding(start = 16.dp, end = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = navSlotLabel(slot),
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = labelColor,
-                            )
-                            if (checked) {
-                                AppIconButton(
-                                    onClick = { onNavSlots(moveNavSlot(navSlots, slotIndex, -1)) },
-                                    enabled = slotIndex > 0,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.ArrowUpward,
-                                        contentDescription = stringResource(R.string.nav_move_up),
-                                        tint = roles.onTopBar,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                                AppIconButton(
-                                    onClick = { onNavSlots(moveNavSlot(navSlots, slotIndex, 1)) },
-                                    enabled = slotIndex < navSlots.lastIndex,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.ArrowDownward,
-                                        contentDescription = stringResource(R.string.nav_move_down),
-                                        tint = roles.onTopBar,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            }
-                            AppCheckbox(
-                                checked = checked,
-                                onCheckedChange = null,
-                                enabled = checkboxEnabled,
-                            )
-                        }
                     } else {
                         Row(
                             modifier = Modifier
@@ -601,6 +722,110 @@ private fun ViewSettingsPage(
     onPickFrameExportFolder: () -> Unit,
 ) {
     val scrollState = rememberLazyListState()
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        // Fluent: Windows 11 settings rhythm — section titles outside the cards on the Canvas
+        // backdrop, steady hairlines, and the frame-export destination as one navigation row
+        // (choosing the chosen-folder mode opens the folder picker from the dialog).
+        LazyColumn(modifier = modifier, state = scrollState) {
+            item(key = "view-gestures") {
+                AppSettingsSection(title = stringResource(R.string.settings_section_viewer)) {
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_viewer_zoom),
+                        checked = viewerPrefs.allowZoom,
+                        onCheckedChange = { onViewerPrefs(viewerPrefs.copy(allowZoom = it)) },
+                    )
+                    SettingsDivider()
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_viewer_double_tap),
+                        checked = viewerPrefs.allowDoubleTap,
+                        onCheckedChange = { onViewerPrefs(viewerPrefs.copy(allowDoubleTap = it)) },
+                    )
+                    SettingsDivider()
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_viewer_one_to_one),
+                        checked = viewerPrefs.allowOneToOne,
+                        onCheckedChange = { onViewerPrefs(viewerPrefs.copy(allowOneToOne = it)) },
+                    )
+                    SettingsDivider()
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_viewer_rotate),
+                        checked = viewerPrefs.allowRotate,
+                        onCheckedChange = { onViewerPrefs(viewerPrefs.copy(allowRotate = it)) },
+                    )
+                    SettingsDivider()
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_viewer_swipe_down),
+                        checked = viewerPrefs.allowSwipeDownClose,
+                        onCheckedChange = { onViewerPrefs(viewerPrefs.copy(allowSwipeDownClose = it)) },
+                    )
+                    SettingsDivider()
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_viewer_max_brightness),
+                        checked = viewerPrefs.maxBrightness,
+                        onCheckedChange = { onViewerPrefs(viewerPrefs.copy(maxBrightness = it)) },
+                    )
+                    SettingsDivider()
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_viewer_keep_screen_on),
+                        checked = viewerPrefs.keepScreenOn,
+                        onCheckedChange = { onViewerPrefs(viewerPrefs.copy(keepScreenOn = it)) },
+                    )
+                    SettingsDivider()
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_viewer_cutout),
+                        checked = viewerPrefs.showInCutout,
+                        onCheckedChange = { onViewerPrefs(viewerPrefs.copy(showInCutout = it)) },
+                    )
+                }
+            }
+            item(key = "view-orientation") {
+                AppSettingsSection(title = stringResource(R.string.settings_viewer_orientation)) {
+                    OrientationPicker(
+                        mode = viewerPrefs.orientation,
+                        onMode = { onViewerPrefs(viewerPrefs.copy(orientation = it)) },
+                    )
+                }
+            }
+            item(key = "view-video") {
+                AppSettingsSection(title = stringResource(R.string.settings_section_video)) {
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_viewer_system_video),
+                        checked = viewerPrefs.useSystemVideoPlayer,
+                        onCheckedChange = { onViewerPrefs(viewerPrefs.copy(useSystemVideoPlayer = it)) },
+                    )
+                    SettingsDivider()
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_viewer_video_autostart),
+                        checked = viewerPrefs.videoAutostart,
+                        onCheckedChange = { onViewerPrefs(viewerPrefs.copy(videoAutostart = it)) },
+                    )
+                    SettingsDivider()
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_viewer_video_loop),
+                        checked = viewerPrefs.videoLoop,
+                        onCheckedChange = { onViewerPrefs(viewerPrefs.copy(videoLoop = it)) },
+                    )
+                    SettingsDivider()
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_viewer_video_muted),
+                        checked = viewerPrefs.videoMuted,
+                        onCheckedChange = { onViewerPrefs(viewerPrefs.copy(videoMuted = it)) },
+                    )
+                    SettingsDivider()
+                    FrameExportLocationRow(
+                        prefs = viewerPrefs,
+                        onViewerPrefs = onViewerPrefs,
+                        onPickFolder = onPickFrameExportFolder,
+                    )
+                }
+            }
+            item(key = "view-spacer") {
+                Spacer(modifier = Modifier.height(24.dp))
+                NavigationBarsSpacer()
+            }
+        }
+        return
+    }
     LazyColumn(modifier = modifier, state = scrollState) {
         item(key = "view-gestures") {
             AppSettingsCard {
@@ -716,6 +941,18 @@ private fun FrameExportLocationRow(
             prefs.frameExportFolder.ifBlank { stringResource(R.string.settings_frame_export_unset) }
         else -> currentLabel
     }
+    val fluent = LocalThemeStyle.current == ThemeStyle.Fluent
+    if (fluent) {
+        // Fluent: destination is a single navigation row with a trailing chevron. Choosing the
+        // chosen-folder mode always opens the folder picker, so a separate 68dp pick row only
+        // repeats the path — the dialog's "chosen folder" option calls onPickFolder directly.
+        SettingsMenuItem(
+            title = stringResource(R.string.settings_frame_export_location),
+            subtitle = summary,
+            showChevron = true,
+            onClick = { dialogOpen = true },
+        )
+    } else {
     SettingsMenuItem(
         title = stringResource(R.string.settings_frame_export_location),
         subtitle = summary,
@@ -729,6 +966,7 @@ private fun FrameExportLocationRow(
             subtitle = prefs.frameExportFolder,
             onClick = onPickFolder,
         )
+    }
     }
     if (dialogOpen) {
         val options = listOf(FrameExportLocation.CurrentFolder, FrameExportLocation.ChosenFolder)
@@ -805,6 +1043,44 @@ private fun OrientationPicker(
                             onClick = { onMode(option) },
                         )
                     }
+                }
+            }
+        }
+        return
+    }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        // Fluent: the same single-choice model as the M2 list (three views, then fixed
+        // orientation with nested sub-choices) rendered as 56dp radio rows inside the card.
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+        ) {
+            primaryOptions.forEach { (option, label) ->
+                FluentRadioRow(
+                    label = label,
+                    selected = mode == option,
+                    onClick = { onMode(option) },
+                )
+                SettingsDivider()
+            }
+            FluentRadioRow(
+                label = fixedLabel,
+                selected = fixedSelected,
+                onClick = {
+                    onMode(if (fixedSelected) mode else ViewerOrientationMode.Portrait)
+                },
+            )
+            if (fixedSelected) {
+                SettingsDivider()
+                fixedModes.forEachIndexed { index, option ->
+                    if (index > 0) SettingsDivider()
+                    FluentRadioRow(
+                        label = orientationLabel(option),
+                        selected = mode == option,
+                        onClick = { onMode(option) },
+                        indent = 24.dp,
+                    )
                 }
             }
         }
@@ -913,12 +1189,7 @@ private fun OrientationPicker(
 
 @Composable
 private fun SettingsRadioRow(label: String, selected: Boolean, onClick: () -> Unit) {
-    val fluent = LocalThemeStyle.current == ThemeStyle.Fluent
-    val rowShape = if (fluent) {
-        RoundedCornerShape(FluentTokens.Corner)
-    } else {
-        MaterialTheme.shapes.large
-    }
+    val rowShape = MaterialTheme.shapes.large
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1007,6 +1278,124 @@ private fun DataSettingsPage(
             },
             onDismiss = { showImportKinds = false },
         )
+    }
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        // Fluent data page: each group is a section on the Canvas backdrop. Backup gives the
+        // brand Filled button to the one primary action (export everything) and keeps the
+        // export/import pickers as identical Standard buttons; the cache clear and the
+        // diagnostics export are navigation/action rows instead of full-width buttons.
+        LazyColumn(modifier = modifier, state = scrollState) {
+            item(key = "data-backup") {
+                AppSettingsSection(title = stringResource(R.string.settings_section_backup)) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AppButton(onClick = onExportAll, modifier = Modifier.fillMaxWidth()) {
+                            Text(text = stringResource(R.string.settings_export_all))
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AppOutlinedButton(
+                                onClick = { showExportKinds = true },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_export_pick),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            AppOutlinedButton(
+                                onClick = { showImportKinds = true },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_import_pick),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        AppOutlinedButton(
+                            onClick = onImport,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(text = stringResource(R.string.settings_import))
+                        }
+                        if (message != null) {
+                            Text(
+                                text = message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = LocalFluentRoles.current.textSecondary,
+                            )
+                        }
+                    }
+                }
+            }
+            item(key = "data-cache") {
+                AppSettingsSection(title = stringResource(R.string.settings_section_cache)) {
+                    val limitMb = clampVideoThumbnailCacheLimitMb(videoThumbnailCacheLimitMb)
+                    val choices = remember(limitMb) {
+                        (VIDEO_THUMBNAIL_CACHE_LIMIT_CHOICES + limitMb).distinct().sorted()
+                    }
+                    SettingsListItem(
+                        title = stringResource(R.string.settings_video_thumb_cache_limit),
+                        entries = choices.map { thumbnailCacheLimitLabel(it) },
+                        values = choices.map { it.toString() },
+                        selectedValue = limitMb.toString(),
+                        onSelected = { value ->
+                            value.toIntOrNull()?.let(onVideoThumbnailCacheLimitMb)
+                        },
+                        summary = stringResource(
+                            R.string.settings_video_thumb_cache_limit_desc,
+                            thumbnailCacheLimitLabel(limitMb),
+                        ),
+                        showNavigationChevron = true,
+                    )
+                    SettingsDivider()
+                    SettingsMenuItem(
+                        title = stringResource(R.string.settings_clear_thumbs),
+                        danger = true,
+                        onClick = onClearThumbs,
+                    )
+                    if (cacheMessage != null) {
+                        SettingsDivider()
+                        Text(
+                            text = cacheMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LocalFluentRoles.current.textSecondary,
+                            modifier = Modifier.padding(
+                                horizontal = 16.dp,
+                                vertical = FluentTokens.SettingsRowPaddingVertical,
+                            ),
+                        )
+                    }
+                }
+            }
+            item(key = "data-diagnostics") {
+                AppSettingsSection(title = stringResource(R.string.settings_section_diagnostics)) {
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_diagnostics_enabled),
+                        checked = diagnosticsEnabled,
+                        onCheckedChange = onDiagnosticsEnabled,
+                    )
+                    SettingsDivider()
+                    SettingsMenuItem(
+                        title = stringResource(R.string.settings_export_diagnostics),
+                        showChevron = true,
+                        onClick = onExportDiagnostics,
+                    )
+                }
+            }
+            item(key = "data-spacer") {
+                Spacer(modifier = Modifier.height(24.dp))
+                NavigationBarsSpacer()
+            }
+        }
+        return
     }
     LazyColumn(modifier = modifier, state = scrollState) {
         item(key = "data-backup") {
@@ -1120,6 +1509,32 @@ private fun TransferCategoryDialog(
     onPick: (TransferPickCategory) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        // Fluent action list: one 52dp chevron row per category instead of five centred
+        // text buttons stacked in the dialog body.
+        AppAlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(text = title) },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    TransferPickCategory.entries.forEach { category ->
+                        FluentDialogListRow(
+                            label = transferCategoryLabel(category),
+                            showChevron = true,
+                            onClick = { onPick(category) },
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                AppDialogButton(onClick = onDismiss) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            },
+        )
+        return
+    }
     AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = title) },
@@ -1175,6 +1590,7 @@ private fun RestorePreviewDialog(
                     .verticalScroll(rememberScrollState()),
             ) {
                 Text(text = stringResource(R.string.settings_restore_body))
+                if (fluent) Spacer(modifier = Modifier.height(8.dp))
                 rows.forEachIndexed { index, kind ->
                     val readable = kind !in preview.unreadable
                     val checked = kind in selected && readable
@@ -1218,19 +1634,20 @@ private fun RestorePreviewDialog(
                             )
                         }
                     } else if (fluent) {
-                        // Fluent checklist row: label/summary left, 40dp checkbox slot right;
-                        // hairline dividers separate the two-line rows.
+                        // Fluent checklist row: Body1 label over Caption1 summary on the left,
+                        // 40dp checkbox slot on the right, 12dp vertical air and steady dividers.
+                        val roles = LocalFluentRoles.current
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = FluentTokens.SettingsRowMinHeight)
+                                .heightIn(min = FluentTokens.SettingsRowDualMinHeight)
                                 .toggleable(
                                     value = checked,
                                     enabled = readable,
                                     role = Role.Checkbox,
                                     onValueChange = { toggle() },
                                 )
-                                .padding(vertical = 4.dp),
+                                .padding(vertical = FluentTokens.SettingsRowPaddingVertical),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
@@ -1240,20 +1657,16 @@ private fun RestorePreviewDialog(
                                     color = if (readable) {
                                         MaterialTheme.colorScheme.onSurface
                                     } else {
-                                        MaterialTheme.colorScheme.onSurface.copy(
-                                            alpha = FluentTokens.DisabledEmphasis,
-                                        )
+                                        roles.textDisabled
                                     },
                                 )
                                 Text(
                                     text = transferKindSummary(kind, preview),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (readable) {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                        roles.textSecondary
                                     } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                            alpha = FluentTokens.DisabledEmphasis,
-                                        )
+                                        roles.textDisabled
                                     },
                                 )
                             }

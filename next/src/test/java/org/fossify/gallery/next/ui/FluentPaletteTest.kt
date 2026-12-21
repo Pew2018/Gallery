@@ -116,9 +116,33 @@ class FluentPaletteTest {
                 check("onChip/chip", r.onChip, r.chip)
                 check("progressColor/bottomBar", r.progressColor, r.bottomBar)
 
-                assertEquals(where, r.statusBar, r.topBar)
-                assertEquals(where, r.settingsTopBar, r.topBar)
-                assertEquals(where, r.settingsStatusBar, r.topBar)
+                assertEquals(where, r.topBar, r.statusBar)
+                // Settings sit on the Canvas backdrop (one step below the cards).
+                // Settings sit on the Canvas backdrop (one step below the white/dark cards),
+                // while the regular top bar and bottom bar stay on Background1.
+                assertTrue(
+                    "$where settingsPage=${hex(r.settingsPage)} card=${hex(r.card)} statusBar=${hex(r.settingsStatusBar)}",
+                    r.settingsPage.toArgb() == r.settingsStatusBar.toArgb() &&
+                        r.settingsPage.toArgb() != r.card.toArgb(),
+                )
+                assertEquals(
+                    where,
+                    r.settingsPage.toArgb(),
+                    palette.aliasTokens.neutralBackgroundColor[
+                        FluentAliasTokens.NeutralBackgroundColorTokens.CanvasBackground
+                    ].let { if (light) it.light else it.dark }.toArgb(),
+                )
+                assertTrue(where + " ", r.settingsPage.toArgb() != r.card.toArgb())
+                assertEquals(
+                    where,
+                    palette.aliasTokens.neutralStrokeColor[
+                        FluentAliasTokens.NeutralStrokeColorTokens.Stroke2
+                    ].let { if (light) it.light else it.dark }.toArgb(),
+                    r.cardStroke.toArgb(),
+                )
+                check("textSecondary/card", r.textSecondary, r.card, min = 3.0)
+                check("textDisabled/settingsPage", r.textDisabled, r.settingsPage, min = 1.5)
+                check("dangerText/card", r.dangerText, r.card)
                 assertEquals(where, s.background, r.topBar)
                 assertEquals(where, s.surface, r.viewerStage)
                 assertEquals(where, s.surfaceContainerLow, r.card)

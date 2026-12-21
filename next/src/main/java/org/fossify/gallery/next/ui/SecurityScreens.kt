@@ -3,6 +3,7 @@ package org.fossify.gallery.next.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -26,11 +27,14 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import org.fossify.gallery.next.ui.settings.AppSettingsCard
+import org.fossify.gallery.next.ui.settings.AppSettingsSection
+import org.fossify.gallery.next.ui.settings.LocalThemeStyle
 import org.fossify.gallery.next.ui.settings.NavigationBarsSpacer
 import org.fossify.gallery.next.ui.settings.PreferenceGroupHeader
 import org.fossify.gallery.next.ui.settings.SettingsDivider
 import org.fossify.gallery.next.ui.settings.SettingsMenuItem
 import org.fossify.gallery.next.ui.settings.SettingsSwitchItem
+import org.fossify.gallery.next.ui.settings.ThemeStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -41,10 +45,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.KeyboardOptions
@@ -111,7 +117,11 @@ internal fun SecuritySettingsContent(
                 ) {
                     Text(
                         text = stringResource(R.string.security_clear_credential),
-                        color = MaterialTheme.colorScheme.error,
+                        color = if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+                            LocalFluentRoles.current.dangerText
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
                     )
                 }
             },
@@ -147,6 +157,124 @@ internal fun SecuritySettingsContent(
     }
     val scrollState = rememberLazyListState()
     val hasCredential = credential.isEngaged
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        // Fluent security page: section titles outside the cards on the Canvas backdrop,
+        // steady hairlines, 68dp path rows with neutral remove actions and a danger action
+        // for clearing the credential.
+        val roles = LocalFluentRoles.current
+        LazyColumn(modifier = modifier, state = scrollState) {
+            item(key = "security-credential") {
+                AppSettingsSection(title = stringResource(R.string.security_credential_section)) {
+                    if (!hasCredential) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            AppButton(
+                                onClick = { editing = true },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(text = stringResource(R.string.security_set_credential))
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            Text(
+                                text = methodSummary(credential),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        SettingsDivider()
+                        SettingsMenuItem(
+                            title = stringResource(R.string.security_change_credential),
+                            onClick = { editing = true },
+                        )
+                        SettingsDivider()
+                        SettingsMenuItem(
+                            title = stringResource(R.string.security_clear_credential),
+                            danger = true,
+                            onClick = { confirmClear = true },
+                        )
+                    }
+                }
+            }
+            item(key = "security-switches") {
+                AppSettingsSection(title = stringResource(R.string.security_switches_section)) {
+                    LockKind.entries.forEachIndexed { index, kind ->
+                        if (index > 0) SettingsDivider()
+                        SettingsSwitchItem(
+                            title = lockKindLabel(kind),
+                            summary = kindHint(kind),
+                            checked = locks.lockOf(kind).isEngaged,
+                            enabled = hasCredential,
+                            onCheckedChange = { on -> onSetEnabled(kind, on) },
+                        )
+                    }
+                    val hidden = locks.lockOf(LockKind.Hidden)
+                    if (hidden.isEngaged && LockKind.Hidden in unlockedKinds) {
+                        SettingsDivider()
+                        Text(
+                            text = stringResource(R.string.security_hidden_shown),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = roles.textSecondary,
+                            modifier = Modifier.padding(
+                                horizontal = 16.dp,
+                                vertical = FluentTokens.SettingsRowPaddingVertical,
+                            ),
+                        )
+                    }
+                }
+            }
+            item(key = "security-hidden") {
+                AppSettingsSection(title = stringResource(R.string.security_hidden_folders_title)) {
+                    HiddenFoldersSection(
+                        locked = locks.lockOf(LockKind.Hidden).isEngaged &&
+                            LockKind.Hidden !in unlockedKinds,
+                        paths = hiddenFolders,
+                        onUnlock = { onRequestUnlock(LockKind.Hidden) },
+                        onUnhide = onUnhide,
+                    )
+                }
+            }
+            item(key = "security-excluded") {
+                AppSettingsSection(title = stringResource(R.string.security_excluded_title)) {
+                    ExcludedSection(
+                        locked = locks.lockOf(LockKind.ExcludedVisible).isEngaged &&
+                            LockKind.ExcludedVisible !in unlockedKinds,
+                        prefixes = excludedPrefixes,
+                        onUnlock = { onRequestUnlock(LockKind.ExcludedVisible) },
+                        onUnexclude = onUnexclude,
+                    )
+                }
+            }
+            item(key = "security-permissions") {
+                // The system-permissions shortcut is a standalone card without a section title.
+                FluentCard(modifier = Modifier.padding(top = 20.dp)) {
+                    SettingsMenuItem(
+                        title = stringResource(R.string.settings_entry_permissions),
+                        icon = Icons.Filled.Settings,
+                        showChevron = true,
+                        onClick = onOpenSystemSettings,
+                    )
+                }
+                if (settingsUnavailable) {
+                    Text(
+                        text = stringResource(R.string.access_app_settings_unavailable),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = roles.textSecondary,
+                        modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+                    )
+                }
+            }
+            item(key = "security-spacer") {
+                Spacer(modifier = Modifier.height(24.dp))
+                NavigationBarsSpacer()
+            }
+        }
+        return
+    }
     LazyColumn(modifier = modifier, state = scrollState) {
         item(key = "security-credential") {
             AppSettingsCard {
@@ -301,6 +429,65 @@ private fun SecurityPathListSection(
     onUnlock: () -> Unit,
     onAction: (String) -> Unit,
 ) {
+    if (LocalThemeStyle.current == ThemeStyle.Fluent) {
+        // Fluent: the section title is already outside the card, so the card body starts
+        // directly with the note (or the locked explanation) and 68dp path rows separated
+        // by steady hairlines with neutral remove actions.
+        val roles = LocalFluentRoles.current
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = if (locked) lockedText else note,
+                style = MaterialTheme.typography.bodySmall,
+                color = roles.textSecondary,
+                modifier = Modifier.padding(
+                    horizontal = 16.dp,
+                    vertical = FluentTokens.SettingsRowPaddingVertical,
+                ),
+            )
+            SettingsDivider()
+            if (locked) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    AppButton(onClick = onUnlock, modifier = Modifier.fillMaxWidth()) {
+                        Text(text = unlockLabel)
+                    }
+                }
+            } else if (paths.isEmpty()) {
+                Text(
+                    text = emptyText,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = roles.textSecondary,
+                    modifier = Modifier.padding(
+                        horizontal = 16.dp,
+                        vertical = FluentTokens.SettingsRowPaddingVertical,
+                    ),
+                )
+            } else {
+                paths.forEachIndexed { index, path ->
+                    if (index > 0) SettingsDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = FluentTokens.SettingsRowMinHeight)
+                            .padding(start = 16.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = path,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        AppTextButton(onClick = { onAction(path) }) {
+                            Text(text = actionLabel)
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text(
             text = title,
@@ -388,15 +575,27 @@ private fun CredentialSetup(
         if (onSave(config)) onCancel()
     }
 
+    val fluent = LocalThemeStyle.current == ThemeStyle.Fluent
     Column(
         modifier = modifier
             .then(if (patternStage) Modifier else Modifier.verticalScroll(scroll))
-            .padding(horizontal = 24.dp, vertical = 16.dp),
+            .padding(
+                start = if (fluent) 16.dp else 24.dp,
+                end = if (fluent) 16.dp else 24.dp,
+                top = 16.dp,
+                bottom = 16.dp,
+            ),
     ) {
         if (existing.isEngaged) {
             Text(
                 text = stringResource(R.string.security_current, methodSummary(existing)),
-                style = MaterialTheme.typography.bodyMedium,
+                style = if (fluent) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+                color = if (fluent) {
+                    LocalFluentRoles.current.textSecondary
+                } else {
+                    Color.Unspecified
+                },
+                modifier = if (fluent) Modifier.padding(horizontal = 4.dp) else Modifier,
             )
             Spacer(modifier = Modifier.height(12.dp))
         }
@@ -410,6 +609,68 @@ private fun CredentialSetup(
         }
         when (stage) {
             EditorStage.Choose -> {
+                if (fluent) {
+                    // Fluent: the method choices are one FluentCard of 56dp radio rows and the
+                    // backup choices a second card, echoing the settings pages above.
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        FluentCard {
+                            choices.forEachIndexed { index, option ->
+                                if (index > 0) SettingsDivider()
+                                FluentRadioRow(
+                                    label = methodOptionLabel(option),
+                                    selected = method == option,
+                                    onClick = { method = option },
+                                )
+                            }
+                        }
+                        if (method == LockMethod.Biometric) {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Text(
+                                text = stringResource(R.string.security_backup_title),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+                            )
+                            FluentCard {
+                                listOf(
+                                    BackupMethod.Pin to R.string.security_backup_pin,
+                                    BackupMethod.Pattern to R.string.security_backup_pattern,
+                                ).forEachIndexed { index, (option, labelRes) ->
+                                    if (index > 0) SettingsDivider()
+                                    FluentRadioRow(
+                                        label = stringResource(labelRes),
+                                        selected = backup == option,
+                                        onClick = { backup = option },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AppOutlinedButton(
+                            onClick = onCancel,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(text = stringResource(R.string.security_cancel))
+                        }
+                        AppButton(
+                            onClick = {
+                                error = null
+                                firstPin = null
+                                firstPattern = null
+                                reset += 1
+                                stage = EditorStage.Enter
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(text = stringResource(R.string.security_continue))
+                        }
+                    }
+                } else {
                 choices.forEach { option ->
                     Row(
                         modifier = Modifier
@@ -476,6 +737,7 @@ private fun CredentialSetup(
                 }
                 AppTextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
                     Text(text = stringResource(R.string.security_cancel))
+                }
                 }
             }
             EditorStage.Enter, EditorStage.Confirm -> {

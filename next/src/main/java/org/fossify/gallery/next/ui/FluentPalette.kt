@@ -45,8 +45,16 @@ internal data class FluentRoles(
     val onTopBar: Color,
     val onTopBarSecondary: Color,
     val statusBar: Color,
+    /** Settings page backdrop: CanvasBackground, one step below the white/raised cards. */
+    val settingsPage: Color,
     val settingsTopBar: Color,
     val settingsStatusBar: Color,
+    /** Secondary ink for descriptions, navigation chevrons and list summaries. */
+    val textSecondary: Color,
+    /** Disabled ink from Fluent's ForegroundDisable1 token (never an alpha wash). */
+    val textDisabled: Color,
+    /** Destructive ink from Fluent's DangerForeground1 token. */
+    val dangerText: Color,
     val bottomBar: Color,
     val onBottomBar: Color,
     val onBottomBarSelected: Color,
@@ -55,7 +63,7 @@ internal data class FluentRoles(
     /** 40% black scrim (Fluent background overlay). */
     val scrim: Color,
     val card: Color,
-    /** Fluent Stroke1 hairline for card and tile outlines. */
+    /** Fluent Stroke2 hairline for card and tile outlines on the Canvas page backdrop. */
     val cardStroke: Color,
     val divider: Color,
     val accentFill: Color,
@@ -180,10 +188,10 @@ internal fun buildFluentThemePalette(
 
     val foreground1 = neutralForeground[NeutralForegroundColorTokens.Foreground1].pick()
     val foreground2 = neutralForeground[NeutralForegroundColorTokens.Foreground2].pick()
+    val foregroundDisabled = neutralForeground[NeutralForegroundColorTokens.ForegroundDisable1].pick()
     val foregroundOnColor = neutralForeground[NeutralForegroundColorTokens.ForegroundOnColor].pick()
 
     val strokeAccessible = neutralStroke[NeutralStrokeColorTokens.StrokeAccessible].pick()
-    val stroke1 = neutralStroke[NeutralStrokeColorTokens.Stroke1].pick()
     val stroke2 = neutralStroke[NeutralStrokeColorTokens.Stroke2].pick()
 
     val brandFill = brandBackground[BrandBackgroundColorTokens.BrandBackground1].pick()
@@ -199,8 +207,14 @@ internal fun buildFluentThemePalette(
         onTopBar = foreground1,
         onTopBarSecondary = foreground2,
         statusBar = background1,
-        settingsTopBar = background1,
-        settingsStatusBar = background1,
+        // Settings sits on the Canvas backdrop (light #F5F5F5 / dark #141414) so the
+        // Background2 cards read as white/raised surfaces without relying on heavy borders.
+        settingsPage = canvasBackground,
+        settingsTopBar = canvasBackground,
+        settingsStatusBar = canvasBackground,
+        textSecondary = foreground2,
+        textDisabled = foregroundDisabled,
+        dangerText = dangerInk,
         bottomBar = background1,
         onBottomBar = foreground1,
         onBottomBarSelected = brandInk,
@@ -208,7 +222,7 @@ internal fun buildFluentThemePalette(
         sheet = background2,
         scrim = Color(FluentScrimArgb),
         card = background2,
-        cardStroke = stroke1,
+        cardStroke = stroke2,
         divider = stroke2,
         accentFill = brandFill,
         onAccentFill = foregroundOnColor,

@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.microsoft.fluentui.theme.FluentTheme
 import com.microsoft.fluentui.theme.ThemeMode
@@ -57,8 +58,21 @@ internal object FluentTokens {
     /** Checkbox/radio visual size and the 40dp row slot that centers them. */
     val ChoiceSize = 20.dp
     val ChoiceSlot = 40.dp
-    /** Minimum settings row height with a trailing switch/checkbox. */
+    /** Minimum settings row height: single-line rows and two-line rows with a description. */
     val SettingsRowMinHeight = 56.dp
+    val SettingsRowDualMinHeight = 68.dp
+    /** Settings row inner padding (16/12) and card outer rhythm. */
+    val SettingsRowPaddingVertical = 12.dp
+    val SettingsCardMarginVertical = 8.dp
+    /** Section header (outside the card on Fluent) breathing room. */
+    val SectionTopSpacing = 20.dp
+    val SectionHeaderBottom = 8.dp
+    /** Settings radio row and dialog option minimum heights. */
+    val RadioRowMinHeight = 56.dp
+    val DialogOptionMinHeight = 52.dp
+    /** Height of a settings row: two-line rows get more vertical air than single-line rows. */
+    fun settingsRowMinHeight(hasDescription: Boolean): Dp =
+        if (hasDescription) SettingsRowDualMinHeight else SettingsRowMinHeight
     /** Fluent menu glyph and check sizes. */
     val MenuIconSize = 20.dp
     /** Fluent dialog metrics (DialogTokens CornerRadius120 = 8dp, padding 24dp). */
