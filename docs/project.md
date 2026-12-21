@@ -109,4 +109,4 @@ JDK 17。Android SDK 需要 `platforms;android-37.1`。`compileSdk` 是 37.1，`
 ./gradlew :next:assembleRelease -PABI_SPLITS=true -PABI_TARGET=arm64-v8a --stacktrace
 ```
 
-签名用根目录 `keystore.properties`，或环境变量 `SIGNING_STORE_FILE`、`SIGNING_KEY_ALIAS`、`SIGNING_KEY_PASSWORD`、`SIGNING_STORE_PASSWORD`。CI 在 `.github/workflows/rewrite.yml`，推送或提交 PR 到 `main`（工作流里也保留旧的 `rewrite/material3` 触发）时跑上面两条。
+签名用根目录 `keystore.properties`，或环境变量 `SIGNING_STORE_FILE`、`SIGNING_KEY_ALIAS`、`SIGNING_KEY_PASSWORD`、`SIGNING_STORE_PASSWORD`。CI 在 `.github/workflows/rewrite.yml`，推送或提交 PR 到 `rewrite/material3` 或 `main` 时跑上面两条。
