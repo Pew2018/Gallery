@@ -600,7 +600,6 @@
     <string name="selection_group_edit">Edit</string>
     <string name="selection_group_info">Info</string>
     <string name="selection_group_danger">Danger zone</string>
-    <string name="selection_hidden_by_kind">Videos selected: %1$d photo-only actions hidden</string>
     <string name="selection_exited_hint">Selection cleared (%1$d)</string>
     <string name="selection_undo">Undo</string>
     <string name="picker_title_copy">Copy to</string>

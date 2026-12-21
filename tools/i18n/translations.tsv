@@ -578,7 +578,6 @@ selection_group_transfer	选择	转移	Transfer	移動與分享	Truyền	Пер�
 selection_group_edit	选择	编辑	Edit	編輯	Chỉnh sửa	Изменить	ویرایش	تعديل	Redaktə	সম্পাদনা	ویرایش
 selection_group_info	选择	信息	Info	資訊	Thông tin	Сведения	اطلاعات	معلومات	Məlumat	তথ্য	اطلاعات
 selection_group_danger	选择	危险操作	Danger zone	危險操作	Vùng nguy hiểm	Опасные действия	اقدام‌های خطرناک	عمليات خطرة	Təhlükəli əməliyyatlar	বিপজ্জনক	کارهای خطرناک
-selection_hidden_by_kind	选择	含视频，已隐藏 %1$d 个仅图片可用的操作	Videos selected: %1$d photo-only actions hidden	含影片，已隱藏 %1$d 個僅相片可用的操作	Có video, đã ẩn %1$d thao tác chỉ dành cho ảnh	Среди выбранного есть видео: скрыто %1$d действий только для фото	ویدیو انتخاب شده؛ %1$d اقدام مخصوص عکس پنهان شد	تحديد فيديو: أُخفي %1$d إجراء خاص بالصور	Video seçildi; %1$d foto əməliyyatı gizlədildi	ভিডিও নির্বাচিত: %1$dটি শুধু-ছবি অপশন লুকানো	ویدیو انتخاب بوی؛ %1$d کار فقط-عکس پنهان بوی
 selection_exited_hint	选择	已退出选择（%1$d 项）	Selection cleared (%1$d)	已退出選取（%1$d 項）	Đã bỏ chọn (%1$d)	Выбор снят (%1$d)	انتخاب لغو شد (%1$d)	أُلغي التحديد (%1$d)	Seçim ləğv edildi (%1$d)	নির্বাচন বাতিল (%1$d)	انتخاب لغو بوی (%1$d)
 selection_undo	选择	撤销	Undo	復原	Hoàn tác	Отменить	واگرد	تراجع	Geri al	ফিরিয়ে নিন	واگرد
 picker_title_copy	选择器	复制到	Copy to	複製到	Sao chép đến	Копировать в	رونوشت به	نسخ إلى	Kopyala	এখানে কপি	رونوشت به

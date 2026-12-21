@@ -17,11 +17,10 @@ class SelectionActionsTest {
         assertTrue(actions.edit.contains(ContentShortcutAction.Rename))
         assertTrue(actions.edit.contains(ContentShortcutAction.Rotate))
         assertTrue(actions.info.contains(ContentShortcutAction.SetAs))
-        assertEquals(0, actions.hiddenByVideo)
     }
 
     @Test
-    fun videoInSelectionHidesPhotoOnlyEditsAndSaysSo() {
+    fun videoInSelectionHidesPhotoOnlyEdits() {
         val actions = mediaSelectionActions(SelectionActionContext(images = 2, videos = 1, folders = 0, isRecycleBin = false))
         assertFalse(actions.edit.contains(ContentShortcutAction.Rotate))
         assertFalse(actions.edit.contains(ContentShortcutAction.Resize))
@@ -29,7 +28,6 @@ class SelectionActionsTest {
         // Transfer actions survive: a mixed selection still copies and shares.
         assertTrue(actions.transfer.contains(ContentShortcutAction.Copy))
         assertTrue(actions.transfer.contains(ContentShortcutAction.Share))
-        assertEquals(3, actions.hiddenByVideo)
     }
 
     @Test
@@ -102,7 +100,6 @@ class SelectionActionsTest {
         assertFalse(actions.edit.contains(ContentShortcutAction.Rotate))
         assertFalse(actions.edit.contains(ContentShortcutAction.Resize))
         assertTrue(actions.edit.contains(ContentShortcutAction.FixTakenAt))
-        assertEquals(0, actions.hiddenByVideo)
     }
 
     @Test

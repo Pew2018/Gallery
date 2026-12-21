@@ -614,7 +614,6 @@
     <string name="selection_group_edit">Изменить</string>
     <string name="selection_group_info">Сведения</string>
     <string name="selection_group_danger">Опасные действия</string>
-    <string name="selection_hidden_by_kind">Среди выбранного есть видео: скрыто %1$d действий только для фото</string>
     <string name="selection_exited_hint">Выбор снят (%1$d)</string>
     <string name="selection_undo">Отменить</string>
     <string name="picker_title_copy">Копировать в</string>

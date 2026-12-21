@@ -593,7 +593,6 @@
     <string name="selection_group_edit">編輯</string>
     <string name="selection_group_info">資訊</string>
     <string name="selection_group_danger">危險操作</string>
-    <string name="selection_hidden_by_kind">含影片，已隱藏 %1$d 個僅相片可用的操作</string>
     <string name="selection_exited_hint">已退出選取（%1$d 項）</string>
     <string name="selection_undo">復原</string>
     <string name="picker_title_copy">複製到</string>

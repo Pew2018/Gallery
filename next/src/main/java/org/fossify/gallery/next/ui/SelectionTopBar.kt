@@ -357,7 +357,6 @@ fun selectionMenuSections(
     labels: Map<ContentShortcutAction, String>,
     titles: List<String>,
     isRecycleBin: Boolean = false,
-    note: String? = null,
     onAction: (ContentShortcutAction) -> Unit,
 ): List<SelectionMenuSection> {
     val icons = selectionActionIconLookup()
@@ -386,13 +385,7 @@ fun selectionMenuSections(
         // that reads as "this page", not a named category.
         add(SelectionMenuSection(titles[0], rowsOf(actions.select)))
         add(SelectionMenuSection(titles[1], rowsOf(actions.transfer)))
-        val editRows = rowsOf(actions.edit).toMutableList()
-        if (note != null) {
-            // Why the photo actions are missing, said in the cluster where they would have
-            // been. The bottom sheet used to carry this line under all seventeen rows.
-            editRows += SelectionMenuRow(label = note, icon = null, enabled = false, onClick = {})
-        }
-        add(SelectionMenuSection(titles[2], editRows))
+        add(SelectionMenuSection(titles[2], rowsOf(actions.edit)))
         add(SelectionMenuSection(titles[3], rowsOf(actions.info)))
         // The bar already owns delete. Repeating it at the bottom of the menu put the
         // most destructive row where a thumb coasting to a stop lands. The recycle bin

@@ -593,7 +593,6 @@
     <string name="selection_group_edit">Redaktə</string>
     <string name="selection_group_info">Məlumat</string>
     <string name="selection_group_danger">Təhlükəli əməliyyatlar</string>
-    <string name="selection_hidden_by_kind">Video seçildi; %1$d foto əməliyyatı gizlədildi</string>
     <string name="selection_exited_hint">Seçim ləğv edildi (%1$d)</string>
     <string name="selection_undo">Geri al</string>
     <string name="picker_title_copy">Kopyala</string>

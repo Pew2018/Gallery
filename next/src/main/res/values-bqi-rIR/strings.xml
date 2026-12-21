@@ -593,7 +593,6 @@
     <string name="selection_group_edit">ویرایش</string>
     <string name="selection_group_info">اطلاعات</string>
     <string name="selection_group_danger">کارهای خطرناک</string>
-    <string name="selection_hidden_by_kind">ویدیو انتخاب بوی؛ %1$d کار فقط-عکس پنهان بوی</string>
     <string name="selection_exited_hint">انتخاب لغو بوی (%1$d)</string>
     <string name="selection_undo">واگرد</string>
     <string name="picker_title_copy">رونوشت به</string>

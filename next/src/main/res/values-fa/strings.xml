@@ -593,7 +593,6 @@
     <string name="selection_group_edit">ویرایش</string>
     <string name="selection_group_info">اطلاعات</string>
     <string name="selection_group_danger">اقدام‌های خطرناک</string>
-    <string name="selection_hidden_by_kind">ویدیو انتخاب شده؛ %1$d اقدام مخصوص عکس پنهان شد</string>
     <string name="selection_exited_hint">انتخاب لغو شد (%1$d)</string>
     <string name="selection_undo">واگرد</string>
     <string name="picker_title_copy">رونوشت به</string>

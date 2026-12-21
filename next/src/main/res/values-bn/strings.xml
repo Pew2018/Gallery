@@ -593,7 +593,6 @@
     <string name="selection_group_edit">সম্পাদনা</string>
     <string name="selection_group_info">তথ্য</string>
     <string name="selection_group_danger">বিপজ্জনক</string>
-    <string name="selection_hidden_by_kind">ভিডিও নির্বাচিত: %1$dটি শুধু-ছবি অপশন লুকানো</string>
     <string name="selection_exited_hint">নির্বাচন বাতিল (%1$d)</string>
     <string name="selection_undo">ফিরিয়ে নিন</string>
     <string name="picker_title_copy">এখানে কপি</string>

@@ -737,11 +737,6 @@ fun ContentGridScreen(
                         ),
                         titles = selectionGroupTitles(),
                         isRecycleBin = isRecycleBin,
-                        note = if (actions.hiddenByVideo > 0) {
-                            stringResource(R.string.selection_hidden_by_kind, actions.hiddenByVideo)
-                        } else {
-                            null
-                        },
                         onAction = { action ->
                             // Close the menu first and keep the selection bar as its anchor until
                             // the popup window is gone. Clearing selection in this click frame

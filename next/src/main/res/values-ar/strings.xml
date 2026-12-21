@@ -628,7 +628,6 @@
     <string name="selection_group_edit">تعديل</string>
     <string name="selection_group_info">معلومات</string>
     <string name="selection_group_danger">عمليات خطرة</string>
-    <string name="selection_hidden_by_kind">تحديد فيديو: أُخفي %1$d إجراء خاص بالصور</string>
     <string name="selection_exited_hint">أُلغي التحديد (%1$d)</string>
     <string name="selection_undo">تراجع</string>
     <string name="picker_title_copy">نسخ إلى</string>

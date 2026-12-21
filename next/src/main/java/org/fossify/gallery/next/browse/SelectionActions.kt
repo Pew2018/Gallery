@@ -32,17 +32,14 @@ data class SelectionActions(
     val edit: List<ContentShortcutAction> = emptyList(),
     val info: List<ContentShortcutAction> = emptyList(),
     val danger: List<ContentShortcutAction> = emptyList(),
-    /** How many photo-only actions the presence of a video hid. */
-    val hiddenByVideo: Int = 0,
     val canSelectAll: Boolean = false,
 )
 
 /**
  * Actions for media selections.
  *
- * Photo-only actions disappear (not grey out) when a video is selected, and the sheet says how
- * many were hidden; rename and the single-item entries need exactly one item. The recycle bin
- * only offers restore and delete.
+ * Photo-only actions disappear (not grey out) when a video is selected; rename and the
+ * single-item entries need exactly one item. The recycle bin only offers restore and delete.
  */
 fun mediaSelectionActions(ctx: SelectionActionContext): SelectionActions {
     if (ctx.isRecycleBin) {
@@ -57,7 +54,6 @@ fun mediaSelectionActions(ctx: SelectionActionContext): SelectionActions {
         return SelectionActions()
     }
     val single = ctx.mediaCount == 1
-    val hidden = if (ctx.hasVideo) 3 else 0
 
     val transfer = buildList {
         // Transfer actions move the whole selection; a mixed selection is fine because the
@@ -93,7 +89,6 @@ fun mediaSelectionActions(ctx: SelectionActionContext): SelectionActions {
         edit = edit,
         info = info,
         danger = listOf(ContentShortcutAction.Delete),
-        hiddenByVideo = hidden,
         canSelectAll = true,
     )
 }

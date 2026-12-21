@@ -593,7 +593,6 @@
     <string name="selection_group_edit">Chỉnh sửa</string>
     <string name="selection_group_info">Thông tin</string>
     <string name="selection_group_danger">Vùng nguy hiểm</string>
-    <string name="selection_hidden_by_kind">Có video, đã ẩn %1$d thao tác chỉ dành cho ảnh</string>
     <string name="selection_exited_hint">Đã bỏ chọn (%1$d)</string>
     <string name="selection_undo">Hoàn tác</string>
     <string name="picker_title_copy">Sao chép đến</string>
