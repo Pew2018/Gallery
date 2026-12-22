@@ -58,7 +58,7 @@ python3 tools/i18n/build.py
 ```
 
 - 新 key 用小写蛇形名，10 个语言列都要填。`build.py` 会拒绝缺列。
-- 数量文案用 `<plurals>`，调用 `pluralStringResource`。现有的是 `folders_count`、`album_prop_count`、`photo_source_count`、`action_delete_confirm_message`、`action_delete_permanent_message`、`action_delete_permanent_warning`、`security_unlock_locked`。新增时在 `build.py` 的 `PLURAL_FORMS` 里加上。
+- 数量文案用 `<plurals>`，调用 `pluralStringResource`。现有的是 `album_media_count`、`album_prop_count`、`photo_source_count`、`action_delete_confirm_message`、`action_delete_permanent_message`、`action_delete_permanent_warning`、`security_unlock_locked`。新增时在 `build.py` 的 `PLURAL_FORMS` 里加上。
 - 占位符只用带序号的形式（`%1$s`、`%1$d`），各语言数量和顺序与中文一致。TSV 里写原文，不写 XML 转义，不写 HTML。
 - 默认 `values/` 是简体中文。不要再建 `values-zh-rCN`。
 - 每个 Activity 在 `attachBaseContext` 里调用 `wrapAppLanguage`。漏了，那一页会停在系统语言。

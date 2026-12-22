@@ -1025,7 +1025,7 @@ private fun SearchAlbumRow(
             )
             Text(
                 text = album.path + " · " +
-                    pluralStringResource(R.plurals.folders_count, album.count, album.count),
+                    pluralStringResource(R.plurals.album_media_count, album.count, album.count),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

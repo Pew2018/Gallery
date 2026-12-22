@@ -548,8 +548,8 @@
     <string name="error_not_ready">Đang chuẩn bị</string>
     <string name="error_file_op_failed">Thao tác tệp không thực hiện được</string>
     <string name="diagnostics_no_logs">Không có tệp nhật ký</string>
-    <plurals name="folders_count">
-        <item quantity="other">%1$d album</item>
+    <plurals name="album_media_count">
+        <item quantity="other">%1$d mục</item>
     </plurals>
     <string name="library_load_slow">Đang đọc thư viện của bạn</string>
     <string name="library_load_slow_hint">Thư viện lớn cần lâu hơn ở lần quét đầu. Hãy đợi thêm hoặc thử quét lại.</string>

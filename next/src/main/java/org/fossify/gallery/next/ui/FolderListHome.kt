@@ -857,7 +857,7 @@ internal fun AlbumListRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = pluralStringResource(R.plurals.folders_count, album.count, album.count),
+                text = pluralStringResource(R.plurals.album_media_count, album.count, album.count),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -906,7 +906,7 @@ internal fun AlbumGridCell(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = pluralStringResource(R.plurals.folders_count, album.count, album.count),
+            text = pluralStringResource(R.plurals.album_media_count, album.count, album.count),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

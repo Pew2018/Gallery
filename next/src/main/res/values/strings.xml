@@ -548,8 +548,8 @@
     <string name="error_not_ready">还在准备中</string>
     <string name="error_file_op_failed">无法执行文件操作</string>
     <string name="diagnostics_no_logs">没有日志文件</string>
-    <plurals name="folders_count">
-        <item quantity="other">%1$d 个相册</item>
+    <plurals name="album_media_count">
+        <item quantity="other">%1$d 项</item>
     </plurals>
     <string name="library_load_slow">媒体库读取得有点慢</string>
     <string name="library_load_slow_hint">大型媒体库第一次扫描需要更久。可以再等一下，或点重试重新扫描。</string>

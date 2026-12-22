@@ -548,13 +548,13 @@
     <string name="error_not_ready">لا يزال يستعد</string>
     <string name="error_file_op_failed">تعذّر إجراء الملف</string>
     <string name="diagnostics_no_logs">لا ملفات سجل</string>
-    <plurals name="folders_count">
-        <item quantity="zero">لا ألبومات</item>
-        <item quantity="one">ألبوم واحد</item>
-        <item quantity="two">ألبومان</item>
-        <item quantity="few">%1$d ألبومات</item>
-        <item quantity="many">%1$d ألبومًا</item>
-        <item quantity="other">%1$d ألبوم</item>
+    <plurals name="album_media_count">
+        <item quantity="zero">لا عناصر</item>
+        <item quantity="one">عنصر واحد</item>
+        <item quantity="two">عنصران</item>
+        <item quantity="few">%1$d عناصر</item>
+        <item quantity="many">%1$d عنصرًا</item>
+        <item quantity="other">%1$d عنصرًا</item>
     </plurals>
     <string name="library_load_slow">لا تزال المكتبة قيد القراءة</string>
     <string name="library_load_slow_hint">تستغرق المكتبة الكبيرة وقتًا أطول في المرة الأولى. انتظر قليلًا أو أعد الفحص.</string>

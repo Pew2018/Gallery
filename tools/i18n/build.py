@@ -34,15 +34,15 @@ FOLDER = {
 # Quantity forms Android needs on top of "other". Languages whose noun does not
 # change after a numeral (zh, vi, fa, az, bn, bqi) only ship "other".
 PLURAL_FORMS = {
-    "folders_count": {
-        "en": {"one": "%1$d album"},
-        "ru": {"one": "%1$d альбом", "few": "%1$d альбома", "many": "%1$d альбомов"},
+    "album_media_count": {
+        "en": {"one": "%1$d item"},
+        "ru": {"one": "%1$d элемент", "few": "%1$d элемента", "many": "%1$d элементов"},
         "ar": {
-            "zero": "لا ألبومات",
-            "one": "ألبوم واحد",
-            "two": "ألبومان",
-            "few": "%1$d ألبومات",
-            "many": "%1$d ألبومًا",
+            "zero": "لا عناصر",
+            "one": "عنصر واحد",
+            "two": "عنصران",
+            "few": "%1$d عناصر",
+            "many": "%1$d عنصرًا",
         },
     },
     "selection_header_media": {

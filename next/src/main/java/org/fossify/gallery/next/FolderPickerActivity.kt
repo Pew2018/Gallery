@@ -518,7 +518,7 @@ private fun PickerRow(
             if (entry.isFolder) {
                 Text(
                     text = pluralStringResource(
-                        R.plurals.folders_count,
+                        R.plurals.album_media_count,
                         entry.childCount,
                         entry.childCount,
                     ),

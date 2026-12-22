@@ -548,8 +548,8 @@
     <string name="error_not_ready">এখনও প্রস্তুত হচ্ছে</string>
     <string name="error_file_op_failed">ফাইল কাজটি হয়নি</string>
     <string name="diagnostics_no_logs">কোনো লগ ফাইল নেই</string>
-    <plurals name="folders_count">
-        <item quantity="other">%1$dটি অ্যালবাম</item>
+    <plurals name="album_media_count">
+        <item quantity="other">%1$dটি আইটেম</item>
     </plurals>
     <string name="library_load_slow">লাইব্রেরি এখনও পড়া হচ্ছে</string>
     <string name="library_load_slow_hint">বড় লাইব্রেরি প্রথমবার বেশি সময় নেয়। একটু অপেক্ষা করুন বা আবার স্ক্যান করুন।</string>

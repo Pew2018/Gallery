@@ -548,8 +548,8 @@
     <string name="error_not_ready">هنوز آماده می‌شود</string>
     <string name="error_file_op_failed">عملیات فایل انجام نشد</string>
     <string name="diagnostics_no_logs">فایل لاگی نیه</string>
-    <plurals name="folders_count">
-        <item quantity="other">%1$d آلبوم</item>
+    <plurals name="album_media_count">
+        <item quantity="other">%1$d مورد</item>
     </plurals>
     <string name="library_load_slow">کتابخانه هنوز در حال خواندن است</string>
     <string name="library_load_slow_hint">کتابخانهٔ بزرگ بار اول بیشتر طول می‌کشد. کمی صبر کنید یا اسکن را دوباره اجرا کنید.</string>

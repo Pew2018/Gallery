@@ -548,9 +548,9 @@
     <string name="error_not_ready">Still getting ready</string>
     <string name="error_file_op_failed">That file action didn\'t work</string>
     <string name="diagnostics_no_logs">No log files</string>
-    <plurals name="folders_count">
-        <item quantity="one">%1$d album</item>
-        <item quantity="other">%1$d albums</item>
+    <plurals name="album_media_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
     </plurals>
     <string name="library_load_slow">Still reading your library</string>
     <string name="library_load_slow_hint">A large library takes longer the first time. Wait a moment, or retry the scan.</string>

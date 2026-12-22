@@ -548,8 +548,8 @@
     <string name="error_not_ready">هنو آماده بونه</string>
     <string name="error_file_op_failed">فایل کار انجام نبو</string>
     <string name="diagnostics_no_logs">فایل لاگی نیه</string>
-    <plurals name="folders_count">
-        <item quantity="other">%1$d آلبوم</item>
+    <plurals name="album_media_count">
+        <item quantity="other">%1$d مورد</item>
     </plurals>
     <string name="library_load_slow">کتابخونه هنو در حال خوندنه</string>
     <string name="library_load_slow_hint">کتابخونه‌ی گت اول بار بیشتر طول کشنه. کمی صبر کن یا اسکن رو دباره بزن.</string>

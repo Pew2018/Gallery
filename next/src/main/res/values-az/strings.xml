@@ -548,8 +548,8 @@
     <string name="error_not_ready">Hələ hazırlanır</string>
     <string name="error_file_op_failed">Fayl əməliyyatı alınmadı</string>
     <string name="diagnostics_no_logs">Jurnal faylı yoxdur</string>
-    <plurals name="folders_count">
-        <item quantity="other">%1$d albom</item>
+    <plurals name="album_media_count">
+        <item quantity="other">%1$d element</item>
     </plurals>
     <string name="library_load_slow">Kitabxana hələ oxunur</string>
     <string name="library_load_slow_hint">Böyük kitabxana ilk dəfə daha uzun çəkir. Bir az gözləyin və ya skanı yenidən başladın.</string>
