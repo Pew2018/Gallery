@@ -38,13 +38,20 @@ import org.fossify.gallery.next.userdata.FolderUserStore
  * scan is still running. The overlay is memory-only: it does not bump [generation], cancel the
  * scan, or get written to [cache]. A later scan that already contains the path replaces the
  * overlay row. A scan that started after the row was seen, and still lacks the path, drops it.
+ * [catchUpNewMedia] uses the same overlay right after [hydrate], so new media already on the
+ * device at cold start shows without waiting for a notification or the full scan.
  *
  * A refresh never cancels the scan that is already running. It bumps the generation and
  * arms one follow-up pass for when that scan returns. Cancelling instead was a starvation
  * loop on a cold start: MediaStore emits change notifications while the first full scan
  * runs, the 1 s debounce fired a refresh every second, and a scan that took longer than
  * that was cancelled before it could ever publish. The UI then sat on the load gate with
- * no snapshot and no way out.
+ * no snapshot and no way out. When the follow-up replaces a pass that already returned, the
+ * completed pass is adopted as the visible snapshot first so its work is not thrown away.
+ *
+ * Change notifications that arrive while a pass is in flight do not arm a follow-up up front
+ * ([refreshFromContentChange]): the pass reads MediaStore after the notification. If the
+ * published result still misses a notified row, one follow-up pass is armed then.
  */
 class DefaultMediaRepository(
     private val accessReader: () -> AccessSnapshot,
@@ -72,6 +79,12 @@ class DefaultMediaRepository(
     /** Identifies the current worker so a superseded one cannot reset the shared flags. */
     @Volatile
     private var workerToken = 0
+    /**
+     * A MediaStore change notification arrived while a pass was in flight. [publishScan] checks
+     * whether the published result covers it and arms one follow-up pass only when it does not.
+     * Guarded by [lock].
+     */
+    private var contentRefreshPending = false
     /** Guards [baseSnapshot], [captured], [display], and the generation fields. Not held across IO. */
     private val lock = Any()
     private val changeMutex = Mutex()
@@ -113,11 +126,25 @@ class DefaultMediaRepository(
         synchronized(lock) {
             currentGeneration += 1L
             scanRequested = true
+            contentRefreshPending = false
         }
         if (job?.isActive == true) return
         scanning.value = true
         val token = ++workerToken
         job = scope.launch(dispatcher) { runScans(token) }
+    }
+
+    override fun refreshFromContentChange() {
+        synchronized(lock) {
+            if (runningPassGeneration != NO_PASS) {
+                // The pass in flight reads MediaStore after the notification; remember it so
+                // publishScan can arm a follow-up only if the published result still misses it.
+                contentRefreshPending = true
+                return
+            }
+            if (scanRequested && job?.isActive == true) return
+        }
+        refresh()
     }
 
     /**
@@ -181,6 +208,7 @@ class DefaultMediaRepository(
             currentGeneration += 1L
             runningPassGeneration = NO_PASS
             scanRequested = false
+            contentRefreshPending = false
             workerToken += 1
         }
         job?.cancel()
@@ -200,22 +228,45 @@ class DefaultMediaRepository(
             } catch (_: Throwable) {
                 return@launch
             }
-            if (rows.isEmpty()) return@launch
-            synchronized(lock) {
-                if (!accessReader().level.canReadOrdinaryMedia) return@synchronized
-                val excluded = excludedPrefixes()
-                val baseIds = HashSet<String>(baseSnapshot.items.size)
-                for (item in baseSnapshot.items) baseIds.add(item.id)
-                var added = false
-                for (row in rows) {
-                    val item = row.toMediaItem() ?: continue
-                    if (isExcludedMediaPath(item.id, excluded)) continue
-                    if (item.id in baseIds || item.id in captured) continue
-                    captured[item.id] = CapturedMedia(item, dismissibleByNow())
-                    added = true
-                }
-                if (added) emitDisplayLocked(scanGeneration = null)
+            overlayCapturedRows(rows)
+        }
+    }
+
+    override suspend fun catchUpNewMedia() {
+        val query = changeQuery ?: return
+        withContext(dispatcher) {
+            if (!accessReader().level.canReadOrdinaryMedia) return@withContext
+            val base = synchronized(lock) { baseSnapshot }
+            val since = addedSinceSec(base) ?: return@withContext
+            val rows = try {
+                query.queryImagesAddedSince(since, CATCH_UP_LIMIT) +
+                    query.queryVideosAddedSince(since, CATCH_UP_LIMIT)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                return@withContext
             }
+            overlayCapturedRows(rows)
+        }
+    }
+
+    /** Applies MediaStore [rows] as memory-only captured overlays. Caller must not hold [lock]. */
+    private fun overlayCapturedRows(rows: List<MediaStoreRow>) {
+        if (rows.isEmpty()) return
+        synchronized(lock) {
+            if (!accessReader().level.canReadOrdinaryMedia) return
+            val excluded = excludedPrefixes()
+            val baseIds = HashSet<String>(baseSnapshot.items.size)
+            for (item in baseSnapshot.items) baseIds.add(item.id)
+            var added = false
+            for (row in rows) {
+                val item = row.toMediaItem() ?: continue
+                if (isExcludedMediaPath(item.id, excluded)) continue
+                if (item.id in baseIds || item.id in captured) continue
+                captured[item.id] = CapturedMedia(item, dismissibleByNow())
+                added = true
+            }
+            if (added) emitDisplayLocked(scanGeneration = null)
         }
     }
 
@@ -294,6 +345,7 @@ class DefaultMediaRepository(
             currentGeneration += 1L
             val myGen = currentGeneration
             runningPassGeneration = NO_PASS
+            contentRefreshPending = false
             val patched = patchSnapshot(
                 snapshot = baseSnapshot,
                 effect = effect,
@@ -368,16 +420,34 @@ class DefaultMediaRepository(
     /**
      * Adopts [result] when [generation] is still current. Returns the base to persist,
      * which does not include rows that only exist in the overlay.
+     *
+     * A pass superseded only by a newer [refresh] (still holding its running slot) is adopted
+     * too, so the completed work is visible right away; the armed follow-up pass replaces it
+     * when it lands. [cancel] and a write patch clear the running slot, so their late results
+     * are still discarded.
      */
     private fun publishScan(generation: Long, result: IndexSnapshot): IndexSnapshot? = synchronized(lock) {
         if (generation != currentGeneration) {
-            if (runningPassGeneration == generation) runningPassGeneration = NO_PASS
-            return null
+            if (runningPassGeneration != generation) return null
+            val adopted = result.copy(generation = generation, complete = true)
+            baseSnapshot = adopted
+            emitDisplayLocked(scanGeneration = generation)
+            runningPassGeneration = NO_PASS
+            return adopted
         }
         val published = result.copy(generation = generation, complete = true)
         baseSnapshot = published
         emitDisplayLocked(scanGeneration = generation)
         if (runningPassGeneration == generation) runningPassGeneration = NO_PASS
+        if (contentRefreshPending) {
+            contentRefreshPending = false
+            // A notification-driven change that this pass still missed: arm one follow-up so
+            // the row moves from the overlay into the authoritative base and cache.
+            if (captured.isNotEmpty() && !scanRequested) {
+                currentGeneration += 1L
+                scanRequested = true
+            }
+        }
         published
     }
 
@@ -439,6 +509,7 @@ class DefaultMediaRepository(
     private companion object {
         const val NO_PASS = -1L
         const val CAPTURE_QUERY_LIMIT = 40
+        const val CATCH_UP_LIMIT = 200
         const val CAPTURE_ADDED_LOOKBACK_SEC = 2L
 
         fun emptySnapshot(accessLevel: AccessLevel) = IndexSnapshot(

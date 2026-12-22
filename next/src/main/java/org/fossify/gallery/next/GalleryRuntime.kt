@@ -106,7 +106,7 @@ class GalleryRuntime private constructor(val app: Application) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingNotices = ArrayList<ExternalMediaNotice>()
-    private val debouncedRefresh = Runnable { repository.refresh() }
+    private val debouncedRefresh = Runnable { repository.refreshFromContentChange() }
     private val debouncedCapture = Runnable {
         if (pendingNotices.isEmpty()) return@Runnable
         val notice = mergeNotices(pendingNotices.toList())
@@ -176,6 +176,9 @@ class GalleryRuntime private constructor(val app: Application) {
             if (!hydrated) {
                 hydrated = true
                 repository.hydrate(app.readAccessSnapshot())
+                // Cold start: overlay media added since the cached scan before the full scan
+                // starts, so new photos do not wait for a MediaStore notification or the walk.
+                repository.catchUpNewMedia()
             }
             repository.refresh()
         }
